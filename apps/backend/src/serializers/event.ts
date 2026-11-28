@@ -113,7 +113,9 @@ export function serializeEvent(
     is_past: isPast,
 
     created_at: event.createdAt.toISOString(),
+    createdAt: event.createdAt.toISOString(),
     updated_at: event.updatedAt.toISOString(),
+    updatedAt: event.updatedAt.toISOString(),
   };
 }
 

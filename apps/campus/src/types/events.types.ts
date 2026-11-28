@@ -102,6 +102,8 @@ export interface EventFilters {
   sphereId?: string | number;
   search?: string;
   timeframe?: "all" | "today" | "this_week" | "this_month" | "past";
+  limit?: number;
+  sort?: "start_date" | "recent";
 }
 
 

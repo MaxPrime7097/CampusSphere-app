@@ -94,10 +94,21 @@ export async function getEvents(filters?: EventFilters): Promise<Event[]> {
   if (filters?.timeframe && filters.timeframe !== "all") {
     params.append("timeframe", filters.timeframe);
   }
+  if (filters?.limit && Number.isInteger(filters.limit) && filters.limit > 0) {
+    params.append("limit", String(filters.limit));
+  }
+  if (filters?.sort) {
+    params.append("sort", filters.sort);
+  }
 
   const qs = params.toString();
   const result = await apiFetch<Event[]>(`api/events${qs ? `?${qs}` : ""}`);
-  return Array.isArray(result) ? result : [];
+  if (!Array.isArray(result)) return [];
+  return result.map((e: any) => ({
+    ...e,
+    createdAt: e.createdAt ?? e.created_at ?? "",
+    updatedAt: e.updatedAt ?? e.updated_at ?? "",
+  }));
 }
 
 export async function getEventById(id: string | number): Promise<Event> {

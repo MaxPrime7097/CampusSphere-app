@@ -282,5 +282,24 @@
     "connect": "Connecter",
     "recentResources": "Ressources récentes",
     "noResources": "Aucune ressource récente."
+  },
+  "eventCard": {
+    "eventBadge": "Événement",
+    "defaultOrganizer": "Organisateur",
+    "recent": "Récent",
+    "viewEvent": "Voir l'événement",
+    "details": "Détails",
+    "externalLabel": "Événement externe",
+    "toasts": {
+      "loginRequired": "Connexion requise",
+      "loginToJoin": "Connectez-vous pour participer à cet événement."
+    }
+  },
+  "appUpdate": {
+    "title": "Nouvelle version disponible",
+    "description": "Actualisez pour profiter des dernières améliorations.",
+    "updateNow": "Mettre à jour",
+    "updating": "Mise à jour...",
+    "later": "Plus tard"
   }
 }

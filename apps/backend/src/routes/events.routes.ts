@@ -211,7 +211,7 @@ eventsRouter.get("/mine", requireAuth, httpCache({ namespace: "events", ttlSecon
  */
 eventsRouter.get("/", httpCache({ namespace: "events", ttlSeconds: 60 }), async (req, res) => {
   const user = currentUser(req);
-  const { category, upcoming, sphereId, sphere_id, search, timeframe, mode } = req.query;
+  const { category, upcoming, sphereId, sphere_id, search, timeframe, mode, limit, sort } = req.query;
 
   const where: Prisma.EventWhereInput = {
     isPublic: true,
@@ -268,10 +268,16 @@ eventsRouter.get("/", httpCache({ namespace: "events", ttlSeconds: 60 }), async 
   }
 
   try {
+    const parsedLimit = typeof limit === "string" ? Number(limit) : NaN;
+    const take = Number.isInteger(parsedLimit) && parsedLimit > 0 ? Math.min(parsedLimit, 100) : undefined;
+    const orderBy: Prisma.EventOrderByWithRelationInput =
+      sort === "recent" ? { createdAt: "desc" } : { startDate: "asc" };
+
     const events = await prisma.event.findMany({
       where,
       include: eventInclude,
-      orderBy: { startDate: "asc" },
+      orderBy,
+      ...(take ? { take } : {}),
     });
 
     if (events.length === 0) {

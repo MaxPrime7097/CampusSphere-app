@@ -282,5 +282,24 @@
     "connect": "Connect",
     "recentResources": "Recent resources",
     "noResources": "No recent resources."
+  },
+  "eventCard": {
+    "eventBadge": "Event",
+    "defaultOrganizer": "Organizer",
+    "recent": "Recent",
+    "viewEvent": "View event",
+    "details": "Details",
+    "externalLabel": "External event",
+    "toasts": {
+      "loginRequired": "Login required",
+      "loginToJoin": "Sign in to join this event."
+    }
+  },
+  "appUpdate": {
+    "title": "New version available",
+    "description": "Refresh to get the latest updates and fixes.",
+    "updateNow": "Update",
+    "updating": "Updating...",
+    "later": "Later"
   }
 }
