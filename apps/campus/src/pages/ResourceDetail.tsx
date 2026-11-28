@@ -20,6 +20,7 @@ import { CaretLeft as ChevronLeft, Spinner as Loader2 } from "@phosphor-icons/re
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/contexts/AuthContext";
+import { useDownloadQueue } from "@/contexts/DownloadQueueContext";
 import { getAccessToken } from "@/services/api/client";
 import { useTranslation } from "react-i18next";
 import {
@@ -110,7 +111,8 @@ export function ResourceDetail() {
     }
   }, [rawParam]);
 
-  const [isDownloading, setIsDownloading] = useState(false);
+  const downloadQueue = useDownloadQueue();
+  const isDownloading = id ? downloadQueue.isDownloadingResource(id) : false;
   const [isPreviewLoading, setIsPreviewLoading] = useState(false);
   const [previewSrc, setPreviewSrc] = useState<string | null>(null);
   const [previewError, setPreviewError] = useState<string | null>(null);
@@ -323,42 +325,13 @@ export function ResourceDetail() {
   };
 
   const handleDownload = () => {
-    if (!id || isDownloading) return;
+    if (!id) return;
     requireAuth(() => {
-      setIsDownloading(true);
-      void (async () => {
-        try {
-          await downloadResource(id);
-
-          if (!queryClient.getQueryData(["resource", id])) {
-            setResource((prev: any) =>
-              prev
-                ? {
-                    ...prev,
-                    stats: {
-                      ...prev.stats,
-                      downloads: prev.stats.downloads + 1,
-                    },
-                  }
-                : prev
-            );
-          }
-
-          toast({
-            title: t("detail.toasts.downloadStarted"),
-            description: t("detail.toasts.downloadStartedDesc"),
-            duration: 3000,
-          });
-        } catch (e: any) {
-          toast({
-            title: t("feedCard.toasts.error"),
-            description: e?.message || t("feedCard.toasts.downloadError"),
-            variant: "destructive",
-          });
-        } finally {
-          setIsDownloading(false);
-        }
-      })();
+      downloadQueue.enqueueResourceDownload({
+        resourceId: id,
+        title: resource?.title || `Ressource #${id}`,
+        fileSize: resource?.size ?? null,
+      });
     });
   };
 

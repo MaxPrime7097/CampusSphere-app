@@ -36,6 +36,22 @@ function extractFilenameFromDisposition(disposition: string | null, fallback: st
   return fallback;
 }
 
+export const NATIVE_DOWNLOAD_THRESHOLD_BYTES = 80 * 1024 * 1024; // 80 Mo
+
+export interface DownloadProgressInfo {
+  loaded: number;
+  total: number | null;
+  percent: number | null;
+}
+
+export interface DownloadOptions {
+  triggerDownload?: boolean;
+  signal?: AbortSignal;
+  onProgress?: (info: DownloadProgressInfo) => void;
+  knownSize?: number | null;
+  forceNative?: boolean;
+}
+
 export function triggerBlobDownload(blob: Blob, filename: string): void {
   if (typeof window === "undefined") return;
   const objectUrl = window.URL.createObjectURL(blob);
@@ -48,6 +64,64 @@ export function triggerBlobDownload(blob: Blob, filename: string): void {
   link.remove();
   // Keep object URL alive long enough for Safari/iOS/Firefox and large files
   window.setTimeout(() => window.URL.revokeObjectURL(objectUrl), 60_000);
+}
+
+export function triggerNativeUrlDownload(url: string, filename?: string): void {
+  if (typeof window === "undefined" || !url) return;
+  const link = document.createElement("a");
+  link.href = url;
+  if (filename) link.download = filename;
+  link.rel = "noopener noreferrer";
+  link.style.display = "none";
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+}
+
+async function readResponseAsBlobWithProgress(
+  response: Response,
+  onProgress?: (info: DownloadProgressInfo) => void,
+  fallbackTotal?: number | null,
+): Promise<Blob> {
+  const headerLen = Number(response.headers.get("content-length") || 0);
+  const total =
+    Number.isFinite(headerLen) && headerLen > 0
+      ? headerLen
+      : fallbackTotal && fallbackTotal > 0
+      ? fallbackTotal
+      : null;
+
+  if (!response.body || !onProgress) {
+    const blob = await response.blob();
+    onProgress?.({ loaded: blob.size, total: total ?? blob.size, percent: 100 });
+    return blob;
+  }
+
+  const reader = response.body.getReader();
+  const chunks: Uint8Array<ArrayBuffer>[] = [];
+  let loaded = 0;
+  let lastEmit = 0;
+
+  onProgress({ loaded: 0, total, percent: total ? 0 : null });
+
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    if (value) {
+      chunks.push(value as Uint8Array<ArrayBuffer>);
+      loaded += value.byteLength;
+      const now = Date.now();
+      if (now - lastEmit >= 120) {
+        lastEmit = now;
+        const percent = total ? Math.min(99, Math.round((loaded / total) * 100)) : null;
+        onProgress({ loaded, total, percent });
+      }
+    }
+  }
+
+  onProgress({ loaded, total: total ?? loaded, percent: 100 });
+  const contentType = response.headers.get("content-type") || "application/octet-stream";
+  return new Blob(chunks, { type: contentType });
 }
 
 export async function downloadUrlAsFile(url: string, filename: string): Promise<void> {
@@ -69,9 +143,9 @@ export async function downloadUrlAsFile(url: string, filename: string): Promise<
 
 async function fetchWithAuthRefresh(
   url: string,
-  options: { method?: string; token?: string } = {},
+  options: { method?: string; token?: string; signal?: AbortSignal } = {},
 ): Promise<Response> {
-  const { method = "GET", token } = options;
+  const { method = "GET", token, signal } = options;
   const effectiveToken = token || getAccessToken();
 
   const doFetch = (bearer?: string) =>
@@ -79,6 +153,7 @@ async function fetchWithAuthRefresh(
       method,
       headers: bearer ? { Authorization: `Bearer ${bearer}` } : {},
       credentials: "include",
+      signal,
     });
 
   let response = await doFetch(effectiveToken);
@@ -156,9 +231,48 @@ export async function deleteFolder(id: number | string, token?: string) {
   });
 }
 
-export async function downloadFolderZip(id: number | string, name: string, token?: string) {
+export async function requestFolderDownloadTicket(
+  id: number | string,
+  token?: string,
+): Promise<{ downloadUrl: string; filename: string; fileSize: number }> {
+  const response = await apiFetch<any>(`api/resources/folders/${id}/download-ticket/`, {
+    method: "POST",
+    token: token || getAccessToken(),
+  });
+  const payload = unwrapItem<any>(response) ?? response;
+  const rawPath = String(payload?.download_url || payload?.downloadUrl || "");
+  const fullUrl = rawPath.startsWith("http")
+    ? rawPath
+    : `${API_BASE_URL.replace(/\/$/, "")}/${rawPath.replace(/^\//, "")}`;
+  return {
+    downloadUrl: fullUrl,
+    filename: payload?.filename || `folder-${id}.zip`,
+    fileSize: Number(payload?.file_size || payload?.fileSize || 0),
+  };
+}
+
+export async function downloadFolderZip(
+  id: number | string,
+  name: string,
+  token?: string,
+  options: DownloadOptions = {},
+): Promise<{ filename: string; mode: "stream" | "native" }> {
+  const knownSize = options.knownSize ?? 0;
+
+  // Hybrid Option C: very large folder archives (> 80 Mo) hand off to native browser streaming
+  if (
+    options.triggerDownload !== false &&
+    typeof window !== "undefined" &&
+    (options.forceNative || knownSize >= NATIVE_DOWNLOAD_THRESHOLD_BYTES)
+  ) {
+    const ticket = await requestFolderDownloadTicket(id, token);
+    triggerNativeUrlDownload(ticket.downloadUrl, ticket.filename || `${name}.zip`);
+    options.onProgress?.({ loaded: ticket.fileSize || knownSize, total: ticket.fileSize || knownSize || null, percent: 100 });
+    return { filename: ticket.filename || `${name}.zip`, mode: "native" };
+  }
+
   const url = `${API_BASE_URL.replace(/\/$/, "")}/api/resources/folders/${id}/download/`;
-  const response = await fetchWithAuthRefresh(url, { method: "GET", token });
+  const response = await fetchWithAuthRefresh(url, { method: "GET", token, signal: options.signal });
   if (!response.ok) {
     const contentType = (response.headers.get("content-type") || "").toLowerCase();
     if (contentType.includes("application/json")) {
@@ -169,12 +283,15 @@ export async function downloadFolderZip(id: number | string, name: string, token
     }
     throw new Error(`Erreur lors du téléchargement: ${response.status}`);
   }
-  const blob = await response.blob();
+  const blob = await readResponseAsBlobWithProgress(response, options.onProgress, knownSize || null);
   const filename = extractFilenameFromDisposition(
     response.headers.get("content-disposition"),
     `${name}.zip`
   );
-  triggerBlobDownload(blob, filename);
+  if (options.triggerDownload !== false) {
+    triggerBlobDownload(blob, filename);
+  }
+  return { filename, mode: "stream" };
 }
 
 export async function addResourceToFolder(
@@ -323,13 +440,51 @@ function notifyResourceDownloaded(id: number | string): void {
   );
 }
 
+export async function requestResourceDownloadTicket(
+  id: number | string,
+  token?: string,
+): Promise<{ downloadUrl: string; filename: string; fileSize: number }> {
+  const response = await apiFetch<any>(`api/resources/${id}/download-ticket/`, {
+    method: "POST",
+    token: token || getAccessToken(),
+  });
+  const payload = unwrapItem<any>(response) ?? response;
+  const rawPath = String(payload?.download_url || payload?.downloadUrl || "");
+  const fullUrl = rawPath.startsWith("http")
+    ? rawPath
+    : `${API_BASE_URL.replace(/\/$/, "")}/${rawPath.replace(/^\//, "")}`;
+  return {
+    downloadUrl: fullUrl,
+    filename: payload?.filename || `resource-${id}`,
+    fileSize: Number(payload?.file_size || payload?.fileSize || 0),
+  };
+}
+
 export async function downloadResource(
   id: number | string,
   token?: string,
-  options: { triggerDownload?: boolean } = { triggerDownload: true }
-) {
+  options: DownloadOptions = { triggerDownload: true }
+): Promise<{ blob: Blob; filename: string; mode: "stream" | "native" }> {
+  const knownSize = options.knownSize ?? 0;
+
+  // Hybrid Option C: very large files (> 80 Mo) immediately hand off to native browser download
+  // so mobile/desktop RAM is untouched and download survives tab close.
+  if (
+    options.triggerDownload !== false &&
+    typeof window !== "undefined" &&
+    (options.forceNative || knownSize >= NATIVE_DOWNLOAD_THRESHOLD_BYTES)
+  ) {
+    const ticket = await requestResourceDownloadTicket(id, token);
+    triggerNativeUrlDownload(ticket.downloadUrl, ticket.filename);
+    options.onProgress?.({ loaded: ticket.fileSize || knownSize, total: ticket.fileSize || knownSize || null, percent: 100 });
+    notifyResourceDownloaded(id);
+    return { blob: new Blob(), filename: ticket.filename, mode: "native" };
+  }
+
   const url = `${API_BASE_URL.replace(/\/$/, "")}/api/resources/${id}/download/`;
-  const response = await fetchWithAuthRefresh(url, { method: "POST", token });
+  const internalController = !options.signal ? new AbortController() : null;
+  const effectiveSignal = options.signal ?? internalController?.signal;
+  const response = await fetchWithAuthRefresh(url, { method: "POST", token, signal: effectiveSignal });
   const contentType = (response.headers.get("content-type") || "").toLowerCase();
 
   if (!response.ok) {
@@ -353,22 +508,43 @@ export async function downloadResource(
         await downloadUrlAsFile(fallbackUrl, fallbackName);
       }
       notifyResourceDownloaded(id);
-      return { blob: new Blob(), filename: fallbackName };
+      return { blob: new Blob(), filename: fallbackName, mode: "native" };
     }
   }
 
-  const blob = await response.blob();
+  // If the server-reported Content-Length exceeds 80 Mo (when knownSize wasn't passed),
+  // cancel the in-memory stream early and switch to a native browser download!
+  const headerLen = Number(response.headers.get("content-length") || 0);
+  if (
+    options.triggerDownload !== false &&
+    typeof window !== "undefined" &&
+    Number.isFinite(headerLen) &&
+    headerLen >= NATIVE_DOWNLOAD_THRESHOLD_BYTES
+  ) {
+    try {
+      await response.body?.cancel();
+    } catch {
+      // ignore stream cancel errors
+    }
+    const ticket = await requestResourceDownloadTicket(id, token);
+    triggerNativeUrlDownload(ticket.downloadUrl, ticket.filename);
+    options.onProgress?.({ loaded: headerLen, total: headerLen, percent: 100 });
+    notifyResourceDownloaded(id);
+    return { blob: new Blob(), filename: ticket.filename, mode: "native" };
+  }
+
   const filename = extractFilenameFromDisposition(
     response.headers.get("content-disposition"),
     `resource-${id}`
   );
+  const blob = await readResponseAsBlobWithProgress(response, options.onProgress, knownSize || null);
 
   if (options.triggerDownload !== false && typeof window !== "undefined") {
     triggerBlobDownload(blob, filename);
   }
 
   notifyResourceDownloaded(id);
-  return { blob, filename };
+  return { blob, filename, mode: "stream" };
 }
 
 export async function getResourcePreviewUrl(id: number | string, token?: string) {

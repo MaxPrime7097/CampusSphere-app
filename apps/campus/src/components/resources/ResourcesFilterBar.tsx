@@ -36,6 +36,7 @@ export const RESOURCE_CHIP_DEFS = [
 export const FILE_FORMAT_DEFS = [
   { value: "all" },
   { value: "pdf" },
+  { value: "ebook" },
   { value: "doc" },
   { value: "image" },
 ] as const;
@@ -54,6 +55,7 @@ export const RESOURCE_CHIPS = [
 export const FILE_FORMATS = [
   { value: "all", label: "Tous les formats" },
   { value: "pdf", label: "Documents PDF" },
+  { value: "ebook", label: "E-books (EPUB, MOBI, DJVU...)" },
   { value: "doc", label: "Word (.docx)" },
   { value: "image", label: "Images" },
 ] as const;
@@ -98,7 +100,10 @@ export function ResourcesFilterBar({
     () =>
       FILE_FORMAT_DEFS.map((f) => ({
         ...f,
-        label: t(`page.formats.${f.value}` as any, { defaultValue: f.value }),
+        label: t(`page.formats.${f.value}` as any, {
+          defaultValue:
+            FILE_FORMATS.find((item) => item.value === f.value)?.label ?? f.value,
+        }),
       })),
     [t]
   );

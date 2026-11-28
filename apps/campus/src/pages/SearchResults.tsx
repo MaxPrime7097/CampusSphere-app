@@ -39,6 +39,7 @@ import {
 } from "@/lib/resourceMetadata";
 import { getSphereCategoryLabel } from "@/constants/sphereCategories";
 import { useAuth } from "@/contexts/AuthContext";
+import { useDownloadQueue } from "@/contexts/DownloadQueueContext";
 import { useQuery } from "@tanstack/react-query";
 
 const SUGGESTED_SEARCHES = [
@@ -130,33 +131,23 @@ export function SearchResults() {
   const [connectionIdsByUser, setConnectionIdsByUser] = useState<Record<string, string>>({});
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
   const [followLoadingUserId, setFollowLoadingUserId] = useState<string | null>(null);
-  const [downloadingResourceIds, setDownloadingResourceIds] = useState<Set<string>>(new Set());
-
-  const handleDownloadResource = async (e: React.MouseEvent, resourceId: string | number, title?: string) => {
-    e.stopPropagation();
-    const key = String(resourceId);
-    if (downloadingResourceIds.has(key)) return;
-    setDownloadingResourceIds((prev) => new Set(prev).add(key));
-    try {
-      await downloadResource(resourceId);
-      toast({
-        title: "Téléchargement lancé",
-        description: title || "La ressource est en cours de téléchargement.",
-        duration: 2000,
-      });
-    } catch (error: any) {
-      toast({
-        title: "Erreur",
-        description: error?.message || "Impossible de télécharger la ressource.",
-        variant: "destructive",
-      });
-    } finally {
-      setDownloadingResourceIds((prev) => {
-        const next = new Set(prev);
-        next.delete(key);
-        return next;
-      });
+  const downloadQueue = useDownloadQueue();
+  const downloadingResourceIds = useMemo(() => {
+    const set = new Set<string>();
+    for (const it of downloadQueue.items) {
+      if (it.kind === "resource" && (it.status === "queued" || it.status === "downloading")) {
+        set.add(it.targetId);
+      }
     }
+    return set;
+  }, [downloadQueue.items]);
+
+  const handleDownloadResource = (e: React.MouseEvent, resourceId: string | number, title?: string) => {
+    e.stopPropagation();
+    downloadQueue.enqueueResourceDownload({
+      resourceId,
+      title: title || `Ressource #${resourceId}`,
+    });
   };
   const [searchResults, setSearchResults] = useState<{
     users: SearchUser[];
