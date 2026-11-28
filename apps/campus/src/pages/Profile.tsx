@@ -23,6 +23,7 @@ import { useIsMobile } from "@/hooks/use-mobile";
 import { cn, formatFileSize } from "@/lib/utils";
 import { ProfileSkeleton } from "@/components/ui/skeletons";
 import { useAuth } from "@/contexts/AuthContext";
+import { useDownloadQueue } from "@/contexts/DownloadQueueContext";
 import {
   STUDY_YEAR_LABELS,
   FACULTY_LABELS,
@@ -220,7 +221,16 @@ export function Profile() {
   const [showAvatarModal, setShowAvatarModal] = useState(false);
   const [showMoodModal, setShowMoodModal] = useState(false);
   const [isSavingMood, setIsSavingMood] = useState(false);
-  const [downloadingResourceIds, setDownloadingResourceIds] = useState<Set<string>>(new Set());
+  const downloadQueue = useDownloadQueue();
+  const downloadingResourceIds = useMemo(() => {
+    const set = new Set<string>();
+    for (const it of downloadQueue.items) {
+      if (it.kind === "resource" && (it.status === "queued" || it.status === "downloading")) {
+        set.add(it.targetId);
+      }
+    }
+    return set;
+  }, [downloadQueue.items]);
 
   const [animateScore, setAnimateScore] = useState(false);
   const prevScoreRef = useRef<number | null>(null);
@@ -635,7 +645,7 @@ export function Profile() {
     }
   };
 
-  const handleDownloadFile = async (resourceId?: string | number, fileName?: string) => {
+  const handleDownloadFile = (resourceId?: string | number, fileName?: string) => {
     if (!resourceId) {
       toast({
         title: t("toasts.downloadUnavailable"),
@@ -645,41 +655,12 @@ export function Profile() {
       return;
     }
 
-    const key = String(resourceId);
-    if (downloadingResourceIds.has(key)) return;
-    setDownloadingResourceIds((prev) => new Set(prev).add(key));
-
-    try {
-      const result = await downloadResource(resourceId);
-
-      toast({
-        title: t("toasts.downloadStarted"),
-        description: t("toasts.downloadStartedDesc", { name: result.filename || fileName || `resource-${resourceId}` }),
-        duration: 2000,
-      });
-    } catch (error: any) {
-      const message = String(error?.message || "").toLowerCase();
-      const isPermissionError =
-        message.includes("403") ||
-        message.includes("forbidden") ||
-        message.includes("permission") ||
-        message.includes("not allowed") ||
-        message.includes("not authorized");
-
-      toast({
-        title: isPermissionError ? t("toasts.downloadForbidden") : t("toasts.downloadError"),
-        description: isPermissionError
-          ? t("toasts.downloadForbiddenDesc")
-          : error?.message || t("toasts.errorDesc"),
-        variant: "destructive",
-      });
-    } finally {
-      setDownloadingResourceIds((prev) => {
-        const next = new Set(prev);
-        next.delete(key);
-        return next;
-      });
-    }
+    const found = userResources.find((r: any) => String(r.id) === String(resourceId));
+    downloadQueue.enqueueResourceDownload({
+      resourceId,
+      title: fileName || found?.title || `Ressource #${resourceId}`,
+      fileSize: found?.fileSize ?? found?.file_size ?? null,
+    });
   };
 
   const handleMoodChange = async (mood: string) => {

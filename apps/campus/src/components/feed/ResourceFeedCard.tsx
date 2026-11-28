@@ -40,6 +40,7 @@ import { getStoredResourceRating, getStoredResourceImpactScore, setStoredResourc
 import { getAccessToken } from "@/services/api/client";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/contexts/AuthContext";
+import { useDownloadQueue } from "@/contexts/DownloadQueueContext";
 import { normalizeResourceType } from "@/constants/resourceTypes";
 import type { Resource } from "@/types";
 
@@ -80,7 +81,8 @@ export function ResourceFeedCard({ resource }: ResourceFeedCardProps) {
   const navigate = useNavigate();
   const { toast } = useToast();
   const { user } = useAuth();
-  const [isDownloading, setIsDownloading] = useState(false);
+  const downloadQueue = useDownloadQueue();
+  const isDownloading = downloadQueue.isDownloadingResource(resource.id);
   const [isSaved, setIsSaved] = useState(Boolean(resource.isSaved));
   const [impactScore, setImpactScore] = useState(Number(resource.impactScore || 0));
   const [userImpactRating, setUserImpactRating] = useState<number | null>(null);
@@ -159,27 +161,13 @@ export function ResourceFeedCard({ resource }: ResourceFeedCardProps) {
     }
   };
 
-  const handleDownload = async (e: React.MouseEvent) => {
+  const handleDownload = (e: React.MouseEvent) => {
     e.stopPropagation();
-    if (isDownloading) return;
-    setIsDownloading(true);
-    try {
-      await downloadResource(resource.id);
-      toast({
-        title: t("feedCard.toasts.downloadStarted"),
-        description: resource.title,
-        duration: 2000,
-      });
-    } catch {
-      toast({
-        title: t("feedCard.toasts.error"),
-        description: t("feedCard.toasts.downloadError"),
-        variant: "destructive",
-        duration: 2000,
-      });
-    } finally {
-      setIsDownloading(false);
-    }
+    downloadQueue.enqueueResourceDownload({
+      resourceId: resource.id,
+      title: resource.title,
+      fileSize: (resource as any).fileSize ?? (resource as any).file_size ?? null,
+    });
   };
 
   const handleSave = async (e: React.MouseEvent) => {

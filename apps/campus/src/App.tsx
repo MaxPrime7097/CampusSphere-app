@@ -14,6 +14,7 @@ import { SpeedInsights } from "@vercel/speed-insights/react";
 import { GlobalErrorBoundary } from "./components/errors/GlobalErrorBoundary";
 import { getCampusStatus } from "./services/api";
 import { UploadQueueProvider } from "./contexts/UploadQueueContext";
+import { DownloadQueueProvider } from "./contexts/DownloadQueueContext";
 import { UploadProgressDock } from "./components/upload/UploadProgressDock";
 
 // Lazy loaded pages
@@ -262,6 +263,7 @@ const App = (): React.ReactElement => (
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
         <UploadQueueProvider>
+        <DownloadQueueProvider>
           <Helmet>
           <title>CampusSphere - Le réseau social qui connecte les étudiants</title>
           <meta name="description" content="CampusSphere est le réseau social moderne dédié aux étudiants. Connectez-vous, partagez et grandissez avec la communauté." />
@@ -539,6 +541,7 @@ const App = (): React.ReactElement => (
         <SpeedInsights />
         <UploadProgressDock />
       </TooltipProvider>
+      </DownloadQueueProvider>
       </UploadQueueProvider>
     </AuthProvider>
   </QueryClientProvider>

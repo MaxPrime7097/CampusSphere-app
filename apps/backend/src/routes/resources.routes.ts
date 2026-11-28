@@ -7,10 +7,13 @@ import { parseSlugId } from "../lib/hashids.js";
  * @status UNUSED  <id>/view/  sphere/<id>/
  */
 
-import { Router, type Request } from "express";
+import crypto from "node:crypto";
+import { Readable } from "node:stream";
+import { Router, type Request, type Response } from "express";
 import { z } from "zod";
 import { ZipArchive } from "archiver";
 import { Prisma, type ResourceType, type ResourceVisibility } from "@prisma/client";
+import { env } from "../config/env.js";
 import { prisma } from "../lib/prisma.js";
 import { resourceInclude, serializeFolder, serializeResource } from "../serializers/resource.js";
 import { ok, created, list, paginate, paginationParams } from "../lib/envelope.js";
@@ -33,6 +36,44 @@ resourcesRouter.use(autoInvalidate("resources"));
 const MAX_FOLDERS_PER_USER = 10;
 const MAX_RESOURCES_PER_FOLDER = 50;
 const MAX_FOLDER_DOWNLOAD_BYTES = 1024 * 1024 * 1024; // 1 Go
+const DOWNLOAD_TICKET_TTL_MS = 5 * 60 * 1000; // 5 minutes
+
+interface DownloadTicketPayload {
+  kind: "resource" | "folder";
+  id: number;
+  userId: number | null;
+  exp: number;
+}
+
+function signDownloadTicket(payload: Omit<DownloadTicketPayload, "exp">): string {
+  const full: DownloadTicketPayload = {
+    ...payload,
+    exp: Date.now() + DOWNLOAD_TICKET_TTL_MS,
+  };
+  const encoded = Buffer.from(JSON.stringify(full)).toString("base64url");
+  const sig = crypto.createHmac("sha256", env.secretKey).update(encoded).digest("base64url");
+  return `${encoded}.${sig}`;
+}
+
+function verifyDownloadTicket(token: string): DownloadTicketPayload | null {
+  const parts = token.split(".");
+  if (parts.length !== 2) return null;
+  const [encoded, sig] = parts;
+  const expected = crypto.createHmac("sha256", env.secretKey).update(encoded).digest("base64url");
+  const sigBuf = Buffer.from(sig);
+  const expBuf = Buffer.from(expected);
+  if (sigBuf.length !== expBuf.length || !crypto.timingSafeEqual(sigBuf, expBuf)) {
+    return null;
+  }
+  try {
+    const parsed = JSON.parse(Buffer.from(encoded, "base64url").toString("utf8")) as DownloadTicketPayload;
+    if (!parsed || typeof parsed.id !== "number" || typeof parsed.exp !== "number") return null;
+    if (Date.now() > parsed.exp) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
 
 const VISIBILITIES = ["public", "university", "friends"] as const;
 
@@ -360,12 +401,66 @@ resourcesRouter.delete("/folders/:folderId/", requireAuth, async (req, res) => {
   ok(res, null, "Folder deleted.");
 });
 
-/** Download all resources in folder as a streamed ZIP file (up to 1 GB). */
-resourcesRouter.get("/folders/:folderId/download/", requireAuth, async (req, res) => {
+/** Issue a short-lived signed download URL for native browser folder ZIP download. */
+resourcesRouter.post("/folders/:folderId/download-ticket/", requireAuth, async (req, res) => {
   const me = currentUser(req);
   const folder = await prisma.resourceFolder.findUnique({ where: { id: folderIdOf(req) } });
   if (!folder) throw notFound("Folder not found.");
   if (!(await canAccessFolder(folder, me.id))) throw forbidden("You do not have access to this folder.");
+
+  const [items, legacyResources] = await Promise.all([
+    prisma.resourceFolderItem.findMany({
+      where: { folderId: folder.id },
+      include: { resource: { select: { id: true, fileSize: true } } },
+    }),
+    prisma.resource.findMany({
+      where: { folderId: folder.id },
+      select: { id: true, fileSize: true },
+    }),
+  ]);
+
+  const seen = new Map<number, number>();
+  for (const r of legacyResources) seen.set(r.id, r.fileSize || 0);
+  for (const it of items) seen.set(it.resource.id, it.resource.fileSize || 0);
+  if (seen.size === 0) throw badRequest("This folder is empty.");
+
+  const totalBytes = Array.from(seen.values()).reduce((acc, s) => acc + s, 0);
+  if (totalBytes > MAX_FOLDER_DOWNLOAD_BYTES) {
+    throw badRequest(
+      `Le dossier dépasse la limite autorisée de 1 Go pour le téléchargement (${(totalBytes / (1024 * 1024 * 1024)).toFixed(2)} Go).`,
+    );
+  }
+
+  const ticket = signDownloadTicket({ kind: "folder", id: folder.id, userId: me.id });
+  const { utf8Name } = buildDownloadFilename(folder.name, `${folder.name}.zip`, "application/zip");
+  ok(res, {
+    download_url: `/api/resources/folders/${folder.id}/download/?ticket=${encodeURIComponent(ticket)}`,
+    filename: utf8Name,
+    file_size: totalBytes,
+  });
+});
+
+/** Download all resources in folder as a streamed ZIP file (up to 1 GB). */
+resourcesRouter.get("/folders/:folderId/download/", async (req, res) => {
+  const folderId = folderIdOf(req);
+  let viewerId = req.user?.id ?? null;
+
+  const ticketParam = typeof req.query.ticket === "string" ? req.query.ticket : "";
+  if (ticketParam) {
+    const verified = verifyDownloadTicket(ticketParam);
+    if (!verified || verified.kind !== "folder" || verified.id !== folderId) {
+      throw forbidden("Lien de téléchargement invalide ou expiré.");
+    }
+    viewerId = verified.userId;
+  }
+
+  if (viewerId === null) {
+    throw forbidden("Authentication required to download this folder.");
+  }
+
+  const folder = await prisma.resourceFolder.findUnique({ where: { id: folderId } });
+  if (!folder) throw notFound("Folder not found.");
+  if (!(await canAccessFolder(folder, viewerId))) throw forbidden("You do not have access to this folder.");
 
   const [items, legacyResources] = await Promise.all([
     prisma.resourceFolderItem.findMany({
@@ -385,7 +480,7 @@ resourcesRouter.get("/folders/:folderId/download/", requireAuth, async (req, res
   if (allResources.length === 0) throw badRequest("This folder is empty.");
 
   // Filter to only resources still visible to viewer
-  const visiblePredicate = await visibleToUser(me.id);
+  const visiblePredicate = await visibleToUser(viewerId);
   const visibleRows = await prisma.resource.findMany({
     where: { id: { in: allResources.map((r) => r.id) }, AND: visiblePredicate },
     select: { id: true },
@@ -410,35 +505,44 @@ resourcesRouter.get("/folders/:folderId/download/", requireAuth, async (req, res
   );
   res.setHeader("Content-Type", "application/zip");
   res.setHeader("Content-Disposition", folderDisposition);
+  res.setHeader("Cache-Control", "private, no-store");
 
-  const archive = new ZipArchive({ zlib: { level: 6 } });
+  const archive = new ZipArchive({ zlib: { level: 5 } });
   archive.on("error", (err: Error) => {
     console.error("[resources] zip stream failed", err);
     res.destroy();
   });
+  res.on("close", () => {
+    if (!res.writableEnded) {
+      archive.abort();
+    }
+  });
   archive.pipe(res);
 
-  // Deduplicate filenames so two resources with the same title do not collide.
+  // Deduplicate filenames and stream each file directly without buffering whole objects in RAM.
   const used = new Map<string, number>();
   for (const resource of accessibleResources) {
     const key = resource.storageKey ?? keyFromUrl(resource.fileUrl);
-    let buffer: Buffer | null = null;
+    let fileStream: Readable | null = null;
     if (key) {
       try {
-        buffer = await storage.get(key);
+        const streamed = await storage.getStream(key);
+        fileStream = streamed.stream;
       } catch {
-        buffer = null;
+        fileStream = null;
       }
     }
-    if (!buffer && resource.fileUrl && (resource.fileUrl.startsWith("http://") || resource.fileUrl.startsWith("https://"))) {
+    if (!fileStream && resource.fileUrl && (resource.fileUrl.startsWith("http://") || resource.fileUrl.startsWith("https://"))) {
       try {
         const resp = await fetch(resource.fileUrl);
-        if (resp.ok) buffer = Buffer.from(await resp.arrayBuffer());
+        if (resp.ok && resp.body) {
+          fileStream = Readable.fromWeb(resp.body as any);
+        }
       } catch {
-        buffer = null;
+        fileStream = null;
       }
     }
-    if (!buffer) {
+    if (!fileStream) {
       console.warn(`[resources] skipping unreadable object for resource ${resource.id}`);
       continue;
     }
@@ -458,8 +562,9 @@ resourcesRouter.get("/folders/:folderId/download/", requireAuth, async (req, res
       }
 
       const name = ext ? `${baseName}.${ext}` : baseName;
-      archive.append(buffer, { name });
+      archive.append(fileStream, { name });
     } catch (error) {
+      fileStream.destroy();
       console.warn(`[resources] skipping unreadable object for resource ${resource.id}`, error);
     }
   }
@@ -726,8 +831,26 @@ resourcesRouter.delete("/:id/", requireAuth, async (req, res) => {
 
 const MIME_TO_EXT: Record<string, string> = {
   "application/pdf": "pdf",
+  "application/epub+zip": "epub",
+  "application/x-mobipocket-ebook": "mobi",
+  "application/vnd.amazon.ebook": "azw",
+  "application/vnd.amazon.mobi8-ebook": "azw3",
+  "image/vnd.djvu": "djvu",
+  "image/x-djvu": "djvu",
+  "application/x-fictionbook+xml": "fb2",
+  "application/vnd.comicbook+zip": "cbz",
+  "application/x-cbz": "cbz",
+  "application/vnd.comicbook-rar": "cbr",
+  "application/x-cbr": "cbr",
+  "application/rtf": "rtf",
+  "text/rtf": "rtf",
+  "application/x-tex": "tex",
+  "text/x-tex": "tex",
   "application/msword": "doc",
   "application/vnd.openxmlformats-officedocument.wordprocessingml.document": "docx",
+  "application/vnd.oasis.opendocument.text": "odt",
+  "application/vnd.oasis.opendocument.spreadsheet": "ods",
+  "application/vnd.oasis.opendocument.presentation": "odp",
   "application/vnd.ms-powerpoint": "ppt",
   "application/vnd.openxmlformats-officedocument.presentationml.presentation": "pptx",
   "application/vnd.ms-excel": "xls",
@@ -735,6 +858,8 @@ const MIME_TO_EXT: Record<string, string> = {
   "application/zip": "zip",
   "application/x-zip-compressed": "zip",
   "application/x-rar-compressed": "rar",
+  "application/vnd.rar": "rar",
+  "application/x-7z-compressed": "7z",
   "text/plain": "txt",
   "text/csv": "csv",
   "text/markdown": "md",
@@ -795,8 +920,11 @@ function buildDownloadFilename(title: string, fileUrl?: string | null, fileType?
 
 // ── Interactions ────────────────────────────────────────────────────────────
 
-resourcesRouter.post("/:id/download/", async (req, res) => {
-  const resource = await loadVisibleResource(req, req.user?.id ?? null);
+async function streamResourceDownload(
+  resource: Awaited<ReturnType<typeof loadVisibleResource>>,
+  res: Response,
+  allowJsonFallback: boolean,
+): Promise<void> {
   const { utf8Name, contentDisposition } = buildDownloadFilename(
     resource.title,
     resource.fileUrl,
@@ -804,31 +932,50 @@ resourcesRouter.post("/:id/download/", async (req, res) => {
   );
 
   const key = resource.storageKey ?? keyFromUrl(resource.fileUrl);
-  let buffer: Buffer | null = null;
+  let stream: Readable | null = null;
+  let contentLength: number | undefined = resource.fileSize > 0 ? resource.fileSize : undefined;
+  let contentType = resource.fileType || "application/octet-stream";
+
   if (key) {
     try {
-      buffer = await storage.get(key);
-    } catch {
-      buffer = null;
-    }
-  }
-
-  if (!buffer && resource.fileUrl && (resource.fileUrl.startsWith("http://") || resource.fileUrl.startsWith("https://"))) {
-    try {
-      const resp = await fetch(resource.fileUrl);
-      if (resp.ok) {
-        const arrayBuf = await resp.arrayBuffer();
-        buffer = Buffer.from(arrayBuf);
+      const streamed = await storage.getStream(key);
+      stream = streamed.stream;
+      if (typeof streamed.contentLength === "number" && streamed.contentLength > 0) {
+        contentLength = streamed.contentLength;
+      }
+      if (streamed.contentType) {
+        contentType = streamed.contentType;
       }
     } catch {
-      buffer = null;
+      stream = null;
     }
   }
 
-  if (!buffer) {
+  if (!stream && resource.fileUrl && (resource.fileUrl.startsWith("http://") || resource.fileUrl.startsWith("https://"))) {
+    try {
+      const resp = await fetch(resource.fileUrl);
+      if (resp.ok && resp.body) {
+        stream = Readable.fromWeb(resp.body as any);
+        const headerLen = Number(resp.headers.get("content-length") || 0);
+        if (Number.isFinite(headerLen) && headerLen > 0) {
+          contentLength = headerLen;
+        }
+        const headerType = resp.headers.get("content-type");
+        if (headerType) contentType = headerType;
+      }
+    } catch {
+      stream = null;
+    }
+  }
+
+  if (!stream) {
     if (resource.fileUrl && (resource.fileUrl.startsWith("http://") || resource.fileUrl.startsWith("https://"))) {
       await prisma.resource.update({ where: { id: resource.id }, data: { downloadsCount: { increment: 1 } } });
-      ok(res, { download_url: resource.fileUrl, filename: utf8Name });
+      if (allowJsonFallback) {
+        ok(res, { download_url: resource.fileUrl, filename: utf8Name, file_size: resource.fileSize });
+      } else {
+        res.redirect(302, resource.fileUrl);
+      }
       return;
     }
     throw notFound("File not found or corrupted.");
@@ -836,9 +983,67 @@ resourcesRouter.post("/:id/download/", async (req, res) => {
 
   await prisma.resource.update({ where: { id: resource.id }, data: { downloadsCount: { increment: 1 } } });
 
-  res.setHeader("Content-Type", resource.fileType || "application/octet-stream");
+  res.setHeader("Content-Type", contentType);
   res.setHeader("Content-Disposition", contentDisposition);
-  res.send(buffer);
+  res.setHeader("Cache-Control", "private, no-store");
+  if (contentLength && contentLength > 0) {
+    res.setHeader("Content-Length", String(contentLength));
+  }
+
+  const activeStream = stream;
+  res.on("close", () => {
+    if (!res.writableEnded) {
+      activeStream.destroy();
+    }
+  });
+  activeStream.on("error", (err) => {
+    console.error(`[resources] stream error for resource ${resource.id}:`, err);
+    if (!res.headersSent) {
+      res.status(500).json({ success: false, error: "Download stream interrupted." });
+    } else {
+      res.destroy();
+    }
+  });
+
+  activeStream.pipe(res);
+}
+
+/** Issue a short-lived signed download URL for direct native browser downloads (large files). */
+resourcesRouter.post("/:id/download-ticket/", async (req, res) => {
+  const viewerId = req.user?.id ?? null;
+  const resource = await loadVisibleResource(req, viewerId);
+  const { utf8Name } = buildDownloadFilename(resource.title, resource.fileUrl, resource.fileType);
+  const ticket = signDownloadTicket({ kind: "resource", id: resource.id, userId: viewerId });
+
+  ok(res, {
+    download_url: `/api/resources/${resource.id}/download/?ticket=${encodeURIComponent(ticket)}`,
+    filename: utf8Name,
+    file_size: resource.fileSize,
+    content_type: resource.fileType || "application/octet-stream",
+  });
+});
+
+/** Streamed GET download (accepts short-lived signed ?ticket=... or standard auth/visibility). */
+resourcesRouter.get("/:id/download/", async (req, res) => {
+  let viewerId = req.user?.id ?? null;
+  const ticketParam = typeof req.query.ticket === "string" ? req.query.ticket : "";
+  const resolvedId = await resourceIdOf(req);
+
+  if (ticketParam) {
+    const verified = verifyDownloadTicket(ticketParam);
+    if (!verified || verified.kind !== "resource" || verified.id !== resolvedId) {
+      throw forbidden("Lien de téléchargement invalide ou expiré.");
+    }
+    viewerId = verified.userId;
+  }
+
+  const resource = await loadVisibleResource(resolvedId, viewerId);
+  await streamResourceDownload(resource, res, false);
+});
+
+resourcesRouter.post("/:id/download/", async (req, res) => {
+  const resource = await loadVisibleResource(req, req.user?.id ?? null);
+  await streamResourceDownload(resource, res, true);
 });
 
 resourcesRouter.get("/:id/preview/", async (req, res) => {

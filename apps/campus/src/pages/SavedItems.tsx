@@ -1,6 +1,7 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
+import { useDownloadQueue } from "@/contexts/DownloadQueueContext";
 import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { SharedTabsList, SharedTabsTrigger } from "@/components/ui/shared-tabs";
 import { ResourceCard } from "@/components/resources/ResourceCard";
@@ -169,7 +170,16 @@ export function SavedItems() {
     const cached = queryClient.getQueryData<any[]>(["saved-resources"]);
     return cached ? mapSavedResources(cached) : [];
   });
-  const [downloadingIds, setDownloadingIds] = useState<Set<string>>(new Set());
+  const downloadQueue = useDownloadQueue();
+  const downloadingIds = useMemo(() => {
+    const set = new Set<string>();
+    for (const it of downloadQueue.items) {
+      if (it.kind === "resource" && (it.status === "queued" || it.status === "downloading")) {
+        set.add(it.targetId);
+      }
+    }
+    return set;
+  }, [downloadQueue.items]);
   const { toast } = useToast();
   const navigate = useNavigate();
 
@@ -210,17 +220,14 @@ export function SavedItems() {
     }
   }, [savedResourcesQuery.data]);
 
-  const handleDownload = async (e: React.MouseEvent, resourceId: string) => {
+  const handleDownload = (e: React.MouseEvent, resourceId: string) => {
     e.stopPropagation();
-    if (downloadingIds.has(resourceId)) return;
-    setDownloadingIds((prev) => new Set(prev).add(resourceId));
-    try {
-      await downloadResource(resourceId);
-    } catch (err: any) {
-      toast({ title: t("status.error", { defaultValue: "Erreur" }), description: err?.message || t("savedItems.toasts.downloadFailed"), variant: "destructive" });
-    } finally {
-      setDownloadingIds((prev) => { const next = new Set(prev); next.delete(resourceId); return next; });
-    }
+    const match = savedResources.find((r) => String(r.id) === String(resourceId));
+    downloadQueue.enqueueResourceDownload({
+      resourceId,
+      title: match?.title || `Ressource #${resourceId}`,
+      fileSize: match?.fileSize ?? match?.file_size ?? null,
+    });
   };
 
   const handleUnsaveResource = async (e: React.MouseEvent, resourceId: string) => {

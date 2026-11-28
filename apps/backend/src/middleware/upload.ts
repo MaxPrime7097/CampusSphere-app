@@ -33,9 +33,28 @@ export const RESOURCE_MIME_TYPES = [
   "image/webp",
   "image/gif",
   "application/pdf",
+  "application/epub+zip",
+  "application/x-mobipocket-ebook",
+  "application/vnd.amazon.ebook",
+  "application/vnd.amazon.mobi8-ebook",
+  "image/vnd.djvu",
+  "image/x-djvu",
+  "application/x-fictionbook+xml",
+  "text/xml",
+  "application/xml",
+  "application/vnd.comicbook+zip",
+  "application/x-cbz",
+  "application/vnd.comicbook-rar",
+  "application/x-cbr",
+  "application/rtf",
+  "text/rtf",
+  "application/x-tex",
+  "text/x-tex",
   "application/msword",
   "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
   "application/vnd.oasis.opendocument.text",
+  "application/vnd.oasis.opendocument.spreadsheet",
+  "application/vnd.oasis.opendocument.presentation",
   "application/vnd.ms-powerpoint",
   "application/vnd.openxmlformats-officedocument.presentationml.presentation",
   "application/vnd.ms-excel",
@@ -96,9 +115,11 @@ export function singleUpload(field: string, kind: UploadKind) {
     limits: { fileSize: MAX_SIZES[kind], files: 1 },
     fileFilter(_req, file, cb) {
       const allowed = ALLOWED[kind];
-      // Special allowance for Markdown & text files whose mime type might be blank or generic on Windows/Linux
-      const isMarkdownOrText = /\.(md|markdown|txt)$/i.test(file.originalname);
-      if (kind === "resource" && isMarkdownOrText) {
+      // Special allowance for Markdown, text & e-book/academic formats whose MIME type is often blank or generic on OS/mobile
+      const isAllowedResourceExt = /\.(md|markdown|txt|epub|mobi|prc|azw|azw3|djvu|djv|fb2|cbz|cbr|rtf|tex|odt|ods|odp)$/i.test(
+        file.originalname,
+      );
+      if (kind === "resource" && isAllowedResourceExt) {
         cb(null, true);
         return;
       }

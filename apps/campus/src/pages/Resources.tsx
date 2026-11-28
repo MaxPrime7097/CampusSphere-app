@@ -17,6 +17,7 @@ import { openVerificationModal } from "@/lib/events";
 import { Button } from "@/components/ui/button";
 import { normalizeResourceType } from "@/constants/resourceTypes";
 import { useAuth } from "@/contexts/AuthContext";
+import { useDownloadQueue } from "@/contexts/DownloadQueueContext";
 import { getVerificationAccessStatus } from "@/utils/verification";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { GridFour as LayoutGrid, List } from "@phosphor-icons/react";
@@ -76,7 +77,16 @@ export function Resources() {
   const [folderResources, setFolderResources] = useState<ResourceCardData[]>([]);
 
   // Action states
-  const [downloadingIds, setDownloadingIds] = useState<Set<string>>(new Set());
+  const downloadQueue = useDownloadQueue();
+  const downloadingIds = useMemo(() => {
+    const set = new Set<string>();
+    for (const it of downloadQueue.items) {
+      if (it.kind === "resource" && (it.status === "queued" || it.status === "downloading")) {
+        set.add(it.targetId);
+      }
+    }
+    return set;
+  }, [downloadQueue.items]);
   const [savedResources, setSavedResources] = useState<Set<string>>(new Set());
   const [resources, setResources] = useState<ResourceCardData[]>([]);
 
@@ -191,9 +201,8 @@ export function Resources() {
     }
   };
 
-  const handleDownload = async (e: React.MouseEvent, resourceId: string) => {
+  const handleDownload = (e: React.MouseEvent, resourceId: string) => {
     e.stopPropagation();
-    if (downloadingIds.has(resourceId)) return;
     if (!canPerformAction) {
       toast({
         title: t("page.toasts.uncertifiedTitle"),
@@ -208,22 +217,15 @@ export function Resources() {
       return;
     }
 
-    setDownloadingIds((prev) => new Set(prev).add(resourceId));
-    try {
-      await downloadResource(resourceId);
-      setFolderResources((prev) =>
-        prev.map((r) => (r.id === resourceId ? { ...r, downloadCount: (r.downloadCount || 0) + 1 } : r))
-      );
-      toast({ title: t("page.toasts.downloadSuccess"), description: t("page.toasts.downloadSuccessDesc") });
-    } catch (error: any) {
-      toast({ title: t("page.toasts.error"), description: error?.message || t("page.toasts.downloadError"), variant: "destructive" });
-    } finally {
-      setDownloadingIds((prev) => {
-        const next = new Set(prev);
-        next.delete(resourceId);
-        return next;
-      });
-    }
+    const match =
+      resources.find((r) => String(r.id) === String(resourceId)) ||
+      folderResources.find((r) => String(r.id) === String(resourceId));
+
+    downloadQueue.enqueueResourceDownload({
+      resourceId,
+      title: match?.title || `Ressource #${resourceId}`,
+      fileSize: (match as any)?.fileSize ?? (match as any)?.file_size ?? null,
+    });
   };
 
   const handleSave = async (e: React.MouseEvent, resourceId: string) => {
@@ -306,12 +308,14 @@ export function Resources() {
         (selectedType === "project" && (r.type === "project" || r.type === "projects")) ||
         (selectedType === "book" && (r.type === "book" || r.type === "books"));
 
-      const ext = r.fileUrl?.split(".").pop()?.toLowerCase() || "";
+      const ext = r.fileUrl?.split("?")[0]?.split(".").pop()?.toLowerCase() || "";
       const matchesFormat =
         selectedFileFormat === "all" ||
         (selectedFileFormat === "pdf" && ext === "pdf") ||
-        (selectedFileFormat === "doc" && (ext === "doc" || ext === "docx")) ||
-        (selectedFileFormat === "image" && ["jpg", "jpeg", "png", "webp"].includes(ext));
+        (selectedFileFormat === "ebook" &&
+          ["epub", "mobi", "prc", "azw", "azw3", "djvu", "djv", "fb2", "cbz", "cbr"].includes(ext)) ||
+        (selectedFileFormat === "doc" && ["doc", "docx", "odt", "rtf"].includes(ext)) ||
+        (selectedFileFormat === "image" && ["jpg", "jpeg", "png", "webp", "gif"].includes(ext));
 
       return matchesSearch && matchesType && matchesFormat;
     });
@@ -458,16 +462,11 @@ export function Resources() {
                     });
                     return;
                   }
-                  try {
-                    await downloadFolderZip(f.id, f.name);
-                    toast({ title: t("page.toasts.downloadingZip") });
-                  } catch (error: any) {
-                    toast({
-                      title: t("page.toasts.error"),
-                      description: error?.message || t("page.toasts.downloadError"),
-                      variant: "destructive",
-                    });
-                  }
+                  downloadQueue.enqueueFolderDownload({
+                    folderId: f.id,
+                    name: f.name,
+                    totalSize: (f as any)?.total_size ?? null,
+                  });
                 }}
                 onEditFolder={(f) => {
                   setEditingFolder(f);

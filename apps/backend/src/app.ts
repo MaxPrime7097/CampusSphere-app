@@ -37,7 +37,7 @@ export function createApp(): Express {
         callback(null, false);
       },
       credentials: true,
-      exposedHeaders: ["Content-Disposition", "ETag"],
+      exposedHeaders: ["Content-Disposition", "Content-Length", "ETag"],
     }),
   );
 
