@@ -15,6 +15,7 @@ export interface DownloadQueueItem {
   loadedBytes: number;
   totalBytes: number | null;
   progress: number | null; // 0 - 100, or null when indeterminate (e.g. streamed ZIP)
+  retrying?: { attempt: number; maxAttempts: number } | null;
   mode?: "stream" | "native";
   status: "queued" | "downloading" | "completed" | "error";
   error?: string;
@@ -43,7 +44,7 @@ interface DownloadQueueContextValue {
   enqueueResourceDownload: (input: EnqueueResourceDownloadInput) => void;
   enqueueFolderDownload: (input: EnqueueFolderDownloadInput) => void;
   cancelItem: (id: string) => void;
-  retryItem: (id: string) => void;
+  retryItem: (id: string, options?: { forceNative?: boolean }) => void;
   removeItem: (id: string) => void;
   clearCompleted: () => void;
   isDownloadingResource: (resourceId: string | number) => boolean;
@@ -219,7 +220,10 @@ export function DownloadQueueProvider({ children }: { children: React.ReactNode 
     [cancelItem],
   );
 
-  const retryItem = useCallback((id: string) => {
+  const retryItem = useCallback((id: string, options?: { forceNative?: boolean }) => {
+    if (options?.forceNative) {
+      forceNativeIdsRef.current.add(id);
+    }
     setItems((prev) =>
       prev.map((item) =>
         item.id === id
@@ -228,6 +232,7 @@ export function DownloadQueueProvider({ children }: { children: React.ReactNode 
               status: "queued",
               loadedBytes: 0,
               progress: item.totalBytes ? 0 : null,
+              retrying: null,
               error: undefined,
             }
           : item,
@@ -266,7 +271,12 @@ export function DownloadQueueProvider({ children }: { children: React.ReactNode 
         ),
       );
 
-      const onProgress = (info: { loaded: number; total: number | null; percent: number | null }) => {
+      const onProgress = (info: {
+        loaded: number;
+        total: number | null;
+        percent: number | null;
+        retrying?: { attempt: number; maxAttempts: number } | null;
+      }) => {
         setItems((prev) =>
           prev.map((it) =>
             it.id === itemId
@@ -275,6 +285,7 @@ export function DownloadQueueProvider({ children }: { children: React.ReactNode 
                   loadedBytes: info.loaded,
                   totalBytes: info.total ?? it.totalBytes,
                   progress: info.percent,
+                  retrying: info.retrying ?? null,
                 }
               : it,
           ),
@@ -307,13 +318,14 @@ export function DownloadQueueProvider({ children }: { children: React.ReactNode 
           forceNativeIdsRef.current.delete(itemId);
 
           setItems((prev) =>
-            prev.map((it) =>
+            prev.map((it): DownloadQueueItem =>
               it.id === itemId
                 ? {
                     ...it,
                     status: "completed",
                     mode: res.mode,
                     progress: 100,
+                    retrying: null,
                     title: it.title || res.filename,
                   }
                 : it,
@@ -331,8 +343,8 @@ export function DownloadQueueProvider({ children }: { children: React.ReactNode 
 
           const errorMessage = err?.message || "Erreur de téléchargement";
           setItems((prev) =>
-            prev.map((it) =>
-              it.id === itemId ? { ...it, status: "error", error: errorMessage } : it,
+            prev.map((it): DownloadQueueItem =>
+              it.id === itemId ? { ...it, status: "error", retrying: null, error: errorMessage } : it,
             ),
           );
 

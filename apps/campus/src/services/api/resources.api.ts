@@ -36,12 +36,15 @@ function extractFilenameFromDisposition(disposition: string | null, fallback: st
   return fallback;
 }
 
-export const NATIVE_DOWNLOAD_THRESHOLD_BYTES = 80 * 1024 * 1024; // 80 Mo
+export const NATIVE_DOWNLOAD_THRESHOLD_BYTES = 30 * 1024 * 1024; // 30 Mo (direct S3 presigned native download above this)
+
+const MAX_STREAM_RESUME_ATTEMPTS = 4;
 
 export interface DownloadProgressInfo {
   loaded: number;
   total: number | null;
   percent: number | null;
+  retrying?: { attempt: number; maxAttempts: number } | null;
 }
 
 export interface DownloadOptions {
@@ -50,6 +53,45 @@ export interface DownloadOptions {
   onProgress?: (info: DownloadProgressInfo) => void;
   knownSize?: number | null;
   forceNative?: boolean;
+}
+
+function isAbortError(err: unknown): boolean {
+  return Boolean(err && typeof err === "object" && (err as any).name === "AbortError");
+}
+
+function isTransientNetworkError(err: unknown): boolean {
+  if (isAbortError(err)) return false;
+  if (err instanceof TypeError) return true;
+  const msg = String((err as any)?.message || "").toLowerCase();
+  return /network|failed to fetch|load failed|connection|reset|chunked|premature|incomplete|socket|timeout|502|503|504/.test(
+    msg,
+  );
+}
+
+function sleepWithAbort(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(new DOMException("Aborted", "AbortError"));
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      signal?.removeEventListener("abort", onAbort);
+      resolve();
+    }, ms);
+    const onAbort = () => {
+      window.clearTimeout(timer);
+      reject(new DOMException("Aborted", "AbortError"));
+    };
+    signal?.addEventListener("abort", onAbort, { once: true });
+  });
+}
+
+function parseTotalFromContentRange(header: string | null): number | null {
+  if (!header) return null;
+  const match = header.match(/\/(\d+)$/);
+  if (!match) return null;
+  const n = Number(match[1]);
+  return Number.isFinite(n) && n > 0 ? n : null;
 }
 
 export function triggerBlobDownload(blob: Blob, filename: string): void {
@@ -143,15 +185,18 @@ export async function downloadUrlAsFile(url: string, filename: string): Promise<
 
 async function fetchWithAuthRefresh(
   url: string,
-  options: { method?: string; token?: string; signal?: AbortSignal } = {},
+  options: { method?: string; token?: string; signal?: AbortSignal; headers?: Record<string, string> } = {},
 ): Promise<Response> {
-  const { method = "GET", token, signal } = options;
+  const { method = "GET", token, signal, headers: extraHeaders } = options;
   const effectiveToken = token || getAccessToken();
 
   const doFetch = (bearer?: string) =>
     fetch(url, {
       method,
-      headers: bearer ? { Authorization: `Bearer ${bearer}` } : {},
+      headers: {
+        ...(extraHeaders ?? {}),
+        ...(bearer ? { Authorization: `Bearer ${bearer}` } : {}),
+      },
       credentials: "include",
       signal,
     });
@@ -272,26 +317,47 @@ export async function downloadFolderZip(
   }
 
   const url = `${API_BASE_URL.replace(/\/$/, "")}/api/resources/folders/${id}/download/`;
-  const response = await fetchWithAuthRefresh(url, { method: "GET", token, signal: options.signal });
-  if (!response.ok) {
-    const contentType = (response.headers.get("content-type") || "").toLowerCase();
-    if (contentType.includes("application/json")) {
-      const errJson = await response.json().catch((): null => null);
-      throw new Error(
-        errJson?.detail || errJson?.error || errJson?.message || `Erreur lors du téléchargement: ${response.status}`
-      );
+  try {
+    const response = await fetchWithAuthRefresh(url, { method: "GET", token, signal: options.signal });
+    if (!response.ok) {
+      const contentType = (response.headers.get("content-type") || "").toLowerCase();
+      if (contentType.includes("application/json")) {
+        const errJson = await response.json().catch((): null => null);
+        throw new Error(
+          errJson?.detail || errJson?.error || errJson?.message || `Erreur lors du téléchargement: ${response.status}`
+        );
+      }
+      throw new Error(`Erreur lors du téléchargement: ${response.status}`);
     }
-    throw new Error(`Erreur lors du téléchargement: ${response.status}`);
+    const blob = await readResponseAsBlobWithProgress(response, options.onProgress, knownSize || null);
+    const filename = extractFilenameFromDisposition(
+      response.headers.get("content-disposition"),
+      `${name}.zip`
+    );
+    if (options.triggerDownload !== false) {
+      triggerBlobDownload(blob, filename);
+    }
+    return { filename, mode: "stream" };
+  } catch (err) {
+    if (isAbortError(err)) throw err;
+    // If streaming ZIP dropped due to a network reset, fall back to native browser download
+    if (isTransientNetworkError(err) && options.triggerDownload !== false && typeof window !== "undefined") {
+      try {
+        const ticket = await requestFolderDownloadTicket(id, token);
+        triggerNativeUrlDownload(ticket.downloadUrl, ticket.filename || `${name}.zip`);
+        options.onProgress?.({
+          loaded: ticket.fileSize || knownSize,
+          total: ticket.fileSize || knownSize || null,
+          percent: 100,
+          retrying: null,
+        });
+        return { filename: ticket.filename || `${name}.zip`, mode: "native" };
+      } catch {
+        throw new Error("Connexion réseau interrompue pendant le téléchargement du dossier. Vérifiez votre connexion puis réessayez.");
+      }
+    }
+    throw err;
   }
-  const blob = await readResponseAsBlobWithProgress(response, options.onProgress, knownSize || null);
-  const filename = extractFilenameFromDisposition(
-    response.headers.get("content-disposition"),
-    `${name}.zip`
-  );
-  if (options.triggerDownload !== false) {
-    triggerBlobDownload(blob, filename);
-  }
-  return { filename, mode: "stream" };
 }
 
 export async function addResourceToFolder(
@@ -467,8 +533,9 @@ export async function downloadResource(
 ): Promise<{ blob: Blob; filename: string; mode: "stream" | "native" }> {
   const knownSize = options.knownSize ?? 0;
 
-  // Hybrid Option C: very large files (> 80 Mo) immediately hand off to native browser download
-  // so mobile/desktop RAM is untouched and download survives tab close.
+  // Hybrid Option C: larger files (>= 30 Mo) or explicit native mode immediately hand off
+  // to native browser download -> 302 redirect to direct S3 presigned URL (zero proxy bottleneck,
+  // zero RAM spike, native browser pause/resume on unstable connections).
   if (
     options.triggerDownload !== false &&
     typeof window !== "undefined" &&
@@ -476,75 +543,237 @@ export async function downloadResource(
   ) {
     const ticket = await requestResourceDownloadTicket(id, token);
     triggerNativeUrlDownload(ticket.downloadUrl, ticket.filename);
-    options.onProgress?.({ loaded: ticket.fileSize || knownSize, total: ticket.fileSize || knownSize || null, percent: 100 });
+    options.onProgress?.({
+      loaded: ticket.fileSize || knownSize,
+      total: ticket.fileSize || knownSize || null,
+      percent: 100,
+      retrying: null,
+    });
     notifyResourceDownloaded(id);
     return { blob: new Blob(), filename: ticket.filename, mode: "native" };
   }
 
   const url = `${API_BASE_URL.replace(/\/$/, "")}/api/resources/${id}/download/`;
-  const internalController = !options.signal ? new AbortController() : null;
-  const effectiveSignal = options.signal ?? internalController?.signal;
-  const response = await fetchWithAuthRefresh(url, { method: "POST", token, signal: effectiveSignal });
-  const contentType = (response.headers.get("content-type") || "").toLowerCase();
+  const effectiveSignal = options.signal;
 
-  if (!response.ok) {
-    if (contentType.includes("application/json")) {
-      const errJson = await response.json().catch((): null => null);
-      throw new Error(errJson?.detail || errJson?.error || errJson?.message || `Request failed: ${response.status}`);
+  const chunks: Uint8Array<ArrayBuffer>[] = [];
+  let loaded = 0;
+  let total: number | null = knownSize > 0 ? knownSize : null;
+  let supportsRanges = false;
+  let filename = `resource-${id}`;
+  let mimeType = "application/octet-stream";
+  let lastError: unknown = null;
+
+  for (let attempt = 0; attempt <= MAX_STREAM_RESUME_ATTEMPTS; attempt++) {
+    if (effectiveSignal?.aborted) {
+      throw new DOMException("Aborted", "AbortError");
     }
 
-    const text = await response.text().catch((): string => "");
-    throw new Error(text || `Request failed: ${response.status}`);
-  }
+    if (attempt > 0) {
+      const percent = total ? Math.min(99, Math.round((loaded / total) * 100)) : null;
+      options.onProgress?.({
+        loaded,
+        total,
+        percent,
+        retrying: { attempt, maxAttempts: MAX_STREAM_RESUME_ATTEMPTS },
+      });
+      const backoffMs = Math.min(6_000, 1_000 * 2 ** (attempt - 1));
+      await sleepWithAbort(backoffMs, effectiveSignal);
+    }
 
-  // Handle JSON fallback when backend cannot proxy an external storage URL directly
-  if (contentType.includes("application/json")) {
-    const json = await response.json().catch((): null => null);
-    const payload = unwrapItem<any>(json) ?? json;
-    const fallbackUrl = payload?.download_url ?? payload?.downloadUrl ?? payload?.file_url ?? payload?.fileUrl;
-    const fallbackName = payload?.filename || `resource-${id}`;
-    if (fallbackUrl) {
+    try {
+      const requestHeaders: Record<string, string> = {};
+      if (loaded > 0 && supportsRanges) {
+        requestHeaders.Range = `bytes=${loaded}-`;
+      }
+
+      const response = await fetchWithAuthRefresh(url, {
+        method: "GET",
+        token,
+        signal: effectiveSignal,
+        headers: requestHeaders,
+      });
+
+      // 416 means we already downloaded up to or past the end of the file
+      if (response.status === 416 && loaded > 0) {
+        break;
+      }
+
+      const contentType = (response.headers.get("content-type") || "").toLowerCase();
+
+      if (!response.ok && response.status !== 206) {
+        if (response.status >= 500 && attempt < MAX_STREAM_RESUME_ATTEMPTS) {
+          lastError = new Error(`Erreur serveur temporaire (${response.status})`);
+          continue;
+        }
+        if (contentType.includes("application/json")) {
+          const errJson = await response.json().catch((): null => null);
+          throw new Error(
+            errJson?.detail || errJson?.error || errJson?.message || `Request failed: ${response.status}`
+          );
+        }
+        const text = await response.text().catch((): string => "");
+        throw new Error(text || `Request failed: ${response.status}`);
+      }
+
+      // Handle JSON fallback when backend cannot proxy an external storage URL directly
+      if (contentType.includes("application/json")) {
+        const json = await response.json().catch((): null => null);
+        const payload = unwrapItem<any>(json) ?? json;
+        const fallbackUrl = payload?.download_url ?? payload?.downloadUrl ?? payload?.file_url ?? payload?.fileUrl;
+        const fallbackName = payload?.filename || filename;
+        if (fallbackUrl) {
+          if (options.triggerDownload !== false && typeof window !== "undefined") {
+            await downloadUrlAsFile(fallbackUrl, fallbackName);
+          }
+          notifyResourceDownloaded(id);
+          return { blob: new Blob(), filename: fallbackName, mode: "native" };
+        }
+      }
+
+      const acceptRangesHeader = (response.headers.get("accept-ranges") || "").toLowerCase();
+      if (acceptRangesHeader.includes("bytes") || response.status === 206) {
+        supportsRanges = true;
+      }
+
+      const contentRangeTotal = parseTotalFromContentRange(response.headers.get("content-range"));
+      const headerLen = Number(response.headers.get("content-length") || 0);
+      if (response.status === 206 && contentRangeTotal) {
+        total = contentRangeTotal;
+      } else if (response.status === 200 && Number.isFinite(headerLen) && headerLen > 0) {
+        total = headerLen;
+      }
+
+      // If we asked for a Range resume but server responded 200 (full body), reset accumulated chunks cleanly
+      if (loaded > 0 && response.status === 200) {
+        chunks.length = 0;
+        loaded = 0;
+      }
+
+      // If server-reported total size exceeds threshold (when knownSize wasn't passed),
+      // cancel the in-memory stream early and hand off to direct S3 native browser download!
+      if (
+        loaded === 0 &&
+        options.triggerDownload !== false &&
+        typeof window !== "undefined" &&
+        total !== null &&
+        total >= NATIVE_DOWNLOAD_THRESHOLD_BYTES
+      ) {
+        try {
+          await response.body?.cancel();
+        } catch {
+          // ignore stream cancel errors
+        }
+        const ticket = await requestResourceDownloadTicket(id, token);
+        triggerNativeUrlDownload(ticket.downloadUrl, ticket.filename);
+        options.onProgress?.({ loaded: total, total, percent: 100, retrying: null });
+        notifyResourceDownloaded(id);
+        return { blob: new Blob(), filename: ticket.filename, mode: "native" };
+      }
+
+      filename = extractFilenameFromDisposition(response.headers.get("content-disposition"), filename);
+      if (contentType) {
+        mimeType = response.headers.get("content-type") || mimeType;
+      }
+
+      if (!response.body) {
+        const blob = await response.blob();
+        options.onProgress?.({ loaded: blob.size, total: total ?? blob.size, percent: 100, retrying: null });
+        if (options.triggerDownload !== false && typeof window !== "undefined") {
+          triggerBlobDownload(blob, filename);
+        }
+        notifyResourceDownloaded(id);
+        return { blob, filename, mode: "stream" };
+      }
+
+      const reader = response.body.getReader();
+      let lastEmit = 0;
+
+      // Clear retrying badge as soon as connection is re-established
+      options.onProgress?.({
+        loaded,
+        total,
+        percent: total ? Math.min(99, Math.round((loaded / total) * 100)) : null,
+        retrying: null,
+      });
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        if (value) {
+          chunks.push(value as Uint8Array<ArrayBuffer>);
+          loaded += value.byteLength;
+          const now = Date.now();
+          if (now - lastEmit >= 120) {
+            lastEmit = now;
+            const percent = total ? Math.min(99, Math.round((loaded / total) * 100)) : null;
+            options.onProgress?.({ loaded, total, percent, retrying: null });
+          }
+        }
+      }
+
+      // Detect silent premature EOF (proxy closed stream before Content-Length bytes arrived)
+      if (total !== null && loaded < total) {
+        if (supportsRanges && attempt < MAX_STREAM_RESUME_ATTEMPTS) {
+          lastError = new Error("Connexion interrompue avant la fin du fichier.");
+          continue;
+        }
+        throw new Error("Connexion interrompue avant la fin du fichier.");
+      }
+
+      // Transfer complete!
+      options.onProgress?.({ loaded, total: total ?? loaded, percent: 100, retrying: null });
+      const blob = new Blob(chunks, { type: mimeType });
       if (options.triggerDownload !== false && typeof window !== "undefined") {
-        await downloadUrlAsFile(fallbackUrl, fallbackName);
+        triggerBlobDownload(blob, filename);
       }
       notifyResourceDownloaded(id);
-      return { blob: new Blob(), filename: fallbackName, mode: "native" };
+      return { blob, filename, mode: "stream" };
+    } catch (err) {
+      if (isAbortError(err)) throw err;
+      lastError = err;
+
+      if (isTransientNetworkError(err) && attempt < MAX_STREAM_RESUME_ATTEMPTS) {
+        continue;
+      }
+
+      // All streaming retries failed due to a network reset/instability:
+      // gracefully hand off to direct S3 native browser download so Chrome/Safari handles resume!
+      if (isTransientNetworkError(err) && options.triggerDownload !== false && typeof window !== "undefined") {
+        try {
+          const ticket = await requestResourceDownloadTicket(id, token);
+          triggerNativeUrlDownload(ticket.downloadUrl, ticket.filename);
+          options.onProgress?.({
+            loaded: ticket.fileSize || total || loaded,
+            total: ticket.fileSize || total || null,
+            percent: 100,
+            retrying: null,
+          });
+          notifyResourceDownloaded(id);
+          return { blob: new Blob(), filename: ticket.filename, mode: "native" };
+        } catch {
+          throw new Error("Connexion réseau instable ou coupée. Vérifiez votre connexion internet puis réessayez.");
+        }
+      }
+
+      throw err;
     }
   }
 
-  // If the server-reported Content-Length exceeds 80 Mo (when knownSize wasn't passed),
-  // cancel the in-memory stream early and switch to a native browser download!
-  const headerLen = Number(response.headers.get("content-length") || 0);
-  if (
-    options.triggerDownload !== false &&
-    typeof window !== "undefined" &&
-    Number.isFinite(headerLen) &&
-    headerLen >= NATIVE_DOWNLOAD_THRESHOLD_BYTES
-  ) {
-    try {
-      await response.body?.cancel();
-    } catch {
-      // ignore stream cancel errors
+  // Fallback if loop exited via 416 with all bytes collected
+  if (loaded > 0 && chunks.length > 0) {
+    options.onProgress?.({ loaded, total: total ?? loaded, percent: 100, retrying: null });
+    const blob = new Blob(chunks, { type: mimeType });
+    if (options.triggerDownload !== false && typeof window !== "undefined") {
+      triggerBlobDownload(blob, filename);
     }
-    const ticket = await requestResourceDownloadTicket(id, token);
-    triggerNativeUrlDownload(ticket.downloadUrl, ticket.filename);
-    options.onProgress?.({ loaded: headerLen, total: headerLen, percent: 100 });
     notifyResourceDownloaded(id);
-    return { blob: new Blob(), filename: ticket.filename, mode: "native" };
+    return { blob, filename, mode: "stream" };
   }
 
-  const filename = extractFilenameFromDisposition(
-    response.headers.get("content-disposition"),
-    `resource-${id}`
-  );
-  const blob = await readResponseAsBlobWithProgress(response, options.onProgress, knownSize || null);
-
-  if (options.triggerDownload !== false && typeof window !== "undefined") {
-    triggerBlobDownload(blob, filename);
-  }
-
-  notifyResourceDownloaded(id);
-  return { blob, filename, mode: "stream" };
+  throw lastError instanceof Error
+    ? lastError
+    : new Error("Connexion réseau interrompue pendant le téléchargement.");
 }
 
 export async function getResourcePreviewUrl(id: number | string, token?: string) {
