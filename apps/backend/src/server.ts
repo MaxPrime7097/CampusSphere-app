@@ -34,6 +34,13 @@ const server = app.listen(env.port, () => {
   }
 });
 
+// Tune HTTP timeouts for EC2 reverse proxies (Nginx/ALB/Cloudflare) and long-running file transfers.
+// Node's default keepAliveTimeout (5s) is shorter than upstream proxy keep-alive (60s),
+// which causes sporadic net::ERR_CONNECTION_RESET / 502 errors under load or slow networks.
+server.keepAliveTimeout = 65_000;
+server.headersTimeout = 66_000;
+server.requestTimeout = 0;
+
 // Realtime chat shares the HTTP listener, so Render needs no extra port or service.
 attachWebSockets(server);
 
