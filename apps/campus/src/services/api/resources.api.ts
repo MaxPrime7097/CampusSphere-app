@@ -835,12 +835,12 @@ export async function trackResourceShare(
 export async function impactRateResource(
   id: number | string,
   value: number | null,
-  previous?: number | null,
+  _previous?: number | null,
   token?: string
 ) {
   const response = await apiFetch<any>(`api/resources/${id}/impact-rate/`, {
     method: "POST",
-    body: { value, previous },
+    body: { value },
     token: token || getAccessToken(),
   });
   return unwrapItem<{ impactScore: number; userImpactRating: number | null }>(response);

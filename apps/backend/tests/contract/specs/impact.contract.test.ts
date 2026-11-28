@@ -140,4 +140,88 @@ describe("post impact rating", () => {
     const data = res.body?.data ?? res.body;
     expect(data.impact_score).toBe(8);
   });
+
+  it("rejects self-rating a post", async () => {
+    const author = await createUser();
+    const post = await createPost(author);
+
+    const res = await request(`api/posts/${post.id}/impact-rate/`, {
+      method: "POST",
+      token: author.token,
+      body: { value: 5 },
+    });
+    expect(res.status).toBe(400);
+  });
+
+  it("never produces a negative score on concurrent or repeated removal", async () => {
+    const author = await createUser();
+    const rater = await createUser();
+    const post = await createPost(author);
+
+    await request(`api/posts/${post.id}/impact-rate/`, {
+      method: "POST",
+      token: rater.token,
+      body: { value: 5 },
+    });
+
+    await Promise.all([
+      request(`api/posts/${post.id}/impact-rate/`, {
+        method: "POST",
+        token: rater.token,
+        body: { value: null },
+      }),
+      request(`api/posts/${post.id}/impact-rate/`, {
+        method: "POST",
+        token: rater.token,
+        body: { value: null },
+      }),
+    ]);
+
+    const postRes = await request(`api/posts/${post.id}/`, { token: author.token });
+    const postData = postRes.body?.data ?? postRes.body;
+    expect(postData.impact_score).toBe(0);
+    expect(await impactScore(author)).toBeGreaterThanOrEqual(0);
+  });
+});
+
+describe("resource impact rating", () => {
+  it("persists per-user ratings server-side and ignores forged client previous values", async () => {
+    const author = await createUser();
+    const rater = await createUser();
+    const resource = await createResource(author);
+
+    const before = await impactScore(author);
+
+    // Forged removal with previous=5 when user never rated must NOT subtract points
+    const forged = await request(`api/resources/${resource.id}/impact-rate/`, {
+      method: "POST",
+      token: rater.token,
+      body: { value: null, previous: 5 },
+    });
+    expect(forged.status).toBe(200);
+    expect(await impactScore(author)).toBe(before);
+
+    // Legitimate rating +4 then update to +2
+    await request(`api/resources/${resource.id}/impact-rate/`, {
+      method: "POST",
+      token: rater.token,
+      body: { value: 4 },
+    });
+    expect(await impactScore(author)).toBe(before + 4);
+
+    await request(`api/resources/${resource.id}/impact-rate/`, {
+      method: "POST",
+      token: rater.token,
+      body: { value: 2 },
+    });
+    expect(await impactScore(author)).toBe(before + 2);
+
+    // Reject self-rating
+    const selfRes = await request(`api/resources/${resource.id}/impact-rate/`, {
+      method: "POST",
+      token: author.token,
+      body: { value: 5 },
+    });
+    expect(selfRes.status).toBe(400);
+  });
 });

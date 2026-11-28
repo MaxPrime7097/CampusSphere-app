@@ -2,6 +2,7 @@ import { CreatePost } from "@/components/feed/CreatePost";
 import { PostCard } from "@/components/feed/PostCard";
 import { FriendSuggestions } from "@/components/feed/FriendSuggestions";
 import { ResourceFeedCard } from "@/components/feed/ResourceFeedCard";
+import { EventFeedCard } from "@/components/feed/EventFeedCard";
 import { FeedSidebar } from "@/components/layout/FeedSidebar";
 import { WelcomeTeamModal } from "@/components/onboarding/WelcomeTeamModal";
 import { FeedVerificationBanner } from "@/components/feed/FeedVerificationBanner";
@@ -11,6 +12,7 @@ import { useTranslation } from "react-i18next";
 import { cn } from "@/lib/utils";
 import { useState, useEffect, useMemo, Suspense, lazy } from "react";
 import { listPosts, listSpheres, listResources } from "@/services/api";
+import { getEvents } from "@/services/eventService";
 import { Button } from "@/components/ui/button";
 import { House as HomeIcon, ArrowClockwise as RefreshCw, Spinner as Loader2 } from "@phosphor-icons/react";
 import { useToast } from "@/hooks/use-toast";
@@ -25,13 +27,14 @@ const VerificationModal = lazy(() =>
   }))
 );
 import { useQuery } from "@tanstack/react-query";
-import type { PostCardData, Sphere } from "@/types";
-import type { Resource } from "@/types";
+import type { PostCardData, Sphere, Resource } from "@/types";
+import type { Event as CampusEvent } from "@/types/events.types";
 
 // ─── Feed item union type ────────────────────────────────────────────────────
 type FeedPost = { kind: "post"; data: PostCardData; date: string };
 type FeedResource = { kind: "resource"; data: Resource; date: string };
-type FeedItem = FeedPost | FeedResource;
+type FeedEvent = { kind: "event"; data: CampusEvent; date: string };
+type FeedItem = FeedPost | FeedResource | FeedEvent;
 
 export function Home() {
   const { t } = useTranslation("feed");
@@ -75,13 +78,22 @@ export function Home() {
     refetchOnMount: false,
   });
 
+  const eventsQuery = useQuery({
+    queryKey: ["home", "upcoming-events"],
+    queryFn: () => getEvents({ upcoming: true, sort: "recent", limit: 6 }).catch((): CampusEvent[] => []),
+    staleTime: 5 * 60 * 1000,
+    gcTime: 15 * 60 * 1000,
+    refetchOnWindowFocus: false,
+    refetchOnMount: false,
+  });
+
   useEffect(() => {
     if (Array.isArray(postsQuery.data)) {
       setPosts(postsQuery.data);
     }
   }, [postsQuery.data]);
 
-  // ─── Merge posts + resources sorted by date ──────────────────────────────
+  // ─── Merge posts + resources + upcoming events sorted by publication date ─
   const feedItems = useMemo<FeedItem[]>(() => {
     const postItems: FeedPost[] = posts.map((p) => ({
       kind: "post",
@@ -95,12 +107,18 @@ export function Home() {
       date: r.createdAt || "",
     }));
 
-    return [...postItems, ...resourceItems].sort((a, b) => {
+    const eventItems: FeedEvent[] = ((eventsQuery.data as CampusEvent[]) || []).map((e) => ({
+      kind: "event",
+      data: e,
+      date: e.createdAt || (e as any).created_at || e.startDate || "",
+    }));
+
+    return [...postItems, ...resourceItems, ...eventItems].sort((a, b) => {
       if (!a.date) return 1;
       if (!b.date) return -1;
       return new Date(b.date).getTime() - new Date(a.date).getTime();
     });
-  }, [posts, resourcesQuery.data]);
+  }, [posts, resourcesQuery.data, eventsQuery.data]);
 
   const loadError = postsQuery.error
     ? (postsQuery.error as any)?.message || t("home.loadError")
@@ -121,7 +139,7 @@ export function Home() {
     setIsLoading(true);
 
     try {
-      await Promise.all([fetchPosts(), resourcesQuery.refetch()]);
+      await Promise.all([fetchPosts(), resourcesQuery.refetch(), eventsQuery.refetch()]);
       setLastRefresh(new Date());
 
       toast({
@@ -205,13 +223,15 @@ export function Home() {
               ) : (
                 feedItems.map((item) => (
                   <div
-                    key={item.kind === "post" ? `post-${item.data.id}` : `resource-${item.data.id}`}
+                    key={`${item.kind}-${item.data.id}`}
                     className="campus-animate-fade-in"
                   >
                     {item.kind === "post" ? (
                       <PostCard post={item.data} />
-                    ) : (
+                    ) : item.kind === "resource" ? (
                       <ResourceFeedCard resource={item.data} />
+                    ) : (
+                      <EventFeedCard event={item.data} />
                     )}
                   </div>
                 ))

@@ -20,7 +20,7 @@ import { ok, created, list, paginate, paginationParams } from "../lib/envelope.j
 import { badRequest, conflict, forbidden, notFound } from "../lib/errors.js";
 import { resolveSphereId } from "../lib/sphereLookup.js";
 import { currentUser, requireAuth } from "../middleware/auth.js";
-import { applyImpactEvent } from "../services/impact.js";
+import { adjustResourceImpact, applyImpactDelta, applyImpactEvent } from "../services/impact.js";
 import { keyFromUrl, storage } from "../services/storage.js";
 import { parseJsonField, singleUpload } from "../middleware/upload.js";
 import { friendIds, resourcesVisibleTo } from "../lib/visibility.js";
@@ -140,11 +140,21 @@ async function loadVisibleResource(idOrReq: number | Request, viewerId: number |
 }
 
 async function savedIds(resourceIds: number[], userId: number): Promise<Set<number>> {
+  if (resourceIds.length === 0) return new Set();
   const rows = await prisma.resourceSave.findMany({
     where: { resourceId: { in: resourceIds }, userId },
     select: { resourceId: true },
   });
   return new Set(rows.map((r) => r.resourceId));
+}
+
+async function userResourceRatings(resourceIds: number[], userId: number): Promise<Map<number, number>> {
+  if (resourceIds.length === 0) return new Map();
+  const rows = await prisma.resourceImpactRating.findMany({
+    where: { resourceId: { in: resourceIds }, userId },
+    select: { resourceId: true, value: true },
+  });
+  return new Map(rows.map((r) => [r.resourceId, r.value]));
 }
 
 async function resourceIdOf(req: Request): Promise<number> {
@@ -262,14 +272,20 @@ resourcesRouter.get("/folders/:folderId/", requireAuth, async (req, res) => {
   for (const it of items) resourcesMap.set(it.resource.id, it.resource);
 
   const resources = Array.from(resourcesMap.values());
-  const saved = await savedIds(resources.map((r) => r.id), me.id);
+  const resourceIds = resources.map((r) => r.id);
+  const [saved, ratings] = await Promise.all([
+    savedIds(resourceIds, me.id),
+    userResourceRatings(resourceIds, me.id),
+  ]);
   const totalBytes = resources.reduce((acc, r) => acc + (r.fileSize || 0), 0);
 
   ok(res, {
     ...serializeFolder(folder, me.id),
     total_size: totalBytes,
     resource_count: resources.length,
-    resources: resources.map((r) => serializeResource(r, { viewerId: me.id, isSaved: saved.has(r.id) })),
+    resources: resources.map((r) =>
+      serializeResource(r, { viewerId: me.id, isSaved: saved.has(r.id), userImpactRating: ratings.get(r.id) ?? null }),
+    ),
   });
 });
 
@@ -592,9 +608,17 @@ resourcesRouter.get("/saved/", requireAuth, httpCache({ namespace: "resources", 
     }),
   ]);
 
+  const ratings = await userResourceRatings(saves.map((s) => s.resource.id), me.id);
+
   list(
     res,
-    saves.map((s) => serializeResource(s.resource, { viewerId: me.id, isSaved: true })),
+    saves.map((s) =>
+      serializeResource(s.resource, {
+        viewerId: me.id,
+        isSaved: true,
+        userImpactRating: ratings.get(s.resource.id) ?? null,
+      }),
+    ),
     paginate(total, page, pageSize),
   );
 });
@@ -612,11 +636,21 @@ resourcesRouter.get("/user/:userId/", requireAuth, async (req, res) => {
     prisma.resource.count({ where }),
     prisma.resource.findMany({ where, include: resourceInclude, skip, take: pageSize, orderBy: { createdAt: "desc" } }),
   ]);
-  const saved = await savedIds(resources.map((r) => r.id), me.id);
+  const resourceIds = resources.map((r) => r.id);
+  const [saved, ratings] = await Promise.all([
+    savedIds(resourceIds, me.id),
+    userResourceRatings(resourceIds, me.id),
+  ]);
 
   list(
     res,
-    resources.map((r) => serializeResource(r, { viewerId: me.id, isSaved: saved.has(r.id) })),
+    resources.map((r) =>
+      serializeResource(r, {
+        viewerId: me.id,
+        isSaved: saved.has(r.id),
+        userImpactRating: ratings.get(r.id) ?? null,
+      }),
+    ),
     paginate(total, page, pageSize),
   );
 });
@@ -678,11 +712,21 @@ resourcesRouter.get("/", httpCache({ namespace: "resources", ttlSeconds: 60 }), 
     prisma.resource.count({ where }),
     prisma.resource.findMany({ where, include: resourceInclude, skip, take: pageSize, orderBy: { createdAt: "desc" } }),
   ]);
-  const saved = viewerId !== null ? await savedIds(resources.map((r) => r.id), viewerId) : new Set<number>();
+  const resourceIds = resources.map((r) => r.id);
+  const [saved, ratings] =
+    viewerId !== null
+      ? await Promise.all([savedIds(resourceIds, viewerId), userResourceRatings(resourceIds, viewerId)])
+      : [new Set<number>(), new Map<number, number>()];
 
   list(
     res,
-    resources.map((r) => serializeResource(r, { viewerId, isSaved: saved.has(r.id) })),
+    resources.map((r) =>
+      serializeResource(r, {
+        viewerId,
+        isSaved: saved.has(r.id),
+        userImpactRating: ratings.get(r.id) ?? null,
+      }),
+    ),
     paginate(total, page, pageSize),
   );
 });
@@ -765,8 +809,18 @@ resourcesRouter.get("/:id/", httpCache({ namespace: "resources", ttlSeconds: 60 
     }
   }
 
-  const saved = viewerId !== null ? await savedIds([resource.id], viewerId) : new Set<number>();
-  ok(res, serializeResource(resource, { viewerId, isSaved: saved.has(resource.id) }));
+  const [saved, ratings] =
+    viewerId !== null
+      ? await Promise.all([savedIds([resource.id], viewerId), userResourceRatings([resource.id], viewerId)])
+      : [new Set<number>(), new Map<number, number>()];
+  ok(
+    res,
+    serializeResource(resource, {
+      viewerId,
+      isSaved: saved.has(resource.id),
+      userImpactRating: ratings.get(resource.id) ?? null,
+    }),
+  );
 });
 
 const updateSchema = z.object({
@@ -1253,38 +1307,55 @@ resourcesRouter.post("/:id/share/", async (req, res) => {
 
 const resourceImpactRateSchema = z.object({
   value: z.number().int().min(1).max(5).nullable(),
+  // Accepted for backwards-compatibility with cached clients, but never trusted.
   previous: z.number().int().min(1).max(5).nullable().optional(),
 });
 
 resourcesRouter.post("/:id/impact-rate/", requireAuth, async (req, res) => {
   const me = currentUser(req);
   const resource = await loadVisibleResource(req, me.id);
-  const { value, previous } = resourceImpactRateSchema.parse(req.body ?? {});
-
-  const prevVal = previous ?? 0;
-  const currVal = value ?? 0;
-  const delta = currVal - prevVal;
-
-  if (delta !== 0) {
-    await prisma.$transaction([
-      prisma.resource.update({
-        where: { id: resource.id },
-        data: { impactScore: { increment: delta } },
-      }),
-      prisma.user.update({
-        where: { id: resource.authorId },
-        data: { impactScore: { increment: delta } },
-      }),
-    ]);
+  if (resource.authorId === me.id) {
+    throw badRequest("Vous ne pouvez pas noter votre propre ressource.");
   }
+  const { value } = resourceImpactRateSchema.parse(req.body ?? {});
 
-  const fresh = await prisma.resource.findUniqueOrThrow({
-    where: { id: resource.id },
-    select: { impactScore: true },
-  });
+  const freshScore = await prisma.$transaction(
+    async (tx) => {
+      await tx.$executeRaw`SELECT id FROM "resources" WHERE "id" = ${resource.id} FOR UPDATE`;
+
+      const existing = await tx.resourceImpactRating.findUnique({
+        where: { resourceId_userId: { resourceId: resource.id, userId: me.id } },
+      });
+      const prevVal = existing?.value ?? 0;
+      const currVal = value ?? 0;
+      const delta = currVal - prevVal;
+
+      if (value === null) {
+        if (existing) await tx.resourceImpactRating.delete({ where: { id: existing.id } });
+      } else {
+        await tx.resourceImpactRating.upsert({
+          where: { resourceId_userId: { resourceId: resource.id, userId: me.id } },
+          create: { resourceId: resource.id, userId: me.id, value },
+          update: { value },
+        });
+      }
+
+      if (delta !== 0) {
+        await adjustResourceImpact(resource.id, delta, tx);
+        await applyImpactDelta(resource.authorId, delta, tx);
+      }
+
+      const fresh = await tx.resource.findUniqueOrThrow({
+        where: { id: resource.id },
+        select: { impactScore: true },
+      });
+      return fresh.impactScore;
+    },
+    { timeout: 15_000 },
+  );
 
   ok(res, {
-    impactScore: Math.max(0, fresh.impactScore),
+    impactScore: Math.max(0, freshScore),
     userImpactRating: value,
     message: value === null ? "Impact rating removed" : "Impact rating saved",
   });

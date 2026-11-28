@@ -34,6 +34,7 @@ export interface Resource {
   downloadCount: number;
   viewCount: number;
   impactScore: number;
+  userImpactRating?: number | null;
   author: UserProfile | null;
   authorId: string | number | null;
   authorName: string;

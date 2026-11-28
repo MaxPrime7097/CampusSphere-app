@@ -33,6 +33,7 @@ export type SerializableResource = Resource & {
 export interface ResourceViewerContext {
   viewerId: number | null;
   isSaved?: boolean;
+  userImpactRating?: number | null;
 }
 
 export function serializeResource(resource: SerializableResource, ctx: ResourceViewerContext): Record<string, unknown> {
@@ -70,7 +71,8 @@ export function serializeResource(resource: SerializableResource, ctx: ResourceV
     folder_id: resource.folderId,
     folder_info: resource.folder ? { id: resource.folder.id, name: resource.folder.name } : null,
     tags: resource.tags,
-    impact_score: resource.impactScore,
+    impact_score: Math.max(0, resource.impactScore),
+    user_impact_rating: ctx.userImpactRating ?? null,
     download_count: resource.downloadsCount,
     view_count: resource.viewsCount,
     saves_count: resource.savesCount,

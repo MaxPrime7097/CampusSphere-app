@@ -16,6 +16,7 @@ import { getCampusStatus } from "./services/api";
 import { UploadQueueProvider } from "./contexts/UploadQueueContext";
 import { DownloadQueueProvider } from "./contexts/DownloadQueueContext";
 import { UploadProgressDock } from "./components/upload/UploadProgressDock";
+import { AppUpdatePrompt } from "./components/shared/AppUpdatePrompt";
 
 // Lazy loaded pages
 const Landing = lazy(() => import("./pages/public/Landing").then(m => ({ default: m.Landing })));
@@ -540,6 +541,7 @@ const App = (): React.ReactElement => (
         </BrowserRouter>
         <SpeedInsights />
         <UploadProgressDock />
+        <AppUpdatePrompt />
       </TooltipProvider>
       </DownloadQueueProvider>
       </UploadQueueProvider>
