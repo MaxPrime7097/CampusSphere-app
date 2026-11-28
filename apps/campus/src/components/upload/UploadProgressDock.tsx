@@ -203,8 +203,17 @@ export function UploadProgressDock() {
                           <span className="font-mono">{sizeSummary}</span>
                           <span>·</span>
                           {item.status === "downloading" && (
-                            <span className="text-primary font-medium">
-                              {item.progress !== null ? `${item.progress}%` : "En cours..."}
+                            <span
+                              className={cn(
+                                "font-medium",
+                                item.retrying ? "text-amber-500" : "text-primary",
+                              )}
+                            >
+                              {item.retrying
+                                ? `Reconnexion (${item.retrying.attempt}/${item.retrying.maxAttempts})...`
+                                : item.progress !== null
+                                ? `${item.progress}%`
+                                : "En cours..."}
                             </span>
                           )}
                           {item.status === "queued" && <span>En attente...</span>}
@@ -246,15 +255,26 @@ export function UploadProgressDock() {
 
                       <div className="flex items-center gap-0.5 shrink-0 self-center">
                         {item.status === "error" && (
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            onClick={() => downloads.retryItem(item.id)}
-                            className="h-6 w-6 text-primary hover:bg-primary/10 rounded-md"
-                            title="Réessayer"
-                          >
-                            <ArrowClockwise className="h-3.5 w-3.5" />
-                          </Button>
+                          <>
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              onClick={() => downloads.retryItem(item.id, { forceNative: true })}
+                              className="h-6 w-6 text-emerald-500 hover:bg-emerald-500/10 rounded-md"
+                              title="Téléchargement direct (navigateur)"
+                            >
+                              <ArrowSquareOut className="h-3.5 w-3.5" />
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              onClick={() => downloads.retryItem(item.id)}
+                              className="h-6 w-6 text-primary hover:bg-primary/10 rounded-md"
+                              title="Réessayer"
+                            >
+                              <ArrowClockwise className="h-3.5 w-3.5" />
+                            </Button>
+                          </>
                         )}
                         <Button
                           variant="ghost"

@@ -442,6 +442,9 @@ resourcesRouter.post("/folders/:folderId/download-ticket/", requireAuth, async (
 
 /** Download all resources in folder as a streamed ZIP file (up to 1 GB). */
 resourcesRouter.get("/folders/:folderId/download/", async (req, res) => {
+  req.setTimeout(0);
+  res.setTimeout(0);
+
   const folderId = folderIdOf(req);
   let viewerId = req.user?.id ?? null;
 
@@ -920,45 +923,94 @@ function buildDownloadFilename(title: string, fileUrl?: string | null, fileType?
 
 // ── Interactions ────────────────────────────────────────────────────────────
 
+function parseByteRange(rangeHeader?: string): { start: number; end?: number } | undefined {
+  if (!rangeHeader) return undefined;
+  const match = rangeHeader.trim().match(/^bytes=(\d+)-(\d*)$/i);
+  if (!match) return undefined;
+  const start = Number(match[1]);
+  const end = match[2] ? Number(match[2]) : undefined;
+  if (!Number.isFinite(start) || start < 0) return undefined;
+  if (end !== undefined && (!Number.isFinite(end) || end < start)) return undefined;
+  return { start, end };
+}
+
 async function streamResourceDownload(
   resource: Awaited<ReturnType<typeof loadVisibleResource>>,
+  req: Request,
   res: Response,
   allowJsonFallback: boolean,
 ): Promise<void> {
+  req.setTimeout(0);
+  res.setTimeout(0);
+
   const { utf8Name, contentDisposition } = buildDownloadFilename(
     resource.title,
     resource.fileUrl,
     resource.fileType,
   );
 
+  const range = parseByteRange(typeof req.headers.range === "string" ? req.headers.range : undefined);
   const key = resource.storageKey ?? keyFromUrl(resource.fileUrl);
   let stream: Readable | null = null;
-  let contentLength: number | undefined = resource.fileSize > 0 ? resource.fileSize : undefined;
+  let contentLength: number | undefined = !range && resource.fileSize > 0 ? resource.fileSize : undefined;
+  let contentRange: string | undefined;
+  let acceptRanges = false;
   let contentType = resource.fileType || "application/octet-stream";
 
   if (key) {
     try {
-      const streamed = await storage.getStream(key);
+      const streamed = await storage.getStream(key, range);
       stream = streamed.stream;
-      if (typeof streamed.contentLength === "number" && streamed.contentLength > 0) {
+      if (typeof streamed.contentLength === "number" && streamed.contentLength >= 0) {
         contentLength = streamed.contentLength;
+      }
+      if (streamed.contentRange) {
+        contentRange = streamed.contentRange;
+      }
+      if (streamed.acceptRanges) {
+        acceptRanges = true;
       }
       if (streamed.contentType) {
         contentType = streamed.contentType;
       }
-    } catch {
+    } catch (err: any) {
+      if (err?.code === "RANGE_NOT_SATISFIABLE" || err?.$metadata?.httpStatusCode === 416) {
+        const total = err?.totalSize ?? resource.fileSize;
+        if (total > 0) {
+          res.setHeader("Content-Range", `bytes */${total}`);
+        }
+        res.status(416).end();
+        return;
+      }
       stream = null;
     }
   }
 
   if (!stream && resource.fileUrl && (resource.fileUrl.startsWith("http://") || resource.fileUrl.startsWith("https://"))) {
     try {
-      const resp = await fetch(resource.fileUrl);
-      if (resp.ok && resp.body) {
+      const upstreamHeaders: Record<string, string> = {};
+      if (range) {
+        upstreamHeaders.Range = `bytes=${range.start}-${range.end ?? ""}`;
+      }
+      const resp = await fetch(resource.fileUrl, { headers: upstreamHeaders });
+      if (resp.status === 416) {
+        const cr = resp.headers.get("content-range");
+        if (cr) res.setHeader("Content-Range", cr);
+        res.status(416).end();
+        return;
+      }
+      if ((resp.ok || resp.status === 206) && resp.body) {
         stream = Readable.fromWeb(resp.body as any);
         const headerLen = Number(resp.headers.get("content-length") || 0);
         if (Number.isFinite(headerLen) && headerLen > 0) {
           contentLength = headerLen;
+        }
+        const upstreamRange = resp.headers.get("content-range");
+        if (upstreamRange) {
+          contentRange = upstreamRange;
+        }
+        if ((resp.headers.get("accept-ranges") || "").toLowerCase().includes("bytes") || resp.status === 206) {
+          acceptRanges = true;
         }
         const headerType = resp.headers.get("content-type");
         if (headerType) contentType = headerType;
@@ -970,7 +1022,9 @@ async function streamResourceDownload(
 
   if (!stream) {
     if (resource.fileUrl && (resource.fileUrl.startsWith("http://") || resource.fileUrl.startsWith("https://"))) {
-      await prisma.resource.update({ where: { id: resource.id }, data: { downloadsCount: { increment: 1 } } });
+      if (!range || range.start === 0) {
+        await prisma.resource.update({ where: { id: resource.id }, data: { downloadsCount: { increment: 1 } } });
+      }
       if (allowJsonFallback) {
         ok(res, { download_url: resource.fileUrl, filename: utf8Name, file_size: resource.fileSize });
       } else {
@@ -981,12 +1035,22 @@ async function streamResourceDownload(
     throw notFound("File not found or corrupted.");
   }
 
-  await prisma.resource.update({ where: { id: resource.id }, data: { downloadsCount: { increment: 1 } } });
+  if (!range || range.start === 0) {
+    await prisma.resource.update({ where: { id: resource.id }, data: { downloadsCount: { increment: 1 } } });
+  }
 
+  const isPartial = Boolean(range && contentRange);
+  res.status(isPartial ? 206 : 200);
   res.setHeader("Content-Type", contentType);
   res.setHeader("Content-Disposition", contentDisposition);
   res.setHeader("Cache-Control", "private, no-store");
-  if (contentLength && contentLength > 0) {
+  if (acceptRanges || isPartial) {
+    res.setHeader("Accept-Ranges", "bytes");
+  }
+  if (isPartial && contentRange) {
+    res.setHeader("Content-Range", contentRange);
+  }
+  if (contentLength !== undefined && contentLength >= 0) {
     res.setHeader("Content-Length", String(contentLength));
   }
 
@@ -1000,7 +1064,7 @@ async function streamResourceDownload(
     console.error(`[resources] stream error for resource ${resource.id}:`, err);
     if (!res.headersSent) {
       res.status(500).json({ success: false, error: "Download stream interrupted." });
-    } else {
+    } else if (!res.destroyed) {
       res.destroy();
     }
   });
@@ -1038,12 +1102,42 @@ resourcesRouter.get("/:id/download/", async (req, res) => {
   }
 
   const resource = await loadVisibleResource(resolvedId, viewerId);
-  await streamResourceDownload(resource, res, false);
+
+  // Native browser download via signed ticket: redirect straight to a presigned S3 GET URL
+  // so 0 bytes pass through the Node/Render proxy (faster, supports native pause/resume & avoids resets).
+  const key = resource.storageKey ?? keyFromUrl(resource.fileUrl);
+  if (ticketParam && !req.headers.authorization && key && storage.getPresignedDownloadUrl) {
+    try {
+      const { contentDisposition } = buildDownloadFilename(
+        resource.title,
+        resource.fileUrl,
+        resource.fileType,
+      );
+      const presignedUrl = await storage.getPresignedDownloadUrl(key, {
+        contentDisposition,
+        contentType: resource.fileType || "application/octet-stream",
+        expiresInSeconds: 600,
+      });
+      if (presignedUrl) {
+        const range = parseByteRange(typeof req.headers.range === "string" ? req.headers.range : undefined);
+        if (!range || range.start === 0) {
+          await prisma.resource.update({ where: { id: resource.id }, data: { downloadsCount: { increment: 1 } } });
+        }
+        res.setHeader("Cache-Control", "private, no-store");
+        res.redirect(302, presignedUrl);
+        return;
+      }
+    } catch (err) {
+      console.warn(`[resources] presigned download URL fallback to proxy for resource ${resource.id}:`, err);
+    }
+  }
+
+  await streamResourceDownload(resource, req, res, false);
 });
 
 resourcesRouter.post("/:id/download/", async (req, res) => {
   const resource = await loadVisibleResource(req, req.user?.id ?? null);
-  await streamResourceDownload(resource, res, true);
+  await streamResourceDownload(resource, req, res, true);
 });
 
 resourcesRouter.get("/:id/preview/", async (req, res) => {
