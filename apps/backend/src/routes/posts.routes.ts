@@ -21,7 +21,7 @@ import { ok, created, list, paginate, paginationParams } from "../lib/envelope.j
 import { badRequest, forbidden, notFound } from "../lib/errors.js";
 import { resolveSphereId } from "../lib/sphereLookup.js";
 import { currentUser, requireAuth } from "../middleware/auth.js";
-import { adjustPostImpact, applyImpactDelta, applyImpactEvent } from "../services/impact.js";
+import { applyImpactDelta, applyImpactEvent, recomputePostImpact } from "../services/impact.js";
 import { createNotification } from "../services/notifications.js";
 import { resolveMentionedUsers } from "../lib/mentions.js";
 import { postsVisibleTo } from "../lib/visibility.js";
@@ -582,23 +582,24 @@ const impactRateSchema = z.object({ value: z.number().int().min(1).max(5).nullab
 postsRouter.post("/:id/impact-rate/", requireAuth, async (req, res) => {
   const me = currentUser(req);
   const post = await loadVisiblePost(postIdOf(req), me.id);
+  if (post.authorId === me.id) {
+    throw badRequest("Vous ne pouvez pas noter votre propre publication.");
+  }
   const { value } = impactRateSchema.parse(req.body ?? {});
 
-  const existing = await prisma.postImpactRating.findUnique({
-    where: { postId_userId: { postId: post.id, userId: me.id } },
-  });
-  const previous = existing?.value ?? 0;
-
-  // The author's score moves by the delta, so re-rating replaces rather than
-  // stacks and removing a rating subtracts it.
-  const delta = (value ?? 0) - previous;
-
-  // Three statements, no reads: the post's score is the sum of its ratings, so it
-  // moves by the same delta as the author's. An earlier version re-aggregated
-  // inside the transaction and blew Prisma's 5s interactive-transaction timeout on
-  // a remote database, failing the write intermittently.
-  await prisma.$transaction(
+  // Lock the post row and read the existing rating INSIDE the transaction so
+  // concurrent requests (e.g. rapid double-taps) cannot apply the same negative
+  // delta twice, and recompute post.impactScore from the authoritative sum.
+  const nextPostScore = await prisma.$transaction(
     async (tx) => {
+      await tx.$executeRaw`SELECT id FROM "posts" WHERE "id" = ${post.id} FOR UPDATE`;
+
+      const existing = await tx.postImpactRating.findUnique({
+        where: { postId_userId: { postId: post.id, userId: me.id } },
+      });
+      const previous = existing?.value ?? 0;
+      const delta = (value ?? 0) - previous;
+
       if (value === null) {
         if (existing) await tx.postImpactRating.delete({ where: { id: existing.id } });
       } else {
@@ -608,16 +609,17 @@ postsRouter.post("/:id/impact-rate/", requireAuth, async (req, res) => {
           update: { value },
         });
       }
-      await applyImpactDelta(post.authorId, delta, tx);
-      await adjustPostImpact(post.id, delta, tx);
+
+      if (delta !== 0) {
+        await applyImpactDelta(post.authorId, delta, tx);
+      }
+      return recomputePostImpact(post.id, tx);
     },
-    // Headroom for latency spikes; the work itself is three fast statements.
     { timeout: 15_000 },
   );
 
-  const fresh = await prisma.post.findUniqueOrThrow({ where: { id: post.id }, select: { impactScore: true } });
   ok(res, {
-    impactScore: fresh.impactScore,
+    impactScore: Math.max(0, nextPostScore),
     userImpactRating: value,
     message: value === null ? "Impact rating removed" : "Impact rating saved",
   });

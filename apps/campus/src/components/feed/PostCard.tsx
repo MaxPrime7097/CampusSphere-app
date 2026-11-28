@@ -53,8 +53,10 @@ export function PostCard({ post, onToggleSave }: PostCardProps) {
   const [isLiked, setIsLiked] = useState(Boolean(post.isLiked));
   const [isSaved, setIsSaved] = useState(Boolean(post.isSaved));
   const [likesCount, setLikesCount] = useState(post.likes);
-  const [impactScore, setImpactScore] = useState(Number(post.impactScore || 0));
+  const [impactScore, setImpactScore] = useState(Math.max(0, Number(post.impactScore || 0)));
   const [userImpactRating, setUserImpactRating] = useState<number | null>(post.userImpactRating ?? null);
+  const [isRating, setIsRating] = useState(false);
+  const isRatingRef = useRef(false);
   const [commentsOpen, setCommentsOpen] = useState(false);
   const [showShareDialog, setShowShareDialog] = useState(false);
   const [showReportDialog, setShowReportDialog] = useState(false);
@@ -107,7 +109,7 @@ export function PostCard({ post, onToggleSave }: PostCardProps) {
     setIsLiked(Boolean(post.isLiked));
     setIsSaved(Boolean(post.isSaved));
     setLikesCount(post.likes);
-    setImpactScore(Number(post.impactScore || 0));
+    setImpactScore(Math.max(0, Number(post.impactScore || 0)));
     setUserImpactRating(post.userImpactRating ?? null);
     setContent(post.content);
     setEditingContent(post.content);
@@ -198,8 +200,27 @@ export function PostCard({ post, onToggleSave }: PostCardProps) {
     });
   };
 
+  const isOwnPost = Boolean(
+    post.canEdit ||
+      (currentUser?.username &&
+        post.author?.username &&
+        currentUser.username.toLowerCase() === post.author.username.toLowerCase())
+  );
+
   const handleImpactRate = async (value: number | null) => {
     requireAuth(async () => {
+      if (isRatingRef.current) return;
+      if (isOwnPost) {
+        toast({
+          title: t("postCard.toasts.selfRateTitle", { defaultValue: "Action impossible" }),
+          description: t("postCard.toasts.selfRateDesc", {
+            defaultValue: "Vous ne pouvez pas noter votre propre publication.",
+          }),
+          duration: 2500,
+        });
+        return;
+      }
+
       // Explication pedagogique lors du premier clic
       const hasSeenExplanation = localStorage.getItem("impact_explanation_shown");
       if (!hasSeenExplanation) {
@@ -211,6 +232,9 @@ export function PostCard({ post, onToggleSave }: PostCardProps) {
         localStorage.setItem("impact_explanation_shown", "true");
       }
 
+      isRatingRef.current = true;
+      setIsRating(true);
+
       // Optimistic update for instant feedback
       const prevScore = impactScore;
       const prevRating = userImpactRating;
@@ -220,7 +244,7 @@ export function PostCard({ post, onToggleSave }: PostCardProps) {
 
       try {
         const response = await impactRatePost(post.id, value);
-        const nextImpactScore = Number(response?.data?.impactScore ?? (prevScore + delta));
+        const nextImpactScore = Math.max(0, Number(response?.data?.impactScore ?? (prevScore + delta)));
         const nextUserImpactRating = response?.data?.userImpactRating ?? value;
 
         setImpactScore(nextImpactScore);
@@ -235,6 +259,9 @@ export function PostCard({ post, onToggleSave }: PostCardProps) {
           variant: "destructive",
           duration: 2000,
         });
+      } finally {
+        isRatingRef.current = false;
+        setIsRating(false);
       }
     });
   };
@@ -262,6 +289,7 @@ export function PostCard({ post, onToggleSave }: PostCardProps) {
   };
 
   const handleMouseEnterImpact = () => {
+    if (isOwnPost || isRatingRef.current) return;
     hoverTimerRef.current = setTimeout(() => {
       setShowRatingPicker(true);
     }, 450);
@@ -754,6 +782,7 @@ export function PostCard({ post, onToggleSave }: PostCardProps) {
                 <Button
                   variant="ghost"
                   type="button"
+                  disabled={isRating}
                   onTouchStart={handleTouchStartImpact}
                   onTouchEnd={handleTouchEndImpact}
                   onTouchMove={handleTouchMoveImpact}

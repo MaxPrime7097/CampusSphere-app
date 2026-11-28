@@ -137,7 +137,7 @@ export function serializeUser(
     profile_visibility: user.profileVisibility.toLowerCase(),
     post_visibility: user.postVisibility.toLowerCase(),
     data_export_requested_at: iso(user.dataExportRequestedAt),
-    impact_score: user.impactScore,
+    impact_score: Math.max(0, user.impactScore),
     current_mood: user.currentMood,
     skills: user.skills,
     interests: user.interests,
@@ -198,7 +198,7 @@ export function serializeUserSummary(
     university: user.university,
     faculty: user.faculty,
     study_year: user.studyYear,
-    impact_score: user.impactScore,
+    impact_score: Math.max(0, user.impactScore),
     is_verified: user.isVerified,
     role: (user.role || "student").toLowerCase(),
     partner_profile: user.partnerProfile

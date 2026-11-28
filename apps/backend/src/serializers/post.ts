@@ -72,7 +72,7 @@ export function serializePost(post: SerializablePost, ctx: PostViewerContext): R
     is_pinned: post.isPinned,
     likes_count: post.likesCount,
     comments_count: post.commentsCount,
-    impact_score: post.impactScore,
+    impact_score: Math.max(0, post.impactScore),
     is_liked: ctx.isLiked ?? false,
     is_saved: ctx.isSaved ?? false,
     can_edit: viewerId !== null && post.authorId === viewerId,

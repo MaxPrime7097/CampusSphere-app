@@ -82,7 +82,8 @@ function mapResourceDetail(data: any) {
     fileName: data.fileName || data.file_name || "",
     mimeType:
       data.mimeType || data.mime_type || data.contentType || data.content_type || "",
-    impactScore: data.impactScore || data.impact_score || 0,
+    impactScore: Math.max(0, Number(data.impactScore ?? data.impact_score ?? 0)),
+    userImpactRating: data.userImpactRating ?? data.user_impact_rating ?? null,
     tags: data.tags || [],
     relatedCourse: normalizeSubject(data.subject),
   };
@@ -233,7 +234,8 @@ export function ResourceDetail() {
         fileName: data.fileName || data.file_name || "",
         mimeType:
           data.mimeType || data.mime_type || data.contentType || data.content_type || "",
-        impactScore: data.impactScore || data.impact_score || 0,
+        impactScore: Math.max(0, Number(data.impactScore ?? data.impact_score ?? 0)),
+    userImpactRating: data.userImpactRating ?? data.user_impact_rating ?? null,
         tags: data.tags || [],
         relatedCourse: normalizeSubject(data.subject),
       };

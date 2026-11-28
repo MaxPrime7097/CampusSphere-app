@@ -16,7 +16,7 @@ import { renderMentionText } from "@/lib/mentions";
 import { cn } from "@/lib/utils";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/contexts/AuthContext";
-import { getStoredResourceRating, getStoredResourceImpactScore, setStoredResourceRating } from "@/lib/resourceImpact";
+import { setStoredResourceRating } from "@/lib/resourceImpact";
 import { getAccessToken } from "@/services/api/client";
 import {
   getTypeLabel,
@@ -48,6 +48,7 @@ interface ResourceHeaderProps {
       views: number;
     };
     impactScore: number;
+    userImpactRating?: number | null;
     canEdit?: boolean;
     canDelete?: boolean;
   };
@@ -95,8 +96,10 @@ export function ResourceHeader({
   const [isFolderModalOpen, setIsFolderModalOpen] = useState(false);
 
   // Option A Rating state
-  const [impactScore, setImpactScore] = useState(Number(resource.impactScore || 0));
-  const [userImpactRating, setUserImpactRating] = useState<number | null>(null);
+  const [impactScore, setImpactScore] = useState(Math.max(0, Number(resource.impactScore || 0)));
+  const [userImpactRating, setUserImpactRating] = useState<number | null>(resource.userImpactRating ?? null);
+  const [isRating, setIsRating] = useState(false);
+  const isRatingRef = useRef(false);
   const [showRatingPicker, setShowRatingPicker] = useState(false);
   const longPressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const hoverTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -105,28 +108,19 @@ export function ResourceHeader({
   const pickerRef = useRef<HTMLDivElement | null>(null);
 
   const canonicalId = String(resource.id);
+  const isOwnResource = Boolean(resource.canEdit);
 
   useEffect(() => {
-    setImpactScore(Number(resource.impactScore || 0));
-  }, [resource.impactScore]);
+    setImpactScore(Math.max(0, Number(resource.impactScore || 0)));
+    setUserImpactRating(resource.userImpactRating ?? null);
+  }, [resource.id, resource.impactScore, resource.userImpactRating]);
 
   useEffect(() => {
-    const storedRating = getStoredResourceRating(canonicalId);
-    const storedScore = getStoredResourceImpactScore(canonicalId);
-    if (storedRating !== null) {
-      setUserImpactRating(storedRating);
-    }
-    if (storedScore !== null) {
-      setImpactScore(storedScore);
-    } else if (storedRating !== null) {
-      setImpactScore((prev) => Math.max(prev, storedRating));
-    }
-
     const handler = (e: any) => {
       if (e.detail?.resourceId === canonicalId) {
         setUserImpactRating(e.detail.value ?? null);
         if (typeof e.detail.impactScore === "number") {
-          setImpactScore(e.detail.impactScore);
+          setImpactScore(Math.max(0, e.detail.impactScore));
         }
       }
     };
@@ -163,6 +157,18 @@ export function ResourceHeader({
       toast({ title: t("feedCard.toasts.loginRequired"), description: t("feedCard.toasts.loginToVote"), duration: 2000 });
       return;
     }
+    if (isRatingRef.current) return;
+    if (isOwnResource) {
+      toast({
+        title: t("feedCard.toasts.error"),
+        description: "Vous ne pouvez pas noter votre propre ressource.",
+        duration: 2500,
+      });
+      return;
+    }
+
+    isRatingRef.current = true;
+    setIsRating(true);
 
     const prevScore = impactScore;
     const prevRating = userImpactRating;
@@ -173,7 +179,6 @@ export function ResourceHeader({
 
     setImpactScore(optimisticScore);
     setUserImpactRating(value);
-    setStoredResourceRating(canonicalId, value, optimisticScore);
 
     toast({
       title: value === null ? t("feedCard.toasts.voteRemoved") : t("feedCard.toasts.impactVoted", { value }),
@@ -181,8 +186,8 @@ export function ResourceHeader({
     });
 
     try {
-      const response = await impactRateResource(canonicalId, value, prevRating);
-      const nextScore = response?.impactScore ?? optimisticScore;
+      const response = await impactRateResource(canonicalId, value);
+      const nextScore = Math.max(0, Number(response?.impactScore ?? optimisticScore));
       const nextRating = response?.userImpactRating ?? value;
 
       setImpactScore(nextScore);
@@ -191,13 +196,15 @@ export function ResourceHeader({
     } catch (error: any) {
       setImpactScore(prevScore);
       setUserImpactRating(prevRating);
-      setStoredResourceRating(canonicalId, prevRating, prevScore);
       toast({
         title: t("feedCard.toasts.error"),
         description: error?.message || t("feedCard.toasts.voteFailed"),
         variant: "destructive",
         duration: 2000,
       });
+    } finally {
+      isRatingRef.current = false;
+      setIsRating(false);
     }
   };
 
@@ -233,6 +240,7 @@ export function ResourceHeader({
   };
 
   const handleMouseEnterImpact = () => {
+    if (isOwnResource || isRatingRef.current) return;
     if (leaveTimerRef.current) {
       clearTimeout(leaveTimerRef.current);
       leaveTimerRef.current = null;
@@ -380,6 +388,7 @@ export function ResourceHeader({
 
             <button
               type="button"
+              disabled={isRating}
               onTouchStart={handleTouchStartImpact}
               onTouchEnd={handleTouchEndImpact}
               onTouchMove={handleTouchMoveImpact}

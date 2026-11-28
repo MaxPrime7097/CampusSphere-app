@@ -337,6 +337,7 @@ model User {
   resourceFolders     ResourceFolder[]
   resourceSaves       ResourceSave[]
   resourceViews       ResourceView[]
+  resourceImpactRatings ResourceImpactRating[]
   resourceReports     ResourceReport[]
   resourceShareEvents ResourceShareEvent[]
   tasksCreated        Task[]                    @relation("TaskCreator")
@@ -734,11 +735,12 @@ model Resource {
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 
-  author         User                 @relation(fields: [authorId], references: [id], onDelete: Cascade)
-  folder         ResourceFolder?      @relation(fields: [folderId], references: [id], onDelete: SetNull)
+  author         User                   @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  folder         ResourceFolder?        @relation(fields: [folderId], references: [id], onDelete: SetNull)
   folderItems    ResourceFolderItem[]
   saves          ResourceSave[]
   views          ResourceView[]
+  impactRatings  ResourceImpactRating[]
   reports        ResourceReport[]
   shareEvents    ResourceShareEvent[]
   studySessions  StudySession[]
@@ -774,6 +776,21 @@ model ResourceView {
 
   @@unique([resourceId, userId])
   @@map("resource_views")
+}
+
+model ResourceImpactRating {
+  id         Int      @id @default(autoincrement())
+  resourceId Int      @map("resource_id")
+  userId     Int      @map("user_id")
+  /// 1–5, enforced at the API layer.
+  value      Int
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  resource Resource @relation(fields: [resourceId], references: [id], onDelete: Cascade)
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([resourceId, userId])
+  @@map("resource_impact_ratings")
 }
 
 model ResourceReport {
