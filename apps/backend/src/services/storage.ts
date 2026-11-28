@@ -14,9 +14,17 @@
  */
 
 import { createHash, randomUUID } from "node:crypto";
-import { mkdir, readFile, unlink, writeFile } from "node:fs/promises";
+import { createReadStream } from "node:fs";
+import { mkdir, readFile, stat, unlink, writeFile } from "node:fs/promises";
+import { Readable } from "node:stream";
 import path from "node:path";
 import { env } from "../config/env.js";
+
+export interface StreamedObject {
+  stream: Readable;
+  contentLength?: number;
+  contentType?: string;
+}
 
 export interface StoredObject {
   /** Storage key — the stable identifier. Persist this, not the URL. */
@@ -38,6 +46,7 @@ export interface PutObjectInput {
 interface StorageDriver {
   put(input: PutObjectInput): Promise<StoredObject>;
   get(key: string): Promise<Buffer>;
+  getStream(key: string): Promise<StreamedObject>;
   delete(key: string): Promise<void>;
   urlFor(key: string): string;
 }
@@ -72,6 +81,14 @@ const localDriver: StorageDriver = {
   },
   async get(key) {
     return readFile(localPathFor(key));
+  },
+  async getStream(key) {
+    const target = localPathFor(key);
+    const info = await stat(target);
+    return {
+      stream: createReadStream(target),
+      contentLength: info.size,
+    };
   },
   async delete(key) {
     await unlink(localPathFor(key)).catch(() => undefined);
@@ -119,6 +136,28 @@ function createS3Driver(): StorageDriver {
       const bytes = await result.Body?.transformToByteArray();
       if (!bytes) throw new Error(`Object has no body: ${key}`);
       return Buffer.from(bytes);
+    },
+    async getStream(key) {
+      const { sdk, client } = await clientPromise;
+      const result = await client.send(new sdk.GetObjectCommand({ Bucket: env.storage.bucket, Key: key }));
+      const body = result.Body;
+      if (!body) throw new Error(`Object has no body: ${key}`);
+
+      let stream: Readable;
+      if (body instanceof Readable) {
+        stream = body;
+      } else if (typeof (body as any).transformToWebStream === "function") {
+        stream = Readable.fromWeb((body as any).transformToWebStream());
+      } else {
+        const bytes = await body.transformToByteArray();
+        stream = Readable.from(Buffer.from(bytes));
+      }
+
+      return {
+        stream,
+        contentLength: typeof result.ContentLength === "number" ? result.ContentLength : undefined,
+        contentType: result.ContentType || undefined,
+      };
     },
     async delete(key) {
       const { sdk, client } = await clientPromise;
