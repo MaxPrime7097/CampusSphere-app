@@ -8,6 +8,7 @@ import Login from './pages/Login';
 import Register from './pages/Register';
 import Dashboard from './pages/Dashboard';
 import { SidebarLayout } from './components/layout/SidebarLayout';
+import { AppUpdatePrompt } from './components/AppUpdatePrompt';
 
 const GuestResult = lazy(() => import('./pages/GuestResult'));
 const SessionDetail = lazy(() => import('./pages/SessionDetail'));
@@ -132,6 +133,7 @@ export default function App() {
         <meta name="twitter:image" content="https://sphera.campussphere.app/sphera_preview.webp" />
       </Helmet>
       <SSOCatcher />
+      <AppUpdatePrompt />
       <main className="flex-1">
         <Suspense fallback={<RouteLoader />}>
         <Routes>

@@ -1,5 +1,6 @@
-import { defineConfig } from "vite";
+import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react-swc";
+import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
 import { VitePWA } from "vite-plugin-pwa";
@@ -7,8 +8,30 @@ import { prerenderPublicPagesPlugin } from "./src/utils/prerenderPlugin";
 
 // https://vitejs.dev/config/
 const currentDir = path.dirname(fileURLToPath(import.meta.url));
+const appBuildId =
+  process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 12) ||
+  process.env.GITHUB_SHA?.slice(0, 12) ||
+  String(Date.now());
+
+function emitVersionJsonPlugin(buildId: string): Plugin {
+  return {
+    name: "emit-version-json",
+    closeBundle() {
+      const distDir = path.resolve(currentDir, "dist");
+      if (!fs.existsSync(distDir)) return;
+      fs.writeFileSync(
+        path.join(distDir, "version.json"),
+        JSON.stringify({ buildId, builtAt: new Date().toISOString() }),
+        "utf-8",
+      );
+    },
+  };
+}
 
 export default defineConfig(({ mode }) => ({
+  define: {
+    __APP_BUILD_ID__: JSON.stringify(appBuildId),
+  },
   server: {
     host: "::",
     port: 8080,
@@ -66,10 +89,13 @@ export default defineConfig(({ mode }) => ({
   plugins: [
     react(),
     !process.env.VITEST && prerenderPublicPagesPlugin(),
+    !process.env.VITEST && emitVersionJsonPlugin(appBuildId),
     VitePWA({
-      registerType: "autoUpdate",
+      registerType: "prompt",
       workbox: {
         maximumFileSizeToCacheInBytes: 4000000, // 4MB
+        cleanupOutdatedCaches: true,
+        navigateFallbackDenylist: [/^\/version\.json$/],
       },
       includeAssets: ["favicon.ico", "apple-touch-icon.png", "favicon.svg"],
       manifest: {

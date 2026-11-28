@@ -327,8 +327,31 @@ function prerenderBlogsPlugin(): Plugin {
   };
 }
 
+const appBuildId =
+  process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 12) ||
+  process.env.GITHUB_SHA?.slice(0, 12) ||
+  String(Date.now());
+
+function emitVersionJsonPlugin(buildId: string): Plugin {
+  return {
+    name: 'emit-version-json',
+    closeBundle() {
+      const distDir = path.resolve(__dirname, 'dist');
+      if (!fs.existsSync(distDir)) return;
+      fs.writeFileSync(
+        path.join(distDir, 'version.json'),
+        JSON.stringify({ buildId, builtAt: new Date().toISOString() }),
+        'utf-8',
+      );
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [react(), prerenderBlogsPlugin()],
+  define: {
+    __APP_BUILD_ID__: JSON.stringify(appBuildId),
+  },
+  plugins: [react(), prerenderBlogsPlugin(), emitVersionJsonPlugin(appBuildId)],
   resolve: {
     alias: {
       '@': path.resolve(__dirname, './src'),
