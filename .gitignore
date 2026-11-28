@@ -53,5 +53,6 @@ backend/media/
 *.swo
 *~
 
+portfolio/
 test-mantle.ts
 campussphere-key.pem
