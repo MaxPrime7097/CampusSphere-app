@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useRegisterSW } from "virtual:pwa-register/react";
 import { ArrowClockwise, X } from "@phosphor-icons/react";
 import { Button } from "@/components/ui/button";
 
@@ -11,6 +10,7 @@ const CURRENT_BUILD_ID = typeof __APP_BUILD_ID__ !== "undefined" ? __APP_BUILD_I
 
 export function AppUpdatePrompt() {
   const { t } = useTranslation("feed");
+  const [swNeedRefresh, setSwNeedRefresh] = useState(false);
   const [versionUpdateAvailable, setVersionUpdateAvailable] = useState(false);
   const [dismissedKey, setDismissedKey] = useState<string | null>(null);
   const [latestBuildId, setLatestBuildId] = useState<string>(CURRENT_BUILD_ID);
@@ -18,21 +18,7 @@ export function AppUpdatePrompt() {
 
   const registrationRef = useRef<ServiceWorkerRegistration | null>(null);
   const lastCheckAtRef = useRef<number>(0);
-
-  const {
-    needRefresh: [swNeedRefresh],
-    updateServiceWorker,
-  } = useRegisterSW({
-    immediate: true,
-    onRegisteredSW(_swUrl, registration) {
-      if (registration) {
-        registrationRef.current = registration;
-      }
-    },
-    onRegisterError(error) {
-      console.warn("[pwa] Service worker registration error:", error);
-    },
-  });
+  const reloadingRef = useRef(false);
 
   const checkForUpdates = useCallback(async (force = false) => {
     if (import.meta.env.DEV) return;
@@ -67,6 +53,65 @@ export function AppUpdatePrompt() {
     } catch {
       // Ignore network errors while offline
     }
+  }, []);
+
+  // Register Service Worker natively (no workbox-window dependency required)
+  useEffect(() => {
+    if (import.meta.env.DEV || !("serviceWorker" in navigator)) return;
+
+    let cancelled = false;
+    let currentReg: ServiceWorkerRegistration | null = null;
+
+    const watchInstallingWorker = (worker: ServiceWorker | null) => {
+      if (!worker) return;
+      worker.addEventListener("statechange", () => {
+        if (worker.state === "installed" && navigator.serviceWorker.controller && !cancelled) {
+          setSwNeedRefresh(true);
+        }
+      });
+    };
+
+    const handleUpdateFound = () => {
+      if (currentReg) {
+        watchInstallingWorker(currentReg.installing);
+      }
+    };
+
+    const handleControllerChange = () => {
+      if (!reloadingRef.current) {
+        reloadingRef.current = true;
+        window.location.reload();
+      }
+    };
+
+    navigator.serviceWorker.addEventListener("controllerchange", handleControllerChange);
+
+    navigator.serviceWorker
+      .register("/sw.js", { scope: "/", updateViaCache: "none" })
+      .then((reg) => {
+        if (cancelled) return;
+        currentReg = reg;
+        registrationRef.current = reg;
+
+        if (reg.waiting && navigator.serviceWorker.controller) {
+          setSwNeedRefresh(true);
+        }
+
+        if (reg.installing) {
+          watchInstallingWorker(reg.installing);
+        }
+
+        reg.addEventListener("updatefound", handleUpdateFound);
+      })
+      .catch((error) => {
+        console.warn("[pwa] Service worker registration error:", error);
+      });
+
+    return () => {
+      cancelled = true;
+      currentReg?.removeEventListener("updatefound", handleUpdateFound);
+      navigator.serviceWorker.removeEventListener("controllerchange", handleControllerChange);
+    };
   }, []);
 
   // Periodic + focus / visibility checks + stale lazy-chunk recovery
@@ -131,11 +176,18 @@ export function AppUpdatePrompt() {
         await Promise.all(keys.map((key) => caches.delete(key)));
       }
 
-      if (swNeedRefresh) {
-        await updateServiceWorker(true);
+      const waiting = registrationRef.current?.waiting;
+      if (waiting) {
+        waiting.postMessage({ type: "SKIP_WAITING" });
         // Safety fallback reload in case controllerchange doesn't fire promptly
-        window.setTimeout(() => window.location.reload(), 1200);
+        window.setTimeout(() => {
+          if (!reloadingRef.current) {
+            reloadingRef.current = true;
+            window.location.reload();
+          }
+        }, 1200);
       } else {
+        reloadingRef.current = true;
         window.location.reload();
       }
     } catch {
