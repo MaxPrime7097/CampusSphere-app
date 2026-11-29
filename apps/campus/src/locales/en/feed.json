@@ -285,6 +285,7 @@
   },
   "eventCard": {
     "eventBadge": "Event",
+    "announcerRole": "Announcer",
     "defaultOrganizer": "Organizer",
     "recent": "Recent",
     "viewEvent": "View event",

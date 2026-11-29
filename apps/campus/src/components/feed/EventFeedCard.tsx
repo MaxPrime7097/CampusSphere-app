@@ -19,6 +19,8 @@ import {
   Microphone as Mic,
   BookOpen,
   Compass,
+  Megaphone,
+  Buildings,
 } from "@phosphor-icons/react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
@@ -92,17 +94,17 @@ export function EventFeedCard({ event }: EventFeedCardProps) {
     defaultValue: meta.shortLabel,
   });
 
-  const organizerName =
-    (isExternal && event.organizerName) ||
+  const announcerName =
     event.organizer?.name ||
     [event.organizer?.firstName, event.organizer?.lastName].filter(Boolean).join(" ") ||
     event.organizer?.username ||
     t("eventCard.defaultOrganizer", { ns: "feed" });
-  const organizerAvatar = event.organizer?.avatar;
-  const organizerInitial = organizerName.charAt(0).toUpperCase();
-  const isOrganizerVerified = Boolean(
+  const announcerAvatar = event.organizer?.avatar;
+  const announcerInitial = announcerName.charAt(0).toUpperCase();
+  const isAnnouncerVerified = Boolean(
     event.organizer?.isVerified || (event.organizer as any)?.is_verified
   );
+  const externalOrganizerName = isExternal ? event.organizerName?.trim() || null : null;
   const publishedDate = event.createdAt || (event as any).created_at || null;
   const relativeTime = publishedDate ? formatRelativeTime(publishedDate) : null;
 
@@ -207,19 +209,28 @@ export function EventFeedCard({ event }: EventFeedCardProps) {
             onClick={handleOrganizerClick}
           >
             <Avatar className="h-10 w-10 shrink-0 border border-border/50">
-              <AvatarImage src={organizerAvatar ?? undefined} className="object-cover" />
+              <AvatarImage src={announcerAvatar ?? undefined} className="object-cover" />
               <AvatarFallback className="bg-muted text-muted-foreground font-semibold text-xs">
-                {organizerInitial}
+                {announcerInitial}
               </AvatarFallback>
             </Avatar>
 
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-1.5 flex-wrap">
                 <h4 className="font-semibold text-sm hover:underline truncate text-foreground">
-                  {organizerName}
+                  {announcerName}
                 </h4>
-                {isOrganizerVerified && (
+                {isAnnouncerVerified && (
                   <BadgeCheck className="h-3.5 w-3.5 text-primary shrink-0" weight="fill" />
+                )}
+                {isExternal && (
+                  <span
+                    title={t("eventCard.announcerRole", { ns: "feed" })}
+                    className="inline-flex items-center gap-1 text-[10px] font-medium text-muted-foreground bg-muted/70 px-1.5 py-0.5 rounded-full shrink-0 border border-border/50"
+                  >
+                    <Megaphone className="h-3 w-3 text-primary" weight="fill" />
+                    <span>{t("eventCard.announcerRole", { ns: "feed" })}</span>
+                  </span>
                 )}
                 <span className="text-xs text-muted-foreground/50">·</span>
                 <span className="text-xs text-muted-foreground shrink-0">
@@ -331,6 +342,15 @@ export function EventFeedCard({ event }: EventFeedCardProps) {
                 <h3 className="font-semibold text-sm sm:text-base text-foreground leading-snug line-clamp-2 group-hover:text-primary transition-colors">
                   {event.title}
                 </h3>
+
+                {externalOrganizerName && (
+                  <div className="mt-1.5 flex items-center gap-1.5 text-xs font-medium text-foreground/80">
+                    <Buildings className="h-3.5 w-3.5 shrink-0 text-primary/80" weight="duotone" />
+                    <span className="truncate">
+                      {t("page.organizedBy", { ns: "events", name: externalOrganizerName })}
+                    </span>
+                  </div>
+                )}
 
                 {/* Schedule & location metadata */}
                 <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
