@@ -22,6 +22,24 @@ import { AuthLanguageToggle, AuthSidePanel } from "@/components/auth/AuthSidePan
 
 type RecoveryStage = "checking" | "ready" | "invalid" | "success";
 
+let inFlightRecoveryVerification: {
+  key: string;
+  promise: Promise<unknown>;
+} | null = null;
+
+function runDedupedRecovery(key: string, fn: () => Promise<unknown>): Promise<unknown> {
+  if (inFlightRecoveryVerification?.key === key) {
+    return inFlightRecoveryVerification.promise;
+  }
+  const promise = fn().finally((): void => {
+    if (inFlightRecoveryVerification?.key === key) {
+      inFlightRecoveryVerification = null;
+    }
+  });
+  inFlightRecoveryVerification = { key, promise };
+  return promise;
+}
+
 export function ResetPassword() {
   const { t } = useTranslation("auth");
   const navigate = useNavigate();
@@ -49,16 +67,33 @@ export function ResetPassword() {
 
     const verifyRecoverySession = async (): Promise<void> => {
       try {
+        const { data: { session: initialSession } } = await supabase.auth.getSession();
         const searchParams = new URLSearchParams(window.location.search);
         const code = searchParams.get("code");
-        if (code) {
-          await supabase.auth.exchangeCodeForSession(code).catch((): null => null);
+        const tokenHash = searchParams.get("token_hash");
+        const type = searchParams.get("type");
+
+        if (!initialSession) {
+          if (code) {
+            await runDedupedRecovery(`code:${code}`, () =>
+              supabase.auth.exchangeCodeForSession(code).catch((): null => null)
+            );
+          } else if (tokenHash && (!type || type === "recovery")) {
+            await runDedupedRecovery(`hash:${tokenHash}`, () =>
+              supabase.auth
+                .verifyOtp({ token_hash: tokenHash, type: "recovery" })
+                .catch((): null => null)
+            );
+          }
         }
 
         const { data: { session } } = await supabase.auth.getSession();
         if (!active) return;
 
         if (session) {
+          if (code || tokenHash) {
+            window.history.replaceState({}, document.title, window.location.pathname);
+          }
           setStage((prev) => (prev === "success" ? prev : "ready"));
           return;
         }
