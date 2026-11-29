@@ -1,3 +1,5 @@
+# Automated CI moved to .circleci/config.yml due to GitHub Actions billing limits.
+# Retained for manual runs via workflow_dispatch only.
 name: CI Pipeline
 
 permissions:
@@ -8,14 +10,7 @@ concurrency:
   cancel-in-progress: true
 
 on:
-  push:
-    branches:
-      - main
-      - migration/frontend-upgrade
-  pull_request:
-    branches:
-      - main
-      - migration/frontend-upgrade
+  workflow_dispatch:
 
 jobs:
   validate:
