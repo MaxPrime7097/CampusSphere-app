@@ -69,7 +69,7 @@ export function AuthCallback() {
         const needsProfileCompletion = data?.needs_profile_completion;
         const isNewUser = data?.is_new_user;
 
-        console.debug("[AuthCallback] Exchange response:", { needsProfileCompletion, isNewUser, fullData: data });
+        console.debug("[AuthCallback] Exchange response:", { needsProfileCompletion, isNewUser });
 
         let shouldCompleteProfile = false;
 

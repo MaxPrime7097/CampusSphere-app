@@ -121,16 +121,18 @@ export function serializeEvent(
 
 export function serializeEventAttendee(
   attendee: EventAttendee & { user: SerializableUser },
-  viewerId: number | null = null
+  viewerId: number | null = null,
+  opts: { includeTicketCode?: boolean } = {}
 ): Record<string, unknown> {
+  const showTicket = Boolean(opts.includeTicketCode || (viewerId !== null && viewerId === attendee.userId));
   return {
     id: attendee.id,
     event_id: attendee.eventId,
     eventId: attendee.eventId,
     user: serializeUser(attendee.user, { viewerId }),
     status: attendee.status.toLowerCase(),
-    ticket_code: attendee.ticketCode,
-    ticketCode: attendee.ticketCode,
+    ticket_code: showTicket ? attendee.ticketCode : null,
+    ticketCode: showTicket ? attendee.ticketCode : null,
     checked_in_at: attendee.checkedInAt ? attendee.checkedInAt.toISOString() : null,
     checkedInAt: attendee.checkedInAt ? attendee.checkedInAt.toISOString() : null,
     registered_at: attendee.registeredAt.toISOString(),

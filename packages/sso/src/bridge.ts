@@ -1,8 +1,8 @@
 import {
   SSO_MESSAGE_TYPE,
   SSO_NONE_TYPE,
-  CAMPUS_ORIGINS,
   SPHERA_ORIGINS,
+  isLocalHostname,
   isAllowedSpheraOrigin,
   isAllowedCampusOrigin,
 } from "./constants";
@@ -47,7 +47,7 @@ export function attemptSilentSso(): Promise<{ access: string; refresh: string } 
       return;
     }
 
-    const isLocal = ["localhost", "127.0.0.1"].some((h) => window.location.hostname.includes(h));
+    const isLocal = isLocalHostname(window.location.hostname);
     const myOrigin = window.location.origin;
     const bridgeUrl = isLocal
       ? `http://localhost:5173/sso/bridge?origin=${encodeURIComponent(myOrigin)}`
@@ -69,6 +69,7 @@ export function attemptSilentSso(): Promise<{ access: string; refresh: string } 
     };
 
     const handler = (e: MessageEvent) => {
+      if (e.source !== iframe.contentWindow) return;
       if (!isAllowedCampusOrigin(e.origin)) return;
       if (e.data?.type === SSO_MESSAGE_TYPE && e.data.access) {
         cleanup();
@@ -102,7 +103,7 @@ export function openSsoPopup(
       return;
     }
 
-    const isLocal = ["localhost", "127.0.0.1"].some((h) => window.location.hostname.includes(h));
+    const isLocal = isLocalHostname(window.location.hostname);
     const myOrigin = window.location.origin;
     let popupUrl = isLocal
       ? `http://localhost:5173/sso/popup?origin=${encodeURIComponent(myOrigin)}`
@@ -140,6 +141,7 @@ export function openSsoPopup(
     };
 
     const handler = (e: MessageEvent) => {
+      if (e.source !== popup) return;
       if (!isAllowedCampusOrigin(e.origin)) return;
       if (e.data?.type === SSO_MESSAGE_TYPE && e.data.access) {
         cleanup();

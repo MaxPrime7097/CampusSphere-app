@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { getQuizSocketUrl } from '../services/spheraApi';
+import { getQuizSocketUrl, getToken, requestWsTicket } from '../services/spheraApi';
 
 export interface QuizLiveParticipant {
   userId?: number;
@@ -42,11 +42,23 @@ export function useQuizSocket(roomCode: string | null) {
   const reconnectCount = useRef(0);
   const maxRetries = 3;
 
-  const connect = useCallback(() => {
-    if (!roomCode) return;
+  const unmountedRef = useRef(false);
+
+  const connect = useCallback(async () => {
+    if (!roomCode || unmountedRef.current) return;
     setStatus('connecting');
 
-    const url = getQuizSocketUrl(roomCode);
+    let ticket: string | null = null;
+    if (getToken()) {
+      try {
+        ticket = await requestWsTicket();
+      } catch {
+        // Proceed without ticket (guest participant mode) if ticket request fails
+      }
+    }
+    if (unmountedRef.current) return;
+
+    const url = getQuizSocketUrl(roomCode, ticket);
     ws.current = new WebSocket(url);
 
     ws.current.onopen = () => {
@@ -115,9 +127,9 @@ export function useQuizSocket(roomCode: string | null) {
 
     ws.current.onclose = () => {
       setStatus('disconnected');
-      if (reconnectCount.current < maxRetries) {
+      if (!unmountedRef.current && reconnectCount.current < maxRetries) {
         reconnectCount.current++;
-        setTimeout(connect, Math.min(1000 * Math.pow(2, reconnectCount.current), 5000));
+        setTimeout(() => void connect(), Math.min(1000 * Math.pow(2, reconnectCount.current), 5000));
       }
     };
 
@@ -127,10 +139,12 @@ export function useQuizSocket(roomCode: string | null) {
   }, [roomCode]);
 
   useEffect(() => {
+    unmountedRef.current = false;
     if (roomCode) {
-      connect();
+      void connect();
     }
     return () => {
+      unmountedRef.current = true;
       if (ws.current) {
         ws.current.close();
       }

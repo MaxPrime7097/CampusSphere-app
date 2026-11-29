@@ -118,7 +118,7 @@ function translateSpheraApiError(errJson: any, status: number): string {
     }
   }
 
-  let raw = errJson?.message || errJson?.error || errJson?.detail || ""
+  const raw = errJson?.message || errJson?.error || errJson?.detail || ""
   if (fieldIssues.length > 0) {
     return fieldIssues.join(' • ')
   }
@@ -456,6 +456,36 @@ export async function registerOnSphera(params: {
 export async function getCurrentUser() {
   return apiFetch<{ success: boolean; data: any }>('api/users/auth/me/', { requireAuth: true })
     .then(r => r?.data ?? r)
+}
+
+export async function exchangeSsoCode(code: string) {
+  const res = await apiFetch<{
+    success: boolean;
+    data: { access: string; refresh: string };
+  }>('api/auth/sso/exchange/', {
+    method: 'POST',
+    body: { code },
+  });
+  const payload = res?.data ?? (res as any);
+  if (payload?.access) {
+    setTokens(payload.access, payload.refresh || '');
+  }
+  return payload;
+}
+
+export async function requestWsTicket(): Promise<string> {
+  const res = await apiFetch<{
+    success: boolean;
+    data: { ticket: string; expires_in: number };
+  }>('api/auth/ws-ticket/', {
+    method: 'POST',
+    requireAuth: true,
+  });
+  const ticket = res?.data?.ticket ?? (res as any)?.ticket;
+  if (!ticket || typeof ticket !== 'string') {
+    throw new Error('Impossible d’obtenir un ticket WebSocket');
+  }
+  return ticket;
 }
 
 export async function logoutFromSphera() {
@@ -1014,13 +1044,12 @@ export async function getMyQuizSessions() {
   });
 }
 
-export function getQuizSocketUrl(roomCode: string): string {
+export function getQuizSocketUrl(roomCode: string, ticket?: string | null): string {
   const baseUrl = getApiBase();
   const wsBase = baseUrl.replace(/^http/, 'ws');
-  const token = getToken();
-  let url = `${wsBase}/ws/quiz-live/${roomCode}/`;
-  if (token) {
-    url += `?token=${token}`;
+  let url = `${wsBase}/ws/quiz-live/${encodeURIComponent(roomCode)}/`;
+  if (ticket) {
+    url += `?ticket=${encodeURIComponent(ticket)}`;
   }
   return url;
 }

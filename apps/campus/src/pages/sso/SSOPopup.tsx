@@ -11,7 +11,7 @@ import { useState, useEffect } from "react";
 import { Spinner as Loader2, Eye, EyeSlash as EyeOff } from "@phosphor-icons/react";
 import { FcGoogle } from "react-icons/fc";
 import { supabase } from "@/lib/supabase";
-import { supabaseSignIn, exchangeSupabaseToken } from "@/services/api";
+import { supabaseSignIn, exchangeSupabaseToken, createSsoCode } from "@/services/api";
 import { sendSsoTokens, isAllowedSpheraOrigin, SPHERA_ORIGINS } from "@cs/sso";
 
 function getOpenerOrigin(): string {
@@ -28,7 +28,7 @@ function getOpenerOrigin(): string {
   return SPHERA_ORIGINS[0];
 }
 
-function sendTokensAndClose(access: string, refresh: string | null) {
+async function sendTokensAndClose(access: string, refresh: string | null) {
   const origin = getOpenerOrigin();
   if (window.opener && !window.opener.closed) {
     try {
@@ -36,11 +36,17 @@ function sendTokensAndClose(access: string, refresh: string | null) {
       setTimeout(() => window.close(), 200);
       return;
     } catch (e) {
-      console.warn("window.opener postMessage failed, falling back to direct redirect:", e);
+      console.warn("window.opener postMessage failed, falling back to ephemeral SSO code:", e);
     }
   }
-  // Fallback if window.opener was severed by browser cross-origin OAuth navigation
-  window.location.href = `${origin}/login?sso_access=${encodeURIComponent(access)}&sso_refresh=${encodeURIComponent(refresh || "")}`;
+  // Fallback if window.opener was severed by browser cross-origin OAuth navigation:
+  // exchange via single-use opaque code instead of leaking tokens in URL query params.
+  try {
+    const code = await createSsoCode();
+    window.location.href = `${origin}/login?sso_code=${encodeURIComponent(code)}`;
+  } catch {
+    window.location.href = `${origin}/login`;
+  }
 }
 
 export function SSOPopup() {

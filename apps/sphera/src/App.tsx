@@ -51,30 +51,37 @@ function SSOCatcher() {
   const { setUser } = useSpheraAuth();
   useEffect(() => {
     const searchParams = new URLSearchParams(window.location.search);
-    const hash = window.location.hash.startsWith('#') ? window.location.hash.slice(1) : '';
-    const hashParams = new URLSearchParams(hash);
-    const token = hashParams.get('access_token') || searchParams.get('access_token');
-    const refresh = hashParams.get('refresh_token') || searchParams.get('refresh_token');
-    if (token) {
-      localStorage.setItem('sphera_access', token);
-      if (refresh) localStorage.setItem('sphera_refresh', refresh);
-      // Clean URL (both query and hash)
-      if (window.history.replaceState) {
-        window.history.replaceState({}, document.title, window.location.pathname);
-      }
-      // Fetch user and update auth context BEFORE navigating so ProtectedRoute
-      // sees isAuthenticated=true immediately (fixes SSO-redirects-to-login bug).
-      import('./services/spheraApi').then(({ getCurrentUser }) => {
-        getCurrentUser()
-          .then((u) => {
-            if (u) setUser(u);
-          })
-          .catch(() => { /* token invalid — leave boot() to handle it */ })
-          .finally(() => {
-            navigate('/app', { replace: true });
-          });
-      });
+    const ssoCode = searchParams.get('sso_code');
+    if (!ssoCode) return;
+
+    // Clean URL immediately so the single-use code is stripped from history
+    if (window.history.replaceState) {
+      searchParams.delete('sso_code');
+      const remaining = searchParams.toString();
+      const nextUrl = `${window.location.pathname}${remaining ? `?${remaining}` : ''}${window.location.hash}`;
+      window.history.replaceState({}, document.title, nextUrl);
     }
+
+    let cancelled = false;
+    import('./services/spheraApi').then(async ({ exchangeSsoCode, getCurrentUser }) => {
+      try {
+        await exchangeSsoCode(ssoCode);
+        const u = await getCurrentUser();
+        if (!cancelled && u) {
+          setUser(u);
+        }
+      } catch {
+        // Code invalid or expired — fall through cleanly
+      } finally {
+        if (!cancelled) {
+          navigate('/app', { replace: true });
+        }
+      }
+    });
+
+    return () => {
+      cancelled = true;
+    };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   return null;

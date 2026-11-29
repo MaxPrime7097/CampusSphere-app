@@ -281,3 +281,27 @@ export async function getCampusStatus(slug?: string): Promise<CampusStatusData> 
   return payload as CampusStatusData;
 }
 
+export async function createSsoCode(): Promise<string> {
+  const response = await apiFetch<any>("api/auth/sso/code/", {
+    method: "POST",
+    token: getAccessToken(),
+  });
+  const code = response?.data?.code ?? response?.code;
+  if (!code || typeof code !== "string") {
+    throw new Error("Failed to create SSO exchange code.");
+  }
+  return code;
+}
+
+export async function createWsTicket(): Promise<string> {
+  const response = await apiFetch<any>("api/auth/ws-ticket/", {
+    method: "POST",
+    token: getAccessToken(),
+  });
+  const ticket = response?.data?.ticket ?? response?.ticket;
+  if (!ticket || typeof ticket !== "string") {
+    throw new Error("Failed to create WebSocket ticket.");
+  }
+  return ticket;
+}
+

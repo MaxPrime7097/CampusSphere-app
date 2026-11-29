@@ -98,6 +98,17 @@ export async function resourcesVisibleTo(userId: number | null): Promise<Prisma.
 }
 
 /**
+ * Resources an authenticated user may read/extract for Sphera or Quiz Live:
+ * includes visible campus resources plus the user's own `sphera_internal` uploads.
+ */
+export async function resourceAccessibleForStudy(userId: number): Promise<Prisma.ResourceWhereInput> {
+  const visible = await resourcesVisibleTo(userId);
+  return {
+    OR: [visible, { authorId: userId }],
+  };
+}
+
+/**
  * Every sphere the caller may see listed.
  *
  * Public spheres, plus private ones they are an active member of or created. A

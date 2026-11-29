@@ -1,22 +1,37 @@
 import React, { useEffect } from "react";
 import { Spinner as Loader2 } from "@phosphor-icons/react";
-import { SPHERA_ORIGINS } from "@cs/sso";
+import { SPHERA_ORIGINS, isLocalHostname } from "@cs/sso";
+import { createSsoCode } from "@/services/api";
 
 export function SpheraSSORedirect() {
   useEffect(() => {
-    const envUrl = (import.meta.env.VITE_SPHERA_STANDALONE_URL as string)?.trim();
-    const isLocal = ["localhost", "127.0.0.1"].some((host) => window.location.hostname.includes(host));
-    const baseUrl = envUrl || (isLocal ? "http://localhost:5174" : SPHERA_ORIGINS[0]);
-    
-    const accessToken = localStorage.getItem("access") || localStorage.getItem("access_token");
-    const refreshToken = localStorage.getItem("refresh");
-    
-    const params = new URLSearchParams();
-    if (accessToken) params.set("access_token", accessToken);
-    if (refreshToken) params.set("refresh_token", refreshToken);
+    let cancelled = false;
+    const redirect = async () => {
+      const envUrl = (import.meta.env.VITE_SPHERA_STANDALONE_URL as string)?.trim();
+      const isLocal = isLocalHostname(window.location.hostname);
+      const baseUrl = (envUrl || (isLocal ? "http://localhost:5174" : SPHERA_ORIGINS[0])).replace(/\/$/, "");
 
-    const fragment = params.toString();
-    window.location.replace(`${baseUrl.replace(/\/$/, "")}/app${fragment ? `#${fragment}` : ""}`);
+      const accessToken = localStorage.getItem("access") || localStorage.getItem("access_token");
+      if (!accessToken) {
+        window.location.replace(`${baseUrl}/app`);
+        return;
+      }
+
+      try {
+        const code = await createSsoCode();
+        if (cancelled) return;
+        window.location.replace(`${baseUrl}/app?sso_code=${encodeURIComponent(code)}`);
+      } catch {
+        if (!cancelled) {
+          window.location.replace(`${baseUrl}/app`);
+        }
+      }
+    };
+
+    void redirect();
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   return (
@@ -26,4 +41,3 @@ export function SpheraSSORedirect() {
     </div>
   );
 }
-

@@ -254,7 +254,7 @@ export function CourseTextReader({
       }
 
       // Academic Chapter / Part Detection in raw text
-      const chapMatch = trimmed.match(/^(CHAPITRE|Chapitre|PARTIE|Partie|MODULE|Module)\s+([0-9IVXLCDM]+)[\s:\.\-—]+(.*)$/i);
+      const chapMatch = trimmed.match(/^(CHAPITRE|Chapitre|PARTIE|Partie|MODULE|Module)\s+([0-9IVXLCDM]+)[\s:.\-—]+(.*)$/i);
       if (chapMatch) {
         flushAll();
         const titleText = trimmed;
@@ -265,7 +265,7 @@ export function CourseTextReader({
       }
 
       // Academic Section Detection in raw text
-      const secMatch = trimmed.match(/^(SECTION|Section|SOUS-PARTIE)\s+([0-9IVXLCDM\.]+)[\s:\.\-—]+(.*)$/i);
+      const secMatch = trimmed.match(/^(SECTION|Section|SOUS-PARTIE)\s+([0-9IVXLCDM.]+)[\s:.\-—]+(.*)$/i);
       if (secMatch) {
         flushAll();
         const titleText = trimmed;
@@ -276,7 +276,7 @@ export function CourseTextReader({
       }
 
       // Roman Numerals Section Detection (e.g. "I. Introduction", "II - Principes")
-      const romanMatch = trimmed.match(/^([IVXLCDM]+)[\.\-\:\)]\s+([A-ZÀ-Ÿ].+)$/);
+      const romanMatch = trimmed.match(/^([IVXLCDM]+)[.\-:)]\s+([A-ZÀ-Ÿ].+)$/);
       if (romanMatch && trimmed.length < 90) {
         flushAll();
         const titleText = trimmed;
@@ -299,7 +299,7 @@ export function CourseTextReader({
       }
 
       // Single numbered section heading (e.g. "1. Notions générales" when short and capitalized)
-      const numSingleMatch = trimmed.match(/^(\d+)[\.\-\)]\s+([A-ZÀ-Ÿ][a-zà-ÿA-ZÀ-Ÿ\s]{3,60})$/);
+      const numSingleMatch = trimmed.match(/^(\d+)[.\-)]\s+([A-ZÀ-Ÿ][a-zà-ÿA-ZÀ-Ÿ\s]{3,60})$/);
       if (numSingleMatch && !trimmed.endsWith('.') && trimmed.length < 70) {
         flushAll();
         const titleText = trimmed;
@@ -310,7 +310,7 @@ export function CourseTextReader({
       }
 
       // Standalone UPPERCASE heading detection (e.g. "MODULATION D'IMPULSION CODEE (MIC)")
-      const isAllCaps = /^([A-ZÀ-Ÿ0-9\s\(\)\/,\-—:]{6,65})$/.test(trimmed) &&
+      const isAllCaps = /^([A-ZÀ-Ÿ0-9\s()/,\-—:]{6,65})$/.test(trimmed) &&
         trimmed.split(' ').length <= 8 &&
         !trimmed.endsWith('.') &&
         !trimmed.endsWith(':');
@@ -324,7 +324,7 @@ export function CourseTextReader({
       }
 
       // Callout Detection (Definitions, Examples, Notes, Theorems, Warnings)
-      const calloutDefMatch = trimmed.match(/^(D[ée]finition\s*\d*)\s*[\:\-—]\s*(.*)$/i);
+      const calloutDefMatch = trimmed.match(/^(D[ée]finition\s*\d*)\s*[:\-—]\s*(.*)$/i);
       if (calloutDefMatch) {
         flushAll();
         parsedBlocks.push({
@@ -336,7 +336,7 @@ export function CourseTextReader({
         continue;
       }
 
-      const calloutRemMatch = trimmed.match(/^(Remarque\s*\d*|Note|N\.B\.)\s*[\:\-—]\s*(.*)$/i);
+      const calloutRemMatch = trimmed.match(/^(Remarque\s*\d*|Note|N\.B\.)\s*[:\-—]\s*(.*)$/i);
       if (calloutRemMatch) {
         flushAll();
         parsedBlocks.push({
@@ -348,7 +348,7 @@ export function CourseTextReader({
         continue;
       }
 
-      const calloutExMatch = trimmed.match(/^(Exemple\s*\d*)\s*[\:\-—]\s*(.*)$/i);
+      const calloutExMatch = trimmed.match(/^(Exemple\s*\d*)\s*[:\-—]\s*(.*)$/i);
       if (calloutExMatch) {
         flushAll();
         parsedBlocks.push({
@@ -360,7 +360,7 @@ export function CourseTextReader({
         continue;
       }
 
-      const calloutThMatch = trimmed.match(/^(Th[ée]or[èe]me\s*\d*|Propri[ée]t[ée]\s*\d*|Formule|Principe)\s*[\:\-—]\s*(.*)$/i);
+      const calloutThMatch = trimmed.match(/^(Th[ée]or[èe]me\s*\d*|Propri[ée]t[ée]\s*\d*|Formule|Principe)\s*[:\-—]\s*(.*)$/i);
       if (calloutThMatch) {
         flushAll();
         parsedBlocks.push({
@@ -372,7 +372,7 @@ export function CourseTextReader({
         continue;
       }
 
-      const calloutImpMatch = trimmed.match(/^(Important|Attention|Alerte|[AÀ]\s*retenir)\s*[\:\-—]\s*(.*)$/i);
+      const calloutImpMatch = trimmed.match(/^(Important|Attention|Alerte|[AÀ]\s*retenir)\s*[:\-—]\s*(.*)$/i);
       if (calloutImpMatch) {
         flushAll();
         parsedBlocks.push({
@@ -413,10 +413,10 @@ export function CourseTextReader({
       }
 
       // Numbered List item
-      if (/^\d+[\.\)]\s+/.test(trimmed)) {
+      if (/^\d+[.)]\s+/.test(trimmed)) {
         flushParagraph();
         flushList();
-        currentNumberedList.push(trimmed.replace(/^\d+[\.\)]\s+/, ''));
+        currentNumberedList.push(trimmed.replace(/^\d+[.)]\s+/, ''));
         continue;
       }
 

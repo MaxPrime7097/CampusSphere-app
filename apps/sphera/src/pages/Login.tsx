@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react'
+import React, { useState } from 'react'
 import { useNavigate, Link, useLocation } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { loginWithCS, getCurrentUser, setTokens, clearTokens } from '../services/spheraApi'
@@ -24,26 +24,6 @@ export default function Login() {
   const { setUser } = useSpheraAuth()
 
   const isRegisteredSuccess = new URLSearchParams(location.search).get('registered') === 'true'
-
-  // ─── Catch direct OAuth return with tokens in URL ─────────────
-  useEffect(() => {
-    const params = new URLSearchParams(location.search)
-    const ssoAccess = params.get('sso_access')
-    const ssoRefresh = params.get('sso_refresh')
-
-    if (ssoAccess) {
-      setTokens(ssoAccess, ssoRefresh || '')
-      getCurrentUser()
-        .then(u => {
-          setUser(u)
-          navigate('/app', { replace: true })
-        })
-        .catch(err => {
-          clearTokens()
-          setError(err?.message || t('login.ssoError'))
-        })
-    }
-  }, [location.search, navigate, setUser, t])
 
   // ─── Classic email/password login ─────────────────────────────
   const handleLogin = async (e: React.FormEvent) => {
@@ -81,10 +61,11 @@ export default function Login() {
       navigate("/app")
     } catch (err: any) {
       clearTokens()
-      const msg = err?.message || ''
-      if (msg.includes('blocked') || msg.includes('popup')) {
+      const msg = (err?.message || '') as string
+      const lower = msg.toLowerCase()
+      if (lower.includes('blocked') || lower.includes('popup')) {
         setError(t('errors.csPopupBlocked'))
-      } else if (msg.includes('cancelled') || msg.includes('closed')) {
+      } else if (lower.includes('cancelled') || lower.includes('closed')) {
         setError(t('errors.csPopupCancelled'))
       } else {
         setError(msg || t('login.ssoError'))
@@ -111,10 +92,11 @@ export default function Login() {
       navigate("/app")
     } catch (err: any) {
       clearTokens()
-      const msg = err?.message || ''
-      if (msg.includes('blocked') || msg.includes('popup')) {
+      const msg = (err?.message || '') as string
+      const lower = msg.toLowerCase()
+      if (lower.includes('blocked') || lower.includes('popup')) {
         setError(t('errors.googlePopupBlocked'))
-      } else if (msg.includes('cancelled') || msg.includes('closed')) {
+      } else if (lower.includes('cancelled') || lower.includes('closed')) {
         setError(t('errors.googlePopupCancelled'))
       } else {
         setError(msg || t('login.ssoError'))

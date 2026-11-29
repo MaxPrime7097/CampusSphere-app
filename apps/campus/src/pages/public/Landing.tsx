@@ -18,6 +18,7 @@ import {
   Sparkle,
   UsersThree,
 } from "@phosphor-icons/react";
+import { isLocalHostname } from "@cs/sso";
 import { Footer } from "@/components/layout/Footer";
 import { Header } from "@/components/layout/Header";
 import { CookieBanner } from "@/components/layout/CookieBanner";
@@ -82,20 +83,16 @@ export function Landing() {
   const currentPillarCaption = t(`landing.manifesto.pillars.${activePillar}.caption`);
 
   const getSpheraUrl = () => {
-    const envUrl = (import.meta.env.VITE_SPHERA_STANDALONE_URL as string)?.trim();
-    const isLocal = ["localhost", "127.0.0.1"].some((h) =>
-      window.location.hostname.includes(h)
-    );
-    const baseUrl =
-      envUrl || (isLocal ? "http://localhost:5174" : "https://sphera.campussphere.app");
     const accessToken =
       localStorage.getItem("access") || localStorage.getItem("access_token");
-    const refreshToken = localStorage.getItem("refresh");
-    const params = new URLSearchParams();
-    if (accessToken) params.set("access_token", accessToken);
-    if (refreshToken) params.set("refresh_token", refreshToken);
-    const query = params.toString();
-    return `${baseUrl.replace(/\/$/, "")}/app${query ? `?${query}` : ""}`;
+    if (accessToken) {
+      return "/sphera/sso";
+    }
+    const envUrl = (import.meta.env.VITE_SPHERA_STANDALONE_URL as string)?.trim();
+    const isLocal = isLocalHostname(window.location.hostname);
+    const baseUrl =
+      envUrl || (isLocal ? "http://localhost:5174" : "https://sphera.campussphere.app");
+    return `${baseUrl.replace(/\/$/, "")}/app`;
   };
 
   return (

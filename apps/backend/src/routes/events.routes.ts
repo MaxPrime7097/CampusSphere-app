@@ -28,6 +28,7 @@ import { badRequest, forbidden, notFound } from "../lib/errors.js";
 import { requireAuth } from "../middleware/auth.js";
 import { notifySphereMembersNewEvent } from "../services/eventNotifications.js";
 import { httpCache, autoInvalidate } from "../lib/cache.js";
+import { isSafeHttpUrl, isSafeMediaUrl, normalizeSafeHttpUrl, sanitizeCsvCell } from "../lib/urlSafety.js";
 
 export const eventsRouter: Router = Router();
 eventsRouter.use(autoInvalidate("events"));
@@ -68,12 +69,12 @@ const CreateEventSchema = z.object({
   location: z.string().optional().default(""),
   isOnline: z.boolean().optional().default(false),
   onlineLink: z.preprocess(
-    (val) => (val === "" || val === undefined || val === null ? null : String(val)),
-    z.string().nullable().optional()
+    (val) => (val === "" || val === undefined || val === null ? null : String(val).trim()),
+    z.string().refine((v) => isSafeHttpUrl(v), "URL de réunion invalide (http/https requis)").nullable().optional()
   ),
   coverImage: z.preprocess(
-    (val) => (val === "" || val === undefined || val === null ? null : String(val)),
-    z.string().nullable().optional()
+    (val) => (val === "" || val === undefined || val === null ? null : String(val).trim()),
+    z.string().refine((v) => isSafeMediaUrl(v), "URL d'image de couverture invalide").nullable().optional()
   ),
   maxAttendees: z.preprocess(
     (val) => (val === "" || val === undefined || val === null ? null : Number(val)),
@@ -84,15 +85,10 @@ const CreateEventSchema = z.object({
   hasTicketing: z.boolean().optional().default(false),
   registrationUrl: z.preprocess(
     (val) => {
-      if (!val || val === "" || val === null) return null;
-      let s = String(val).trim();
-      if (!s) return null;
-      if (!/^https?:\/\//i.test(s)) {
-        s = `https://${s}`;
-      }
-      return s;
+      if (val === "" || val === undefined || val === null) return null;
+      return normalizeSafeHttpUrl(val) ?? "__INVALID_URL__";
     },
-    z.string().nullable().optional()
+    z.string().refine((v) => isSafeHttpUrl(v), "URL d'inscription invalide (http/https requis)").nullable().optional()
   ),
   sphereId: z.preprocess(
     (val) => (val === "" || val === undefined || val === null || val === "none" ? null : Number(val)),
@@ -144,6 +140,28 @@ function idParam(req: Request, name = "id"): number {
     const num = Number(match[1]);
     if (Number.isInteger(num) && num > 0) return num;
   }
+  throw notFound("Événement introuvable.");
+}
+
+async function assertCanViewEvent(
+  event: { id: number; isPublic: boolean; organizerId: number; sphereId: number | null },
+  user: Request["user"] | null | undefined,
+): Promise<void> {
+  if (event.isPublic) return;
+  if (!user) throw notFound("Événement introuvable.");
+  if (user.id === event.organizerId || user.isStaff || user.isSuperuser) return;
+  if (event.sphereId) {
+    const member = await prisma.sphereMember.findFirst({
+      where: { sphereId: event.sphereId, userId: user.id, status: "ACTIVE" },
+      select: { id: true },
+    });
+    if (member) return;
+  }
+  const attendee = await prisma.eventAttendee.findUnique({
+    where: { eventId_userId: { eventId: event.id, userId: user.id } },
+    select: { id: true },
+  });
+  if (attendee) return;
   throw notFound("Événement introuvable.");
 }
 
@@ -365,6 +383,7 @@ eventsRouter.get("/:id", httpCache({ namespace: "events", ttlSeconds: 60 }), asy
         });
 
     if (!event) throw notFound("Événement introuvable.");
+    await assertCanViewEvent(event, user);
 
     const [attendeesCount, userAttendance] = await Promise.all([
       prisma.eventAttendee.count({
@@ -460,7 +479,7 @@ eventsRouter.post("/", requireAuth, async (req, res) => {
       coverImage: coverImage || null,
       maxAttendees: isExternal ? null : maxAttendees || null,
       isPublic,
-      isFeatured: Boolean(isFeatured),
+      isFeatured: (user.isStaff || user.isSuperuser) ? Boolean(isFeatured) : false,
       hasTicketing: effectiveTicketing,
       registrationUrl: registrationUrl || null,
       sphereId: sphereId || null,
@@ -558,7 +577,9 @@ eventsRouter.put("/:id", requireAuth, async (req, res) => {
     if (parsed.data.hasTicketing !== undefined) data.hasTicketing = parsed.data.hasTicketing;
   }
   if (parsed.data.isPublic !== undefined) data.isPublic = parsed.data.isPublic;
-  if (parsed.data.isFeatured !== undefined) data.isFeatured = parsed.data.isFeatured;
+  if (parsed.data.isFeatured !== undefined && (user.isStaff || user.isSuperuser)) {
+    data.isFeatured = parsed.data.isFeatured;
+  }
   if (parsed.data.registrationUrl !== undefined) data.registrationUrl = parsed.data.registrationUrl;
   if (parsed.data.sphereId !== undefined) {
     data.sphere = parsed.data.sphereId ? { connect: { id: parsed.data.sphereId } } : { disconnect: true };
@@ -729,6 +750,15 @@ eventsRouter.get("/:id/attendees", async (req, res) => {
   const id = idParam(req);
   const user = req.user ?? null;
 
+  const event = await prisma.event.findUnique({
+    where: { id },
+    select: { id: true, isPublic: true, organizerId: true, sphereId: true },
+  });
+  if (!event) throw notFound("Événement introuvable.");
+  await assertCanViewEvent(event, user);
+
+  const canViewAllTickets = Boolean(user && (user.id === event.organizerId || user.isStaff || user.isSuperuser));
+
   const attendees = await prisma.eventAttendee.findMany({
     where: { eventId: id },
     include: {
@@ -740,7 +770,7 @@ eventsRouter.get("/:id/attendees", async (req, res) => {
   });
 
   const payload = attendees.map((a) =>
-    serializeEventAttendee(a as any, user?.id ?? null)
+    serializeEventAttendee(a as any, user?.id ?? null, { includeTicketCode: canViewAllTickets })
   );
 
   list(res, payload);
@@ -869,11 +899,7 @@ eventsRouter.get("/:id/attendees/export", requireAuth, async (req, res) => {
     orderBy: { registeredAt: "asc" },
   });
 
-  const escapeCsv = (str: string | null | undefined) => {
-    if (!str) return '""';
-    const clean = String(str).replace(/"/g, '""');
-    return `"${clean}"`;
-  };
+  const escapeCsv = sanitizeCsvCell;
 
   const statusLabel = (s: EventAttendeeStatus) => {
     switch (s) {

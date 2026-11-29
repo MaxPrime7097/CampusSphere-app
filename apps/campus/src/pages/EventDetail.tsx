@@ -1,6 +1,7 @@
 import { Helmet } from "react-helmet-async";
 import { parseSlugId, encodeHashId } from "@/lib/hashids";
 import { getEventUrl, getSphereUrl, formatSlugToLabel } from "@/lib/utils";
+import { sanitizeHref } from "@/utils/urlSafety";
 import { useState, useMemo, useEffect, useLayoutEffect } from "react";
 import { useParams, useNavigate, Link } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -649,14 +650,14 @@ export function EventDetail() {
                     <Button disabled className="w-full rounded-xl text-xs" variant="outline">
                       {t("detail.eventFinished")}
                     </Button>
-                  ) : event.registrationUrl ? (
+                  ) : sanitizeHref(event.registrationUrl) ? (
                     <>
                       <Button
                         asChild
                         size="lg"
                         className="w-full rounded-xl font-bold bg-primary hover:bg-primary/90 text-primary-foreground shadow-xs transition-all py-5 text-sm gap-2"
                       >
-                        <a href={event.registrationUrl} target="_blank" rel="noopener noreferrer">
+                        <a href={sanitizeHref(event.registrationUrl)!} target="_blank" rel="noopener noreferrer">
                           <span>{t("detail.registerExternal")}</span>
                           <ArrowSquareOut className="h-4 w-4 shrink-0" />
                         </a>
@@ -844,7 +845,7 @@ export function EventDetail() {
                   {event.location || (event.isOnline ? t("detail.onlineMeeting") : t("page.campus"))}
                 </span>
 
-                {event.isOnline && event.onlineLink && (
+                {event.isOnline && sanitizeHref(event.onlineLink) && (
                   <div className="pt-1.5">
                     <Button
                       size="sm"
@@ -852,7 +853,7 @@ export function EventDetail() {
                       variant="outline"
                       className="rounded-lg text-xs font-medium"
                     >
-                      <a href={event.onlineLink} target="_blank" rel="noopener noreferrer">
+                      <a href={sanitizeHref(event.onlineLink)!} target="_blank" rel="noopener noreferrer">
                         {t("detail.joinMeeting")}
                       </a>
                     </Button>
@@ -861,13 +862,13 @@ export function EventDetail() {
               </div>
 
               {/* External Registration Link in Logistics */}
-              {event.registrationUrl && (
+              {sanitizeHref(event.registrationUrl) && (
                 <div className="space-y-0.5 pt-2">
                   <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground/80 block">
                     {t("detail.externalRegistration")}
                   </span>
                   <a
-                    href={event.registrationUrl}
+                    href={sanitizeHref(event.registrationUrl)!}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="inline-flex items-center gap-1.5 text-xs font-medium text-primary hover:underline break-all pt-0.5"

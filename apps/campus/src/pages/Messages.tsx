@@ -22,6 +22,7 @@ import {
   toggleMessageReaction,
   deleteMessageReaction,
   getConversationPresence,
+  createWsTicket,
 } from "@/services/api";
 import { useTranslation } from "react-i18next";
 import { useToast } from "@/hooks/use-toast";
@@ -679,17 +680,28 @@ export function Messages() {
       return;
     }
 
+    let cancelled = false;
     const wsProtocol = window.location.protocol === "https:" ? "wss" : "ws";
     const apiUrl = (import.meta.env.VITE_API_URL as string | undefined) || "";
     const wsHost =
       (import.meta.env.VITE_API_WS_HOST as string | undefined) ||
       (apiUrl ? apiUrl.replace(/^https?:\/\//, "").replace(/\/$/, "") : window.location.host);
-    const token = localStorage.getItem("access_token") || localStorage.getItem("access");
-    const wsUrl = `${wsProtocol}://${wsHost}/ws/conversations/${conversationId}/${
-      token ? `?token=${token}` : ""
-    }`;
-    const ws = new WebSocket(wsUrl);
-    socketRef.current = ws;
+
+    const openConversationWs = async () => {
+      let ticket: string | null = null;
+      try {
+        ticket = await createWsTicket();
+      } catch {
+        if (!cancelled && conversationId === activeConvIdRef.current) {
+          startPolling(conversationId);
+        }
+        return;
+      }
+      if (cancelled || conversationId !== activeConvIdRef.current) return;
+
+      const wsUrl = `${wsProtocol}://${wsHost}/ws/conversations/${conversationId}/?ticket=${encodeURIComponent(ticket)}`;
+      const ws = new WebSocket(wsUrl);
+      socketRef.current = ws;
 
     ws.onopen = () => {
       wsRetryRef.current = 0;
@@ -900,11 +912,11 @@ export function Messages() {
       }
     };
     ws.onclose = () => {
-      if (conversationId !== activeConvIdRef.current) return;
+      if (cancelled || conversationId !== activeConvIdRef.current) return;
       wsRetryRef.current += 1;
       if (wsRetryRef.current <= 2) {
         window.setTimeout(() => {
-          if (conversationId === activeConvIdRef.current) {
+          if (!cancelled && conversationId === activeConvIdRef.current) {
             void fetchConversationMessages(conversationId).catch((): void => {});
           }
         }, 1200);
@@ -912,8 +924,14 @@ export function Messages() {
         startPolling(conversationId);
       }
     };
+    };
 
-    return () => stopRealtime();
+    void openConversationWs();
+
+    return () => {
+      cancelled = true;
+      stopRealtime();
+    };
   }, [conversationId, currentUser]);
 
   const handleSendMessage = async (file?: File, duration?: number) => {

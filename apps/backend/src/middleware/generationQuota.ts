@@ -6,7 +6,7 @@ import { currentUser } from "./auth.js";
 export const WEEKLY_LIMIT = 10;
 
 /**
- * Middleware enforcing the weekly generation limit (5 generations per week per student).
+ * Middleware enforcing the weekly generation limit (10 generations per week per student).
  * Checks the quota before generation runs.
  */
 export async function checkGenerationQuota(req: Request, res: Response, next: NextFunction): Promise<void> {

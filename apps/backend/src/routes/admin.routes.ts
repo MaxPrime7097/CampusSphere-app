@@ -28,6 +28,7 @@ import { env } from "../config/env.js";
 import { prisma } from "../lib/prisma.js";
 import { badRequest, notFound } from "../lib/errors.js";
 import { currentUser, requireAdmin, requireAuth } from "../middleware/auth.js";
+import { WEEKLY_LIMIT } from "../middleware/generationQuota.js";
 import { getWeekStartDate } from "../lib/weekHelper.js";
 import { BEDROCK_PROVIDERS_FOR_BUDGET } from "../services/ai/providers.js";
 
@@ -848,7 +849,7 @@ async function spheraDetailedStatsHandler(_req: Request, res: Response): Promise
     }
 
     const activeStudentsThisWeek = weeklyUsages.length;
-    const saturatedCount = weeklyUsages.filter((u) => u.count >= 5).length;
+    const saturatedCount = weeklyUsages.filter((u) => u.count >= WEEKLY_LIMIT).length;
     const totalWeeklyGenerations = weeklyUsages.reduce((acc, u) => acc + u.count, 0);
     const avgWeeklyGens = activeStudentsThisWeek > 0
       ? Number((totalWeeklyGenerations / activeStudentsThisWeek).toFixed(1))
@@ -857,11 +858,12 @@ async function spheraDetailedStatsHandler(_req: Request, res: Response): Promise
       ? Number(((saturatedCount / activeStudentsThisWeek) * 100).toFixed(1))
       : 0;
 
-    // Quota distribution (0-1, 2-3, 4, 5)
+    // Quota distribution against WEEKLY_LIMIT (10/week)
     const quotaDistribution = [
-      { range: "1-2 gén.", count: weeklyUsages.filter((u) => u.count >= 1 && u.count <= 2).length },
-      { range: "3-4 gén.", count: weeklyUsages.filter((u) => u.count >= 3 && u.count <= 4).length },
-      { range: "5/5 (Max)", count: saturatedCount },
+      { range: "1-3 gén.", count: weeklyUsages.filter((u) => u.count >= 1 && u.count <= 3).length },
+      { range: "4-6 gén.", count: weeklyUsages.filter((u) => u.count >= 4 && u.count <= 6).length },
+      { range: "7-9 gén.", count: weeklyUsages.filter((u) => u.count >= 7 && u.count < WEEKLY_LIMIT).length },
+      { range: `${WEEKLY_LIMIT}/${WEEKLY_LIMIT} (Max)`, count: saturatedCount },
     ];
 
     // 3. Demographics (Top Universities & Faculties)

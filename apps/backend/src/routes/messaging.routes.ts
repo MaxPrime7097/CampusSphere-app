@@ -32,6 +32,7 @@ import { singleUpload } from "../middleware/upload.js";
 import { publish } from "../realtime/hub.js";
 import { getOnlineUserIds } from "../realtime/presence.js";
 import { httpCache, autoInvalidate } from "../lib/cache.js";
+import { isSafeMediaUrl } from "../lib/urlSafety.js";
 
 export const messagingRouter: Router = Router();
 messagingRouter.use(requireAuth);
@@ -412,7 +413,11 @@ messagingRouter.post("/:id/messages/", singleUpload("file", "other"), async (req
       type = "FILE";
     }
   } else if (body.media_url) {
-    mediaUrl = String(body.media_url);
+    const rawMediaUrl = String(body.media_url).trim();
+    if (!isSafeMediaUrl(rawMediaUrl)) {
+      throw badRequest("Invalid media URL.");
+    }
+    mediaUrl = rawMediaUrl;
     mediaType = body.media_type ? String(body.media_type) : null;
     fileName = body.file_name ? String(body.file_name) : null;
     fileSize = body.file_size ? Number(body.file_size) : null;
