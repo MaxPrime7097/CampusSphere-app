@@ -1,3 +1,10 @@
+import {
+  API_BASE_URL,
+  apiFetch as clientApiFetch,
+  getAccessToken,
+  unwrapItem,
+  unwrapList,
+} from "@/services/api/client";
 import type {
   Event,
   EventAttendee,
@@ -8,28 +15,6 @@ import type {
   EventCategory,
 } from "@/types/events.types";
 
-const getApiBaseUrl = (): string => {
-  if (import.meta.env.VITE_API_URL) return import.meta.env.VITE_API_URL;
-  const { hostname } = window.location;
-  if (hostname === "www.campussphere.app" || hostname === "campussphere.app") {
-    return "https://api.campussphere.app";
-  }
-  if (hostname.includes("onrender.com") && !hostname.includes("-backend")) {
-    return "https://campus-sphere-backend-dyfu.onrender.com";
-  }
-  return "http://127.0.0.1:3000";
-};
-
-const API_BASE = getApiBaseUrl();
-
-function getToken(): string | undefined {
-  try {
-    return localStorage.getItem("access") || undefined;
-  } catch {
-    return undefined;
-  }
-}
-
 type FetchOptions = {
   method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
   body?: Record<string, unknown> | FormData;
@@ -37,37 +22,46 @@ type FetchOptions = {
 
 async function apiFetch<T>(path: string, options: FetchOptions = {}): Promise<T> {
   const { method = "GET", body } = options;
-  const url = `${API_BASE.replace(/\/$/, "")}/${path.replace(/^\//, "")}`;
-  const token = getToken();
+  const normalizedPath = path.replace(/^\//, "");
+  const [pathname, query] = normalizedPath.split("?");
+  const withSlash = pathname.endsWith("/") ? pathname : `${pathname}/`;
+  const finalPath = query ? `${withSlash}?${query}` : withSlash;
 
-  const headers: Record<string, string> = {};
-  if (token) headers["Authorization"] = `Bearer ${token}`;
-  if (!(body instanceof FormData)) headers["Content-Type"] = "application/json";
-
-  const res = await fetch(url, {
+  const response = await clientApiFetch<any>(finalPath, {
     method,
-    headers,
-    body: body instanceof FormData ? body : body ? JSON.stringify(body) : undefined,
-    credentials: "include",
+    body,
+    token: getAccessToken(),
   });
 
-  if (!res.ok) {
-    const contentType = res.headers.get("content-type") || "";
-    if (contentType.includes("application/json")) {
-      const errJson = await res.json().catch(() => ({}));
-      const msg = errJson?.error || errJson?.detail || errJson?.message || `Erreur ${res.status}`;
-      throw new Error(msg);
-    }
-    const text = await res.text().catch(() => "");
-    throw new Error(text || `Erreur ${res.status}`);
+  if (response && typeof response === "object" && "data" in response) {
+    return response.data as T;
   }
+  return response as T;
+}
 
-  const ct = res.headers.get("content-type") || "";
-  if (ct.includes("application/json")) {
-    const json = await res.json();
-    return (json?.data !== undefined ? json.data : json) as T;
-  }
-  return res.text() as unknown as T;
+function normalizeEvent(raw: any): Event {
+  return {
+    ...raw,
+    startDate: raw?.startDate ?? raw?.start_date ?? "",
+    endDate: raw?.endDate ?? raw?.end_date ?? null,
+    isOnline: Boolean(raw?.isOnline ?? raw?.is_online),
+    onlineLink: raw?.onlineLink ?? raw?.online_link ?? null,
+    coverImage: raw?.coverImage ?? raw?.cover_image ?? null,
+    maxAttendees: raw?.maxAttendees ?? raw?.max_attendees ?? null,
+    isPublic: raw?.isPublic ?? raw?.is_public ?? true,
+    isFeatured: Boolean(raw?.isFeatured ?? raw?.is_featured),
+    eventMode: raw?.eventMode ?? raw?.event_mode ?? "campus",
+    organizerName: raw?.organizerName ?? raw?.organizer_name ?? null,
+    hasTicketing: Boolean(raw?.hasTicketing ?? raw?.has_ticketing),
+    registrationUrl: raw?.registrationUrl ?? raw?.registration_url ?? null,
+    attendeesCount: Number(raw?.attendeesCount ?? raw?.attendees_count ?? 0),
+    userStatus: raw?.userStatus ?? raw?.user_status ?? null,
+    userTicketCode: raw?.userTicketCode ?? raw?.user_ticket_code ?? null,
+    isCheckedIn: Boolean(raw?.isCheckedIn ?? raw?.is_checked_in),
+    checkedInAt: raw?.checkedInAt ?? raw?.checked_in_at ?? null,
+    createdAt: raw?.createdAt ?? raw?.created_at ?? "",
+    updatedAt: raw?.updatedAt ?? raw?.updated_at ?? "",
+  };
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -102,17 +96,14 @@ export async function getEvents(filters?: EventFilters): Promise<Event[]> {
   }
 
   const qs = params.toString();
-  const result = await apiFetch<Event[]>(`api/events${qs ? `?${qs}` : ""}`);
-  if (!Array.isArray(result)) return [];
-  return result.map((e: any) => ({
-    ...e,
-    createdAt: e.createdAt ?? e.created_at ?? "",
-    updatedAt: e.updatedAt ?? e.updated_at ?? "",
-  }));
+  const result = await apiFetch<Event[]>(`api/events/${qs ? `?${qs}` : ""}`);
+  const items = Array.isArray(result) ? result : unwrapList(result);
+  return items.map(normalizeEvent);
 }
 
 export async function getEventById(id: string | number): Promise<Event> {
-  return await apiFetch<Event>(`api/events/${id}`);
+  const result = await apiFetch<Event>(`api/events/${id}/`);
+  return normalizeEvent(unwrapItem(result));
 }
 
 export async function createEvent(input: CreateEventInput): Promise<Event> {
@@ -228,8 +219,8 @@ export async function checkInAttendee(
 }
 
 export async function exportAttendeesCsv(eventId: string | number, eventTitle?: string): Promise<void> {
-  const token = getToken();
-  const url = `${API_BASE.replace(/\/$/, "")}/api/events/${eventId}/attendees/export`;
+  const token = getAccessToken();
+  const url = `${API_BASE_URL.replace(/\/$/, "")}/api/events/${eventId}/attendees/export/`;
 
   const res = await fetch(url, {
     headers: token ? { Authorization: `Bearer ${token}` } : {},

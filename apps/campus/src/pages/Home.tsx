@@ -79,8 +79,37 @@ export function Home() {
   });
 
   const eventsQuery = useQuery({
-    queryKey: ["home", "upcoming-events"],
-    queryFn: () => getEvents({ upcoming: true, sort: "recent", limit: 6 }).catch((): CampusEvent[] => []),
+    queryKey: ["home", "feed-events"],
+    queryFn: async (): Promise<CampusEvent[]> => {
+      try {
+        const allEvents = await getEvents();
+        if (!Array.isArray(allEvents) || allEvents.length === 0) return [];
+
+        const now = Date.now();
+        const isUpcomingOrOngoing = (e: CampusEvent) => {
+          const endMs = e.endDate ? new Date(e.endDate).getTime() : NaN;
+          const startMs = e.startDate ? new Date(e.startDate).getTime() : NaN;
+          if (!Number.isNaN(endMs) && endMs >= now) return true;
+          return !Number.isNaN(startMs) && startMs >= now;
+        };
+
+        const upcoming = allEvents
+          .filter(isUpcomingOrOngoing)
+          .sort((a, b) => new Date(b.createdAt || b.startDate || 0).getTime() - new Date(a.createdAt || a.startDate || 0).getTime());
+
+        if (upcoming.length >= 6) return upcoming.slice(0, 6);
+
+        const upcomingIds = new Set(upcoming.map((e) => String(e.id)));
+        const recentFallback = allEvents
+          .filter((e) => !upcomingIds.has(String(e.id)))
+          .sort((a, b) => new Date(b.createdAt || b.startDate || 0).getTime() - new Date(a.createdAt || a.startDate || 0).getTime())
+          .slice(0, Math.max(0, 4 - upcoming.length));
+
+        return [...upcoming, ...recentFallback];
+      } catch {
+        return [];
+      }
+    },
     staleTime: 5 * 60 * 1000,
     gcTime: 15 * 60 * 1000,
     refetchOnWindowFocus: false,
@@ -93,7 +122,7 @@ export function Home() {
     }
   }, [postsQuery.data]);
 
-  // ─── Merge posts + resources + upcoming events sorted by publication date ─
+  // ─── Merge posts + resources + events sorted by date, keeping upcoming events visible ─
   const feedItems = useMemo<FeedItem[]>(() => {
     const postItems: FeedPost[] = posts.map((p) => ({
       kind: "post",
@@ -113,11 +142,29 @@ export function Home() {
       date: e.createdAt || (e as any).created_at || e.startDate || "",
     }));
 
-    return [...postItems, ...resourceItems, ...eventItems].sort((a, b) => {
+    const sorted = [...postItems, ...resourceItems, ...eventItems].sort((a, b) => {
       if (!a.date) return 1;
       if (!b.date) return -1;
       return new Date(b.date).getTime() - new Date(a.date).getTime();
     });
+
+    // If upcoming/recent events were published earlier than the latest posts,
+    // surface up to 2 of them into visible feed slots so they aren't buried at the bottom.
+    const visibleTopWindow = 6;
+    const hasEventNearTop = sorted.slice(0, visibleTopWindow).some((item) => item.kind === "event");
+    if (!hasEventNearTop && eventItems.length > 0 && sorted.length > visibleTopWindow) {
+      const buriedEvents = sorted.filter((item): item is FeedEvent => item.kind === "event").slice(0, 2);
+      const buriedSet = new Set<FeedItem>(buriedEvents);
+      const rest = sorted.filter((item) => !buriedSet.has(item));
+      const slots = [2, 6];
+      buriedEvents.forEach((evtItem, idx) => {
+        const targetIndex = Math.min(slots[idx] ?? rest.length, rest.length);
+        rest.splice(targetIndex, 0, evtItem);
+      });
+      return rest;
+    }
+
+    return sorted;
   }, [posts, resourcesQuery.data, eventsQuery.data]);
 
   const loadError = postsQuery.error
