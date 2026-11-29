@@ -25,7 +25,7 @@ import {
 import { userSelect } from "../serializers/user.js";
 import { ok, created, list, noContent } from "../lib/envelope.js";
 import { badRequest, forbidden, notFound } from "../lib/errors.js";
-import { currentUser, requireAuth } from "../middleware/auth.js";
+import { requireAuth } from "../middleware/auth.js";
 import { notifySphereMembersNewEvent } from "../services/eventNotifications.js";
 import { httpCache, autoInvalidate } from "../lib/cache.js";
 
@@ -210,7 +210,7 @@ eventsRouter.get("/mine", requireAuth, httpCache({ namespace: "events", ttlSecon
  * List all events with optional filters (category, sphereId, upcoming, search, timeframe).
  */
 eventsRouter.get("/", httpCache({ namespace: "events", ttlSeconds: 60 }), async (req, res) => {
-  const user = currentUser(req);
+  const user = req.user ?? null;
   const { category, upcoming, sphereId, sphere_id, search, timeframe, mode, limit, sort } = req.query;
 
   const where: Prisma.EventWhereInput = {
@@ -239,7 +239,12 @@ eventsRouter.get("/", httpCache({ namespace: "events", ttlSeconds: 60 }), async 
 
   const now = new Date();
   if (upcoming === "true") {
-    where.startDate = { gte: now };
+    where.AND = [
+      ...(Array.isArray(where.AND) ? where.AND : where.AND ? [where.AND] : []),
+      {
+        OR: [{ startDate: { gte: now } }, { endDate: { gte: now } }],
+      },
+    ];
   }
 
   if (timeframe === "today") {
@@ -341,7 +346,7 @@ eventsRouter.get("/:id", httpCache({ namespace: "events", ttlSeconds: 60 }), asy
   const parsed = parseSlugId(rawId);
   const numId = parsed ?? NaN;
   const isNumeric = Number.isInteger(numId) && numId > 0;
-  const user = currentUser(req);
+  const user = req.user ?? null;
 
   try {
     const event = isNumeric
@@ -722,7 +727,7 @@ eventsRouter.delete("/:id/register", requireAuth, async (req, res) => {
  */
 eventsRouter.get("/:id/attendees", async (req, res) => {
   const id = idParam(req);
-  const user = currentUser(req);
+  const user = req.user ?? null;
 
   const attendees = await prisma.eventAttendee.findMany({
     where: { eventId: id },
