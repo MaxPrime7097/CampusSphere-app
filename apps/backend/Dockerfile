@@ -46,7 +46,9 @@ RUN pnpm install \
 # ─────────────────────────────
 FROM deps AS build
 
-COPY apps/backend apps/backend
+COPY apps/backend/tsconfig.json apps/backend/tsconfig.build.json apps/backend/docker-entrypoint.sh ./apps/backend/
+COPY apps/backend/prisma ./apps/backend/prisma
+COPY apps/backend/src ./apps/backend/src
 
 WORKDIR /app/apps/backend
 

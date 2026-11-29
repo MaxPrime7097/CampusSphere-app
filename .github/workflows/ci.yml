@@ -1,5 +1,12 @@
 name: CI Pipeline
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 on:
   push:
     branches:
@@ -22,7 +29,7 @@ jobs:
       - name: Install pnpm
         uses: pnpm/action-setup@v4
         with:
-          version: 10.20.0
+          version: 9.15.9
 
       - name: Setup Node.js 22
         uses: actions/setup-node@v4
@@ -33,6 +40,9 @@ jobs:
       - name: Install Dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Validate Prisma Schema
+        run: pnpm --filter @cs/backend exec prisma validate
+
       - name: Generate Prisma Client
         run: pnpm --filter @cs/backend exec prisma generate
 
@@ -41,6 +51,12 @@ jobs:
 
       - name: Lint (Turborepo)
         run: pnpm lint
+
+      - name: Check i18n Locales
+        run: pnpm i18n:check
+
+      - name: Check Mobile Navigation
+        run: pnpm --filter @cs/campus test:mobile-nav
 
       - name: Unit Tests (Vitest)
         run: pnpm test
