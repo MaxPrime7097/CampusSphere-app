@@ -31,6 +31,7 @@ import {
   ArrowsOut,
 } from "@phosphor-icons/react";
 import { getCachedMediaUrl, isMediaCached, downloadAndCacheMedia } from "@/lib/mediaCache";
+import { sanitizeHref } from "@/utils/urlSafety";
 import type { Message } from "@/types";
 
 const EMOJIS = ["👍", "❤️", "😂", "😮", "😢", "🔥"];
@@ -975,7 +976,8 @@ export function ChatMessageItem({
                       if (onOpenMedia) {
                         onOpenMedia(message.mediaUrl!, "image", message.fileName || undefined);
                       } else {
-                        window.open(message.mediaUrl!, "_blank");
+                        const safeMedia = sanitizeHref(message.mediaUrl);
+                        if (safeMedia) window.open(safeMedia, "_blank", "noopener,noreferrer");
                       }
                     }}
                   />
@@ -1039,8 +1041,9 @@ export function ChatMessageItem({
                       </p>
                     )}
                   </div>
+                  {sanitizeHref(message.mediaUrl) && (
                   <a
-                    href={message.mediaUrl!}
+                    href={sanitizeHref(message.mediaUrl)!}
                     target="_blank"
                     rel="noopener noreferrer"
                     download={message.fileName || true}
@@ -1052,6 +1055,7 @@ export function ChatMessageItem({
                   >
                     <DownloadSimple className="h-3.5 w-3.5" />
                   </a>
+                  )}
                 </div>
               )}
 

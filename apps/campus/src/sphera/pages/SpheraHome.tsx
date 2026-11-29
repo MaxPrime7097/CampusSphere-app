@@ -10,6 +10,7 @@ import { cn } from "@/lib/utils";
 import { useNavigate } from "react-router-dom";
 import { useToast } from "@/hooks/use-toast";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { isLocalHostname } from "@cs/sso";
 
 import { StudySessionCard } from "@/sphera/components/study/StudySessionCard";
 import { StudyToolsModal } from "@/sphera/components/study/StudyToolsModal";
@@ -29,16 +30,14 @@ const FILTER_OPTIONS: { value: ToolFilter; label: string; icon: React.ReactNode 
 ];
 
 const getSpheraStandaloneUrl = () => {
-  const envUrl = (import.meta.env.VITE_SPHERA_STANDALONE_URL as string)?.trim();
-  const isLocal = ["localhost", "127.0.0.1"].some((host) => window.location.hostname.includes(host));
-  const baseUrl = envUrl || (isLocal ? "http://localhost:5174" : "https://sphera.campussphere.app");
   const accessToken = localStorage.getItem("access") || localStorage.getItem("access_token");
-  const refreshToken = localStorage.getItem("refresh");
-  const params = new URLSearchParams();
-  if (accessToken) params.set("access_token", accessToken);
-  if (refreshToken) params.set("refresh_token", refreshToken);
-  const query = params.toString();
-  return `${baseUrl.replace(/\/$/, "")}/app${query ? `?${query}` : ""}`;
+  if (accessToken) {
+    return "/sphera/sso";
+  }
+  const envUrl = (import.meta.env.VITE_SPHERA_STANDALONE_URL as string)?.trim();
+  const isLocal = isLocalHostname(window.location.hostname);
+  const baseUrl = envUrl || (isLocal ? "http://localhost:5174" : "https://sphera.campussphere.app");
+  return `${baseUrl.replace(/\/$/, "")}/app`;
 };
 
 export const SpheraHome: React.FC = () => {
@@ -165,7 +164,7 @@ export const SpheraHome: React.FC = () => {
             <div className="flex flex-wrap gap-2 px-4 sm:px-0">
               <Button
                 size="sm"
-                onClick={() => { window.open(getSpheraStandaloneUrl(), "_blank"); }}
+                onClick={() => { window.open(getSpheraStandaloneUrl(), "_blank", "noopener,noreferrer"); }}
                 className="bg-primary text-primary-foreground hover:bg-primary/90 gap-2"
               >
                   <SpheraIcon size="md" variant="white" />

@@ -98,7 +98,7 @@ export function translateApiError(errJson: any, status: number): string {
     lower.includes("throttled")
   ) {
     if (lower.includes("weekly_limit_reached") || lower.includes("tu as utilisé tes")) {
-      return "Limite hebdomadaire atteinte : vous avez utilisé vos 5 générations Sphera gratuites pour cette semaine.";
+      return "Limite hebdomadaire atteinte : vous avez utilisé vos 10 générations Sphera gratuites pour cette semaine.";
     }
     if (lower.includes("insufficient_quota") || lower.includes("quota insuffisant")) {
       return "Quota insuffisant : le nombre d'outils sélectionnés dépasse vos générations restantes pour cette semaine.";

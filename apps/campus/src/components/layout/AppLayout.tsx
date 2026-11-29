@@ -12,7 +12,7 @@ import { ProfileBubble } from "./ProfileBubble";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { CookieBanner } from "./CookieBanner";
 import { OfflineBanner } from "./OfflineBanner";
-import { getCurrentUser } from "@/services/api";
+import { getCurrentUser, createWsTicket } from "@/services/api";
 import { useToast } from "@/hooks/use-toast";
 import { SearchDropdown } from "./SearchDropdown";
 import { useUnreadCounts, refreshCounts } from "@/hooks/useUnreadCounts";
@@ -107,20 +107,37 @@ export function AppLayout({ children }: AppLayoutProps) {
     const apiUrl = (import.meta.env.VITE_API_URL as string | undefined) || "";
     const host = (import.meta.env.VITE_API_WS_HOST as string | undefined) ||
       (apiUrl ? apiUrl.replace(/^https?:\/\//, "").replace(/\/$/, "") : window.location.host);
-    const token = localStorage.getItem("access_token") || localStorage.getItem("access");
-    const wsUrl = `${proto}://${host}/ws/notifications/${token ? `?token=${token}` : ""}`;
     
+    let cancelled = false;
     let socket: WebSocket | null = null;
     let retryTimeout: number | null = null;
     let retryCount = 0;
     const MAX_RETRIES = 5;
 
-    const connect = () => {
-      if (retryCount >= MAX_RETRIES) {
+    const connect = async (): Promise<void> => {
+      if (cancelled || retryCount >= MAX_RETRIES) {
         // Stop infinite reconnection spam when WebSockets are disabled upstream (e.g. Cloudflare proxy).
         // Background polling via useUnreadCounts continues to keep badge counts accurate.
         return;
       }
+
+      let ticket: string | null = null;
+      try {
+        ticket = await createWsTicket();
+      } catch {
+        // Handled by retry / background polling fallback
+      }
+      if (cancelled) return;
+      if (!ticket) {
+        retryCount++;
+        if (retryCount < MAX_RETRIES) {
+          const delay = Math.min(5000 * Math.pow(2, retryCount - 1), 60000);
+          retryTimeout = window.setTimeout((): void => { void connect(); }, delay);
+        }
+        return;
+      }
+
+      const wsUrl = `${proto}://${host}/ws/notifications/?ticket=${encodeURIComponent(ticket)}`;
 
       try {
         socket = new WebSocket(wsUrl);
@@ -161,17 +178,19 @@ export function AppLayout({ children }: AppLayoutProps) {
       };
 
       socket.onclose = () => {
+        if (cancelled) return;
         retryCount++;
         if (retryCount < MAX_RETRIES) {
           const delay = Math.min(5000 * Math.pow(2, retryCount - 1), 60000);
-          retryTimeout = window.setTimeout(connect, delay);
+          retryTimeout = window.setTimeout((): void => { void connect(); }, delay);
         }
       };
     };
 
-    connect();
+    void connect();
 
     return () => {
+      cancelled = true;
       if (socket) socket.close();
       if (retryTimeout) window.clearTimeout(retryTimeout);
     };

@@ -27,6 +27,7 @@ import { Separator } from "@/components/ui/separator";
 import { useNavigate } from "react-router-dom";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { cn, getPostUrl } from "@/lib/utils";
+import { sanitizeHref } from "@/utils/urlSafety";
 import { useToast } from "@/hooks/use-toast";
 import { impactRatePost, likePost, savePost, reportPost, updatePost, deletePost, getUserConnections, getUserConversations, createPrivateConversation, sendMessage } from "@/services/api";
 import { formatRelativeTime } from "@/lib/date";
@@ -702,7 +703,9 @@ export function PostCard({ post, onToggleSave }: PostCardProps) {
 
                   {documentAttachments.length > 0 && (
                     <div className="space-y-2 mt-3 px-3.5 sm:px-5 md:px-6">
-                      {documentAttachments.map((file) => (
+                      {documentAttachments.map((file) => {
+                        const safeFileUrl = sanitizeHref(file.url);
+                        return (
                         <div key={file.id ?? file.url} className="flex items-center justify-between gap-3 rounded-xl border border-border/40 bg-muted/40 px-3.5 py-2.5">
                           <div className="min-w-0 flex items-center gap-2">
                             <FileText className="h-4 w-4 text-muted-foreground shrink-0" />
@@ -711,16 +714,19 @@ export function PostCard({ post, onToggleSave }: PostCardProps) {
                               {file.size > 0 && <p className="text-xs text-muted-foreground">{formatFileSize(file.size)}</p>}
                             </div>
                           </div>
+                          {safeFileUrl && (
                           <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
                             <Button variant="ghost" size="sm" asChild>
-                              <a href={file.url} target="_blank" rel="noopener noreferrer"><ExternalLink className="h-4 w-4 mr-1" />{t("postCard.open")}</a>
+                              <a href={safeFileUrl} target="_blank" rel="noopener noreferrer"><ExternalLink className="h-4 w-4 mr-1" />{t("postCard.open")}</a>
                             </Button>
                             <Button variant="ghost" size="sm" asChild>
-                              <a href={file.url} download={file.name}><Download className="h-4 w-4 mr-1" />{t("postCard.download")}</a>
+                              <a href={safeFileUrl} download={file.name}><Download className="h-4 w-4 mr-1" />{t("postCard.download")}</a>
                             </Button>
                           </div>
+                          )}
                         </div>
-                      ))}
+                        );
+                      })}
                     </div>
                   )}
                 </div>

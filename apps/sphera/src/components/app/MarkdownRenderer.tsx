@@ -1,6 +1,16 @@
 import React, { useState } from 'react'
 import { Check, Copy } from "@phosphor-icons/react";
 import katex from 'katex'
+import { sanitizeHref } from '../../utils/urlSafety'
+
+function escapeHtml(str: string): string {
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#039;')
+}
 
 function renderKatexHtml(expr: string, displayMode: boolean): string {
   try {
@@ -8,9 +18,10 @@ function renderKatexHtml(expr: string, displayMode: boolean): string {
       displayMode,
       throwOnError: false,
       strict: false,
+      trust: false,
     })
   } catch {
-    return expr
+    return escapeHtml(expr)
   }
 }
 
@@ -133,10 +144,14 @@ export function MarkdownRenderer({ content, className = '' }: MarkdownRendererPr
 
       const linkMatch = part.match(/^\[([^\]]+)\]\(([^)]+)\)$/)
       if (linkMatch) {
+        const safeUrl = sanitizeHref(linkMatch[2])
+        if (!safeUrl) {
+          return <span key={i} className="text-white/80">{linkMatch[1]}</span>
+        }
         return (
           <a
             key={i}
-            href={linkMatch[2]}
+            href={safeUrl}
             target="_blank"
             rel="noopener noreferrer"
             className="text-sphera-green hover:underline"

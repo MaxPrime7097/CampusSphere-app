@@ -193,11 +193,11 @@ export function AdminSpheraPage() {
           </CardContent>
         </Card>
 
-        {/* KPI 4 : Saturation du Quota 5/5 */}
+        {/* KPI 4 : Saturation du Quota 10/10 */}
         <Card className={`shadow-sm ${(quotas?.saturatedCount || 0) > 0 ? "border-amber-500/40 bg-amber-500/[0.02]" : ""}`}>
           <CardContent className="p-4 flex flex-col justify-between h-full space-y-2">
             <div className="flex items-center justify-between">
-              <span className="text-[11px] font-semibold text-muted-foreground">Plafond Atteint (5/5)</span>
+              <span className="text-[11px] font-semibold text-muted-foreground">Plafond Atteint (10/10)</span>
               <ShieldCheck className="h-4 w-4 text-amber-500" />
             </div>
             <div>
@@ -461,7 +461,7 @@ export function AdminSpheraPage() {
             <div className="p-3 rounded-xl border bg-muted/20 space-y-2 text-xs">
               <div className="flex justify-between items-center">
                 <span className="text-muted-foreground">Limite hebdomadaire :</span>
-                <strong className="font-mono text-foreground">5 générations / étudiant</strong>
+                <strong className="font-mono text-foreground">10 générations / étudiant</strong>
               </div>
               <div className="flex justify-between items-center">
                 <span className="text-muted-foreground">Volume total consommé cette semaine :</span>

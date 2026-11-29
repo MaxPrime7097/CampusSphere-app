@@ -18,16 +18,18 @@ export const SPHERA_ORIGINS: readonly string[] = [
   "https://sphera.campussphere.app",
   "http://localhost:5174",
   "http://127.0.0.1:5174",
-  "http://localhost:5174",
-  "http://127.0.0.1:5174",
 ] as const;
+
+export function isLocalHostname(hostname: string): boolean {
+  return hostname === "localhost" || hostname === "127.0.0.1";
+}
 
 export function isAllowedSpheraOrigin(origin: string): boolean {
   if (!origin) return false;
-  return SPHERA_ORIGINS.includes(origin) || origin.endsWith(".campussphere.app");
+  return SPHERA_ORIGINS.includes(origin);
 }
 
 export function isAllowedCampusOrigin(origin: string): boolean {
   if (!origin) return false;
-  return CAMPUS_ORIGINS.includes(origin) || origin.endsWith(".campussphere.app");
+  return CAMPUS_ORIGINS.includes(origin);
 }

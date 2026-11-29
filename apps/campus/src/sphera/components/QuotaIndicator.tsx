@@ -12,7 +12,7 @@ export const QuotaIndicator: React.FC<{ className?: string }> = ({ className }) 
     retry: 1,
   });
 
-  const quotaData = response?.data || { used: 0, remaining: 5, limit: 5 };
+  const quotaData = response?.data || { used: 0, remaining: 10, limit: 10 };
   const { used, remaining, limit } = quotaData;
   const percentUsed = Math.min(100, Math.round((used / limit) * 100));
   const isExhausted = remaining === 0;

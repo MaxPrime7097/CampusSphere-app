@@ -20,8 +20,6 @@ interface GenerateAnnaleOptions {
 }
 
 const KATEX_CDN_CSS = "https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css";
-const KATEX_CDN_JS = "https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js";
-const KATEX_CDN_AUTO = "https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js";
 
 function escapeHtml(str: string): string {
   if (!str) return "";
@@ -36,7 +34,7 @@ function escapeHtml(str: string): string {
 function markdownToHtml(text: string): string {
   if (!text || typeof text !== "string") return "";
 
-  let formatted = text.replace(/\*\*(.*?)\*\*/g, "<strong>$1</strong>");
+  let formatted = escapeHtml(text).replace(/\*\*(.*?)\*\*/g, "<strong>$1</strong>");
   formatted = formatted.replace(/`([^`]+)`/g, '<code class="inline-code">$1</code>');
 
   const lines = formatted.split("\n");
@@ -609,23 +607,6 @@ export function generateFicheHtml(options: GenerateFicheOptions): string {
 
   html += `
     </div>
-    <script src="${KATEX_CDN_JS}"></script>
-    <script src="${KATEX_CDN_AUTO}"></script>
-    <script>
-      document.addEventListener("DOMContentLoaded", function() {
-        if (window.renderMathInElement) {
-          renderMathInElement(document.body, {
-            delimiters: [
-              {left: "$$", right: "$$", display: true},
-              {left: "$", right: "$", display: false},
-              {left: "\\\\[", right: "\\\\]", display: true},
-              {left: "\\\\(", right: "\\\\)", display: false}
-            ],
-            throwOnError: false
-          });
-        }
-      });
-    </script>
   </body>
   </html>
   `;
@@ -684,8 +665,8 @@ export function generateAnnaleHtml(options: GenerateAnnaleOptions): string {
     let qHtml = `
       <div class="question-card page-break-avoid">
         <div class="question-header">
-          <span class="question-badge">Question ${num} • ${escapeHtml(typeLabel)}</span>
-          ${pts ? `<span class="question-points">${pts}</span>` : ""}
+          <span class="question-badge">Question ${escapeHtml(String(num))} • ${escapeHtml(typeLabel)}</span>
+          ${pts ? `<span class="question-points">${escapeHtml(pts)}</span>` : ""}
         </div>
         <div class="question-enonce">${markdownToHtml(q.enonce || q.question || "")}</div>
     `;
@@ -793,23 +774,6 @@ export function generateAnnaleHtml(options: GenerateAnnaleOptions): string {
 
   html += `
     </div>
-    <script src="${KATEX_CDN_JS}"></script>
-    <script src="${KATEX_CDN_AUTO}"></script>
-    <script>
-      document.addEventListener("DOMContentLoaded", function() {
-        if (window.renderMathInElement) {
-          renderMathInElement(document.body, {
-            delimiters: [
-              {left: "$$", right: "$$", display: true},
-              {left: "$", right: "$", display: false},
-              {left: "\\\\[", right: "\\\\]", display: true},
-              {left: "\\\\(", right: "\\\\)", display: false}
-            ],
-            throwOnError: false
-          });
-        }
-      });
-    </script>
   </body>
   </html>
   `;
@@ -820,6 +784,7 @@ export function generateAnnaleHtml(options: GenerateAnnaleOptions): string {
 export function printHtmlDocument(htmlContent: string, documentTitle: string): Promise<void> {
   return new Promise((resolve) => {
     const iframe = document.createElement("iframe");
+    iframe.setAttribute("sandbox", "allow-modals allow-same-origin");
     iframe.style.position = "fixed";
     iframe.style.right = "0";
     iframe.style.bottom = "0";
@@ -863,12 +828,23 @@ export function printHtmlDocument(htmlContent: string, documentTitle: string): P
       }
     };
 
+    let printed = false;
+    const safeTrigger = () => {
+      if (printed) return;
+      printed = true;
+      triggerPrint();
+    };
+
+    const fallbackTimer = setTimeout(safeTrigger, 5000);
+
     if (iframe.contentWindow) {
       iframe.contentWindow.onload = () => {
-        setTimeout(triggerPrint, 350);
+        clearTimeout(fallbackTimer);
+        setTimeout(safeTrigger, 350);
       };
     } else {
-      setTimeout(triggerPrint, 600);
+      clearTimeout(fallbackTimer);
+      setTimeout(safeTrigger, 600);
     }
   });
 }

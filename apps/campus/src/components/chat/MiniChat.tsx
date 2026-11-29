@@ -7,6 +7,7 @@ import {
   toggleMessageReaction,
   uploadSphereFile,
   getSphereConversation,
+  createWsTicket,
 } from "@/services/api";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -349,17 +350,25 @@ export function MiniChat({
     setTransportMode("polling");
   };
 
-  const connectWS = (convId: string, myId: string) => {
+  const connectWS = async (convId: string, myId: string, isMounted: () => boolean) => {
     stopRealtime();
     const proto = window.location.protocol === "https:" ? "wss" : "ws";
     const apiUrl = (import.meta.env.VITE_API_URL as string | undefined) || "";
     const host =
       (import.meta.env.VITE_API_WS_HOST as string | undefined) ||
       (apiUrl ? apiUrl.replace(/^https?:\/\//, "").replace(/\/$/, "") : window.location.host);
-    const token = localStorage.getItem("access_token") || localStorage.getItem("access");
+
+    let ticket: string | null = null;
+    try {
+      ticket = await createWsTicket();
+    } catch {
+      if (isMounted()) startPolling(convId, myId);
+      return;
+    }
+    if (!isMounted()) return;
 
     const ws = new WebSocket(
-      `${proto}://${host}/ws/conversations/${convId}/${token ? `?token=${token}` : ""}`
+      `${proto}://${host}/ws/conversations/${convId}/?ticket=${encodeURIComponent(ticket)}`
     );
     socketRef.current = ws;
 
@@ -483,7 +492,7 @@ export function MiniChat({
           setConversationId(convId);
           await fetchMessages(convId, myId);
           if (!mounted) return;
-          connectWS(convId, myId);
+          void connectWS(convId, myId, () => mounted);
         } else {
           throw new Error("Impossible d'obtenir la conversation de cette sphère.");
         }

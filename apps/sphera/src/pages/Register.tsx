@@ -81,10 +81,11 @@ export default function Register() {
       navigate("/app")
     } catch (err: any) {
       clearTokens()
-      const msg = err?.message || ''
-      if (msg.includes('blocked') || msg.includes('popup')) {
+      const msg = (err?.message || '') as string
+      const lower = msg.toLowerCase()
+      if (lower.includes('blocked') || lower.includes('popup')) {
         setError(t('errors.csPopupBlocked'))
-      } else if (msg.includes('cancelled') || msg.includes('closed')) {
+      } else if (lower.includes('cancelled') || lower.includes('closed')) {
         setError(t('errors.csPopupCancelled'))
       } else {
         setError(msg || t('register.ssoError'))
@@ -111,10 +112,11 @@ export default function Register() {
       navigate("/app")
     } catch (err: any) {
       clearTokens()
-      const msg = err?.message || ''
-      if (msg.includes('blocked') || msg.includes('popup')) {
+      const msg = (err?.message || '') as string
+      const lower = msg.toLowerCase()
+      if (lower.includes('blocked') || lower.includes('popup')) {
         setError(t('errors.googlePopupBlocked'))
-      } else if (msg.includes('cancelled') || msg.includes('closed')) {
+      } else if (lower.includes('cancelled') || lower.includes('closed')) {
         setError(t('errors.googlePopupCancelled'))
       } else {
         setError(msg || t('register.ssoError'))
