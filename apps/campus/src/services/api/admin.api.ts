@@ -62,12 +62,25 @@ export interface AdminUserManagementSummary {
 
 export type AdminStatsRange = "24h" | "7j" | "30j" | "custom";
 
+export interface AdminDailySeriesEntry {
+  date: string;
+  totalUsers: number;
+  activeUsers: number;
+  newUsers: number;
+  returningUsers: number;
+}
+
 export interface AdminKpiStats {
   newUsers: number;
   activeSpheres: number;
   pendingReports: number;
   overdueTasks: number;
   failedNotifications: number;
+  totalUsers?: number;
+  dailyActiveUsers?: number;
+  dailyReturningUsers?: number;
+  retentionRate?: number;
+  dailySeries?: AdminDailySeriesEntry[];
   range: AdminStatsRange;
   startDate: string | null;
   endDate: string | null;

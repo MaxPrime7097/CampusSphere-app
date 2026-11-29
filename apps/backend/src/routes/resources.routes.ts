@@ -801,11 +801,15 @@ resourcesRouter.get("/:id/", httpCache({ namespace: "resources", ttlSeconds: 60 
       where: { resourceId_userId: { resourceId: resource.id, userId: viewerId } },
     });
     if (!view) {
-      await prisma.$transaction([
-        prisma.resourceView.create({ data: { resourceId: resource.id, userId: viewerId } }),
-        prisma.resource.update({ where: { id: resource.id }, data: { viewsCount: { increment: 1 } } }),
-      ]);
-      resource.viewsCount += 1;
+      try {
+        await prisma.$transaction([
+          prisma.resourceView.create({ data: { resourceId: resource.id, userId: viewerId } }),
+          prisma.resource.update({ where: { id: resource.id }, data: { viewsCount: { increment: 1 } } }),
+        ]);
+        resource.viewsCount += 1;
+      } catch (error: any) {
+        if (error?.code !== "P2002") throw error;
+      }
     }
   }
 

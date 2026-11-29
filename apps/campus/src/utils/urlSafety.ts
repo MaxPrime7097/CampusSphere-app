@@ -25,3 +25,40 @@ export function sanitizeHref(rawUrl: string | null | undefined): string | null {
     return null;
   }
 }
+
+function hasControlChars(value: string): boolean {
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i);
+    if (code <= 0x1f || code === 0x7f) return true;
+  }
+  return false;
+}
+
+/**
+ * Restrict `?next=` post-login redirects to safe internal same-origin routes.
+ */
+export function sanitizeNextRedirect(
+  rawNext: string | null | undefined,
+  fallback = "/",
+): string {
+  if (!rawNext || typeof rawNext !== "string") return fallback;
+  const trimmed = rawNext.trim();
+  if (
+    !trimmed ||
+    !trimmed.startsWith("/") ||
+    trimmed.startsWith("//") ||
+    trimmed.includes("\\") ||
+    hasControlChars(trimmed)
+  ) {
+    return fallback;
+  }
+
+  try {
+    const parsed = new URL(trimmed, "https://campussphere.app");
+    if (parsed.origin !== "https://campussphere.app") return fallback;
+    if (parsed.pathname === "/login" || parsed.pathname === "/register") return fallback;
+    return `${parsed.pathname}${parsed.search}${parsed.hash}`;
+  } catch {
+    return fallback;
+  }
+}

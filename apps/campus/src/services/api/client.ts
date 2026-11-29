@@ -492,7 +492,12 @@ export async function performRefreshRaw(refresh: string): Promise<string | null>
       return "TEMPORARY_ERROR";
     }
     const json = await res.json().catch(() => null as any);
-    return json?.access || json?.accessToken || json?.data?.access || null;
+    const newAccess = json?.access || json?.accessToken || json?.data?.access || null;
+    const newRefresh = json?.refresh || json?.refreshToken || json?.data?.refresh || refresh;
+    if (newAccess) {
+      setTokens(newAccess, newRefresh);
+    }
+    return newAccess;
   } catch {
     // Network offline, timeout, server restarting: keep tokens
     return "TEMPORARY_ERROR";
@@ -565,7 +570,6 @@ export async function apiFetch<T>(
             const refreshRes = await refreshPromise.catch((): null => null);
             refreshPromise = null;
             if (refreshRes && refreshRes !== "TEMPORARY_ERROR") {
-              setTokens(refreshRes, refresh);
               return apiFetch<T>(path, { ...options, token: refreshRes, _retry: true });
             }
             if (refreshRes === "TEMPORARY_ERROR") {

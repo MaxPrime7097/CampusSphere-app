@@ -46,6 +46,7 @@ const About = lazy(() => import("./pages/public/About").then(m => ({ default: m.
 const Contact = lazy(() => import("./pages/public/Contact").then(m => ({ default: m.Contact })));
 const FAQ = lazy(() => import("./pages/public/FAQ").then(m => ({ default: m.FAQ })));
 const ForgotPassword = lazy(() => import("./pages/public/ForgotPassword").then(m => ({ default: m.ForgotPassword })));
+const ResetPassword = lazy(() => import("./pages/public/ResetPassword").then(m => ({ default: m.ResetPassword })));
 const AuthCallback = lazy(() => import("./pages/public/AuthCallback").then(m => ({ default: m.AuthCallback })));
 const Onboarding = lazy(() => import("./pages/public/Onboarding").then(m => ({ default: m.Onboarding })));
 const Privacy = lazy(() => import("./pages/public/Privacy").then(m => ({ default: m.Privacy })));
@@ -251,7 +252,7 @@ const ScrollToTop = (): null => {
   const { isAuthenticated } = useAuth();
   useEffect(() => {
     window.scrollTo({ top: 0, left: 0, behavior: "instant" });
-    const isPublic = pathname === '/cs' || pathname.startsWith('/cs/') || pathname === '/login' || pathname === '/register' || pathname === '/forgot-password' || pathname === '/onboarding' || pathname === '/campus-unlock' || (!isAuthenticated && pathname === '/');
+    const isPublic = pathname === '/cs' || pathname.startsWith('/cs/') || pathname === '/login' || pathname === '/register' || pathname === '/forgot-password' || pathname === '/reset-password' || pathname === '/onboarding' || pathname === '/campus-unlock' || (!isAuthenticated && pathname === '/');
     if (isPublic) {
       document.documentElement.classList.remove('dark');
     }
@@ -290,6 +291,7 @@ const App = (): React.ReactElement => (
               </Protected>
             } />
             <Route path="/forgot-password" element={<ForgotPassword />} />
+            <Route path="/reset-password" element={<ResetPassword />} />
             <Route path="/campus-unlock" element={<CampusUnlock />} />
 
             {/* SSO endpoints for Sphera cross-app authentication */}

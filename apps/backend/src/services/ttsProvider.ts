@@ -218,7 +218,7 @@ async function synthesizePollySegment(
       VoiceId: voiceId,
       Engine: engine,
     });
-    const response = await client.send(command);
+    const response = await client.send(command, { abortSignal: AbortSignal.timeout(30_000) });
     if (!response.AudioStream) throw new Error("Polly did not return an AudioStream");
 
     const chunks: Buffer[] = [];
@@ -237,7 +237,7 @@ async function synthesizePollySegment(
         VoiceId: voiceId,
         Engine: "standard",
       });
-      const response = await client.send(fallbackCommand);
+      const response = await client.send(fallbackCommand, { abortSignal: AbortSignal.timeout(30_000) });
       if (!response.AudioStream) throw new Error("Polly fallback did not return an AudioStream");
 
       const chunks: Buffer[] = [];
@@ -334,20 +334,37 @@ export async function synthesizeWithAzure(
     const ssml = buildSSML(dialogue, lang);
 
     await new Promise<void>((resolve, reject) => {
+      let settled = false;
+      const finish = (err?: Error) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        try {
+          synthesizer.close();
+        } catch {
+          // Ignore close errors if already closed
+        }
+        if (err) reject(err);
+        else resolve();
+      };
+
+      const timer = setTimeout(() => {
+        finish(new Error("Azure Speech synthesis timed out after 45s"));
+      }, 45_000);
+      timer.unref();
+
       synthesizer.speakSsmlAsync(
         ssml,
         (result) => {
-          synthesizer.close();
           if (result.reason === sdk.ResultReason.SynthesizingAudioCompleted) {
-            resolve();
+            finish();
           } else {
             const errorDetails = result.errorDetails || "Unknown Azure Speech error";
-            reject(new Error(`Azure Speech synthesis failed: ${errorDetails}`));
+            finish(new Error(`Azure Speech synthesis failed: ${errorDetails}`));
           }
         },
         (error) => {
-          synthesizer.close();
-          reject(new Error(String(error)));
+          finish(new Error(String(error)));
         },
       );
     });

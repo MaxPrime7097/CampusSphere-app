@@ -405,6 +405,9 @@ export const podcastStore = {
       ...state,
       isActive: false,
       isPlaying: false,
+      sessionId: undefined,
+      audioUrl: undefined,
+      dialogue: undefined,
       currentTime: 0,
     }
     emit()

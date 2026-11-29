@@ -74,8 +74,9 @@ async function performRefreshRaw(refresh: string): Promise<string | null> {
     if (!res.ok) return null;
     const json = await res.json().catch(() => null as any);
     const newAccess = json?.access || json?.accessToken || json?.data?.access || null;
+    const newRefresh = json?.refresh || json?.refreshToken || json?.data?.refresh || refresh;
     if (newAccess) {
-      setTokens(newAccess, refresh);
+      setTokens(newAccess, newRefresh);
     }
     return newAccess;
   } catch {

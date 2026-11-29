@@ -1,9 +1,32 @@
 import fs from "node:fs";
 import puppeteer, { type Browser } from "puppeteer-core";
+import { serviceUnavailable } from "../../lib/errors.js";
 import { escapeHtml, generateAnnalePdfHtml, generateFichePdfHtml } from "./templates.js";
 
 /** Idle timeout before closing the headless Chromium process to keep memory footprint low. */
 const BROWSER_IDLE_MS = 2 * 60 * 1000;
+const MAX_CONCURRENT_PDF_RENDERS = 2;
+const MAX_PDF_QUEUE = 10;
+
+let activePdfRenders = 0;
+const pdfWaitQueue: Array<() => void> = [];
+
+async function withPdfSlot<T>(fn: () => Promise<T>): Promise<T> {
+  if (activePdfRenders >= MAX_CONCURRENT_PDF_RENDERS) {
+    if (pdfWaitQueue.length >= MAX_PDF_QUEUE) {
+      throw serviceUnavailable("Le service d'export PDF est temporairement saturé. Réessayez dans quelques instants.");
+    }
+    await new Promise<void>((resolve) => pdfWaitQueue.push(resolve));
+  }
+  activePdfRenders += 1;
+  try {
+    return await fn();
+  } finally {
+    activePdfRenders -= 1;
+    const next = pdfWaitQueue.shift();
+    if (next) next();
+  }
+}
 
 let sharedBrowser: Browser | null = null;
 let browserLaunchPromise: Promise<Browser> | null = null;
@@ -103,57 +126,59 @@ async function getBrowser(): Promise<Browser> {
 }
 
 export async function renderPdfFromHtml(html: string, docTitle: string): Promise<Buffer> {
-  const browser = await getBrowser();
-  const page = await browser.newPage();
+  return withPdfSlot(async () => {
+    const browser = await getBrowser();
+    const page = await browser.newPage();
 
-  try {
-    await page.setViewport({ width: 1200, height: 1600, deviceScaleFactor: 2 });
-
-    // Load HTML; wait for stylesheets/fonts up to 6s, falling back cleanly if offline
     try {
-      await page.setContent(html, { waitUntil: "load", timeout: 6000 });
-    } catch {
-      await page.setContent(html, { waitUntil: "domcontentloaded", timeout: 5000 });
-    }
+      await page.setViewport({ width: 1200, height: 1600, deviceScaleFactor: 1.5 });
 
-    await page.evaluate(() => document.fonts?.ready).catch(() => {});
+      // Load HTML; wait for stylesheets/fonts up to 6s, falling back cleanly if offline
+      try {
+        await page.setContent(html, { waitUntil: "load", timeout: 6000 });
+      } catch {
+        await page.setContent(html, { waitUntil: "domcontentloaded", timeout: 5000 });
+      }
 
-    const safeHeaderTitle = escapeHtml(docTitle.slice(0, 75));
+      await page.evaluate(() => document.fonts?.ready).catch(() => {});
 
-    const headerTemplate = `
+      const safeHeaderTitle = escapeHtml(docTitle.slice(0, 75));
+
+      const headerTemplate = `
       <div style="width:100%; font-family:Inter,system-ui,sans-serif; font-size:7.5pt; color:#94a3b8; padding:0 15mm; display:flex; justify-content:space-between; align-items:center;">
         <span style="max-width:70%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${safeHeaderTitle}</span>
         <span style="font-weight:700; color:#10b981;">Sphera by CampusSphere</span>
       </div>
     `;
 
-    const footerTemplate = `
+      const footerTemplate = `
       <div style="width:100%; font-family:Inter,system-ui,sans-serif; font-size:7.5pt; color:#94a3b8; padding:0 15mm; display:flex; justify-content:space-between; align-items:center;">
         <span>sphera.campussphere.app</span>
         <span>Page <span class="pageNumber"></span> / <span class="totalPages"></span></span>
       </div>
     `;
 
-    const pdfBytes = await page.pdf({
-      format: "A4",
-      printBackground: true,
-      displayHeaderFooter: true,
-      headerTemplate,
-      footerTemplate,
-      margin: {
-        top: "17mm",
-        bottom: "17mm",
-        left: "14mm",
-        right: "14mm",
-      },
-      preferCSSPageSize: false,
-    });
+      const pdfBytes = await page.pdf({
+        format: "A4",
+        printBackground: true,
+        displayHeaderFooter: true,
+        headerTemplate,
+        footerTemplate,
+        margin: {
+          top: "17mm",
+          bottom: "17mm",
+          left: "14mm",
+          right: "14mm",
+        },
+        preferCSSPageSize: false,
+      });
 
-    scheduleIdleClose();
-    return Buffer.from(pdfBytes);
-  } finally {
-    await page.close().catch(() => {});
-  }
+      scheduleIdleClose();
+      return Buffer.from(pdfBytes);
+    } finally {
+      await page.close().catch(() => {});
+    }
+  });
 }
 
 export async function generateSpheraPdf(

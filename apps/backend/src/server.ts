@@ -39,7 +39,9 @@ const server = app.listen(env.port, () => {
 // which causes sporadic net::ERR_CONNECTION_RESET / 502 errors under load or slow networks.
 server.keepAliveTimeout = 65_000;
 server.headersTimeout = 66_000;
-server.requestTimeout = 0;
+// Bound HTTP request duration (5 minutes) so slow-loris or stuck AI/upload sockets
+// cannot pin Node resources indefinitely while still covering long PDF/OCR + LLM requests.
+server.requestTimeout = 300_000;
 
 // Realtime chat shares the HTTP listener, so Render needs no extra port or service.
 attachWebSockets(server);
@@ -52,7 +54,11 @@ startJobs();
  * requests and closing the pool avoids dropped responses and leaked connections
  * mid-deploy.
  */
+let shuttingDown = false;
+
 function shutdown(signal: string): void {
+  if (shuttingDown) return;
+  shuttingDown = true;
   console.log(`[server] ${signal} received, draining`);
   stopJobs();
   server.close(() => {
@@ -70,3 +76,10 @@ function shutdown(signal: string): void {
 
 process.on("SIGTERM", () => shutdown("SIGTERM"));
 process.on("SIGINT", () => shutdown("SIGINT"));
+process.on("unhandledRejection", (reason) => {
+  console.error("[server] unhandledRejection:", reason);
+});
+process.on("uncaughtException", (error) => {
+  console.error("[server] uncaughtException:", error);
+  shutdown("uncaughtException");
+});

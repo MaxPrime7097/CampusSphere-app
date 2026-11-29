@@ -1,6 +1,9 @@
 import React, { createContext, useContext, useEffect, useState, useRef } from 'react'
-import { getCurrentUser, clearTokens, getToken, setTokens } from '../services/spheraApi'
+import { useQueryClient } from '@tanstack/react-query'
+import { getCurrentUser, clearTokens, getToken, setTokens, logoutFromSphera } from '../services/spheraApi'
 import { attemptSilentSso } from '@cs/sso'
+import { invalidateCache } from '../utils/sessionCache'
+import { podcastStore } from '../utils/podcastPlayerStore'
 
 interface SpheraUser {
   id: number
@@ -24,6 +27,7 @@ const SpheraAuthContext = createContext<SpheraAuthContextType | undefined>(undef
 
 // ─── Provider ───────────────────────────────────────────────────
 export const SpheraAuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const queryClient = useQueryClient()
   const [user, setUserState] = useState<SpheraUser | null>(null)
   const [isLoading, setIsLoading] = useState(true)
   // Track whether a concurrent setUser() call (from SSOCatcher or Login) has
@@ -72,15 +76,12 @@ export const SpheraAuthProvider: React.FC<{ children: React.ReactNode }> = ({ ch
           // Only clear tokens on genuine authentication errors (401 / 403).
           // Network errors, timeouts, server 5xx, etc. must NOT log the user out —
           // that is what causes the random ejections reported by users.
-          const isAuthError = err?.message &&
-            (err.message.includes("session") ||
-             err.message.includes("expiré") ||
-             err.message.includes("expired") ||
-             err.message.includes("invalid") ||
-             err.message.includes("invalide") ||
-             err.message.includes("reconnect"))
+          const status = Number(err?.status);
+          const isAuthError = err?.isAuthError === true || status === 401 || status === 403;
           if (isAuthError) {
             clearTokens()
+            invalidateCache()
+            queryClient.clear()
             if (!userSetExternallyRef.current) setUserState(null)
           }
           // If it's a network/server error, keep the user logged in — they'll
@@ -92,12 +93,16 @@ export const SpheraAuthProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     }
 
     boot()
-  }, [])
+  }, [queryClient])
 
   const logout = () => {
+    podcastStore.close()
     clearTokens()
+    invalidateCache()
+    queryClient.clear()
     setUserState(null)
     userSetExternallyRef.current = false
+    void logoutFromSphera().catch(() => undefined)
   }
 
   return (

@@ -33,6 +33,7 @@ import { CaretDown as ChevronDown } from "@phosphor-icons/react";
 import type { Conversation, Message, MessageType, ConversationParticipant } from "@/types";
 import { storeMediaInCache } from "@/lib/mediaCache";
 import { parseSlugId, encodeHashId } from "@/lib/hashids";
+import { refreshCounts } from "@/hooks/useUnreadCounts";
 import {
   ChatHeader,
   ChatMessageItem,
@@ -250,6 +251,7 @@ export function Messages() {
   const socketRef = useRef<WebSocket | null>(null);
   const pollingRef = useRef<number | null>(null);
   const wsRetryRef = useRef<number>(0);
+  const wsReconnectTimerRef = useRef<number | null>(null);
   const typingTimeoutRef = useRef<number | null>(null);
   const lastTypingSentRef = useRef<number>(0);
   const activeConvIdRef = useRef<string | undefined>(conversationId);
@@ -390,11 +392,11 @@ export function Messages() {
     queryKey: ["messages", "conversations", currentUser?.id || "anon"],
     queryFn: () => getUserConversations(),
     enabled: Boolean(currentUser?.id),
-    staleTime: 60 * 1000,
+    staleTime: 0,
     gcTime: 10 * 60 * 1000,
     placeholderData: (prev) => prev,
-    refetchOnMount: true,
-    refetchOnWindowFocus: false,
+    refetchOnMount: "always",
+    refetchOnWindowFocus: true,
   });
 
   const loadingConversations = conversationsQuery.isLoading && conversations.length === 0;
@@ -404,7 +406,7 @@ export function Messages() {
     queryClient.prefetchQuery({
       queryKey: ["messages", "conversation", targetConvId],
       queryFn: () => getConversationMessages(targetConvId),
-      staleTime: 60 * 1000,
+      staleTime: 0,
     });
   };
 
@@ -492,11 +494,11 @@ export function Messages() {
     queryKey: ["messages", "conversation", conversationId || "none"],
     queryFn: () => getConversationMessages(String(conversationId || "")),
     enabled: Boolean(conversationId),
-    staleTime: 60 * 1000,
+    staleTime: 0,
     gcTime: 5 * 60 * 1000,
     placeholderData: (prev) => prev,
-    refetchOnMount: true,
-    refetchOnWindowFocus: false,
+    refetchOnMount: "always",
+    refetchOnWindowFocus: true,
   });
 
   useEffect(() => {
@@ -601,6 +603,10 @@ export function Messages() {
   }, [conversationId, conversationMessagesQuery.data, conversationMessagesQuery.error, currentUser?.id, toast]);
 
   const stopRealtime = () => {
+    if (wsReconnectTimerRef.current) {
+      window.clearTimeout(wsReconnectTimerRef.current);
+      wsReconnectTimerRef.current = null;
+    }
     if (socketRef.current) {
       socketRef.current.onopen = null;
       socketRef.current.onclose = null;
@@ -619,11 +625,9 @@ export function Messages() {
   const fetchConversationMessages = async (targetConversationId: string) => {
     if (targetConversationId !== activeConvIdRef.current) return;
     try {
-      const data =
-        targetConversationId === conversationId && conversationMessagesQuery.data
-          ? conversationMessagesQuery.data
-          : await getConversationMessages(targetConversationId);
+      const data = await getConversationMessages(targetConversationId);
       if (targetConversationId !== activeConvIdRef.current) return;
+      queryClient.setQueryData(["messages", "conversation", targetConversationId], data);
 
       const rawData = unwrapApiData(data) || [];
       const mapped = (Array.isArray(rawData) ? rawData : []).map((msg: any) =>
@@ -907,19 +911,23 @@ export function Messages() {
     };
 
     ws.onerror = () => {
-      if (conversationId === activeConvIdRef.current) {
-        startPolling(conversationId);
-      }
+      // onclose handles retry with exponential backoff and polling fallback
     };
     ws.onclose = () => {
       if (cancelled || conversationId !== activeConvIdRef.current) return;
       wsRetryRef.current += 1;
-      if (wsRetryRef.current <= 2) {
-        window.setTimeout(() => {
+      if (wsRetryRef.current <= 3) {
+        if (wsReconnectTimerRef.current) {
+          window.clearTimeout(wsReconnectTimerRef.current);
+        }
+        const delayMs = 1500 * wsRetryRef.current;
+        wsReconnectTimerRef.current = window.setTimeout((): void => {
+          wsReconnectTimerRef.current = null;
           if (!cancelled && conversationId === activeConvIdRef.current) {
             void fetchConversationMessages(conversationId).catch((): void => {});
+            void openConversationWs();
           }
-        }, 1200);
+        }, delayMs);
       } else {
         startPolling(conversationId);
       }
@@ -1068,6 +1076,9 @@ export function Messages() {
         queryKey: ["messages", "conversation", targetConversationId],
         exact: true,
       });
+      void queryClient.invalidateQueries({
+        queryKey: ["messages", "conversations"],
+      });
       setConversations((prev) =>
         prev.map((conversation) =>
           conversation.id === targetConversationId
@@ -1105,7 +1116,12 @@ export function Messages() {
   };
 
   const handleMarkAsRead = (targetConversationId: string) => {
-    void markConversationRead(targetConversationId).catch((): void => {});
+    void markConversationRead(targetConversationId)
+      .then(() => {
+        void queryClient.invalidateQueries({ queryKey: ["messages", "conversations"] });
+        refreshCounts();
+      })
+      .catch((): void => {});
     setConversations((prev) =>
       prev.map((conversation) =>
         conversation.id === targetConversationId ? { ...conversation, unread: 0 } : conversation
@@ -1128,6 +1144,13 @@ export function Messages() {
       setMessages((prev) =>
         prev.map((item: any) => (item.id === mapped.id ? { ...item, ...mapped } : item))
       );
+      void queryClient.invalidateQueries({
+        queryKey: ["messages", "conversation", conversationId],
+        exact: true,
+      });
+      void queryClient.invalidateQueries({
+        queryKey: ["messages", "conversations"],
+      });
       setEditingMessageId(null);
       setEditingContent("");
     } catch (e: any) {
@@ -1157,6 +1180,9 @@ export function Messages() {
       void queryClient.invalidateQueries({
         queryKey: ["messages", "conversation", targetConvId],
         exact: true,
+      });
+      void queryClient.invalidateQueries({
+        queryKey: ["messages", "conversations"],
       });
       toast({
         title: t("toasts.messageDeleted"),
@@ -1206,6 +1232,7 @@ export function Messages() {
         mappedConversation,
         ...prev.filter((conversation) => conversation.id !== mappedConversation.id),
       ]);
+      void queryClient.invalidateQueries({ queryKey: ["messages", "conversations"] });
       setShowNewConversationModal(false);
       setConnectionSearch("");
       navigate(`/messages/${mappedConversation.id}`);
@@ -1457,6 +1484,7 @@ export function Messages() {
     try {
       await leaveConversation(conversationId);
       setConversations((prev) => prev.filter((conv) => conv.id !== conversationId));
+      void queryClient.invalidateQueries({ queryKey: ["messages", "conversations"] });
       navigate("/messages");
       toast({ title: t("toasts.leftConversation"), description: t("toasts.leftConversationDesc", { name: selectedConv.name }) });
     } catch (error: any) {
@@ -1477,6 +1505,7 @@ export function Messages() {
     try {
       await deleteConversation(conversationId);
       setConversations((prev) => prev.filter((conv) => conv.id !== conversationId));
+      void queryClient.invalidateQueries({ queryKey: ["messages", "conversations"] });
       navigate("/messages");
       toast({ title: t("toasts.deletedConversation"), description: t("toasts.deletedConversationDesc", { name: selectedConv.name }) });
     } catch (error: any) {
@@ -1575,6 +1604,7 @@ export function Messages() {
               newConversation,
               ...prev.filter((item) => item.id !== newConversation.id),
             ]);
+            void queryClient.invalidateQueries({ queryKey: ["messages", "conversations"] });
             toast({
               title: t("toasts.groupCreatedTitle"),
               description: t("toasts.groupCreatedDesc", { name: newConversation.name }),

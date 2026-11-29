@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { listNotifications, getUserConversations } from "@/services/api";
+import { getAccessToken } from "@/services/api/client";
 
 interface UnreadCounts {
   notifications: number;
@@ -15,6 +16,10 @@ function notify() {
 
 async function fetchCounts() {
   try {
+    if (!getAccessToken()) {
+      stopUnreadPolling();
+      return;
+    }
     if (typeof document !== "undefined" && document.visibilityState !== "visible") {
       return;
     }
@@ -23,6 +28,10 @@ async function fetchCounts() {
       listNotifications(),
       getUserConversations(),
     ]);
+    if (!getAccessToken()) {
+      stopUnreadPolling();
+      return;
+    }
     if (notifs.status === "fulfilled") {
       globalCounts.notifications = (notifs.value || []).filter((n: any) => !n.is_read && !n.read).length;
     }
@@ -36,6 +45,7 @@ async function fetchCounts() {
 let pollInterval: ReturnType<typeof setInterval> | null = null;
 
 export function startUnreadPolling() {
+  if (!getAccessToken()) return;
   void fetchCounts();
   if (!pollInterval) {
     pollInterval = setInterval(() => void fetchCounts(), 45000);
@@ -46,7 +56,15 @@ export function stopUnreadPolling() {
   if (pollInterval) { clearInterval(pollInterval); pollInterval = null; }
 }
 
+export function resetUnreadCounts() {
+  stopUnreadPolling();
+  globalCounts.notifications = 0;
+  globalCounts.messages = 0;
+  notify();
+}
+
 export function refreshCounts() {
+  if (!getAccessToken()) return;
   void fetchCounts();
 }
 
@@ -54,13 +72,15 @@ export function useUnreadCounts(): UnreadCounts {
   const [counts, setCounts] = useState<UnreadCounts>({ ...globalCounts });
 
   useEffect(() => {
-    const token = localStorage.getItem("access");
-    if (!token) return;
-    
+    if (!getAccessToken()) return;
+
     listeners.add(setCounts);
     startUnreadPolling();
-    return () => { 
-      listeners.delete(setCounts); 
+    return () => {
+      listeners.delete(setCounts);
+      if (listeners.size === 0) {
+        stopUnreadPolling();
+      }
     };
   }, []);
 

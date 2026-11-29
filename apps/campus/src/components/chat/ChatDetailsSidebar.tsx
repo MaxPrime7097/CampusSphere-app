@@ -384,7 +384,7 @@ export function ChatDetailsSidebar({
                                 if (onOpenMedia) {
                                   onOpenMedia(m.mediaUrl!, isVid ? "video" : "image", m.fileName || undefined);
                                 } else {
-                                  window.open(m.mediaUrl!, "_blank");
+                                  window.open(m.mediaUrl!, "_blank", "noopener,noreferrer");
                                 }
                               }}
                             >

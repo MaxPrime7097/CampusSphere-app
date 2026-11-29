@@ -17,7 +17,7 @@ import { issueTokenPair } from "../lib/jwt.js";
 import { loadUserCounts } from "../lib/userCounts.js";
 import { isProfileComplete, serializeUser, userSelect } from "../serializers/user.js";
 import { ok } from "../lib/envelope.js";
-import { badRequest } from "../lib/errors.js";
+import { badRequest, conflict } from "../lib/errors.js";
 import { currentUser } from "../middleware/auth.js";
 import { namesFromMetadata, usernameSeed, verifySupabaseToken } from "../services/supabase.js";
 
@@ -60,13 +60,16 @@ export async function supabaseExchange(req: Request, res: Response): Promise<voi
   let user = await prisma.user.findFirst({ where: { supabaseUid: claims.sub }, select: userSelect });
   let isNewUser = false;
 
-  if (!user && claims.email) {
+  if (!user && claims.email && claims.emailVerified) {
     const byEmail = await prisma.user.findFirst({
       where: { email: { equals: claims.email, mode: "insensitive" } },
       select: { id: true, supabaseUid: true },
     });
     if (byEmail) {
-      if (byEmail.supabaseUid !== claims.sub) {
+      if (byEmail.supabaseUid && byEmail.supabaseUid !== claims.sub) {
+        throw conflict("Un autre compte est déjà associé à cette adresse email.");
+      }
+      if (!byEmail.supabaseUid) {
         try {
           user = await prisma.user.update({
             where: { id: byEmail.id },

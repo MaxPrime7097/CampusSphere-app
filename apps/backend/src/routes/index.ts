@@ -43,7 +43,6 @@ apiRouter.use("/", uploadsRouter);
 apiRouter.use("/", searchRouter);
 apiRouter.use("/admin", adminRouter);
 apiRouter.use("/partner-applications", partnerApplicationsRouter);
-apiRouter.use("/admin/partner-applications", partnerApplicationsRouter);
 apiRouter.use("/partners", partnersRouter);
 
 apiRouter.use("/users", usersRouter);

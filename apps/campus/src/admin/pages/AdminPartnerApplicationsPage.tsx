@@ -39,6 +39,7 @@ interface ApprovedCredentials {
   email: string;
   username: string;
   tempPassword: string;
+  credentialsSentByEmail?: boolean;
 }
 
 export function AdminPartnerApplicationsPage(): JSX.Element {
@@ -71,6 +72,7 @@ export function AdminPartnerApplicationsPage(): JSX.Element {
         email: res?.data?.email || selectedApp?.contactEmail || res?.data?.user?.email || "",
         username: res?.data?.username || res?.data?.user?.username || "",
         tempPassword: res?.data?.tempPassword || "",
+        credentialsSentByEmail: res?.data?.credentialsSentByEmail,
       };
       setSelectedApp(null);
       setActionType(null);
@@ -395,37 +397,57 @@ export function AdminPartnerApplicationsPage(): JSX.Element {
                   </div>
                 </div>
 
-                <div className="pt-2 border-t border-border/40 flex items-center justify-between">
-                  <div className="flex flex-col">
-                    <span className="text-xs text-muted-foreground font-medium flex items-center gap-1">
-                      <Key className="h-3.5 w-3.5 text-primary" /> Mot de passe provisoire :
-                    </span>
-                    <span className="font-mono font-bold text-sm tracking-wide text-primary select-all mt-0.5">
-                      {approvedCredentials.tempPassword}
+                {approvedCredentials.tempPassword ? (
+                  <div className="pt-2 border-t border-border/40 flex items-center justify-between">
+                    <div className="flex flex-col">
+                      <span className="text-xs text-muted-foreground font-medium flex items-center gap-1">
+                        <Key className="h-3.5 w-3.5 text-primary" /> Mot de passe provisoire :
+                      </span>
+                      <span className="font-mono font-bold text-sm tracking-wide text-primary select-all mt-0.5">
+                        {approvedCredentials.tempPassword}
+                      </span>
+                    </div>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="h-8 text-xs gap-1 border-primary/30 hover:bg-primary/10 text-primary"
+                      onClick={() => copyToClipboard(approvedCredentials.tempPassword, "Mot de passe")}
+                    >
+                      {copiedField === "Mot de passe" ? <CheckFat className="h-3.5 w-3.5 text-emerald-600" /> : <Copy className="h-3.5 w-3.5" />}
+                      Copier
+                    </Button>
+                  </div>
+                ) : (
+                  <div className="pt-2 border-t border-border/40 text-xs text-muted-foreground flex items-start gap-2">
+                    <ShieldCheck className="h-4 w-4 text-emerald-600 shrink-0 mt-0.5" />
+                    <span>
+                      {approvedCredentials.credentialsSentByEmail === false
+                        ? "Ce partenaire disposait déjà d'un compte CampusSphere : ses identifiants existants ont été conservés."
+                        : "Mot de passe provisoire envoyé directement par email au partenaire (ou identifiants CampusSphere existants conservés)."}
                     </span>
                   </div>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    className="h-8 text-xs gap-1 border-primary/30 hover:bg-primary/10 text-primary"
-                    onClick={() => copyToClipboard(approvedCredentials.tempPassword, "Mot de passe")}
-                  >
-                    {copiedField === "Mot de passe" ? <CheckFat className="h-3.5 w-3.5 text-emerald-600" /> : <Copy className="h-3.5 w-3.5" />}
-                    Copier
-                  </Button>
-                </div>
+                )}
               </div>
 
               <Button
                 variant="secondary"
                 className="w-full text-xs font-medium gap-2"
                 onClick={() => {
-                  const fullText = `CampusSphere - Vos accès Impact Partner\nOrganisation : ${approvedCredentials.organizationName}\nEmail : ${approvedCredentials.email}\nIdentifiant : @${approvedCredentials.username}\nMot de passe temporaire : ${approvedCredentials.tempPassword}\nLien de connexion : https://campussphere.app/login`;
-                  copyToClipboard(fullText, "Pack d'identifiants complet");
+                  const lines = [
+                    "CampusSphere - Vos accès Impact Partner",
+                    `Organisation : ${approvedCredentials.organizationName}`,
+                    `Email : ${approvedCredentials.email}`,
+                    `Identifiant : @${approvedCredentials.username}`,
+                    ...(approvedCredentials.tempPassword
+                      ? [`Mot de passe temporaire : ${approvedCredentials.tempPassword}`]
+                      : []),
+                    "Lien de connexion : https://campussphere.app/login",
+                  ];
+                  copyToClipboard(lines.join("\n"), "Pack d'identifiants complet");
                 }}
               >
                 {copiedField === "Pack d'identifiants complet" ? <CheckFat className="h-4 w-4 text-emerald-600" /> : <Copy className="h-4 w-4" />}
-                Copier le pack d'accès complet (pour message/email)
+                Copier le récapitulatif d'accès (pour message/email)
               </Button>
             </div>
           )}

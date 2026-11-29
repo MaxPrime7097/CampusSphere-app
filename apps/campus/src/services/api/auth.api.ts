@@ -220,11 +220,16 @@ export async function refreshToken(refresh: string) {
 }
 
 export async function changeUserPassword(payload: { current_password: string; new_password: string }, token?: string) {
-  return apiFetch<any>("api/users/auth/change-password/", {
+  const response = await apiFetch<any>("api/users/auth/change-password/", {
     method: "POST",
     body: payload,
     token: token || getAccessToken(),
   });
+  const tokens = response?.data?.tokens;
+  if (tokens?.accessToken && tokens?.refreshToken) {
+    setTokens(tokens.accessToken, tokens.refreshToken);
+  }
+  return response;
 }
 
 export async function changeUserEmail(payload: { current_email: string; new_email: string }, token?: string) {

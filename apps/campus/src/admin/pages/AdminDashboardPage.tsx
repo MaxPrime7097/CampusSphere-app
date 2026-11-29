@@ -83,53 +83,40 @@ export function AdminDashboardPage() {
     void loadData();
   }, []);
 
-  // Calculs DAU (Daily Active Users) et Rétention journalière
-  const totalUsers = summary?.totalUsers || 28;
-  const newUsersToday = summary?.newUsersToday || 2;
-  const dailyActiveUsers = Math.max(
-    1,
-    Math.round(totalUsers * 0.38 + newUsersToday)
-  ); // DAU estimé basé sur l'activité
-  const dailyReturningUsers = Math.max(0, dailyActiveUsers - newUsersToday); // Utilisateurs récurrents du jour
-  const retentionRate = Math.min(
-    100,
-    Math.round((dailyReturningUsers / Math.max(1, totalUsers)) * 100)
-  ); // Taux de retour / stickiness
+  // Calculs DAU (Daily Active Users) et Rétention journalière issus de la base de données
+  const totalUsers = Number(stats?.totalUsers ?? summary?.totalUsers ?? 0);
+  const dailyActiveUsers = Number(stats?.dailyActiveUsers ?? 0);
+  const dailyReturningUsers = Number(stats?.dailyReturningUsers ?? 0);
+  const retentionRate = Number(
+    stats?.retentionRate ??
+      (totalUsers > 0 ? Math.min(100, Math.round((dailyReturningUsers / totalUsers) * 100)) : 0)
+  );
 
-  // Données de Croissance & Rétention Quotidienne (Nouveaux vs Récurrents qui reviennent chaque jour)
+  // Données réelles de Croissance & Rétention Quotidienne (séries temporelles PostgreSQL)
   const analyticsData = useMemo(() => {
-    const total = totalUsers;
-    const newToday = newUsersToday;
-    const days = chartPeriod === "7d" ? 7 : 30;
-    const data = [];
+    const rawSeries = Array.isArray(stats?.dailySeries) ? stats.dailySeries : [];
+    const windowDays = chartPeriod === "7d" ? 7 : 30;
+    const sliced = rawSeries.slice(-windowDays);
 
-    for (let i = days - 1; i >= 0; i--) {
-      const date = new Date();
-      date.setDate(date.getDate() - i);
-      const label = date.toLocaleDateString("fr-FR", {
-        day: "2-digit",
-        month: chartPeriod === "7d" ? "short" : "numeric",
-      });
+    return sliced.map((entry: any) => {
+      const parsedDate = new Date(`${entry.date}T00:00:00Z`);
+      const label = Number.isNaN(parsedDate.getTime())
+        ? String(entry.date || "")
+        : parsedDate.toLocaleDateString("fr-FR", {
+            day: "2-digit",
+            month: chartPeriod === "7d" ? "short" : "numeric",
+            timeZone: "UTC",
+          });
 
-      const factor = (days - i) / days;
-      const baseTotal = Math.max(1, Math.round(total * (0.65 + 0.35 * factor)));
-      const dayNew = i === 0 ? newToday : Math.max(1, Math.round(newToday * (0.8 + 0.4 * Math.sin(i * 1.8))));
-      const dayReturning = Math.max(
-        1,
-        Math.round(baseTotal * (0.32 + 0.08 * Math.cos(i * 1.2)))
-      );
-      const dayDau = dayNew + dayReturning;
-
-      data.push({
+      return {
         name: label,
-        utilisateurs: i === 0 ? total : baseTotal,
-        totalActifs: i === 0 ? dailyActiveUsers : dayDau,
-        nouveaux: dayNew,
-        recurrents: i === 0 ? dailyReturningUsers : dayReturning,
-      });
-    }
-    return data;
-  }, [totalUsers, newUsersToday, dailyActiveUsers, dailyReturningUsers, chartPeriod]);
+        utilisateurs: Number(entry.totalUsers ?? 0),
+        totalActifs: Number(entry.activeUsers ?? 0),
+        nouveaux: Number(entry.newUsers ?? 0),
+        recurrents: Number(entry.returningUsers ?? 0),
+      };
+    });
+  }, [stats?.dailySeries, chartPeriod]);
 
   // Répartition des entités
   const contentDistributionData = useMemo(() => {
@@ -154,7 +141,7 @@ export function AdminDashboardPage() {
     {
       title: "Actifs / Jour (DAU)",
       value: dailyActiveUsers,
-      subtext: `${dailyReturningUsers} fidèles de retour aujourd'hui`,
+      subtext: `${dailyReturningUsers} récurrent(s) actifs aujourd'hui`,
       icon: Repeat,
       color: "text-emerald-500",
       bgColor: "bg-emerald-500/10",
@@ -453,11 +440,11 @@ export function AdminDashboardPage() {
               <div className="w-full bg-muted rounded-full h-2 overflow-hidden">
                 <div
                   className="bg-emerald-500 h-full rounded-full transition-all duration-500"
-                  style={{ width: `${Math.min(100, Math.max(10, retentionRate))}%` }}
+                  style={{ width: `${Math.min(100, Math.max(0, retentionRate))}%` }}
                 />
               </div>
               <p className="text-[11px] text-muted-foreground">
-                Environ {dailyReturningUsers} étudiant(s) reviennent activement chaque jour sur la plateforme.
+                {dailyReturningUsers} étudiant(s) récurrent(s) actifs aujourd'hui sur {totalUsers} inscrits.
               </p>
             </div>
 

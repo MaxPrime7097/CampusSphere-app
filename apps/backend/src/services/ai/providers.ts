@@ -750,7 +750,7 @@ async function callBedrockClaude(prompt: string, maxTokens: number, meta?: CallM
 
   let response;
   try {
-    response = await client.send(command);
+    response = await client.send(command, { abortSignal: AbortSignal.timeout(90_000) });
   } catch (err: any) {
     const errName = err?.name || "";
     const isAccessOrNotFound =
@@ -770,7 +770,7 @@ async function callBedrockClaude(prompt: string, maxTokens: number, meta?: CallM
         accept: "application/json",
         body: JSON.stringify(payload),
       });
-      response = await client.send(fallbackCmd);
+      response = await client.send(fallbackCmd, { abortSignal: AbortSignal.timeout(90_000) });
       modelId = fallbackModelId;
     } else {
       throw err;
@@ -818,7 +818,7 @@ async function callBedrockDeepSeek(prompt: string, maxTokens: number, meta?: Cal
     body: JSON.stringify(payload),
   });
 
-  const response = await client.send(command);
+  const response = await client.send(command, { abortSignal: AbortSignal.timeout(90_000) });
   const responseBody = JSON.parse(new TextDecoder().decode(response.body)) as {
     choices?: Array<{
       message?: { content?: string };

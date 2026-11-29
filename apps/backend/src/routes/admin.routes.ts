@@ -690,20 +690,170 @@ adminRouter.get("/v1/logs/", async (req, res) => {
   );
 });
 
+export interface AdminDailySeriesEntry {
+  date: string;
+  totalUsers: number;
+  activeUsers: number;
+  newUsers: number;
+  returningUsers: number;
+}
+
+const UTC_DAY_MS = 24 * 60 * 60 * 1000;
+
+function toUtcDayKey(d: Date): string {
+  return d.toISOString().slice(0, 10);
+}
+
 adminRouter.get("/v1/stats/", async (req, res) => {
   const now = new Date();
   const startOfDay = new Date();
   startOfDay.setHours(0, 0, 0, 0);
 
-  const [newUsers, activeSpheres, pendingPostReports, pendingResourceReports, overdueTasks, unreadNotifications] =
-    await Promise.all([
-      prisma.user.count({ where: { dateJoined: { gte: startOfDay } } }),
-      prisma.sphere.count(),
-      prisma.postReport.count({ where: { status: "PENDING" } }),
-      prisma.resourceReport.count({ where: { status: "PENDING" } }),
-      prisma.task.count({ where: { dueDate: { lt: now }, isCompleted: false } }),
-      prisma.notification.count({ where: { isRead: false } }),
-    ]);
+  const todayUtcStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+  const start30d = new Date(todayUtcStart.getTime() - 29 * UTC_DAY_MS);
+
+  const [
+    newUsers,
+    activeSpheres,
+    pendingPostReports,
+    pendingResourceReports,
+    overdueTasks,
+    unreadNotifications,
+    totalUsers,
+    usersBefore30d,
+    recentUsers,
+    posts30d,
+    comments30d,
+    messages30d,
+    resources30d,
+    studySessions30d,
+    annaleSessions30d,
+  ] = await Promise.all([
+    prisma.user.count({ where: { dateJoined: { gte: startOfDay } } }),
+    prisma.sphere.count(),
+    prisma.postReport.count({ where: { status: "PENDING" } }),
+    prisma.resourceReport.count({ where: { status: "PENDING" } }),
+    prisma.task.count({ where: { dueDate: { lt: now }, isCompleted: false } }),
+    prisma.notification.count({ where: { isRead: false } }),
+    prisma.user.count(),
+    prisma.user.count({ where: { dateJoined: { lt: start30d } } }),
+    prisma.user.findMany({
+      where: { dateJoined: { gte: start30d } },
+      select: { id: true, dateJoined: true },
+    }),
+    prisma.post.findMany({
+      where: { createdAt: { gte: start30d } },
+      select: { authorId: true, createdAt: true },
+      orderBy: { createdAt: "desc" },
+      take: 25_000,
+    }),
+    prisma.comment.findMany({
+      where: { createdAt: { gte: start30d } },
+      select: { authorId: true, createdAt: true },
+      orderBy: { createdAt: "desc" },
+      take: 25_000,
+    }),
+    prisma.message.findMany({
+      where: { createdAt: { gte: start30d } },
+      select: { authorId: true, createdAt: true },
+      orderBy: { createdAt: "desc" },
+      take: 25_000,
+    }),
+    prisma.resource.findMany({
+      where: { createdAt: { gte: start30d } },
+      select: { authorId: true, createdAt: true },
+      orderBy: { createdAt: "desc" },
+      take: 25_000,
+    }),
+    prisma.studySession.findMany({
+      where: { createdAt: { gte: start30d } },
+      select: { ownerId: true, createdAt: true },
+      orderBy: { createdAt: "desc" },
+      take: 25_000,
+    }),
+    prisma.annaleSession.findMany({
+      where: { createdAt: { gte: start30d } },
+      select: { ownerId: true, createdAt: true },
+      orderBy: { createdAt: "desc" },
+      take: 25_000,
+    }),
+  ]);
+
+  const joinedDayByUserId = new Map<number, string>();
+  const newUsersByDay = new Map<string, Set<number>>();
+  for (const u of recentUsers) {
+    const dayKey = toUtcDayKey(u.dateJoined);
+    joinedDayByUserId.set(u.id, dayKey);
+    let set = newUsersByDay.get(dayKey);
+    if (!set) {
+      set = new Set<number>();
+      newUsersByDay.set(dayKey, set);
+    }
+    set.add(u.id);
+  }
+
+  const activityUsersByDay = new Map<string, Set<number>>();
+  const recordActivity = (userId: number, at: Date): void => {
+    const dayKey = toUtcDayKey(at);
+    let set = activityUsersByDay.get(dayKey);
+    if (!set) {
+      set = new Set<number>();
+      activityUsersByDay.set(dayKey, set);
+    }
+    set.add(userId);
+  };
+
+  for (const row of posts30d) recordActivity(row.authorId, row.createdAt);
+  for (const row of comments30d) recordActivity(row.authorId, row.createdAt);
+  for (const row of messages30d) recordActivity(row.authorId, row.createdAt);
+  for (const row of resources30d) recordActivity(row.authorId, row.createdAt);
+  for (const row of studySessions30d) recordActivity(row.ownerId, row.createdAt);
+  for (const row of annaleSessions30d) recordActivity(row.ownerId, row.createdAt);
+
+  const dailySeries: AdminDailySeriesEntry[] = [];
+  let runningTotalUsers = usersBefore30d;
+
+  for (let i = 0; i < 30; i += 1) {
+    const dayDate = new Date(start30d.getTime() + i * UTC_DAY_MS);
+    const dayKey = toUtcDayKey(dayDate);
+    const newSet = newUsersByDay.get(dayKey);
+    const actSet = activityUsersByDay.get(dayKey);
+
+    const newCount = newSet?.size ?? 0;
+    runningTotalUsers += newCount;
+
+    const unionActive = new Set<number>();
+    if (newSet) {
+      for (const uid of newSet) unionActive.add(uid);
+    }
+    if (actSet) {
+      for (const uid of actSet) unionActive.add(uid);
+    }
+
+    let returningCount = 0;
+    if (actSet) {
+      for (const uid of actSet) {
+        const joinedDay = joinedDayByUserId.get(uid);
+        if (joinedDay === undefined || joinedDay < dayKey) {
+          returningCount += 1;
+        }
+      }
+    }
+
+    dailySeries.push({
+      date: dayKey,
+      totalUsers: runningTotalUsers,
+      activeUsers: unionActive.size,
+      newUsers: newCount,
+      returningUsers: returningCount,
+    });
+  }
+
+  const todayEntry = dailySeries[dailySeries.length - 1];
+  const dailyActiveUsers = todayEntry?.activeUsers ?? 0;
+  const dailyReturningUsers = todayEntry?.returningUsers ?? 0;
+  const retentionRate =
+    totalUsers > 0 ? Math.min(100, Math.round((dailyReturningUsers / totalUsers) * 100)) : 0;
 
   adminOk(res, {
     newUsers,
@@ -713,6 +863,11 @@ adminRouter.get("/v1/stats/", async (req, res) => {
     // Django labelled this "failedNotifications" while counting unread ones. The
     // key is kept — the console reads it — but it means what it always measured.
     failedNotifications: unreadNotifications,
+    totalUsers,
+    dailyActiveUsers,
+    dailyReturningUsers,
+    retentionRate,
+    dailySeries,
     range: String(req.query.range ?? "24h"),
     startDate: req.query.startDate ? String(req.query.startDate) : null,
     endDate: req.query.endDate ? String(req.query.endDate) : null,

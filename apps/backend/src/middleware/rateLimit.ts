@@ -103,5 +103,10 @@ export function rateLimit(options: RateLimitOptions) {
 export const anonymousRateLimit = rateLimit({
   scope: "anon",
   ...RATE_LIMITS.anonymous,
-  skip: (req) => Boolean(req.user) || req.path === "/health/" || req.path === "/health",
+  skip: (req) =>
+    Boolean(req.user) ||
+    req.path === "/health/" ||
+    req.path === "/health" ||
+    req.path === "/health/ready/" ||
+    req.path === "/health/ready",
 });

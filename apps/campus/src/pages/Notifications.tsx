@@ -11,6 +11,7 @@ import { useToast } from "@/hooks/use-toast";
 import { CanonicalNotificationType } from "@/constants/notificationTypes";
 import { buildActionUrl, normalizeNotificationData, resolveConnectionProfileUrl, toCanonicalType } from "@/lib/notifications";
 import { NotificationSkeleton } from "@/components/ui/skeletons";
+import { refreshCounts } from "@/hooks/useUnreadCounts";
 
 type NotificationListItem = {
   id: string;
@@ -95,10 +96,10 @@ export function Notifications() {
   const notificationsQuery = useQuery({
     queryKey: ["notifications"],
     queryFn: () => listNotifications(),
-    staleTime: 30 * 1000,
+    staleTime: 0,
     gcTime: 5 * 60 * 1000,
-    refetchOnWindowFocus: false,
-    refetchOnMount: true,
+    refetchOnWindowFocus: true,
+    refetchOnMount: "always",
   });
 
   const loading = notificationsQuery.isLoading && notifications.length === 0 && !notificationsQuery.data;
@@ -143,6 +144,8 @@ export function Notifications() {
     try {
       await markNotificationRead(id);
       setNotifications(prev => prev.map(n => n.id === id ? { ...n, read: true } : n));
+      void queryClient.invalidateQueries({ queryKey: ["notifications"] });
+      refreshCounts();
       toast({
         title: t("toasts.markedRead"),
         duration: 1000,
@@ -160,6 +163,8 @@ export function Notifications() {
     try {
       await markAllNotificationsRead();
       setNotifications(prev => prev.map(n => ({ ...n, read: true })));
+      void queryClient.invalidateQueries({ queryKey: ["notifications"] });
+      refreshCounts();
       toast({
         title: t("toasts.markedAllRead"),
         duration: 2000,
@@ -182,6 +187,8 @@ export function Notifications() {
     try {
       await deleteNotificationApi(id);
       setStatusText(t("deletedStatus"));
+      void queryClient.invalidateQueries({ queryKey: ["notifications"] });
+      refreshCounts();
       toast({
         title: t("toasts.deleted"),
         duration: 1000,

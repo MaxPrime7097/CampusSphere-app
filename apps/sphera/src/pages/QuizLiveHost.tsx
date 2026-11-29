@@ -94,6 +94,7 @@ export default function QuizLiveHost() {
     leaderboard,
     status,
     countdownActive,
+    reconnect,
     startCountdown,
     startQuiz,
     stopQuiz,
@@ -102,6 +103,7 @@ export default function QuizLiveHost() {
   } = useQuizSocket(session?.roomCode || null);
 
   const prevParticipantsCount = React.useRef(0);
+  const lastJoinedKeyRef = React.useRef<string | null>(null);
 
   useEffect(() => {
     if (participants.length > prevParticipantsCount.current) {
@@ -111,10 +113,17 @@ export default function QuizLiveHost() {
   }, [participants.length]);
 
   useEffect(() => {
-    if (status === 'connected' && session) {
+    if (status !== 'connected') {
+      lastJoinedKeyRef.current = null;
+      return;
+    }
+    if (status === 'connected' && session?.roomCode) {
+      const joinKey = `${session.roomCode}:${user?.id ?? 'host'}`;
+      if (lastJoinedKeyRef.current === joinKey) return;
+      lastJoinedKeyRef.current = joinKey;
       joinRoom(user?.first_name || user?.username || 'Hote', user?.id, 'host');
     }
-  }, [status, session, joinRoom, user]);
+  }, [status, session?.roomCode, joinRoom, user?.id, user?.first_name, user?.username]);
 
   const handleSessionCreated = (newSession: any) => {
     setSession(newSession);
@@ -281,7 +290,19 @@ export default function QuizLiveHost() {
       </div>
       
       <main className="flex-1 w-full max-w-5xl mx-auto py-8 px-4 sm:px-6 flex flex-col justify-center min-h-screen relative z-10">
-        
+        {session && status === 'disconnected' && (
+          <div className="mb-6 mx-auto w-full max-w-xl rounded-2xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 flex items-center justify-between gap-3 text-xs text-amber-200">
+            <span>Connexion temps réel interrompue. Les mises à jour du salon peuvent être retardées.</span>
+            <button
+              type="button"
+              onClick={reconnect}
+              className="shrink-0 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/40 px-3 py-1.5 font-semibold text-white transition-colors"
+            >
+              Reconnecter
+            </button>
+          </div>
+        )}
+
         {phase === 'setup' && (
           <QuizSetupForm onSessionCreated={handleSessionCreated} />
         )}

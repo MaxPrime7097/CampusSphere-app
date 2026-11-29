@@ -31,11 +31,15 @@ import { storage } from "../services/storage.js";
 import { singleUpload } from "../middleware/upload.js";
 import { publish } from "../realtime/hub.js";
 import { getOnlineUserIds } from "../realtime/presence.js";
-import { httpCache, autoInvalidate } from "../lib/cache.js";
+import { autoInvalidate } from "../lib/cache.js";
 import { isSafeMediaUrl } from "../lib/urlSafety.js";
 
 export const messagingRouter: Router = Router();
 messagingRouter.use(requireAuth);
+messagingRouter.use((_req, res, next) => {
+  res.setHeader("Cache-Control", "private, no-store");
+  next();
+});
 messagingRouter.use(autoInvalidate("conversations"));
 
 async function createSystemMessage(conversationId: number, content: string, senderId?: number) {
@@ -144,7 +148,7 @@ async function listConversations(req: Request, res: Response) {
   list(res, await serializeMany(conversations, me.id), paginate(total, page, pageSize));
 }
 
-messagingRouter.get("/user/", httpCache({ namespace: "conversations", ttlSeconds: 30 }), listConversations);
+messagingRouter.get("/user/", listConversations);
 
 const createSchema = z
   .object({
@@ -232,14 +236,14 @@ async function createConversation(req: Request, res: Response, forcedType?: "pri
   created(res, serializeConversation(conversation, { viewerId: me.id, unreadCount: 0, lastMessage: null }));
 }
 
-messagingRouter.get("/", httpCache({ namespace: "conversations", ttlSeconds: 30 }), listConversations);
+messagingRouter.get("/", listConversations);
 messagingRouter.post("/", (req, res) => createConversation(req, res));
 messagingRouter.post("/private/create/", (req, res) => createConversation(req, res, "private"));
 messagingRouter.post("/group/create/", (req, res) => createConversation(req, res, "group"));
 
 // ── Detail ──────────────────────────────────────────────────────────────────
 
-messagingRouter.get("/:id/", httpCache({ namespace: "conversations", ttlSeconds: 30 }), async (req, res) => {
+messagingRouter.get("/:id/", async (req, res) => {
   const { conversation, me } = await loadConversation(req);
   ok(
     res,
@@ -295,7 +299,7 @@ messagingRouter.delete("/:id/", async (req, res) => {
 
 // ── Messages ────────────────────────────────────────────────────────────────
 
-messagingRouter.get("/:id/messages/", httpCache({ namespace: "conversations", ttlSeconds: 30 }), async (req, res) => {
+messagingRouter.get("/:id/messages/", async (req, res) => {
   const { conversation, me } = await loadConversation(req);
   const pageSize = Math.min(100, Math.max(1, Number(req.query.page_size) || 30));
   const before = req.query.before ? Number(req.query.before) : undefined;

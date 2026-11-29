@@ -8,16 +8,34 @@
 
 import { Router } from "express";
 import { databaseReachable } from "../lib/prisma.js";
+import { redisPing } from "../lib/redis.js";
 
 export const healthRouter: Router = Router();
 
 healthRouter.get("/health/", async (_req, res) => {
-  // Reports database reachability but still answers 200 while the process is up,
-  // so a transient database blip does not cause Render to cycle the instance.
-  const database = (await databaseReachable()) ? "ok" : "unavailable";
+  // Liveness probe: answers 200 while the process is alive (reporting degraded status
+  // if DB or Redis is unreachable) so transient blips don't trigger restart loops.
+  const [dbOk, redis] = await Promise.all([databaseReachable(2_000), redisPing(1_000)]);
+  const database = dbOk ? "ok" : "unavailable";
+  const healthy = dbOk && redis !== "unavailable";
   res.status(200).json({
-    status: "healthy",
+    status: healthy ? "healthy" : "degraded",
     database,
+    redis,
+    timestamp: new Date().toISOString(),
+    version: "1.0.0",
+  });
+});
+
+healthRouter.get("/health/ready/", async (_req, res) => {
+  // Strict readiness probe: returns 503 when PostgreSQL or configured Redis is down.
+  const [dbOk, redis] = await Promise.all([databaseReachable(2_000), redisPing(1_000)]);
+  const database = dbOk ? "ok" : "unavailable";
+  const ready = dbOk && redis !== "unavailable";
+  res.status(ready ? 200 : 503).json({
+    status: ready ? "ready" : "not_ready",
+    database,
+    redis,
     timestamp: new Date().toISOString(),
     version: "1.0.0",
   });
