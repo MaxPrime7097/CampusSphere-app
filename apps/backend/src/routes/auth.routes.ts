@@ -10,10 +10,15 @@
 import { Router } from "express";
 import { z } from "zod";
 import { prisma } from "../lib/prisma.js";
-import { issueAccessToken, issueTokenPair, verifyToken } from "../lib/jwt.js";
+import { issueTokenPair, verifyToken } from "../lib/jwt.js";
 import { ok } from "../lib/envelope.js";
 import { unauthenticated } from "../lib/errors.js";
 import { createSsoCode, consumeSsoCode, createWsTicket } from "../lib/ephemeralTokens.js";
+import {
+  cacheRotatedRefreshPair,
+  getRotatedRefreshPair,
+  isTokenIssuedBeforeRevocation,
+} from "../lib/sessionRevocation.js";
 import { currentUser, requireAdmin, requireAuth } from "../middleware/auth.js";
 import { clientIp, rateLimit } from "../middleware/rateLimit.js";
 import { supabaseCompleteProfile, supabaseDebug, supabaseExchange } from "./supabaseAuth.js";
@@ -30,6 +35,22 @@ authRouter.post("/refresh/", async (req, res) => {
   const { refresh } = refreshSchema.parse(req.body);
   const claims = verifyToken(refresh, "refresh");
 
+  if (await isTokenIssuedBeforeRevocation(claims.user_id, claims.iat)) {
+    throw unauthenticated("Token has been revoked.");
+  }
+
+  // Concurrent tabs refreshing with the same refresh token within 20s share the rotated pair.
+  const gracePair = await getRotatedRefreshPair(claims.jti);
+  if (gracePair) {
+    const activeUser = await prisma.user.findUnique({
+      where: { id: claims.user_id },
+      select: { id: true, isActive: true },
+    });
+    if (!activeUser || !activeUser.isActive) throw unauthenticated("Account is no longer active.");
+    res.status(200).json(gracePair);
+    return;
+  }
+
   // Django configured BLACKLIST_AFTER_ROTATION but never installed the
   // token_blacklist app, so revocation silently did nothing. Checked properly here.
   const revoked = await prisma.revokedToken.findUnique({ where: { jti: claims.jti } });
@@ -41,9 +62,19 @@ authRouter.post("/refresh/", async (req, res) => {
   });
   if (!user || !user.isActive) throw unauthenticated("Account is no longer active.");
 
-  // Response shape is bare `{access}` rather than the standard envelope: the
-  // client's performRefreshRaw reads `json.access` directly on both frontends.
-  res.status(200).json({ access: issueAccessToken(user.id) });
+  // Sliding 90-day rotating refresh pair; client stores both `access` and `refresh`.
+  const { accessToken, refreshToken } = issueTokenPair(user.id);
+
+  await prisma.revokedToken.upsert({
+    where: { jti: claims.jti },
+    create: { jti: claims.jti, userId: user.id, expiresAt: new Date(claims.exp * 1000) },
+    update: {},
+  });
+
+  const rotatedPair = { access: accessToken, refresh: refreshToken };
+  await cacheRotatedRefreshPair(claims.jti, rotatedPair);
+
+  res.status(200).json(rotatedPair);
 });
 
 // ── Supabase-backed auth ────────────────────────────────────────────────────

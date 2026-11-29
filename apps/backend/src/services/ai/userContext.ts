@@ -40,6 +40,22 @@ export function sanitizeLearningNotes(raw: unknown): string[] {
 
 const contextCache = new Map<number, { context: AcademicContext | null; expiresAt: number }>();
 const CONTEXT_CACHE_TTL_MS = 5 * 60 * 1000;
+const MAX_CACHE_ENTRIES = 2_000;
+
+function setBoundedCache<V extends { expiresAt: number }>(cache: Map<number, V>, key: number, value: V): void {
+  if (cache.size >= MAX_CACHE_ENTRIES && !cache.has(key)) {
+    const now = Date.now();
+    for (const [k, entry] of cache) {
+      if (entry.expiresAt <= now) cache.delete(k);
+    }
+    while (cache.size >= MAX_CACHE_ENTRIES) {
+      const oldestKey = cache.keys().next().value;
+      if (oldestKey === undefined) break;
+      cache.delete(oldestKey);
+    }
+  }
+  cache.set(key, value);
+}
 
 export async function getUserAcademicContext(userId: number): Promise<AcademicContext | null> {
   const cached = contextCache.get(userId);
@@ -59,7 +75,7 @@ export async function getUserAcademicContext(userId: number): Promise<AcademicCo
   });
 
   if (!user) {
-    contextCache.set(userId, { context: null, expiresAt: Date.now() + CONTEXT_CACHE_TTL_MS });
+    setBoundedCache(contextCache, userId, { context: null, expiresAt: Date.now() + CONTEXT_CACHE_TTL_MS });
     return null;
   }
 
@@ -71,7 +87,7 @@ export async function getUserAcademicContext(userId: number): Promise<AcademicCo
     language: typeof user.language === "string" ? user.language : "fr",
   };
 
-  contextCache.set(userId, { context: result, expiresAt: Date.now() + CONTEXT_CACHE_TTL_MS });
+  setBoundedCache(contextCache, userId, { context: result, expiresAt: Date.now() + CONTEXT_CACHE_TTL_MS });
   return result;
 }
 
@@ -129,7 +145,7 @@ export async function getUserPreferences(userId: number): Promise<SpheraUserPref
           learningNotes: sanitizeLearningNotes(record.learningNotes),
         }
       : null;
-    prefsCache.set(userId, { prefs: result, expiresAt: Date.now() + CONTEXT_CACHE_TTL_MS });
+    setBoundedCache(prefsCache, userId, { prefs: result, expiresAt: Date.now() + CONTEXT_CACHE_TTL_MS });
     return result;
   } catch (err) {
     console.warn("[sphera-ai] Failed to load preferences:", err);
@@ -328,7 +344,7 @@ export async function getUserLearningMemory(userId: number): Promise<LearningMem
     todayTasks,
   };
 
-  learningMemoryCache.set(userId, { snapshot, expiresAt: Date.now() + CONTEXT_CACHE_TTL_MS });
+  setBoundedCache(learningMemoryCache, userId, { snapshot, expiresAt: Date.now() + CONTEXT_CACHE_TTL_MS });
   return snapshot;
 }
 

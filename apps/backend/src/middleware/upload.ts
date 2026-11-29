@@ -9,8 +9,9 @@
  */
 
 import multer from "multer";
+import path from "node:path";
 import type { NextFunction, Request, Response } from "express";
-import { badRequest, payloadTooLarge } from "../lib/errors.js";
+import { badRequest, payloadTooLarge, serviceUnavailable } from "../lib/errors.js";
 
 export const MAX_SIZES = {
   avatar: 5 * 1024 * 1024,
@@ -39,9 +40,6 @@ export const RESOURCE_MIME_TYPES = [
   "application/vnd.amazon.mobi8-ebook",
   "image/vnd.djvu",
   "image/x-djvu",
-  "application/x-fictionbook+xml",
-  "text/xml",
-  "application/xml",
   "application/vnd.comicbook+zip",
   "application/x-cbz",
   "application/vnd.comicbook-rar",
@@ -66,7 +64,6 @@ export const RESOURCE_MIME_TYPES = [
   "text/x-web-markdown",
   "text/md",
   "text/x-python",
-  "application/javascript",
   "application/zip",
   "application/x-zip-compressed",
   "application/x-zip",
@@ -99,9 +96,108 @@ const ALLOWED: Record<UploadKind, string[] | null> = {
   chatAttachment: [...IMAGE_TYPES, "application/pdf"],
   post: POST_MIME_TYPES,
   resource: RESOURCE_MIME_TYPES,
-  sphereFile: null,
-  other: null,
+  sphereFile: RESOURCE_MIME_TYPES,
+  other: POST_MIME_TYPES,
 };
+
+const BLOCKED_EXTENSION_RE =
+  /\.(html?|xhtml|svg|js|mjs|cjs|jsx|ts|tsx|php|phtml|sh|bash|bat|cmd|ps1|exe|dll|msi|scr|com|vbs|hta)$/i;
+
+const ZIP_EXT_RE = /\.(zip|docx|xlsx|pptx|epub|odt|ods|odp|cbz)$/i;
+
+const MAX_INFLIGHT_UPLOAD_BYTES = 260 * 1024 * 1024;
+let inFlightUploadBytes = 0;
+
+function isZipSignature(buffer: Buffer): boolean {
+  return (
+    buffer.length >= 4 &&
+    buffer[0] === 0x50 &&
+    buffer[1] === 0x4b &&
+    ((buffer[2] === 0x03 && buffer[3] === 0x04) || (buffer[2] === 0x05 && buffer[3] === 0x06))
+  );
+}
+
+/**
+ * Verifies leading file magic bytes for common binary formats to block renamed
+ * scripts/HTML payloads masquerading as safe images, PDFs, or Office/ZIP archives.
+ */
+export function validateFileMagicBytes(buffer: Buffer, mimetype: string, originalname: string): string | null {
+  const ext = path.extname(originalname || "").toLowerCase();
+  const mime = (mimetype || "").toLowerCase();
+
+  if (BLOCKED_EXTENSION_RE.test(originalname || "")) {
+    return `File extension '${ext}' is not allowed.`;
+  }
+
+  if (mime === "image/jpeg" || ext === ".jpg" || ext === ".jpeg") {
+    if (buffer.length < 3 || buffer[0] !== 0xff || buffer[1] !== 0xd8 || buffer[2] !== 0xff) {
+      return "Invalid JPEG file header.";
+    }
+    return null;
+  }
+
+  if (mime === "image/png" || ext === ".png") {
+    if (
+      buffer.length < 8 ||
+      buffer[0] !== 0x89 ||
+      buffer[1] !== 0x50 ||
+      buffer[2] !== 0x4e ||
+      buffer[3] !== 0x47 ||
+      buffer[4] !== 0x0d ||
+      buffer[5] !== 0x0a ||
+      buffer[6] !== 0x1a ||
+      buffer[7] !== 0x0a
+    ) {
+      return "Invalid PNG file header.";
+    }
+    return null;
+  }
+
+  if (mime === "image/gif" || ext === ".gif") {
+    const header = buffer.subarray(0, 6).toString("ascii");
+    if (header !== "GIF87a" && header !== "GIF89a") {
+      return "Invalid GIF file header.";
+    }
+    return null;
+  }
+
+  if (mime === "image/webp" || ext === ".webp") {
+    if (
+      buffer.length < 12 ||
+      buffer.subarray(0, 4).toString("ascii") !== "RIFF" ||
+      buffer.subarray(8, 12).toString("ascii") !== "WEBP"
+    ) {
+      return "Invalid WebP file header.";
+    }
+    return null;
+  }
+
+  if (mime === "application/pdf" || ext === ".pdf") {
+    const head = buffer.subarray(0, 64).toString("latin1").replace(/^\uFEFF/, "").trimStart();
+    if (!head.startsWith("%PDF-")) {
+      return "Invalid PDF file header.";
+    }
+    return null;
+  }
+
+  if (
+    ZIP_EXT_RE.test(originalname || "") ||
+    mime === "application/zip" ||
+    mime === "application/x-zip-compressed" ||
+    mime === "application/x-zip" ||
+    mime === "application/epub+zip" ||
+    mime === "application/vnd.comicbook+zip" ||
+    mime.startsWith("application/vnd.openxmlformats-officedocument.") ||
+    mime.startsWith("application/vnd.oasis.opendocument.")
+  ) {
+    if (!isZipSignature(buffer)) {
+      return "Invalid ZIP/Office archive signature.";
+    }
+    return null;
+  }
+
+  return null;
+}
 
 /**
  * Single-file upload middleware for a given kind.
@@ -114,12 +210,16 @@ export function singleUpload(field: string, kind: UploadKind) {
     storage: multer.memoryStorage(),
     limits: { fileSize: MAX_SIZES[kind], files: 1 },
     fileFilter(_req, file, cb) {
+      if (BLOCKED_EXTENSION_RE.test(file.originalname || "")) {
+        cb(badRequest("This executable or script file extension is not permitted."));
+        return;
+      }
       const allowed = ALLOWED[kind];
       // Special allowance for Markdown, text & e-book/academic formats whose MIME type is often blank or generic on OS/mobile
-      const isAllowedResourceExt = /\.(md|markdown|txt|epub|mobi|prc|azw|azw3|djvu|djv|fb2|cbz|cbr|rtf|tex|odt|ods|odp)$/i.test(
+      const isAllowedResourceExt = /\.(md|markdown|txt|epub|mobi|prc|azw|azw3|djvu|djv|cbz|cbr|rtf|tex|odt|ods|odp)$/i.test(
         file.originalname,
       );
-      if (kind === "resource" && isAllowedResourceExt) {
+      if ((kind === "resource" || kind === "sphereFile") && isAllowedResourceExt) {
         cb(null, true);
         return;
       }
@@ -132,17 +232,50 @@ export function singleUpload(field: string, kind: UploadKind) {
   }).single(field);
 
   return (req: Request, res: Response, next: NextFunction): void => {
+    const rawLen = Number(req.header("content-length") ?? 0);
+    const reservedBytes =
+      Number.isFinite(rawLen) && rawLen > 0
+        ? Math.min(rawLen, MAX_SIZES[kind])
+        : Math.min(MAX_SIZES[kind], 32 * 1024 * 1024);
+
+    if (inFlightUploadBytes + reservedBytes > MAX_INFLIGHT_UPLOAD_BYTES) {
+      next(serviceUnavailable("Le serveur traite déjà trop de téléversements volumineux. Réessayez dans un instant."));
+      return;
+    }
+
+    inFlightUploadBytes += reservedBytes;
+    let released = false;
+    const release = () => {
+      if (released) return;
+      released = true;
+      inFlightUploadBytes = Math.max(0, inFlightUploadBytes - reservedBytes);
+    };
+    res.once("finish", release);
+    res.once("close", release);
+
     handler(req, res, (error: unknown) => {
-      if (!error) return next();
-      if (error instanceof multer.MulterError) {
-        if (error.code === "LIMIT_FILE_SIZE") {
-          next(payloadTooLarge(`File exceeds the ${Math.round(MAX_SIZES[kind] / 1024 / 1024)}MB limit for ${kind} uploads.`));
+      if (error) {
+        if (error instanceof multer.MulterError) {
+          if (error.code === "LIMIT_FILE_SIZE") {
+            next(payloadTooLarge(`File exceeds the ${Math.round(MAX_SIZES[kind] / 1024 / 1024)}MB limit for ${kind} uploads.`));
+            return;
+          }
+          next(badRequest(`Upload rejected: ${error.message}`));
           return;
         }
-        next(badRequest(`Upload rejected: ${error.message}`));
+        next(error);
         return;
       }
-      next(error);
+
+      const uploaded = (req as { file?: Express.Multer.File }).file;
+      if (uploaded) {
+        const magicError = validateFileMagicBytes(uploaded.buffer, uploaded.mimetype, uploaded.originalname);
+        if (magicError) {
+          next(badRequest(magicError));
+          return;
+        }
+      }
+      next();
     });
   };
 }

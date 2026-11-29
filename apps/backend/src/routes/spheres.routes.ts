@@ -264,12 +264,15 @@ spheresRouter.post("/:id/join/", async (req, res) => {
 
   const status: SphereMemberStatus = sphere.requireApproval ? "PENDING" : "ACTIVE";
 
-  await prisma.sphereMember.upsert({
-    where: { sphereId_userId: { sphereId: id, userId: me.id } },
-    create: { sphereId: id, userId: me.id, role: "MEMBER", status },
-    update: { role: "MEMBER", status, joinedAt: new Date() },
+  await prisma.$transaction(async (tx) => {
+    await tx.sphereMember.upsert({
+      where: { sphereId_userId: { sphereId: id, userId: me.id } },
+      create: { sphereId: id, userId: me.id, role: "MEMBER", status },
+      update: { role: "MEMBER", status, joinedAt: new Date() },
+    });
+    const memberCount = await tx.sphereMember.count({ where: { sphereId: id, status: "ACTIVE" } });
+    await tx.sphere.update({ where: { id }, data: { memberCount } });
   });
-  await syncMemberCount(id);
 
   ok(res, {
     status: status.toLowerCase(),
@@ -281,18 +284,22 @@ spheresRouter.post("/:id/leave/", async (req, res) => {
   const id = await sphereIdOf(req);
   const me = currentUser(req);
 
-  const membership = await prisma.sphereMember.findFirst({
-    where: { sphereId: id, userId: me.id, status: "ACTIVE" },
+  await prisma.$transaction(async (tx) => {
+    const membership = await tx.sphereMember.findFirst({
+      where: { sphereId: id, userId: me.id, status: "ACTIVE" },
+    });
+    if (!membership) throw notFound("You are not an active member of this sphere.");
+
+    if (membership.role === "ADMIN") {
+      const admins = await tx.sphereMember.count({ where: { sphereId: id, role: "ADMIN", status: "ACTIVE" } });
+      if (admins <= 1) throw badRequest("Cannot leave sphere as the only admin. Transfer admin rights first.");
+    }
+
+    await tx.sphereMember.delete({ where: { id: membership.id } });
+    const memberCount = await tx.sphereMember.count({ where: { sphereId: id, status: "ACTIVE" } });
+    await tx.sphere.update({ where: { id }, data: { memberCount } });
   });
-  if (!membership) throw notFound("You are not an active member of this sphere.");
 
-  if (membership.role === "ADMIN") {
-    const admins = await prisma.sphereMember.count({ where: { sphereId: id, role: "ADMIN", status: "ACTIVE" } });
-    if (admins <= 1) throw badRequest("Cannot leave sphere as the only admin. Transfer admin rights first.");
-  }
-
-  await prisma.sphereMember.delete({ where: { id: membership.id } });
-  await syncMemberCount(id);
   ok(res, null, "Successfully left the sphere.");
 });
 

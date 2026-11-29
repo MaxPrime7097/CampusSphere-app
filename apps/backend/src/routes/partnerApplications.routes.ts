@@ -17,34 +17,14 @@ async function syncSupabaseAuthUser(
   email: string,
   password: string,
   name: string,
-  existingSupabaseUid?: string | null
 ): Promise<string | null> {
   const url = env.supabase.url;
   const key = env.supabase.serviceRoleKey;
   if (!url || !key) return null;
 
   try {
-    // 1. If we already have the Supabase UID, update the password directly
-    if (existingSupabaseUid) {
-      const updateRes = await fetch(`${url.replace(/\/$/, "")}/auth/v1/admin/users/${existingSupabaseUid}`, {
-        method: "PUT",
-        headers: {
-          apikey: key,
-          Authorization: `Bearer ${key}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          password,
-          email_confirm: true,
-          user_metadata: { name, role: "impact_partner" },
-        }),
-      });
-      if (updateRes.ok) {
-        return existingSupabaseUid;
-      }
-    }
-
-    // 2. Try creating the user in Supabase Auth
+    // Only provision brand-new Supabase Auth users — never overwrite credentials
+    // of an existing account during partner approval.
     const createRes = await fetch(`${url.replace(/\/$/, "")}/auth/v1/admin/users`, {
       method: "POST",
       headers: {
@@ -58,47 +38,19 @@ async function syncSupabaseAuthUser(
         email_confirm: true,
         user_metadata: { name, role: "impact_partner" },
       }),
+      signal: AbortSignal.timeout(15_000),
     });
 
     if (createRes.ok) {
-      const data = (await createRes.json()) as any;
+      const data = (await createRes.json()) as { id?: string };
       return data?.id ?? null;
     }
 
-    // 3. If email already exists in Supabase Auth, find user and update password
-    const errData = (await createRes.json().catch(() => null)) as any;
-    if (createRes.status === 422 || errData?.error_code === "email_exists") {
-      const listRes = await fetch(`${url.replace(/\/$/, "")}/auth/v1/admin/users?per_page=500`, {
-        headers: {
-          apikey: key,
-          Authorization: `Bearer ${key}`,
-        },
-      });
-      if (listRes.ok) {
-        const listData = (await listRes.json()) as any;
-        const found = (listData?.users || []).find(
-          (u: any) => String(u.email || "").toLowerCase() === email.toLowerCase()
-        );
-        if (found?.id) {
-          await fetch(`${url.replace(/\/$/, "")}/auth/v1/admin/users/${found.id}`, {
-            method: "PUT",
-            headers: {
-              apikey: key,
-              Authorization: `Bearer ${key}`,
-              "Content-Type": "application/json",
-            },
-            body: JSON.stringify({
-              password,
-              email_confirm: true,
-              user_metadata: { name, role: "impact_partner" },
-            }),
-          });
-          return found.id;
-        }
-      }
-    }
+    console.warn(
+      `[partner-approval] Supabase user creation returned HTTP ${createRes.status} (existing account preserved without password overwrite).`,
+    );
   } catch (err) {
-    console.warn("[partner-approval] Failed to sync user to Supabase Auth:", err);
+    console.warn("[partner-approval] Failed to sync new user to Supabase Auth:", err);
   }
   return null;
 }
@@ -199,7 +151,75 @@ partnerApplicationsRouter.patch("/:id/approve", requireAuth, requireAdmin, async
 
   const admin = currentUser(req);
 
-  // Generate unique username based on organization name
+  // Check if an account with this email already exists before minting any credentials.
+  const existingUser = await prisma.user.findUnique({
+    where: { email: application.contactEmail },
+    select: userSelect,
+  });
+
+  if (existingUser) {
+    // Existing account: elevate role to IMPACT_PARTNER without overwriting their password.
+    const [updatedUser, updatedApp] = await prisma.$transaction(async (tx) => {
+      const u = await tx.user.update({
+        where: { id: existingUser.id },
+        data: {
+          role: "IMPACT_PARTNER",
+          isVerified: true,
+        },
+        select: userSelect,
+      });
+
+      await tx.partnerProfile.upsert({
+        where: { userId: existingUser.id },
+        create: {
+          userId: existingUser.id,
+          organizationName: application.organizationName,
+          organizationType: application.organizationType,
+          isVerified: true,
+          verifiedAt: new Date(),
+          verifiedById: admin.id,
+        },
+        update: {
+          organizationName: application.organizationName,
+          organizationType: application.organizationType,
+          isVerified: true,
+          verifiedAt: new Date(),
+          verifiedById: admin.id,
+        },
+      });
+
+      const appRow = await tx.partnerApplication.update({
+        where: { id },
+        data: {
+          status: PartnerApplicationStatus.APPROVED,
+          reviewedById: admin.id,
+          reviewedAt: new Date(),
+        },
+      });
+
+      return [u, appRow] as const;
+    });
+
+    void sendPartnerWelcomeEmail(
+      application.contactEmail,
+      application.organizationName,
+    );
+
+    res.json({
+      success: true,
+      message: "Candidature approuvée et compte existant promu Impact Partner avec succès.",
+      data: {
+        application: updatedApp,
+        user: serializeUser(updatedUser, { viewerId: admin.id }),
+        email: application.contactEmail,
+        username: updatedUser.username,
+        credentialsSentByEmail: false,
+      },
+    });
+    return;
+  }
+
+  // Brand-new partner account: generate unique username + high-entropy temporary password.
   const baseUsername = slugify(application.organizationName) || "partner";
   let username = baseUsername;
   let counter = 1;
@@ -207,63 +227,17 @@ partnerApplicationsRouter.patch("/:id/approve", requireAuth, requireAdmin, async
     username = `${baseUsername}-${counter++}`;
   }
 
-  // Generate temporary password
-  const tempPassword = `Partner-${crypto.randomBytes(4).toString("hex")}!`;
+  const tempPassword = `Partner-${crypto.randomBytes(8).toString("hex")}!`;
   const passwordHash = await hashPassword(tempPassword);
-
-  // Synchronize user to Supabase Auth so standard login works immediately
-  const existingUserRecord = await prisma.user.findUnique({
-    where: { email: application.contactEmail },
-    select: { id: true, supabaseUid: true },
-  });
 
   const supabaseUid = await syncSupabaseAuthUser(
     application.contactEmail,
     tempPassword,
     application.organizationName,
-    existingUserRecord?.supabaseUid
   );
 
-  // Check if an account with this email already exists
-  let user = await prisma.user.findUnique({
-    where: { email: application.contactEmail },
-    select: userSelect,
-  });
-
-  if (user) {
-    // Elevate role to IMPACT_PARTNER
-    await prisma.user.update({
-      where: { id: user.id },
-      data: {
-        role: "IMPACT_PARTNER",
-        isVerified: true,
-        passwordHash,
-        ...(supabaseUid ? { supabaseUid } : {}),
-      },
-    });
-
-    // Create or update partner profile
-    await prisma.partnerProfile.upsert({
-      where: { userId: user.id },
-      create: {
-        userId: user.id,
-        organizationName: application.organizationName,
-        organizationType: application.organizationType,
-        isVerified: true,
-        verifiedAt: new Date(),
-        verifiedById: admin.id,
-      },
-      update: {
-        organizationName: application.organizationName,
-        organizationType: application.organizationType,
-        isVerified: true,
-        verifiedAt: new Date(),
-        verifiedById: admin.id,
-      },
-    });
-  } else {
-    // Create new User account
-    const createdUser = await prisma.user.create({
+  const [createdUser, updatedApp] = await prisma.$transaction(async (tx) => {
+    const u = await tx.user.create({
       data: {
         email: application.contactEmail,
         username,
@@ -286,20 +260,20 @@ partnerApplicationsRouter.patch("/:id/approve", requireAuth, requireAdmin, async
       },
       select: userSelect,
     });
-    user = createdUser;
-  }
 
-  // Update application status
-  const updatedApp = await prisma.partnerApplication.update({
-    where: { id },
-    data: {
-      status: PartnerApplicationStatus.APPROVED,
-      reviewedById: admin.id,
-      reviewedAt: new Date(),
-    },
+    const appRow = await tx.partnerApplication.update({
+      where: { id },
+      data: {
+        status: PartnerApplicationStatus.APPROVED,
+        reviewedById: admin.id,
+        reviewedAt: new Date(),
+      },
+    });
+
+    return [u, appRow] as const;
   });
 
-  // Send welcome email with credentials
+  // Deliver temporary password strictly via welcome email — never echo it in JSON responses.
   void sendPartnerWelcomeEmail(
     application.contactEmail,
     application.organizationName,
@@ -311,10 +285,10 @@ partnerApplicationsRouter.patch("/:id/approve", requireAuth, requireAdmin, async
     message: "Candidature approuvée et compte Impact Partner créé avec succès.",
     data: {
       application: updatedApp,
-      user: serializeUser(user, { viewerId: admin.id }),
+      user: serializeUser(createdUser, { viewerId: admin.id }),
       email: application.contactEmail,
-      username: user.username,
-      tempPassword,
+      username: createdUser.username,
+      credentialsSentByEmail: true,
     },
   });
 });

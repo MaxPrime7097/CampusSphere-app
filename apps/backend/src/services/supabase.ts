@@ -23,6 +23,7 @@ import { unauthenticated } from "../lib/errors.js";
 export interface SupabaseClaims {
   sub: string;
   email: string;
+  emailVerified: boolean;
   userMetadata: Record<string, unknown>;
 }
 
@@ -41,14 +42,20 @@ function getJwks(): ReturnType<typeof createRemoteJWKSet> | null {
   return jwks;
 }
 
+function expectedIssuer(): string | undefined {
+  return env.supabase.url ? `${env.supabase.url.replace(/\/$/, "")}/auth/v1` : undefined;
+}
+
 async function verifyViaJwks(token: string): Promise<JWTPayload | null> {
   const keySet = getJwks();
   if (!keySet) return null;
 
   try {
-    // `aud` is not checked: Supabase issues "authenticated" but has varied it, and
-    // the signature plus issuer are what actually establish trust.
-    const { payload } = await jwtVerify(token, keySet, { algorithms: ["ES256", "RS256", "ES384", "RS384"] });
+    const issuer = expectedIssuer();
+    const { payload } = await jwtVerify(token, keySet, {
+      algorithms: ["ES256", "RS256", "ES384", "RS384"],
+      ...(issuer ? { issuer } : {}),
+    });
     return payload;
   } catch {
     return null;
@@ -60,7 +67,11 @@ async function verifyViaSharedSecret(token: string): Promise<JWTPayload | null> 
 
   try {
     const secret = new TextEncoder().encode(env.supabase.jwtSecret);
-    const { payload } = await jwtVerify(token, secret, { algorithms: ["HS256"] });
+    const issuer = expectedIssuer();
+    const { payload } = await jwtVerify(token, secret, {
+      algorithms: ["HS256"],
+      ...(issuer ? { issuer } : {}),
+    });
     return payload;
   } catch {
     return null;
@@ -79,13 +90,16 @@ export async function verifySupabaseToken(token: string): Promise<SupabaseClaims
   const payload = (await verifyViaJwks(token)) ?? (await verifyViaSharedSecret(token));
   if (!payload?.sub) throw unauthenticated("Supabase token is invalid or expired.");
 
+  const userMetadata =
+    payload.user_metadata && typeof payload.user_metadata === "object"
+      ? (payload.user_metadata as Record<string, unknown>)
+      : {};
+
   return {
     sub: String(payload.sub),
     email: typeof payload.email === "string" ? payload.email.trim().toLowerCase() : "",
-    userMetadata:
-      payload.user_metadata && typeof payload.user_metadata === "object"
-        ? (payload.user_metadata as Record<string, unknown>)
-        : {},
+    emailVerified: payload.email_verified !== false && userMetadata.email_verified !== false,
+    userMetadata,
   };
 }
 

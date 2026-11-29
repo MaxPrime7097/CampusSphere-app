@@ -83,7 +83,10 @@ const timers: NodeJS.Timeout[] = [];
 
 async function runIfLeader(job: ScheduledJob): Promise<void> {
   try {
-    if (!(await claimPeriod(job.name, job.periodSeconds))) return;
+    // Leave a 60s safety margin below periodSeconds so timer jitter on hourly
+    // intervals does not cause an occurrence to be skipped by a still-live lock.
+    const lockSeconds = Math.max(60, job.periodSeconds - 60);
+    if (!(await claimPeriod(job.name, lockSeconds))) return;
     await job.run();
   } catch (error) {
     // A failing job must never take the process down; the next period retries.

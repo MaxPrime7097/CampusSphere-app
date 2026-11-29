@@ -163,9 +163,9 @@ export const env = {
    */
   connectionListVisibility: str("CONNECTION_LIST_VISIBILITY_POLICY", isProduction ? "public_profile" : "own_only"),
 
-  /** Access 7 days, refresh 90 days — unchanged from the Django SIMPLE_JWT config. */
+  /** Access 1 hour, sliding rotating refresh 90 days. */
   jwt: {
-    accessTtlSeconds: 60 * 60 * 24 * 7,
+    accessTtlSeconds: 60 * 60,
     refreshTtlSeconds: 60 * 60 * 24 * 90,
   },
 } as const;

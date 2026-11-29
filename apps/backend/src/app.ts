@@ -24,14 +24,30 @@ export function createApp(): Express {
   app.disable("x-powered-by");
   app.set("etag", "weak");
 
+  app.use((_req, res, next) => {
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("X-Frame-Options", "DENY");
+    res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
+    res.setHeader("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
+    if (env.isProduction) {
+      res.setHeader("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
+    }
+    next();
+  });
+
   app.use(
     cors({
       origin(origin, callback) {
         // Same-origin and non-browser callers send no Origin header.
         if (!origin) return callback(null, true);
         if (env.corsAllowedOrigins.includes(origin)) return callback(null, true);
-        // Mode Réseau Local / Hotspot : autoriser localhost et les adresses IP privées (192.168.x, 10.x, etc.)
-        if (/^http:\/\/(localhost|127\.0\.0\.1|192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+|172\.(?:1[6-9]|2\d|3[01])\.\d+\.\d+)(?::\d+)?$/.test(origin)) {
+        // Mode Réseau Local / Hotspot : autoriser localhost et IP privées uniquement hors production
+        if (
+          !env.isProduction &&
+          /^http:\/\/(localhost|127\.0\.0\.1|192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+|172\.(?:1[6-9]|2\d|3[01])\.\d+\.\d+)(?::\d+)?$/.test(
+            origin,
+          )
+        ) {
           return callback(null, true);
         }
         callback(null, false);
@@ -41,14 +57,23 @@ export function createApp(): Express {
     }),
   );
 
-  // 250MB matches the upload cap for resources and files.
-  app.use(express.json({ limit: "250mb" }));
-  app.use(express.urlencoded({ extended: true, limit: "250mb" }));
+  app.use(express.json({ limit: "5mb" }));
+  app.use(express.urlencoded({ extended: true, limit: "2mb" }));
 
   // Development only. In production USE_S3 is mandatory (the server refuses to boot
   // otherwise), so uploads are served by the object store, not by this process.
   if (!env.storage.useS3) {
-    app.use("/media", express.static(LOCAL_UPLOAD_ROOT, { index: false, dotfiles: "deny" }));
+    app.use(
+      "/media",
+      express.static(LOCAL_UPLOAD_ROOT, {
+        index: false,
+        dotfiles: "deny",
+        setHeaders(res) {
+          res.setHeader("X-Content-Type-Options", "nosniff");
+          res.setHeader("Content-Disposition", "attachment");
+        },
+      }),
+    );
   }
 
   app.use(appendSlash);

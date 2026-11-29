@@ -4,7 +4,47 @@
 
 import { NotificationType, type Event } from "@prisma/client";
 import { prisma } from "../lib/prisma.js";
+import { redisAvailable, redisCommands, redisKey } from "../lib/redis.js";
 import { createNotification } from "./notifications.js";
+
+const REMINDER_DEDUP_TTL_SECONDS = 48 * 60 * 60;
+const REMINDER_DB_DEDUP_WINDOW_MS = 36 * 60 * 60 * 1000;
+
+/**
+ * Claim a one-shot 24h reminder slot for `(eventId, userId)` so overlapping hourly
+ * windows or multi-instance retries never spam duplicate reminders.
+ */
+async function claimEventReminderSlot(eventId: number, userId: number, now: Date): Promise<boolean> {
+  if (redisAvailable()) {
+    const redis = redisCommands();
+    if (redis) {
+      try {
+        const key = redisKey("event", "reminder", eventId, userId);
+        const setResult = await redis.set(key, "1", "EX", REMINDER_DEDUP_TTL_SECONDS, "NX");
+        if (setResult !== "OK") return false;
+      } catch {
+        // Fall through to DB deduplication when Redis fails
+      }
+    }
+  }
+
+  // DB backstop: guard against Redis restarts or Redis-disabled single-instance runs.
+  const cutoff = new Date(now.getTime() - REMINDER_DB_DEDUP_WINDOW_MS);
+  const existing = await prisma.notification.findFirst({
+    where: {
+      type: NotificationType.EVENT_REMINDER,
+      recipientId: userId,
+      createdAt: { gte: cutoff },
+      data: {
+        path: ["event_id"],
+        equals: String(eventId),
+      },
+    },
+    select: { id: true },
+  });
+
+  return !existing;
+}
 
 /**
  * Notifie les membres d'une sphère lors de la création d'un événement lié.
@@ -111,6 +151,8 @@ export async function sendEventReminders(): Promise<number> {
       });
 
       for (const attendee of event.attendees) {
+        if (attendee.userId === event.organizer.id) continue;
+        if (!(await claimEventReminderSlot(event.id, attendee.userId, now))) continue;
         await createNotification({
           type: NotificationType.EVENT_REMINDER,
           title: `Demain : ${event.title}`,

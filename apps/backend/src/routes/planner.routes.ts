@@ -407,33 +407,37 @@ plannerRouter.post("/subjects/", async (req, res) => {
   const parsed = createSubjectsPayloadSchema.parse(req.body ?? {});
   const items = "subjects" in parsed ? parsed.subjects : [parsed];
 
-  const existingCount = await prisma.studySubject.count({ where: { ownerId: me.id } });
+  const createdSubjects = await prisma.$transaction(async (tx) => {
+    const existingCount = await tx.studySubject.count({ where: { ownerId: me.id } });
+    const results = [];
 
-  const createdSubjects = [];
-  for (let i = 0; i < items.length; i++) {
-    const item = items[i];
-    const examDate = item.examDate ?? item.exam_date ?? null;
-    const color = item.color || SUBJECT_COLORS[(existingCount + i) % SUBJECT_COLORS.length];
+    for (let i = 0; i < items.length; i++) {
+      const item = items[i];
+      const examDate = item.examDate ?? item.exam_date ?? null;
+      const color = item.color || SUBJECT_COLORS[(existingCount + i) % SUBJECT_COLORS.length];
 
-    const subject = await prisma.studySubject.create({
-      data: {
-        ownerId: me.id,
-        name: item.name,
-        examDate,
-        weight: item.weight ?? 3,
-        color,
-      },
-    });
-
-    if (item.sessionIds && item.sessionIds.length > 0) {
-      await prisma.studySession.updateMany({
-        where: { id: { in: item.sessionIds }, ownerId: me.id },
-        data: { subjectId: subject.id },
+      const subject = await tx.studySubject.create({
+        data: {
+          ownerId: me.id,
+          name: item.name,
+          examDate,
+          weight: item.weight ?? 3,
+          color,
+        },
       });
+
+      if (item.sessionIds && item.sessionIds.length > 0) {
+        await tx.studySession.updateMany({
+          where: { id: { in: item.sessionIds }, ownerId: me.id },
+          data: { subjectId: subject.id },
+        });
+      }
+
+      results.push(subject);
     }
 
-    createdSubjects.push(subject);
-  }
+    return results;
+  });
 
   created(res, "subjects" in parsed ? createdSubjects : createdSubjects[0]);
 });
@@ -453,29 +457,33 @@ plannerRouter.patch("/subjects/:id/", async (req, res) => {
         ? input.exam_date
         : undefined;
 
-  const updated = await prisma.studySubject.update({
-    where: { id },
-    data: {
-      ...(input.name !== undefined ? { name: input.name } : {}),
-      ...(nextExamDate !== undefined ? { examDate: nextExamDate } : {}),
-      ...(input.weight !== undefined ? { weight: input.weight } : {}),
-      ...(input.color !== undefined ? { color: input.color } : {}),
-    },
-  });
-
-  if (input.sessionIds !== undefined) {
-    // Detach previous sessions for this subject, then attach the selected list
-    await prisma.studySession.updateMany({
-      where: { ownerId: me.id, subjectId: id, id: { notIn: input.sessionIds } },
-      data: { subjectId: null },
+  const updated = await prisma.$transaction(async (tx) => {
+    const subject = await tx.studySubject.update({
+      where: { id },
+      data: {
+        ...(input.name !== undefined ? { name: input.name } : {}),
+        ...(nextExamDate !== undefined ? { examDate: nextExamDate } : {}),
+        ...(input.weight !== undefined ? { weight: input.weight } : {}),
+        ...(input.color !== undefined ? { color: input.color } : {}),
+      },
     });
-    if (input.sessionIds.length > 0) {
-      await prisma.studySession.updateMany({
-        where: { ownerId: me.id, id: { in: input.sessionIds } },
-        data: { subjectId: id },
+
+    if (input.sessionIds !== undefined) {
+      // Detach previous sessions for this subject, then attach the selected list atomically
+      await tx.studySession.updateMany({
+        where: { ownerId: me.id, subjectId: id, id: { notIn: input.sessionIds } },
+        data: { subjectId: null },
       });
+      if (input.sessionIds.length > 0) {
+        await tx.studySession.updateMany({
+          where: { ownerId: me.id, id: { in: input.sessionIds } },
+          data: { subjectId: id },
+        });
+      }
     }
-  }
+
+    return subject;
+  });
 
   ok(res, updated);
 });

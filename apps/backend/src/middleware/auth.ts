@@ -11,6 +11,7 @@ import type { NextFunction, Request, Response } from "express";
 import { bearerToken, verifyToken } from "../lib/jwt.js";
 import { prisma } from "../lib/prisma.js";
 import { forbidden, unauthenticated } from "../lib/errors.js";
+import { isAccessJtiRevoked, isTokenIssuedBeforeRevocation } from "../lib/sessionRevocation.js";
 
 export interface AuthUser {
   id: number;
@@ -39,6 +40,13 @@ export async function attachUser(req: Request, _res: Response, next: NextFunctio
 
   try {
     const claims = verifyToken(token, "access");
+    if (
+      (await isAccessJtiRevoked(claims.jti)) ||
+      (await isTokenIssuedBeforeRevocation(claims.user_id, claims.iat))
+    ) {
+      req.authError = "Token has been revoked.";
+      return next();
+    }
     const user = await prisma.user.findUnique({
       where: { id: claims.user_id },
       select: { id: true, username: true, email: true, isStaff: true, isSuperuser: true, isActive: true },

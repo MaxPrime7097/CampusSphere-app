@@ -27,13 +27,19 @@ import { created, list, noContent, ok } from "../lib/envelope.js";
 import { badRequest, forbidden, notFound } from "../lib/errors.js";
 import { resolveSphereId } from "../lib/sphereLookup.js";
 import { currentUser, requireAuth } from "../middleware/auth.js";
-import { rateLimit, RATE_LIMITS } from "../middleware/rateLimit.js";
+import { clientIp, rateLimit, RATE_LIMITS } from "../middleware/rateLimit.js";
 import { singleUpload } from "../middleware/upload.js";
 import { keyFromUrl, storage } from "../services/storage.js";
 import { extractText, SUPPORTED_EXTENSIONS } from "../services/extraction.js";
-import { checkGenerationQuota, incrementGenerationQuota, WEEKLY_LIMIT } from "../middleware/generationQuota.js";
+import {
+  checkGenerationQuota,
+  refundGenerationQuota,
+  reserveGenerationQuota,
+  WEEKLY_LIMIT,
+} from "../middleware/generationQuota.js";
 import { getWeekStartDate } from "../lib/weekHelper.js";
 import { synthesizeSpeech, sanitizeDialogueTurns, type DialogueTurn } from "../services/ttsProvider.js";
+import { extractChapterText } from "../services/ai/chapterExtractor.js";
 import {
   getUserLearningMemory,
   invalidatePreferencesCache,
@@ -266,6 +272,43 @@ async function generateAll(text: string, tools: ToolType[], userId?: number): Pr
   for (const tool of tools) content[tool] = await processToolContent(text, tool, userId);
   return content;
 }
+
+/**
+ * Atomically reserve `cost` units of weekly Sphera quota before invoking an LLM.
+ * Sends a 429 response and returns `false` when the user has insufficient remaining quota.
+ */
+async function reserveQuotaOr429(userId: number, cost: number, res: Response): Promise<boolean> {
+  if (cost <= 0) return true;
+  const reservation = await reserveGenerationQuota(userId, cost);
+  if (reservation.ok) {
+    res.locals.remainingQuota = reservation.remaining;
+    return true;
+  }
+
+  if (reservation.currentCount >= WEEKLY_LIMIT) {
+    res.status(429).json({
+      success: false,
+      error: "weekly_limit_reached",
+      message: `Tu as utilisé tes ${WEEKLY_LIMIT} générations Sphera cette semaine. Ça revient lundi prochain !`,
+      resetsOn: reservation.resetsOn,
+    });
+  } else {
+    res.status(429).json({
+      success: false,
+      error: "insufficient_quota",
+      message: `Il ne te reste que ${reservation.remaining} génération(s) cette semaine, mais cette action demande ${cost} génération(s).`,
+      resetsOn: reservation.resetsOn,
+    });
+  }
+  return false;
+}
+
+const exportPdfRateLimit = rateLimit({
+  scope: "sphera-export-pdf",
+  limit: 15,
+  windowSeconds: 10 * 60,
+  key: (req) => String(req.user?.id ?? clientIp(req)),
+});
 
 // ── Guest generation (anonymous) ────────────────────────────────────────────
 // Blocked to protect AWS credits and encourage account creation per migration spec.
@@ -699,33 +742,30 @@ spheraRouter.post("/generate/from-resource/", checkGenerationQuota, async (req, 
     return;
   }
 
-  if (typeof res.locals.remainingQuota === "number" && tools.length > res.locals.remainingQuota) {
-    res.status(429).json({
-      success: false,
-      error: "insufficient_quota",
-      message: `Il ne te reste que ${res.locals.remainingQuota} génération(s) cette semaine, mais tu as sélectionné ${tools.length} outil(s).`,
-    });
-    return;
-  }
-
   const text = await extractText(await readStoredFile(source), sourceFilename);
   assertUsableText(text);
 
-  const session = await prisma.studySession.create({
-    data: {
-      ownerId: me.id,
-      ...link,
-      sourceFilename,
-      toolTypes: prismaTools,
-      content: (await generateAll(text, tools, me.id)) as Prisma.InputJsonObject,
-      // Persisted for Q&A and for add-tool, which regenerate from it rather than
-      // re-reading and re-OCRing the source.
-      extractedText: text,
-    },
-    include: studySessionInclude,
-  });
+  if (!(await reserveQuotaOr429(me.id, tools.length, res))) return;
 
-  await incrementGenerationQuota(me.id, tools.length);
+  let session;
+  try {
+    session = await prisma.studySession.create({
+      data: {
+        ownerId: me.id,
+        ...link,
+        sourceFilename,
+        toolTypes: prismaTools,
+        content: (await generateAll(text, tools, me.id)) as Prisma.InputJsonObject,
+        // Persisted for Q&A and for add-tool, which regenerate from it rather than
+        // re-reading and re-OCRing the source.
+        extractedText: text,
+      },
+      include: studySessionInclude,
+    });
+  } catch (err) {
+    await refundGenerationQuota(me.id, tools.length);
+    throw err;
+  }
 
   res.status(201).json({
     success: true,
@@ -748,263 +788,15 @@ spheraRouter.post("/generate/from-upload/", singleUpload("file", "resource"), as
   if (!file) throw badRequest("Un fichier est requis.");
 
   const tools = parseToolTypes((req.body as { tool_types?: unknown }).tool_types, true);
-
-  if (tools.length > 0) {
-    const weekStart = getWeekStartDate();
-    let usage = await prisma.generationUsage.findUnique({
-      where: {
-        userId_weekStartDate: {
-          userId: me.id,
-          weekStartDate: weekStart,
-        },
-      },
-    });
-    const currentCount = usage?.count ?? 0;
-    const remainingQuota = Math.max(0, WEEKLY_LIMIT - currentCount);
-    if (currentCount >= WEEKLY_LIMIT) {
-      const nextMonday = new Date(weekStart.getTime() + 7 * 24 * 60 * 60 * 1000);
-      res.status(429).json({
-        success: false,
-        error: "weekly_limit_reached",
-        message: `Tu as utilisé tes ${WEEKLY_LIMIT} générations Sphera cette semaine. Ça revient lundi prochain !`,
-        resetsOn: nextMonday.toISOString(),
-      });
-      return;
-    }
-    if (tools.length > remainingQuota) {
-      res.status(429).json({
-        success: false,
-        error: "insufficient_quota",
-        message: `Il ne te reste que ${remainingQuota} génération(s) cette semaine, mais tu as sélectionné ${tools.length} outil(s).`,
-      });
-      return;
-    }
-  }
-
   assertSupportedUpload(file.originalname);
 
-  // Extract before persisting anything: a document with no text should not leave a
-  // stray resource behind.
-  const text = await extractText(file.buffer, file.originalname);
-  assertUsableText(text);
+  const quotaCost = tools.length;
+  if (quotaCost > 0 && !(await reserveQuotaOr429(me.id, quotaCost, res))) return;
 
-  const stored = await storage.put({
-    buffer: file.buffer,
-    originalName: file.originalname,
-    contentType: getUploadMimeType(file),
-    prefix: "resources",
-  });
-
-  const resource = await prisma.resource.create({
-    data: {
-      title: file.originalname,
-      authorId: me.id,
-      fileUrl: stored.url,
-      storageKey: stored.key,
-      fileSize: file.size,
-      fileType: getUploadMimeType(file),
-      type: "COURSE_NOTES",
-      visibility: "FRIENDS",
-      audience: "sphera_internal",
-    },
-    select: { id: true },
-  });
-
-  const session = await prisma.studySession.create({
-    data: {
-      ownerId: me.id,
-      resourceId: resource.id,
-      sourceFilename: file.originalname,
-      toolTypes: tools.map(toPrismaTool),
-      content: (tools.length > 0 ? await generateAll(text, tools, me.id) : {}) as Prisma.InputJsonObject,
-      extractedText: text,
-    },
-    include: studySessionInclude,
-  });
-
-  if (tools.length > 0) {
-    await incrementGenerationQuota(me.id, tools.length);
-  }
-
-  created(res, serializeStudySession(session as SerializableStudySession));
-});
-
-const annaleSchema = z.object({
-  mode: z.enum(["complete", "rapide"]).optional(),
-  resource_id: z.coerce.number().int().positive().optional(),
-  cours_resource_id: z.coerce.number().int().positive().optional(),
-  init_only: z.union([z.boolean(), z.string().transform((v) => v === "true" || v === "1")]).optional(),
-});
-
-/**
- * POST /generate/annale/ — accepts multipart or JSON.
- *
- * **[CHANGE] `extracted_text` is persisted.** Django's create() omitted it, so
- * `POST /annales/<id>/ask/` — which reads it — could only ever return 400. Annale
- * Q&A has never worked for anyone.
- */
-spheraRouter.post("/generate/annale/", singleUpload("file", "resource"), async (req, res) => {
-  const me = currentUser(req);
-  const input = annaleSchema.parse(req.body ?? {});
-  const mode = input.mode ?? "complete";
-  const file = req.file;
-  const isInitOnly = Boolean(input.init_only || req.body?.init_only === "true" || req.body?.init_only === true);
-
-  if (!isInitOnly) {
-    const weekStart = getWeekStartDate();
-    const usage = await prisma.generationUsage.findUnique({
-      where: { userId_weekStartDate: { userId: me.id, weekStartDate: weekStart } },
-    });
-    const currentCount = usage?.count ?? 0;
-    if (currentCount >= WEEKLY_LIMIT) {
-      const nextMonday = new Date(weekStart.getTime() + 7 * 24 * 60 * 60 * 1000);
-      res.status(429).json({
-        success: false,
-        error: "weekly_limit_reached",
-        message: `Tu as utilisé tes ${WEEKLY_LIMIT} générations Sphera cette semaine. Ça revient lundi prochain !`,
-        resetsOn: nextMonday.toISOString(),
-      });
-      return;
-    }
-  }
-
-  let annaleBuffer: Buffer;
-  let sourceFilename: string;
-  let annaleResourceId: number | null = null;
-
-  if (input.resource_id !== undefined) {
-    const resource = await prisma.resource.findFirst({
-      where: {
-        id: input.resource_id,
-        AND: [await resourceAccessibleForStudy(me.id)],
-      },
-      select: { id: true, title: true, fileUrl: true, storageKey: true },
-    });
-    if (!resource) throw notFound("Ressource d'annale introuvable.");
-    if (!resource.fileUrl) throw badRequest("Cette ressource n'a pas de fichier.");
-    annaleBuffer = await readStoredFile(resource);
-    sourceFilename = resource.title;
-    annaleResourceId = resource.id;
-  } else if (file) {
-    assertSupportedUpload(file.originalname);
-    annaleBuffer = file.buffer;
-    sourceFilename = file.originalname;
-
-    try {
-      const stored = await storage.put({
-        buffer: file.buffer,
-        originalName: file.originalname,
-        contentType: getUploadMimeType(file),
-        prefix: "resources",
-      });
-
-      const resource = await prisma.resource.create({
-        data: {
-          title: file.originalname,
-          authorId: me.id,
-          fileUrl: stored.url,
-          storageKey: stored.key,
-          fileSize: file.size,
-          fileType: getUploadMimeType(file),
-          type: "EXAMS",
-          visibility: "FRIENDS",
-          audience: "sphera_internal",
-        },
-        select: { id: true },
-      });
-      annaleResourceId = resource.id;
-    } catch (storageErr) {
-      console.warn("[sphera] Could not persist annale file to storage:", storageErr);
-    }
-  } else {
-    throw badRequest("Un fichier ou resource_id est requis.");
-  }
-
-  const annaleText = await extractText(annaleBuffer, sourceFilename);
-  if (!annaleText || annaleText.length < MIN_SOURCE_CHARS) {
-    throw badRequest("L'annale ne contient pas de texte extractible.");
-  }
-
-  if (isInitOnly) {
-    const session = await prisma.annaleSession.create({
-      data: {
-        ownerId: me.id,
-        mode: mode.toUpperCase() as PrismaAnnaleMode,
-        sourceFilename,
-        resourceId: annaleResourceId,
-        coursResourceId: null,
-        content: { isAnnaleWorkspace: true },
-        extractedText: annaleText,
-      },
-      include: annaleSessionInclude,
-    });
-
-    created(res, serializeAnnaleSession(session as SerializableAnnaleSession));
-    return;
-  }
-
-  // The reference course is best-effort: a course that cannot be read falls back to
-  // correcting the paper alone rather than failing the whole request.
-  let coursText = "";
-  let coursResourceId: number | null = null;
-  if (input.cours_resource_id !== undefined) {
-    const cours = await prisma.resource.findFirst({
-      where: {
-        id: input.cours_resource_id,
-        AND: [await resourceAccessibleForStudy(me.id)],
-      },
-      select: { id: true, title: true, fileUrl: true, storageKey: true },
-    });
-    if (!cours) throw notFound("Ressource cours introuvable.");
-    coursResourceId = cours.id;
-    if (cours.fileUrl) {
-      try {
-        coursText = await extractText(await readStoredFile(cours), cours.title);
-      } catch (error) {
-        console.warn("[sphera] could not extract reference course:", error);
-      }
-    }
-  }
-
-  const session = await prisma.annaleSession.create({
-    data: {
-      ownerId: me.id,
-      mode: mode.toUpperCase() as PrismaAnnaleMode,
-      sourceFilename,
-      resourceId: annaleResourceId,
-      coursResourceId,
-      content: (await generateAnnale(annaleText, mode, coursText || null, me.id)) as Prisma.InputJsonObject,
-      extractedText: annaleText,
-    },
-    include: annaleSessionInclude,
-  });
-
-  await incrementGenerationQuota(me.id, 1);
-
-  created(res, serializeAnnaleSession(session as SerializableAnnaleSession));
-});
-
-// ── V3: Dedicated Mind Map & Audio Summary endpoints ─────────────────────────
-
-async function handleSingleToolGeneration(
-  req: Request,
-  res: Response,
-  tool: "mindmap" | "audio",
-): Promise<void> {
-  const me = currentUser(req);
-  const file = req.file;
-  const rawResourceId = req.body?.resource_id ?? req.body?.resourceId;
-  const rawSphereFileId = req.body?.sphere_file_id ?? req.body?.sphereFileId;
-  const resourceId = rawResourceId ? Number(rawResourceId) : undefined;
-  const sphereFileId = rawSphereFileId ? Number(rawSphereFileId) : undefined;
-
-  let text: string;
-  let sourceFilename: string;
-  let link: { resourceId?: number; sphereFileId?: number } = {};
-
-  if (file) {
-    assertSupportedUpload(file.originalname);
-    text = await extractText(file.buffer, file.originalname);
+  try {
+    // Extract before persisting anything: a document with no text should not leave a
+    // stray resource behind.
+    const text = await extractText(file.buffer, file.originalname);
     assertUsableText(text);
 
     const stored = await storage.put({
@@ -1029,54 +821,266 @@ async function handleSingleToolGeneration(
       select: { id: true },
     });
 
-    link = { resourceId: resource.id };
-    sourceFilename = file.originalname;
-  } else if (resourceId) {
-    const resource = await prisma.resource.findFirst({
-      where: {
-        id: resourceId,
-        AND: [await resourceAccessibleForStudy(me.id)],
+    const session = await prisma.studySession.create({
+      data: {
+        ownerId: me.id,
+        resourceId: resource.id,
+        sourceFilename: file.originalname,
+        toolTypes: tools.map(toPrismaTool),
+        content: (tools.length > 0 ? await generateAll(text, tools, me.id) : {}) as Prisma.InputJsonObject,
+        extractedText: text,
       },
-      select: { id: true, title: true, fileUrl: true, storageKey: true },
+      include: studySessionInclude,
     });
-    if (!resource) throw notFound("Ressource introuvable.");
-    if (!resource.fileUrl) throw badRequest("Cette ressource n'a pas de fichier associé.");
-    text = await extractText(await readStoredFile(resource), resource.title);
-    assertUsableText(text);
-    link = { resourceId: resource.id };
-    sourceFilename = resource.title;
-  } else if (sphereFileId) {
-    const sphereFile = await prisma.sphereFile.findUnique({
-      where: { id: sphereFileId },
-      select: { id: true, title: true, fileUrl: true, storageKey: true, sphereId: true },
-    });
-    if (!sphereFile) throw notFound("Fichier de sphère introuvable.");
-    await assertSphereAccess(sphereFile.sphereId, me.id);
-    text = await extractText(await readStoredFile(sphereFile), sphereFile.title);
-    assertUsableText(text);
-    link = { sphereFileId: sphereFile.id };
-    sourceFilename = sphereFile.title;
-  } else {
-    throw badRequest("Fournis un fichier ou un resource_id.");
+
+    created(res, serializeStudySession(session as SerializableStudySession));
+  } catch (err) {
+    if (quotaCost > 0) await refundGenerationQuota(me.id, quotaCost);
+    throw err;
   }
+});
 
-  const result = await processToolContent(text, tool, me.id);
-  const prismaTool = toPrismaTool(tool);
+const annaleSchema = z.object({
+  mode: z.enum(["complete", "rapide"]).optional(),
+  resource_id: z.coerce.number().int().positive().optional(),
+  cours_resource_id: z.coerce.number().int().positive().optional(),
+  init_only: z.union([z.boolean(), z.string().transform((v) => v === "true" || v === "1")]).optional(),
+});
 
-  const session = await prisma.studySession.create({
-    data: {
-      ownerId: me.id,
-      ...link,
-      sourceFilename,
-      toolTypes: [prismaTool],
-      content: { [tool]: result } as Prisma.InputJsonObject,
-      extractedText: text,
-    },
-    include: studySessionInclude,
-  });
+/**
+ * POST /generate/annale/ — accepts multipart or JSON.
+ *
+ * **[CHANGE] `extracted_text` is persisted.** Django's create() omitted it, so
+ * `POST /annales/<id>/ask/` — which reads it — could only ever return 400. Annale
+ * Q&A has never worked for anyone.
+ */
+spheraRouter.post("/generate/annale/", singleUpload("file", "resource"), async (req, res) => {
+  const me = currentUser(req);
+  const input = annaleSchema.parse(req.body ?? {});
+  const mode = input.mode ?? "complete";
+  const file = req.file;
+  const isInitOnly = Boolean(input.init_only || req.body?.init_only === "true" || req.body?.init_only === true);
 
-  await incrementGenerationQuota(me.id, 1);
-  created(res, serializeStudySession(session as SerializableStudySession));
+  if (!isInitOnly && !(await reserveQuotaOr429(me.id, 1, res))) return;
+
+  try {
+    let annaleBuffer: Buffer;
+    let sourceFilename: string;
+    let annaleResourceId: number | null = null;
+
+    if (input.resource_id !== undefined) {
+      const resource = await prisma.resource.findFirst({
+        where: {
+          id: input.resource_id,
+          AND: [await resourceAccessibleForStudy(me.id)],
+        },
+        select: { id: true, title: true, fileUrl: true, storageKey: true },
+      });
+      if (!resource) throw notFound("Ressource d'annale introuvable.");
+      if (!resource.fileUrl) throw badRequest("Cette ressource n'a pas de fichier.");
+      annaleBuffer = await readStoredFile(resource);
+      sourceFilename = resource.title;
+      annaleResourceId = resource.id;
+    } else if (file) {
+      assertSupportedUpload(file.originalname);
+      annaleBuffer = file.buffer;
+      sourceFilename = file.originalname;
+
+      try {
+        const stored = await storage.put({
+          buffer: file.buffer,
+          originalName: file.originalname,
+          contentType: getUploadMimeType(file),
+          prefix: "resources",
+        });
+
+        const resource = await prisma.resource.create({
+          data: {
+            title: file.originalname,
+            authorId: me.id,
+            fileUrl: stored.url,
+            storageKey: stored.key,
+            fileSize: file.size,
+            fileType: getUploadMimeType(file),
+            type: "EXAMS",
+            visibility: "FRIENDS",
+            audience: "sphera_internal",
+          },
+          select: { id: true },
+        });
+        annaleResourceId = resource.id;
+      } catch (storageErr) {
+        console.warn("[sphera] Could not persist annale file to storage:", storageErr);
+      }
+    } else {
+      throw badRequest("Un fichier ou resource_id est requis.");
+    }
+
+    const annaleText = await extractText(annaleBuffer, sourceFilename);
+    if (!annaleText || annaleText.length < MIN_SOURCE_CHARS) {
+      throw badRequest("L'annale ne contient pas de texte extractible.");
+    }
+
+    if (isInitOnly) {
+      const session = await prisma.annaleSession.create({
+        data: {
+          ownerId: me.id,
+          mode: mode.toUpperCase() as PrismaAnnaleMode,
+          sourceFilename,
+          resourceId: annaleResourceId,
+          coursResourceId: null,
+          content: { isAnnaleWorkspace: true },
+          extractedText: annaleText,
+        },
+        include: annaleSessionInclude,
+      });
+
+      created(res, serializeAnnaleSession(session as SerializableAnnaleSession));
+      return;
+    }
+
+    // The reference course is best-effort: a course that cannot be read falls back to
+    // correcting the paper alone rather than failing the whole request.
+    let coursText = "";
+    let coursResourceId: number | null = null;
+    if (input.cours_resource_id !== undefined) {
+      const cours = await prisma.resource.findFirst({
+        where: {
+          id: input.cours_resource_id,
+          AND: [await resourceAccessibleForStudy(me.id)],
+        },
+        select: { id: true, title: true, fileUrl: true, storageKey: true },
+      });
+      if (!cours) throw notFound("Ressource cours introuvable.");
+      coursResourceId = cours.id;
+      if (cours.fileUrl) {
+        try {
+          coursText = await extractText(await readStoredFile(cours), cours.title);
+        } catch (error) {
+          console.warn("[sphera] could not extract reference course:", error);
+        }
+      }
+    }
+
+    const session = await prisma.annaleSession.create({
+      data: {
+        ownerId: me.id,
+        mode: mode.toUpperCase() as PrismaAnnaleMode,
+        sourceFilename,
+        resourceId: annaleResourceId,
+        coursResourceId,
+        content: (await generateAnnale(annaleText, mode, coursText || null, me.id)) as Prisma.InputJsonObject,
+        extractedText: annaleText,
+      },
+      include: annaleSessionInclude,
+    });
+
+    created(res, serializeAnnaleSession(session as SerializableAnnaleSession));
+  } catch (err) {
+    if (!isInitOnly) await refundGenerationQuota(me.id, 1);
+    throw err;
+  }
+});
+
+// ── V3: Dedicated Mind Map & Audio Summary endpoints ─────────────────────────
+
+async function handleSingleToolGeneration(
+  req: Request,
+  res: Response,
+  tool: "mindmap" | "audio",
+): Promise<void> {
+  const me = currentUser(req);
+  const file = req.file;
+  const rawResourceId = req.body?.resource_id ?? req.body?.resourceId;
+  const rawSphereFileId = req.body?.sphere_file_id ?? req.body?.sphereFileId;
+  const resourceId = rawResourceId ? Number(rawResourceId) : undefined;
+  const sphereFileId = rawSphereFileId ? Number(rawSphereFileId) : undefined;
+
+  if (!(await reserveQuotaOr429(me.id, 1, res))) return;
+
+  try {
+    let text: string;
+    let sourceFilename: string;
+    let link: { resourceId?: number; sphereFileId?: number } = {};
+
+    if (file) {
+      assertSupportedUpload(file.originalname);
+      text = await extractText(file.buffer, file.originalname);
+      assertUsableText(text);
+
+      const stored = await storage.put({
+        buffer: file.buffer,
+        originalName: file.originalname,
+        contentType: getUploadMimeType(file),
+        prefix: "resources",
+      });
+
+      const resource = await prisma.resource.create({
+        data: {
+          title: file.originalname,
+          authorId: me.id,
+          fileUrl: stored.url,
+          storageKey: stored.key,
+          fileSize: file.size,
+          fileType: getUploadMimeType(file),
+          type: "COURSE_NOTES",
+          visibility: "FRIENDS",
+          audience: "sphera_internal",
+        },
+        select: { id: true },
+      });
+
+      link = { resourceId: resource.id };
+      sourceFilename = file.originalname;
+    } else if (resourceId) {
+      const resource = await prisma.resource.findFirst({
+        where: {
+          id: resourceId,
+          AND: [await resourceAccessibleForStudy(me.id)],
+        },
+        select: { id: true, title: true, fileUrl: true, storageKey: true },
+      });
+      if (!resource) throw notFound("Ressource introuvable.");
+      if (!resource.fileUrl) throw badRequest("Cette ressource n'a pas de fichier associé.");
+      text = await extractText(await readStoredFile(resource), resource.title);
+      assertUsableText(text);
+      link = { resourceId: resource.id };
+      sourceFilename = resource.title;
+    } else if (sphereFileId) {
+      const sphereFile = await prisma.sphereFile.findUnique({
+        where: { id: sphereFileId },
+        select: { id: true, title: true, fileUrl: true, storageKey: true, sphereId: true },
+      });
+      if (!sphereFile) throw notFound("Fichier de sphère introuvable.");
+      await assertSphereAccess(sphereFile.sphereId, me.id);
+      text = await extractText(await readStoredFile(sphereFile), sphereFile.title);
+      assertUsableText(text);
+      link = { sphereFileId: sphereFile.id };
+      sourceFilename = sphereFile.title;
+    } else {
+      throw badRequest("Fournis un fichier ou un resource_id.");
+    }
+
+    const result = await processToolContent(text, tool, me.id);
+    const prismaTool = toPrismaTool(tool);
+
+    const session = await prisma.studySession.create({
+      data: {
+        ownerId: me.id,
+        ...link,
+        sourceFilename,
+        toolTypes: [prismaTool],
+        content: { [tool]: result } as Prisma.InputJsonObject,
+        extractedText: text,
+      },
+      include: studySessionInclude,
+    });
+
+    created(res, serializeStudySession(session as SerializableStudySession));
+  } catch (err) {
+    await refundGenerationQuota(me.id, 1);
+    throw err;
+  }
 }
 
 spheraRouter.post("/generate/mindmap/", checkGenerationQuota, singleUpload("file", "resource"), (req, res) =>
@@ -1165,18 +1169,24 @@ spheraRouter.patch("/sessions/:id/add-tool/", checkGenerationQuota, async (req, 
     throw badRequest("Aucun texte extractible disponible dans cette session pour générer de nouveaux outils.");
   }
 
-  const updated = await prisma.studySession.update({
-    where: { id: session.id },
-    data: {
-      content: { ...content, [raw]: await processToolContent(session.extractedText, raw, me.id) } as Prisma.InputJsonObject,
-      toolTypes: session.toolTypes.includes(toPrismaTool(raw))
-        ? session.toolTypes
-        : [...session.toolTypes, toPrismaTool(raw)],
-    },
-    include: studySessionInclude,
-  });
+  if (!(await reserveQuotaOr429(me.id, 1, res))) return;
 
-  await incrementGenerationQuota(me.id, 1);
+  let updated;
+  try {
+    updated = await prisma.studySession.update({
+      where: { id: session.id },
+      data: {
+        content: { ...content, [raw]: await processToolContent(session.extractedText, raw, me.id) } as Prisma.InputJsonObject,
+        toolTypes: session.toolTypes.includes(toPrismaTool(raw))
+          ? session.toolTypes
+          : [...session.toolTypes, toPrismaTool(raw)],
+      },
+      include: studySessionInclude,
+    });
+  } catch (err) {
+    await refundGenerationQuota(me.id, 1);
+    throw err;
+  }
 
   ok(res, serializeStudySession(updated as SerializableStudySession));
 });
@@ -1190,71 +1200,79 @@ const createFromSelectionSchema = z.object({
  * POST /sessions/<id>/create-from-selection/
  *
  * Generates an interactive quiz question or flashcard from highlighted text
- * and appends it directly to session.content[tool_type].
+ * and appends it directly to session.content[tool_type]. Costs 0.5 generation.
  */
 spheraRouter.post("/sessions/:id/create-from-selection/", async (req, res) => {
   const me = currentUser(req);
   const session = await ownStudySession(idParam(req), me.id);
   const { tool_type, selected_text } = createFromSelectionSchema.parse(req.body ?? {});
 
-  const generated = await generateFromSelection(selected_text, tool_type, me.id);
-  const currentContent = (session.content ?? {}) as Record<string, any>;
+  const selectionCost = 0.5;
+  if (!(await reserveQuotaOr429(me.id, selectionCost, res))) return;
 
-  const defaultTitle = session.resource?.title ?? session.sourceFilename ?? (tool_type === "quiz" ? "Quiz" : "Flashcards");
-  let updatedToolContent: any;
-  let createdItem: any;
-  let newItems: any[] = [];
+  try {
+    const generated = await generateFromSelection(selected_text, tool_type, me.id);
+    const currentContent = (session.content ?? {}) as Record<string, any>;
 
-  if (tool_type === "quiz") {
-    const existingQuestions = Array.isArray(currentContent.quiz?.questions)
-      ? currentContent.quiz.questions
-      : [];
-    newItems = Array.isArray(generated.questions) ? generated.questions : [];
-    createdItem = newItems[0] || null;
-    updatedToolContent = {
-      ...(currentContent.quiz ?? {}),
-      titre: currentContent.quiz?.titre || defaultTitle,
-      questions: [...existingQuestions, ...newItems],
-    };
-  } else {
-    const existingCartes = Array.isArray(currentContent.flashcards?.cartes)
-      ? currentContent.flashcards.cartes
-      : [];
-    newItems = Array.isArray(generated.cartes) ? generated.cartes : [];
-    createdItem = newItems[0] || null;
-    updatedToolContent = {
-      ...(currentContent.flashcards ?? {}),
-      titre: currentContent.flashcards?.titre || defaultTitle,
-      cartes: [...existingCartes, ...newItems],
-    };
+    const defaultTitle = session.resource?.title ?? session.sourceFilename ?? (tool_type === "quiz" ? "Quiz" : "Flashcards");
+    let updatedToolContent: any;
+    let createdItem: any;
+    let newItems: any[] = [];
+
+    if (tool_type === "quiz") {
+      const existingQuestions = Array.isArray(currentContent.quiz?.questions)
+        ? currentContent.quiz.questions
+        : [];
+      newItems = Array.isArray(generated.questions) ? generated.questions : [];
+      createdItem = newItems[0] || null;
+      updatedToolContent = {
+        ...(currentContent.quiz ?? {}),
+        titre: currentContent.quiz?.titre || defaultTitle,
+        questions: [...existingQuestions, ...newItems],
+      };
+    } else {
+      const existingCartes = Array.isArray(currentContent.flashcards?.cartes)
+        ? currentContent.flashcards.cartes
+        : [];
+      newItems = Array.isArray(generated.cartes) ? generated.cartes : [];
+      createdItem = newItems[0] || null;
+      updatedToolContent = {
+        ...(currentContent.flashcards ?? {}),
+        titre: currentContent.flashcards?.titre || defaultTitle,
+        cartes: [...existingCartes, ...newItems],
+      };
+    }
+
+    const prismaTool = toPrismaTool(tool_type);
+    const updatedToolTypes = session.toolTypes.includes(prismaTool)
+      ? session.toolTypes
+      : [...session.toolTypes, prismaTool];
+
+    const updatedSession = await prisma.studySession.update({
+      where: { id: session.id },
+      data: {
+        content: {
+          ...currentContent,
+          [tool_type]: updatedToolContent,
+        } as Prisma.InputJsonObject,
+        toolTypes: updatedToolTypes,
+      },
+      include: studySessionInclude,
+    });
+
+    const count = newItems.length;
+
+    ok(res, {
+      created_items: newItems,
+      created_item: createdItem,
+      count,
+      tool_type,
+      session: serializeStudySession(updatedSession as SerializableStudySession),
+    });
+  } catch (err) {
+    await refundGenerationQuota(me.id, selectionCost);
+    throw err;
   }
-
-  const prismaTool = toPrismaTool(tool_type);
-  const updatedToolTypes = session.toolTypes.includes(prismaTool)
-    ? session.toolTypes
-    : [...session.toolTypes, prismaTool];
-
-  const updatedSession = await prisma.studySession.update({
-    where: { id: session.id },
-    data: {
-      content: {
-        ...currentContent,
-        [tool_type]: updatedToolContent,
-      } as Prisma.InputJsonObject,
-      toolTypes: updatedToolTypes,
-    },
-    include: studySessionInclude,
-  });
-
-  const count = newItems.length;
-
-  ok(res, {
-    created_items: newItems,
-    created_item: createdItem,
-    count,
-    tool_type,
-    session: serializeStudySession(updatedSession as SerializableStudySession),
-  });
 });
 
 // ── Sphera Artefacts & Multi-threads Q&A ─────────────────────────────────────
@@ -1299,86 +1317,80 @@ spheraRouter.post("/sessions/:id/artefacts/", async (req, res) => {
   const isFractional = Boolean(input.target_chapter || input.selection_text);
   const cost = isNote ? 0 : isFractional ? 0.5 : 1.0;
 
-  if (cost > 0) {
-    const weekStart = getWeekStartDate();
-    const usage = await prisma.generationUsage.findUnique({
-      where: { userId_weekStartDate: { userId: me.id, weekStartDate: weekStart } },
-    });
-    const currentCount = usage?.count ?? 0;
-    if (currentCount + cost > WEEKLY_LIMIT) {
-      const nextMonday = new Date(weekStart.getTime() + 7 * 24 * 60 * 60 * 1000);
-      res.status(429).json({
-        success: false,
-        error: "weekly_limit_reached",
-        message: `Tu as utilisé ton quota Sphera (${currentCount}/${WEEKLY_LIMIT} gén.). Renouvellement lundi !`,
-        resetsOn: nextMonday.toISOString(),
-      });
-      return;
-    }
-  }
-
-  let finalContent: unknown;
-  if (isNote) {
-    finalContent = input.content ?? { text: "" };
-  } else if (isAnnale) {
-    const annaleMode: AnnaleMode = input.type === "annale_rapide" ? "rapide" : "complete";
-    const textToUse = session.extractedText;
+  let textToUse = "";
+  if (isAnnale) {
+    textToUse = session.extractedText ?? "";
     if (!textToUse || textToUse.length < MIN_SOURCE_CHARS) {
       throw badRequest("Contenu insuffisant pour générer ce corrigé d'annale.");
     }
-    const generated = await generateAnnale(textToUse, annaleMode, null, me.id);
-    finalContent = { ...(generated as Record<string, unknown>), mode: annaleMode };
-  } else {
-    const textToUse = input.selection_text || input.target_chapter || session.extractedText;
+  } else if (!isNote) {
+    textToUse = input.selection_text
+      ? input.selection_text
+      : input.target_chapter
+        ? extractChapterText(session.extractedText ?? "", input.target_chapter)
+        : (session.extractedText ?? "");
     if (!textToUse || textToUse.length < MIN_SOURCE_CHARS) {
       throw badRequest("Contenu insuffisant pour générer cet artefact.");
     }
-    finalContent = await processToolContent(textToUse, input.type as ToolType, me.id);
   }
 
-  const existingCount = await prisma.artefact.count({
-    where: { sessionId: session.id, type: input.type },
-  });
+  if (cost > 0 && !(await reserveQuotaOr429(me.id, cost, res))) return;
 
-  const defaultTitles: Record<string, string> = {
-    quiz: input.target_chapter ? `Quiz - ${input.target_chapter}` : `Quiz #${existingCount + 1}`,
-    flashcards: input.target_chapter ? `Flashcards - ${input.target_chapter}` : `Flashcards #${existingCount + 1}`,
-    mindmap: "Carte mentale",
-    audio: "Podcast Deep Dive",
-    note: "Note personnelle",
-    annale_rapide: "Correction Rapide",
-    annale_complete: "Correction Complète",
-  };
+  try {
+    let finalContent: unknown;
+    if (isNote) {
+      finalContent = input.content ?? { text: "" };
+    } else if (isAnnale) {
+      const annaleMode: AnnaleMode = input.type === "annale_rapide" ? "rapide" : "complete";
+      const generated = await generateAnnale(textToUse, annaleMode, null, me.id);
+      finalContent = { ...(generated as Record<string, unknown>), mode: annaleMode };
+    } else {
+      finalContent = await processToolContent(textToUse, input.type as ToolType, me.id);
+    }
 
-  const defaultSubtitles: Record<string, string> = {
-    quiz: input.target_chapter ? `Chapitre ciblé` : `20 questions • Tout le cours`,
-    flashcards: input.target_chapter ? `Chapitre ciblé` : `20 cartes • Tout le cours`,
-    mindmap: `Vue synthétique`,
-    audio: `Audio didactique`,
-    note: `Rédigé manuellement`,
-    annale_rapide: `Points clés & barème indicatif`,
-    annale_complete: `Résolution détaillée pas à pas`,
-  };
+    const existingCount = await prisma.artefact.count({
+      where: { sessionId: session.id, type: input.type },
+    });
 
-  const artefact = await prisma.artefact.create({
-    data: {
-      sessionId: session.id,
-      ownerId: me.id,
-      type: input.type,
-      title: input.title || defaultTitles[input.type] || "Artefact",
-      subtitle: input.subtitle || defaultSubtitles[input.type] || null,
-      content: finalContent as Prisma.InputJsonValue,
-      targetChapter: input.target_chapter || null,
-      fromSelection: Boolean(input.selection_text),
-      selectionText: input.selection_text || null,
-    },
-  });
+    const defaultTitles: Record<string, string> = {
+      quiz: input.target_chapter ? `Quiz - ${input.target_chapter}` : `Quiz #${existingCount + 1}`,
+      flashcards: input.target_chapter ? `Flashcards - ${input.target_chapter}` : `Flashcards #${existingCount + 1}`,
+      mindmap: "Carte mentale",
+      audio: "Podcast Deep Dive",
+      note: "Note personnelle",
+      annale_rapide: "Correction Rapide",
+      annale_complete: "Correction Complète",
+    };
 
-  if (cost > 0) {
-    await incrementGenerationQuota(me.id, cost);
+    const defaultSubtitles: Record<string, string> = {
+      quiz: input.target_chapter ? `Chapitre ciblé` : `20 questions • Tout le cours`,
+      flashcards: input.target_chapter ? `Chapitre ciblé` : `20 cartes • Tout le cours`,
+      mindmap: `Vue synthétique`,
+      audio: `Audio didactique`,
+      note: `Rédigé manuellement`,
+      annale_rapide: `Points clés & barème indicatif`,
+      annale_complete: `Résolution détaillée pas à pas`,
+    };
+
+    const artefact = await prisma.artefact.create({
+      data: {
+        sessionId: session.id,
+        ownerId: me.id,
+        type: input.type,
+        title: input.title || defaultTitles[input.type] || "Artefact",
+        subtitle: input.subtitle || defaultSubtitles[input.type] || null,
+        content: finalContent as Prisma.InputJsonValue,
+        targetChapter: input.target_chapter || null,
+        fromSelection: Boolean(input.selection_text),
+        selectionText: input.selection_text || null,
+      },
+    });
+
+    ok(res, artefact);
+  } catch (err) {
+    if (cost > 0) await refundGenerationQuota(me.id, cost);
+    throw err;
   }
-
-  ok(res, artefact);
 });
 
 /**
@@ -1438,42 +1450,31 @@ spheraRouter.post("/sessions/:id/fiche/regenerate/", async (req, res) => {
   }
 
   const cost = 0.5;
-  const weekStart = getWeekStartDate();
-  const usage = await prisma.generationUsage.findUnique({
-    where: { userId_weekStartDate: { userId: me.id, weekStartDate: weekStart } },
-  });
-  const currentCount = usage?.count ?? 0;
-  if (currentCount + cost > WEEKLY_LIMIT) {
-    const nextMonday = new Date(weekStart.getTime() + 7 * 24 * 60 * 60 * 1000);
-    res.status(429).json({
-      success: false,
-      error: "weekly_limit_reached",
-      message: `Quota Sphera atteint (${currentCount}/${WEEKLY_LIMIT}). Renouvellement lundi !`,
-      resetsOn: nextMonday.toISOString(),
+  if (!(await reserveQuotaOr429(me.id, cost, res))) return;
+
+  try {
+    const newFiche = await processToolContent(session.extractedText, "fiche", me.id);
+
+    const updated = await prisma.studySession.update({
+      where: { id: session.id },
+      data: {
+        ficheContent: newFiche as Prisma.InputJsonValue,
+        content: {
+          ...((session.content ?? {}) as Record<string, unknown>),
+          fiche: newFiche,
+        } as Prisma.InputJsonObject,
+      },
+      include: studySessionInclude,
     });
-    return;
+
+    ok(res, {
+      fiche: newFiche,
+      session: serializeStudySession(updated as SerializableStudySession),
+    });
+  } catch (err) {
+    await refundGenerationQuota(me.id, cost);
+    throw err;
   }
-
-  const newFiche = await processToolContent(session.extractedText, "fiche", me.id);
-
-  const updated = await prisma.studySession.update({
-    where: { id: session.id },
-    data: {
-      ficheContent: newFiche as Prisma.InputJsonValue,
-      content: {
-        ...((session.content ?? {}) as Record<string, unknown>),
-        fiche: newFiche,
-      } as Prisma.InputJsonObject,
-    },
-    include: studySessionInclude,
-  });
-
-  await incrementGenerationQuota(me.id, cost);
-
-  ok(res, {
-    fiche: newFiche,
-    session: serializeStudySession(updated as SerializableStudySession),
-  });
 });
 
 /**
@@ -2412,38 +2413,43 @@ spheraRouter.post("/annales/:id/correct/", checkGenerationQuota, async (req, res
     throw badRequest("Le texte de cette annale est manquant ou insuffisant.");
   }
 
-  let coursText = "";
-  if (session.coursResourceId) {
-    const cours = await prisma.resource.findFirst({
-      where: {
-        id: session.coursResourceId,
-        AND: [await resourceAccessibleForStudy(me.id)],
-      },
-      select: { id: true, title: true, fileUrl: true, storageKey: true },
-    });
-    if (cours?.fileUrl) {
-      try {
-        coursText = await extractText(await readStoredFile(cours), cours.title);
-      } catch (err) {
-        console.warn("[sphera] could not extract reference course:", err);
+  if (!(await reserveQuotaOr429(me.id, 1, res))) return;
+
+  try {
+    let coursText = "";
+    if (session.coursResourceId) {
+      const cours = await prisma.resource.findFirst({
+        where: {
+          id: session.coursResourceId,
+          AND: [await resourceAccessibleForStudy(me.id)],
+        },
+        select: { id: true, title: true, fileUrl: true, storageKey: true },
+      });
+      if (cours?.fileUrl) {
+        try {
+          coursText = await extractText(await readStoredFile(cours), cours.title);
+        } catch (err) {
+          console.warn("[sphera] could not extract reference course:", err);
+        }
       }
     }
+
+    const generated = await generateAnnale(textToUse, mode as AnnaleMode, coursText || null, me.id);
+
+    const updated = await prisma.annaleSession.update({
+      where: { id: session.id },
+      data: {
+        content: generated as Prisma.InputJsonObject,
+        mode: mode.toUpperCase() as PrismaAnnaleMode,
+      },
+      include: annaleSessionInclude,
+    });
+
+    ok(res, serializeAnnaleSession(updated as SerializableAnnaleSession));
+  } catch (err) {
+    await refundGenerationQuota(me.id, 1);
+    throw err;
   }
-
-  const generated = await generateAnnale(textToUse, mode as AnnaleMode, coursText || null, me.id);
-
-  const updated = await prisma.annaleSession.update({
-    where: { id: session.id },
-    data: {
-      content: generated as Prisma.InputJsonObject,
-      mode: mode.toUpperCase() as PrismaAnnaleMode,
-    },
-    include: annaleSessionInclude,
-  });
-
-  await incrementGenerationQuota(me.id, 1);
-
-  ok(res, serializeAnnaleSession(updated as SerializableAnnaleSession));
 });
 
 /** Readable by anyone who may read the annale, so a shared correction is askable. */
@@ -2618,7 +2624,7 @@ const exportPdfSchema = z.object({
   sourceName: z.string().max(200).optional(),
 });
 
-spheraRouter.post("/export-pdf/", async (req, res) => {
+spheraRouter.post("/export-pdf/", exportPdfRateLimit, async (req, res) => {
   currentUser(req);
   const parsed = exportPdfSchema.parse(req.body ?? {});
   if (!parsed.data || typeof parsed.data !== "object") {

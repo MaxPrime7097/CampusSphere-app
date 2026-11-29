@@ -26,7 +26,7 @@ import { consumeWsTicket } from "../lib/ephemeralTokens.js";
 import { prisma } from "../lib/prisma.js";
 import { parseSlugId, encodeHashId } from "../lib/hashids.js";
 import { conversationChannel, publish, subscribe, userChannel, type ChannelKey } from "./hub.js";
-import { recordConnect, recordDisconnect, isUserOnline, getOnlineUserIds } from "./presence.js";
+import { recordConnect, recordDisconnect, refreshPresence, isUserOnline, getOnlineUserIds } from "./presence.js";
 import { quizLiveWss, handleQuizLiveUpgrade } from "./quizLiveSocket.js";
 
 const CHAT_PATH_RE = /^\/ws\/(?:chat|conversations)\/([A-Za-z0-9_-]+)\/?$/;
@@ -153,6 +153,7 @@ export function attachWebSockets(server: Server): void {
     ws.isAlive = true;
     ws.on("pong", () => {
       ws.isAlive = true;
+      refreshPresence(auth.userId);
     });
 
     // Track user socket presence
@@ -210,7 +211,10 @@ export function attachWebSockets(server: Server): void {
       }
     });
 
+    let cleanedUp = false;
     const cleanup = () => {
+      if (cleanedUp) return;
+      cleanedUp = true;
       unsubscribe();
       recordDisconnect(auth.userId, ws);
       if (auth.conversationId) {

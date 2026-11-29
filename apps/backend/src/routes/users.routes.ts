@@ -15,7 +15,8 @@ import { Prisma, type ProfileVisibility, type Connection } from "@prisma/client"
 import { prisma } from "../lib/prisma.js";
 import { env } from "../config/env.js";
 import { decoyHash, hashPassword, verifyPassword } from "../lib/password.js";
-import { issueTokenPair, verifyToken } from "../lib/jwt.js";
+import { bearerToken, issueTokenPair, verifyToken } from "../lib/jwt.js";
+import { markUserTokensRevokedBefore, revokeAccessJti } from "../lib/sessionRevocation.js";
 import { loadUserCounts } from "../lib/userCounts.js";
 import { serializeUser, serializeUserSummary, userSelect, type SerializableUser } from "../serializers/user.js";
 import { ok, created, list, paginate, paginationParams } from "../lib/envelope.js";
@@ -46,6 +47,13 @@ const loginAccountRateLimit = rateLimit({
 const loginIpRateLimit = rateLimit({ scope: "login-ip", ...RATE_LIMITS.loginPerIp, key: clientIp });
 
 const registrationRateLimit = rateLimit({ scope: "register", ...RATE_LIMITS.registration, key: clientIp });
+
+const credentialMutationRateLimit = rateLimit({
+  scope: "cred-mutation",
+  limit: 10,
+  windowSeconds: 900,
+  key: (req) => `${clientIp(req)}:u:${req.user?.id ?? "anon"}`,
+});
 
 // ── Connection helpers ──────────────────────────────────────────────────────
 
@@ -217,6 +225,7 @@ async function verifySupabasePassword(email: string, password: string): Promise<
         "Content-Type": "application/json",
       },
       body: JSON.stringify({ email, password }),
+      signal: AbortSignal.timeout(15_000),
     });
     return res.ok;
   } catch (err) {
@@ -292,6 +301,19 @@ usersRouter.post("/auth/logout/", requireAuth, async (req, res) => {
   const { refresh } = logoutSchema.parse(req.body ?? {});
   const me = currentUser(req);
 
+  const accessRaw = bearerToken(req.header("authorization"));
+  if (accessRaw) {
+    try {
+      const accessClaims = verifyToken(accessRaw, "access");
+      if (accessClaims.user_id === me.id) {
+        const remainingTtl = accessClaims.exp - Math.floor(Date.now() / 1000);
+        await revokeAccessJti(accessClaims.jti, remainingTtl);
+      }
+    } catch {
+      // Ignore invalid/expired access token during logout.
+    }
+  }
+
   if (refresh) {
     try {
       const claims = verifyToken(refresh, "refresh");
@@ -351,7 +373,7 @@ const changePasswordSchema = z.object({
   new_password: z.string().min(8),
 });
 
-usersRouter.post("/auth/change-password/", requireAuth, async (req, res) => {
+usersRouter.post("/auth/change-password/", requireAuth, credentialMutationRateLimit, async (req, res) => {
   const input = changePasswordSchema.parse(req.body);
   const me = currentUser(req);
 
@@ -364,12 +386,26 @@ usersRouter.post("/auth/change-password/", requireAuth, async (req, res) => {
     where: { id: me.id },
     data: { passwordHash: await hashPassword(input.new_password) },
   });
-  ok(res, null, "Password updated successfully.");
+
+  const accessRaw = bearerToken(req.header("authorization"));
+  if (accessRaw) {
+    try {
+      const accessClaims = verifyToken(accessRaw, "access");
+      if (accessClaims.user_id === me.id) {
+        await revokeAccessJti(accessClaims.jti, accessClaims.exp - Math.floor(Date.now() / 1000));
+      }
+    } catch {
+      // ignore
+    }
+  }
+  await markUserTokensRevokedBefore(me.id);
+
+  ok(res, { tokens: issueTokenPair(me.id) }, "Password updated successfully.");
 });
 
 const changeEmailSchema = z.object({ current_email: z.string().email(), new_email: z.string().email() });
 
-usersRouter.post("/auth/change-email/", requireAuth, async (req, res) => {
+usersRouter.post("/auth/change-email/", requireAuth, credentialMutationRateLimit, async (req, res) => {
   const input = changeEmailSchema.parse(req.body);
   const me = currentUser(req);
   const newEmail = normaliseEmail(input.new_email);
@@ -395,7 +431,7 @@ usersRouter.post("/auth/change-email/", requireAuth, async (req, res) => {
 
 const deleteAccountSchema = z.object({ confirmation_text: z.string() });
 
-usersRouter.delete("/auth/delete-account/", requireAuth, async (req, res) => {
+usersRouter.delete("/auth/delete-account/", requireAuth, credentialMutationRateLimit, async (req, res) => {
   const input = deleteAccountSchema.parse(req.body ?? {});
   if (input.confirmation_text.trim().toUpperCase() !== "SUPPRIMER") {
     throw badRequest("Type SUPPRIMER to confirm account deletion.", {
@@ -403,7 +439,42 @@ usersRouter.delete("/auth/delete-account/", requireAuth, async (req, res) => {
     });
   }
 
-  await prisma.user.delete({ where: { id: currentUser(req).id } });
+  const me = currentUser(req);
+  const existing = await prisma.user.findUnique({
+    where: { id: me.id },
+    select: { supabaseUid: true },
+  });
+
+  const accessRaw = bearerToken(req.header("authorization"));
+  if (accessRaw) {
+    try {
+      const accessClaims = verifyToken(accessRaw, "access");
+      if (accessClaims.user_id === me.id) {
+        await revokeAccessJti(accessClaims.jti, accessClaims.exp - Math.floor(Date.now() / 1000));
+      }
+    } catch {
+      // ignore
+    }
+  }
+  await markUserTokensRevokedBefore(me.id);
+
+  await prisma.user.delete({ where: { id: me.id } });
+
+  if (existing?.supabaseUid && env.supabase.url && env.supabase.serviceRoleKey) {
+    try {
+      await fetch(`${env.supabase.url.replace(/\/$/, "")}/auth/v1/admin/users/${existing.supabaseUid}`, {
+        method: "DELETE",
+        headers: {
+          apikey: env.supabase.serviceRoleKey,
+          Authorization: `Bearer ${env.supabase.serviceRoleKey}`,
+        },
+        signal: AbortSignal.timeout(10_000),
+      });
+    } catch (err) {
+      console.warn("[auth] Failed to delete user in Supabase Auth:", err);
+    }
+  }
+
   ok(res, null, "Account deleted successfully.");
 });
 
