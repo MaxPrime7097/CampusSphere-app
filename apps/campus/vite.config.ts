@@ -92,6 +92,7 @@ export default defineConfig(({ mode }) => ({
     !process.env.VITEST && emitVersionJsonPlugin(appBuildId),
     VitePWA({
       registerType: "prompt",
+      injectRegister: null,
       workbox: {
         maximumFileSizeToCacheInBytes: 4000000, // 4MB
         cleanupOutdatedCaches: true,
