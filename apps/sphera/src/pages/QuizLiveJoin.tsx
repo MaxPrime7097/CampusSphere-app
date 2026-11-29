@@ -48,9 +48,13 @@ export default function QuizLiveJoin() {
     leaderboard,
     status,
     countdownActive,
+    reconnect,
     joinRoom,
     submitAnswer
   } = useQuizSocket(joinedRoomCode);
+
+  const lastJoinedKeyRef = React.useRef<string | null>(null);
+  const lastPlayedResultIdxRef = React.useRef<number | null>(null);
 
   const handleJoin = async () => {
     if (!roomCodeInput.trim() || !displayName.trim()) {
@@ -76,7 +80,14 @@ export default function QuizLiveJoin() {
   };
 
   useEffect(() => {
+    if (status !== 'connected') {
+      lastJoinedKeyRef.current = null;
+      return;
+    }
     if (status === 'connected' && joinedRoomCode) {
+      const joinKey = `${joinedRoomCode}:${displayName}:${user?.id ?? 'guest'}`;
+      if (lastJoinedKeyRef.current === joinKey) return;
+      lastJoinedKeyRef.current = joinKey;
       joinRoom(displayName, user?.id, 'participant');
     }
   }, [status, joinedRoomCode, joinRoom, displayName, user?.id]);
@@ -87,6 +98,7 @@ export default function QuizLiveJoin() {
       setAnswerTime(Date.now());
     } else {
       setSelectedOption(null);
+      lastPlayedResultIdxRef.current = null;
     }
   }, [currentQuestion]);
 
@@ -135,16 +147,14 @@ export default function QuizLiveJoin() {
     return () => clearInterval(interval);
   }, [phase, joinedRoomCode, setParticipants]);
 
-  // Audio Effects
+  // Audio Effects — wait for answerResult when user submitted an option, and play once per question
   useEffect(() => {
-    if (phase === 'results') {
-      if (answerResult && answerResult.correct) {
-        playSound('success');
-      } else {
-        playSound('fail');
-      }
-    }
-  }, [phase, answerResult]);
+    if (phase !== 'results' || !currentQuestion) return;
+    if (selectedOption !== null && !answerResult) return;
+    if (lastPlayedResultIdxRef.current === currentQuestion.questionIndex) return;
+    lastPlayedResultIdxRef.current = currentQuestion.questionIndex;
+    playSound(answerResult?.correct ? 'success' : 'fail');
+  }, [phase, currentQuestion, selectedOption, answerResult]);
 
   useEffect(() => {
     if (phase === 'finished') {
@@ -199,7 +209,19 @@ export default function QuizLiveJoin() {
       </button>
 
       <main className="flex-1 w-full max-w-5xl mx-auto py-8 px-4 flex flex-col justify-center min-h-screen relative z-10">
-        
+        {joinedRoomCode && status === 'disconnected' && (
+          <div className="mb-6 mx-auto w-full max-w-md rounded-2xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 flex items-center justify-between gap-3 text-xs text-amber-200">
+            <span>Connexion au salon interrompue.</span>
+            <button
+              type="button"
+              onClick={reconnect}
+              className="shrink-0 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/40 px-3 py-1.5 font-semibold text-white transition-colors"
+            >
+              Reconnecter
+            </button>
+          </div>
+        )}
+
         {phase === 'join' && (
           <div className="w-full max-w-md mx-auto relative group overflow-hidden bg-sphera-surface-2/90 backdrop-blur-md border border-sphera-border rounded-3xl p-8 sm:p-10 shadow-2xl transition-all duration-500 hover:border-sphera-green/50 hover:shadow-[0_10px_50px_rgba(34,197,94,0.15)] animate-fade-in-up">
             <div className="absolute top-0 right-0 w-40 h-40 bg-sphera-green/5 rounded-bl-[100px] -z-10 transition-transform duration-700 group-hover:scale-125" />

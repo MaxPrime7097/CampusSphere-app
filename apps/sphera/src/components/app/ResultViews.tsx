@@ -2606,6 +2606,8 @@ export function MindmapView({
     } catch {}
     return new Set();
   });
+  const masteredIdsRef = useRef<Set<string>>(masteredIds);
+  masteredIdsRef.current = masteredIds;
 
   useEffect(() => {
     const serverNodes = mmServerProgress?.masteredMindmapNodes;
@@ -2614,7 +2616,11 @@ export function MindmapView({
         .filter(([, v]) => Boolean(v))
         .map(([k]) => k);
       if (synced.length > 0) {
-        setMasteredIds((prev) => new Set([...Array.from(prev), ...synced]));
+        setMasteredIds((prev) => {
+          const merged = new Set([...Array.from(prev), ...synced]);
+          masteredIdsRef.current = merged;
+          return merged;
+        });
       }
     }
   }, [mmServerProgress]);
@@ -2626,19 +2632,19 @@ export function MindmapView({
   }, [masteredIds, masteryStorageKey]);
 
   const toggleMastered = useCallback((conceptId: string) => {
-    setMasteredIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(conceptId)) next.delete(conceptId);
-      else next.add(conceptId);
-      if (sessionId && sessionType === 'session') {
-        const record: Record<string, boolean> = {};
-        next.forEach((id) => { record[id] = true; });
-        void saveSessionStudyProgress(sessionId, { masteredMindmapNodes: record })
-          .then(() => invalidateSessionStudyProgress(sessionId))
-          .catch(() => {});
-      }
-      return next;
-    });
+    const next = new Set(masteredIdsRef.current);
+    if (next.has(conceptId)) next.delete(conceptId);
+    else next.add(conceptId);
+    masteredIdsRef.current = next;
+    setMasteredIds(next);
+
+    if (sessionId && sessionType === 'session') {
+      const record: Record<string, boolean> = {};
+      next.forEach((id) => { record[id] = true; });
+      void saveSessionStudyProgress(sessionId, { masteredMindmapNodes: record })
+        .then(() => invalidateSessionStudyProgress(sessionId))
+        .catch(() => {});
+    }
   }, [sessionId, sessionType]);
 
   const toggleBranch = (idx: number) => {
@@ -3613,7 +3619,13 @@ export function AudioSummaryView({
   const podcast = usePodcastPlayer();
   const currentTitle = audioData?.titre || "Cours en audio";
 
-  const isCurrentAudio = podcast.isActive && (podcast.audioUrl === audioUrl || podcast.title === currentTitle);
+  const isCurrentAudio = podcast.isActive && (
+    audioUrl
+      ? Boolean(podcast.audioUrl && podcast.audioUrl === audioUrl)
+      : !podcast.audioUrl &&
+        podcast.title === currentTitle &&
+        (sessionId == null || podcast.sessionId == null || String(podcast.sessionId) === String(sessionId))
+  );
   const isPlaying = isCurrentAudio && podcast.isPlaying;
   const currentTime = isCurrentAudio ? podcast.currentTime : 0;
   const duration = isCurrentAudio ? podcast.duration : (audioUrl ? 0 : dialogue.length);

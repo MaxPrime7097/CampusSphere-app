@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import {
   FileText,
@@ -182,6 +182,8 @@ export function ChapterFicheView({
   }, [sessionId, fiche.titre])
 
   const [masteredChapters, setMasteredChapters] = useState<Record<string, boolean>>({})
+  const masteredChaptersRef = useRef<Record<string, boolean>>({})
+  masteredChaptersRef.current = masteredChapters
 
   useEffect(() => {
     let localMap: Record<string, boolean> = {}
@@ -196,31 +198,35 @@ export function ChapterFicheView({
       serverProgress?.masteredChapters && typeof serverProgress.masteredChapters === 'object'
         ? serverProgress.masteredChapters
         : {}
-    setMasteredChapters({ ...localMap, ...serverMap })
+    const merged = { ...localMap, ...serverMap }
+    masteredChaptersRef.current = merged
+    setMasteredChapters(merged)
   }, [masteryStorageKey, serverProgress])
 
   const toggleChapterMastered = (chapterKey: string) => {
-    setMasteredChapters((prev) => {
-      const next = { ...prev, [chapterKey]: !prev[chapterKey] }
-      if (!next[chapterKey]) delete next[chapterKey]
-      try {
-        localStorage.setItem(masteryStorageKey, JSON.stringify(next))
-      } catch {
-        // ignore quota errors
+    const prev = masteredChaptersRef.current
+    const next = { ...prev, [chapterKey]: !prev[chapterKey] }
+    if (!next[chapterKey]) delete next[chapterKey]
+
+    masteredChaptersRef.current = next
+    setMasteredChapters(next)
+
+    try {
+      localStorage.setItem(masteryStorageKey, JSON.stringify(next))
+    } catch {
+      // ignore quota errors
+    }
+    if (sessionId && sessionType === 'session') {
+      void saveSessionStudyProgress(sessionId, { masteredChapters: next })
+        .then(() => invalidateSessionStudyProgress(sessionId))
+        .catch(() => {})
+    }
+    if (next[chapterKey] && chapitres && chapitres.length > 0) {
+      const allDone = chapitres.every((c, i) => Boolean(next[c.id || `chap_${i}`]))
+      if (allDone) {
+        onAllChaptersMastered?.()
       }
-      if (sessionId && sessionType === 'session') {
-        void saveSessionStudyProgress(sessionId, { masteredChapters: next })
-          .then(() => invalidateSessionStudyProgress(sessionId))
-          .catch(() => {})
-      }
-      if (next[chapterKey] && chapitres && chapitres.length > 0) {
-        const allDone = chapitres.every((c, i) => Boolean(next[c.id || `chap_${i}`]))
-        if (allDone) {
-          onAllChaptersMastered?.()
-        }
-      }
-      return next
-    })
+    }
   }
 
   const masteredCount = useMemo(() => {

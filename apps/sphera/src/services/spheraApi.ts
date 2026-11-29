@@ -45,6 +45,20 @@ export function clearTokens() {
   localStorage.removeItem('sphera_refresh')
 }
 
+export class SpheraApiError extends Error {
+  readonly status: number;
+  readonly code?: string;
+  readonly isAuthError: boolean;
+
+  constructor(message: string, status: number, code?: string) {
+    super(message);
+    this.name = "SpheraApiError";
+    this.status = status;
+    this.code = code;
+    this.isAuthError = status === 401 || status === 403;
+  }
+}
+
 let refreshPromise: Promise<string | null> | null = null;
 
 async function performRefreshRaw(refresh: string): Promise<string | null> {
@@ -61,9 +75,29 @@ async function performRefreshRaw(refresh: string): Promise<string | null> {
       return "TEMPORARY_ERROR";
     }
     const json = await res.json().catch(() => null as any);
-    return json?.access || json?.accessToken || json?.data?.access || null;
+    const newAccess = json?.access || json?.accessToken || json?.data?.access || null;
+    const newRefresh = json?.refresh || json?.refreshToken || json?.data?.refresh || refresh;
+    if (newAccess) {
+      setTokens(newAccess, newRefresh);
+    }
+    return newAccess;
   } catch {
     return "TEMPORARY_ERROR";
+  }
+}
+
+async function refreshAccessTokenOnce(): Promise<string | "TEMPORARY_ERROR" | null> {
+  const refresh = getRefreshToken();
+  if (!refresh) return null;
+  if (!refreshPromise) {
+    refreshPromise = performRefreshRaw(refresh);
+  }
+  try {
+    return await refreshPromise;
+  } catch {
+    return null;
+  } finally {
+    refreshPromise = null;
   }
 }
 
@@ -262,32 +296,32 @@ async function apiFetch<T>(
   if (!res.ok) {
     // Si expiration du token (401) et que nous n'avons pas déjà réessayé, tente de rafraîchir
     if (res.status === 401 && !_retry) {
-      const refresh = getRefreshToken()
-      if (refresh) {
-        if (!refreshPromise) {
-          refreshPromise = performRefreshRaw(refresh)
-        }
-        const newAccess = await refreshPromise.catch(() => null)
-        refreshPromise = null
-        if (newAccess && newAccess !== "TEMPORARY_ERROR") {
-          setTokens(newAccess, refresh)
-          // Re-tente la requête avec le nouveau token
-          return apiFetch<T>(path, { ...options, _retry: true })
-        }
-        if (newAccess === "TEMPORARY_ERROR") {
-          throw new Error("Problème temporaire de connexion. Veuillez réessayer dans un instant.")
-        }
+      const newAccess = await refreshAccessTokenOnce();
+      if (newAccess && newAccess !== "TEMPORARY_ERROR") {
+        // Re-tente la requête avec le nouveau token (setTokens déjà appelé dans performRefreshRaw)
+        return apiFetch<T>(path, { ...options, _retry: true });
       }
-      clearTokens()
+      if (newAccess === "TEMPORARY_ERROR") {
+        throw new SpheraApiError(
+          "Problème temporaire de connexion. Veuillez réessayer dans un instant.",
+          503,
+          "temporary_error",
+        );
+      }
+      clearTokens();
     }
 
     const ct = res.headers.get('content-type') || ''
     if (ct.includes('application/json')) {
       const err = await res.json().catch(() => ({}))
-      throw new Error(translateSpheraApiError(err, res.status))
+      throw new SpheraApiError(
+        translateSpheraApiError(err, res.status),
+        res.status,
+        typeof err?.error === 'string' ? err.error : undefined,
+      )
     }
     const text = await res.text().catch(() => '')
-    throw new Error(translateSpheraApiError({ message: text }, res.status))
+    throw new SpheraApiError(translateSpheraApiError({ message: text }, res.status), res.status)
   }
 
   const ct = res.headers.get('content-type') || ''
@@ -310,6 +344,7 @@ export async function streamApiFetch({
   onStatus,
   onSources,
   signal,
+  _retry = false,
 }: {
   path: string
   body: Record<string, unknown>
@@ -317,6 +352,7 @@ export async function streamApiFetch({
   onStatus?: (status: string, query?: string) => void
   onSources?: (sources: WebSource[]) => void
   signal?: AbortSignal
+  _retry?: boolean
 }): Promise<{ fullText: string; metadata?: any; sources?: WebSource[] }> {
   const url = `${API_BASE.replace(/\/$/, '')}/${path.replace(/^\//, '')}`
   const token = getToken()
@@ -333,6 +369,7 @@ export async function streamApiFetch({
       method: 'POST',
       headers,
       body: JSON.stringify({ ...body, stream: true }),
+      credentials: 'include',
       signal,
     })
   } catch (netErr: any) {
@@ -345,13 +382,40 @@ export async function streamApiFetch({
   }
 
   if (!res.ok) {
+    if (res.status === 401 && !_retry) {
+      const newAccess = await refreshAccessTokenOnce()
+      if (newAccess && newAccess !== 'TEMPORARY_ERROR') {
+        return streamApiFetch({
+          path,
+          body,
+          onToken,
+          onStatus,
+          onSources,
+          signal,
+          _retry: true,
+        })
+      }
+      if (newAccess === 'TEMPORARY_ERROR') {
+        throw new SpheraApiError(
+          'Problème temporaire de connexion. Veuillez réessayer dans un instant.',
+          503,
+          'temporary_error',
+        )
+      }
+      clearTokens()
+    }
+
     const ct = res.headers.get('content-type') || ''
     if (ct.includes('application/json')) {
       const err = await res.json().catch(() => ({}))
-      throw new Error(translateSpheraApiError(err, res.status))
+      throw new SpheraApiError(
+        translateSpheraApiError(err, res.status),
+        res.status,
+        typeof err?.error === 'string' ? err.error : undefined,
+      )
     }
     const text = await res.text().catch(() => '')
-    throw new Error(translateSpheraApiError({ message: text }, res.status))
+    throw new SpheraApiError(translateSpheraApiError({ message: text }, res.status), res.status)
   }
 
   if (!res.body) {
@@ -533,7 +597,7 @@ export function notifyQuotaUpdated() {
   }
 }
 
-export async function generateFromUpload(params: { file: File; tool_types?: ToolType[] }) {
+export async function generateFromUpload(params: { file: File; tool_types?: ToolType[]; signal?: AbortSignal }) {
   const formData = new FormData()
   formData.append('file', params.file)
   formData.append('tool_types', JSON.stringify(params.tool_types || []))
@@ -541,30 +605,33 @@ export async function generateFromUpload(params: { file: File; tool_types?: Tool
     method: 'POST',
     body: formData,
     requireAuth: true,
+    signal: params.signal,
   })
   notifyQuotaUpdated()
   return res
 }
 
-export async function generateMindmap(file: File) {
+export async function generateMindmap(file: File, signal?: AbortSignal) {
   const formData = new FormData()
   formData.append('file', file)
   const res = await apiFetch<{ success: boolean; data: any }>('api/sphera/generate/mindmap/', {
     method: 'POST',
     body: formData,
     requireAuth: true,
+    signal,
   })
   notifyQuotaUpdated()
   return res
 }
 
-export async function generateAudioSummary(file: File) {
+export async function generateAudioSummary(file: File, signal?: AbortSignal) {
   const formData = new FormData()
   formData.append('file', file)
   const res = await apiFetch<{ success: boolean; data: any }>('api/sphera/generate/audio/', {
     method: 'POST',
     body: formData,
     requireAuth: true,
+    signal,
   })
   notifyQuotaUpdated()
   return res
@@ -613,7 +680,7 @@ export async function getSuggestions(sessionId: number | string): Promise<string
   }
 }
 
-export async function generateAnnale(params: { file?: File; resource_id?: number; mode?: 'complete' | 'rapide'; init_only?: boolean }) {
+export async function generateAnnale(params: { file?: File; resource_id?: number; mode?: 'complete' | 'rapide'; init_only?: boolean; signal?: AbortSignal }) {
   const formData = new FormData()
   if (params.file) formData.append('file', params.file)
   if (params.resource_id) formData.append('resource_id', String(params.resource_id))
@@ -621,16 +688,16 @@ export async function generateAnnale(params: { file?: File; resource_id?: number
   if (params.init_only) formData.append('init_only', 'true')
   const res = await apiFetch<{ success: boolean; data: any }>(
     'api/sphera/generate/annale/',
-    { method: 'POST', body: formData, requireAuth: true }
+    { method: 'POST', body: formData, requireAuth: true, signal: params.signal }
   )
   notifyQuotaUpdated()
   return res
 }
 
-export async function correctAnnale(id: number | string, mode: 'complete' | 'rapide' = 'complete') {
+export async function correctAnnale(id: number | string, mode: 'complete' | 'rapide' = 'complete', signal?: AbortSignal) {
   const res = await apiFetch<{ success: boolean; data: any }>(
     `api/sphera/annales/${id}/correct/`,
-    { method: 'POST', body: { mode }, requireAuth: true }
+    { method: 'POST', body: { mode }, requireAuth: true, signal }
   )
   notifyQuotaUpdated()
   return res
@@ -1213,6 +1280,8 @@ export async function exportPdfFromBackend(
   type: 'fiche' | 'annale',
   data: unknown,
   sourceName?: string,
+  signal?: AbortSignal,
+  _retry = false,
 ): Promise<{ blob: Blob; filename: string }> {
   const url = `${API_BASE.replace(/\/$/, '')}/api/sphera/export-pdf/`;
   const token = getToken();
@@ -1226,10 +1295,30 @@ export async function exportPdfFromBackend(
     headers,
     body: JSON.stringify({ type, data, sourceName }),
     credentials: 'include',
+    signal,
   });
 
   if (!res.ok) {
-    throw new Error(`PDF export failed (HTTP ${res.status})`);
+    if (res.status === 401 && !_retry) {
+      const newAccess = await refreshAccessTokenOnce();
+      if (newAccess && newAccess !== 'TEMPORARY_ERROR') {
+        return exportPdfFromBackend(type, data, sourceName, signal, true);
+      }
+      if (newAccess === 'TEMPORARY_ERROR') {
+        throw new SpheraApiError(
+          'Problème temporaire de connexion. Veuillez réessayer dans un instant.',
+          503,
+          'temporary_error',
+        );
+      }
+      clearTokens();
+    }
+    const ct = res.headers.get('content-type') || '';
+    if (ct.includes('application/json')) {
+      const err = await res.json().catch(() => ({}));
+      throw new SpheraApiError(translateSpheraApiError(err, res.status), res.status);
+    }
+    throw new SpheraApiError(`PDF export failed (HTTP ${res.status})`, res.status);
   }
 
   const blob = await res.blob();

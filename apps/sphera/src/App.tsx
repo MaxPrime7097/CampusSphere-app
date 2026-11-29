@@ -9,6 +9,7 @@ import Register from './pages/Register';
 import Dashboard from './pages/Dashboard';
 import { SidebarLayout } from './components/layout/SidebarLayout';
 import { AppUpdatePrompt } from './components/AppUpdatePrompt';
+import { podcastStore } from './utils/podcastPlayerStore';
 
 const GuestResult = lazy(() => import('./pages/GuestResult'));
 const SessionDetail = lazy(() => import('./pages/SessionDetail'));
@@ -36,11 +37,23 @@ function RouteLoader() {
   );
 }
 
+const NON_STUDY_AUDIO_ROUTES = new Set([
+  '/',
+  '/login',
+  '/register',
+  '/live/host',
+  '/live/join',
+  '/result',
+]);
+
 function ScrollToTop() {
   const { pathname } = useLocation();
 
   useEffect(() => {
     window.scrollTo({ top: 0, left: 0, behavior: 'instant' as ScrollBehavior });
+    if (NON_STUDY_AUDIO_ROUTES.has(pathname)) {
+      podcastStore.close();
+    }
   }, [pathname]);
 
   return null;
