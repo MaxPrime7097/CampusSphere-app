@@ -28,6 +28,7 @@ import {
 } from "@/services/api";
 import { AuthLanguageToggle, AuthSidePanel } from "@/components/auth/AuthSidePanel";
 import { useAuth } from "@/contexts/AuthContext";
+import { sanitizeNextRedirect } from "@/utils/urlSafety";
 
 export function Login() {
   const { t } = useTranslation("auth");
@@ -41,7 +42,7 @@ export function Login() {
   const [formData, setFormData] = useState({ email: "", password: "", rememberMe: false });
 
   const searchParams = new URLSearchParams(window.location.search);
-  const nextUrl = searchParams.get("next") || "/";
+  const nextUrl = sanitizeNextRedirect(searchParams.get("next"), "/");
 
   const loginSchema = z.object({
     email: z

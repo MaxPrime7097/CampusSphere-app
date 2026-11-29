@@ -573,7 +573,7 @@ export function SphereFilesTab({
                     </a>
                   ) : (
                     <div
-                      onClick={() => fullFileUrl && window.open(fullFileUrl, "_blank")}
+                      onClick={() => fullFileUrl && window.open(fullFileUrl, "_blank", "noopener,noreferrer")}
                       className="h-28 bg-muted/30 border-b flex items-center justify-center relative cursor-pointer group-hover:bg-muted/50 transition-colors"
                     >
                       <div className="p-3 rounded-2xl bg-background border shadow-2xs group-hover:scale-110 transition-transform">
@@ -594,7 +594,7 @@ export function SphereFilesTab({
                   <div className="p-3">
                     <h4
                       title={fileName}
-                      onClick={() => fullFileUrl && window.open(fullFileUrl, "_blank")}
+                      onClick={() => fullFileUrl && window.open(fullFileUrl, "_blank", "noopener,noreferrer")}
                       className="font-semibold text-sm leading-snug line-clamp-2 hover:text-primary transition-colors cursor-pointer"
                     >
                       {fileName}
@@ -717,7 +717,7 @@ export function SphereFilesTab({
               >
                 <div
                   className="flex items-center gap-3 min-w-0 cursor-pointer flex-1"
-                  onClick={() => fullFileUrl && window.open(fullFileUrl, "_blank")}
+                  onClick={() => fullFileUrl && window.open(fullFileUrl, "_blank", "noopener,noreferrer")}
                 >
                   <div className="w-10 h-10 rounded-xl bg-muted/60 flex items-center justify-center flex-shrink-0 group-hover:scale-105 transition-transform">
                     {visual.icon}

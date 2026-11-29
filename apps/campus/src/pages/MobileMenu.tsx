@@ -33,15 +33,9 @@ export function MobileMenu() {
   const appVersion = import.meta.env.VITE_APP_VERSION || "2.0.0";
   const profileUrl = user?.username ? `/profile/${user.username}` : "/profile/current";
 
-  const handleLogout = () => {
-    if (logout) {
-      logout();
-    } else {
-      localStorage.removeItem("access");
-      localStorage.removeItem("refresh");
-      localStorage.removeItem("access_token");
-      navigate("/login");
-    }
+  const handleLogout = async () => {
+    await logout();
+    navigate("/login", { replace: true });
   };
 
   return (

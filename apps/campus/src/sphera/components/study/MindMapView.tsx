@@ -74,7 +74,7 @@ export const MindMapView: React.FC<MindMapViewProps> = ({ data, sessionId }) => 
           </div>
           <Button
             size="sm"
-            onClick={() => window.open(spheraLink, "_blank")}
+            onClick={() => window.open(spheraLink, "_blank", "noopener,noreferrer")}
             className="shrink-0 gap-2 bg-gradient-to-r from-[#ff9800] to-[#ff5722] hover:opacity-95 text-white shadow-md shadow-orange-500/20"
           >
             <span>Ouvrir dans Sphera</span>

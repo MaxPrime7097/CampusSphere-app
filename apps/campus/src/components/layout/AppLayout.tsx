@@ -1,5 +1,6 @@
 import { ReactNode, Suspense, lazy, useEffect, useRef, useState } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
+import { useQueryClient } from "@tanstack/react-query";
 import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import { AppSidebar } from "./AppSidebar";
 import { Button } from "@/components/ui/button";
@@ -35,6 +36,7 @@ export function AppLayout({ children }: AppLayoutProps) {
   const location = useLocation();
   const isMobile = useIsMobile();
   const { toast } = useToast();
+  const queryClient = useQueryClient();
   const counts = useUnreadCounts();
   const [searchQuery, setSearchQuery] = useState("");
   const [isSearchDropdownVisible, setIsSearchDropdownVisible] = useState(false);
@@ -162,10 +164,12 @@ export function AppLayout({ children }: AppLayoutProps) {
             description: data.message,
             duration: 5000,
           });
-          // Refresh global counts
+          // Refresh global counts & invalidate realtime notification/message queries
           refreshCounts();
+          void queryClient.invalidateQueries({ queryKey: ["notifications"] });
 
-          if (data.type === "MESSAGE" || data.notification_type === "MESSAGE" || data.conversation_id) {
+          if (data.type === "MESSAGE" || data.type === "message" || data.notification_type === "MESSAGE" || data.conversation_id) {
+            void queryClient.invalidateQueries({ queryKey: ["messages", "conversations"] });
             window.dispatchEvent(new CustomEvent("campus:message_received", { detail: data }));
           }
         } catch (e) {
@@ -191,10 +195,16 @@ export function AppLayout({ children }: AppLayoutProps) {
 
     return () => {
       cancelled = true;
-      if (socket) socket.close();
+      if (socket) {
+        socket.onopen = null;
+        socket.onmessage = null;
+        socket.onerror = null;
+        socket.onclose = null;
+        socket.close();
+      }
       if (retryTimeout) window.clearTimeout(retryTimeout);
     };
-  }, [isAuthenticated, toast]);
+  }, [isAuthenticated, toast, queryClient]);
 
   const handleCreateAction = (e: React.MouseEvent, callback: () => void) => {
     if (isProfileLoading) return;

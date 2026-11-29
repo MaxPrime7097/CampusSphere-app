@@ -1,7 +1,9 @@
 import React, { createContext, useContext, useEffect, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { getCurrentUser, logoutUser as apiLogout, supabaseSignOut, exchangeSupabaseToken } from "@/services/api";
 import { supabase } from "@/lib/supabase";
 import { getAccessToken, setTokens, clearTokens } from "@/services/api/client";
+import { resetUnreadCounts } from "@/hooks/useUnreadCounts";
 import type { UserProfile } from "@/types";
 
 interface AuthContextType {
@@ -9,13 +11,14 @@ interface AuthContextType {
   isAuthenticated: boolean;
   isLoading: boolean;
   login: (userData: UserProfile, tokens: { access: string; refresh: string }) => void;
-  logout: () => void;
+  logout: () => Promise<void>;
   refreshUser: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const queryClient = useQueryClient();
   const [user, setUserState] = useState<UserProfile | null>(() => {
     try {
       const cached = localStorage.getItem("cs_user");
@@ -115,6 +118,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         if (isAuthError) {
           setUser(null);
           clearTokens();
+          queryClient.clear();
+          resetUnreadCounts();
         }
       }
     } finally {
@@ -127,6 +132,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     // Keep session active on Supabase auth state changes
     const { data: { subscription } } = supabase.auth.onAuthStateChange(async (event, session) => {
+      if (typeof window !== "undefined" && window.location.pathname === "/reset-password") {
+        return;
+      }
       if (event === "SIGNED_IN" || event === "TOKEN_REFRESHED") {
         if (session?.access_token) {
           try {
@@ -154,7 +162,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setUser(userData);
   };
 
-  const logout = async () => {
+  const logout = async (): Promise<void> => {
+    resetUnreadCounts();
     try {
       await Promise.allSettled([
         apiLogout(),
@@ -163,6 +172,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     } finally {
       setUser(null);
       clearTokens();
+      queryClient.clear();
+      resetUnreadCounts();
     }
   };
 

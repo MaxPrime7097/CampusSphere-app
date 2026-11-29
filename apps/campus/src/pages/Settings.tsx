@@ -10,7 +10,6 @@ import {
   deleteUserAccount,
   getBlockedUsers,
   getPrivacySettings,
-  logoutUser,
   requestUserDataExport,
   searchUsers,
   unblockUser,
@@ -39,7 +38,7 @@ export function Settings() {
   const { t } = useTranslation('settings');
   const navigate = useNavigate();
   const { toast } = useToast();
-  const { user: currentUser, refreshUser } = useAuth();
+  const { user: currentUser, refreshUser, logout } = useAuth();
   const [darkMode, setDarkMode] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const language = currentLanguage;
@@ -187,13 +186,13 @@ export function Settings() {
   const handleLogout = async () => {
     setIsLoading(true);
     try {
-      await logoutUser();
+      await logout();
       toast({
         title: "Déconnexion réussie",
         description: "Vous avez été déconnecté avec succès",
         duration: 2000,
       });
-      navigate("/login");
+      navigate("/login", { replace: true });
     } catch (error: any) {
       toast({
         variant: "destructive",
@@ -220,6 +219,7 @@ export function Settings() {
     setIsLoading(true);
     try {
       await deleteUserAccount(deleteConfirmationText);
+      await logout();
       toast({
         variant: "destructive",
         title: "Compte supprimé",
@@ -227,7 +227,7 @@ export function Settings() {
         duration: 3000,
       });
       setShowDeleteConfirmModal(false);
-      navigate("/login");
+      navigate("/login", { replace: true });
     } catch (error: any) {
       toast({
         variant: "destructive",

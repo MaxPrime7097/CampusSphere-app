@@ -21,16 +21,15 @@ interface ProfileBubbleProps {
 export function ProfileBubble({ user: externalUser, isLoading: externalLoading }: ProfileBubbleProps) {
   const navigate = useNavigate();
   const [isOpen, setIsOpen] = useState(false);
-  const { user: authUser, isLoading: authLoading } = useAuth();
+  const { user: authUser, isLoading: authLoading, logout } = useAuth();
 
   // Determine which state to use
   const isLoading = externalLoading !== undefined ? externalLoading : authLoading;
   const user = externalUser !== undefined ? externalUser : authUser;
 
-  const handleLogout = () => {
-    localStorage.removeItem("access");
-    localStorage.removeItem("refresh");
-    navigate("/login");
+  const handleLogout = async () => {
+    await logout();
+    navigate("/login", { replace: true });
   };
 
   if (isLoading) {
