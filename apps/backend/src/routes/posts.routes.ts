@@ -26,6 +26,7 @@ import { createNotification } from "../services/notifications.js";
 import { resolveMentionedUsers } from "../lib/mentions.js";
 import { postsVisibleTo } from "../lib/visibility.js";
 import { httpCache, autoInvalidate } from "../lib/cache.js";
+import { isSafeMediaUrl } from "../lib/urlSafety.js";
 
 export const postsRouter: Router = Router();
 postsRouter.use(autoInvalidate("posts"));
@@ -112,7 +113,16 @@ const createSchema = z.object({
   audience: z.string().max(200).default(""),
   location: z.string().max(200).default(""),
   tags: z.array(z.string()).default([]),
-  files: z.array(z.record(z.unknown())).default([]),
+  files: z
+    .array(
+      z.record(z.unknown()).refine(
+        (f) =>
+          (typeof f.url !== "string" || f.url === "" || isSafeMediaUrl(f.url)) &&
+          (typeof f.file_url !== "string" || f.file_url === "" || isSafeMediaUrl(f.file_url)),
+        "Invalid attachment URL",
+      ),
+    )
+    .default([]),
   allow_comments: z.boolean().default(true),
 });
 

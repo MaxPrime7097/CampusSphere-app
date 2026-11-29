@@ -10,9 +10,12 @@
 import { Router } from "express";
 import { z } from "zod";
 import { prisma } from "../lib/prisma.js";
-import { issueAccessToken, verifyToken } from "../lib/jwt.js";
+import { issueAccessToken, issueTokenPair, verifyToken } from "../lib/jwt.js";
+import { ok } from "../lib/envelope.js";
 import { unauthenticated } from "../lib/errors.js";
-import { requireAdmin, requireAuth } from "../middleware/auth.js";
+import { createSsoCode, consumeSsoCode, createWsTicket } from "../lib/ephemeralTokens.js";
+import { currentUser, requireAdmin, requireAuth } from "../middleware/auth.js";
+import { clientIp, rateLimit } from "../middleware/rateLimit.js";
 import { supabaseCompleteProfile, supabaseDebug, supabaseExchange } from "./supabaseAuth.js";
 import { getCampusStatus } from "./campusStatus.js";
 
@@ -55,3 +58,59 @@ authRouter.post("/supabase/complete-profile/", requireAuth, supabaseCompleteProf
 
 /** @status DEPRECATED — diagnostic; admin-gated, unlike the Django original */
 authRouter.get("/supabase/debug/", requireAuth, requireAdmin, supabaseDebug);
+
+// ── Cross-App Ephemeral SSO & WebSocket Tickets ─────────────────────────────
+
+const ssoCodeRateLimit = rateLimit({
+  scope: "sso-code",
+  limit: 60,
+  windowSeconds: 300,
+  key: (req) => `${clientIp(req)}:u:${req.user?.id ?? "anon"}`,
+});
+
+const ssoExchangeRateLimit = rateLimit({
+  scope: "sso-exchange",
+  limit: 60,
+  windowSeconds: 300,
+});
+
+const wsTicketRateLimit = rateLimit({
+  scope: "ws-ticket",
+  limit: 120,
+  windowSeconds: 300,
+  key: (req) => `${clientIp(req)}:u:${req.user?.id ?? "anon"}`,
+});
+
+const ssoExchangeSchema = z.object({
+  code: z.string().trim().min(16).max(256),
+});
+
+/** Issue a 60s single-use opaque code so tokens never travel in SSO URLs. */
+authRouter.post("/sso/code/", requireAuth, ssoCodeRateLimit, async (req, res) => {
+  const user = currentUser(req);
+  const code = await createSsoCode(user.id);
+  ok(res, { code, expires_in: 60 });
+});
+
+/** Exchange a single-use SSO code for fresh access & refresh tokens. */
+authRouter.post("/sso/exchange/", ssoExchangeRateLimit, async (req, res) => {
+  const { code } = ssoExchangeSchema.parse(req.body ?? {});
+  const userId = await consumeSsoCode(code);
+  if (!userId) throw unauthenticated("SSO code is invalid or expired.");
+
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { id: true, isActive: true },
+  });
+  if (!user || !user.isActive) throw unauthenticated("Account is no longer active.");
+
+  const { accessToken, refreshToken } = issueTokenPair(user.id);
+  ok(res, { access: accessToken, refresh: refreshToken });
+});
+
+/** Issue a 30s single-use ticket for WebSocket upgrades without exposing JWTs in URLs. */
+authRouter.post("/ws-ticket/", requireAuth, wsTicketRateLimit, async (req, res) => {
+  const user = currentUser(req);
+  const ticket = await createWsTicket(user.id);
+  ok(res, { ticket, expires_in: 30 });
+});

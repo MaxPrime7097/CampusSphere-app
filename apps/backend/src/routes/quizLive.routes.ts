@@ -1,9 +1,12 @@
+import crypto from "node:crypto";
 import { Router } from "express";
 import { z } from "zod";
 import { prisma } from "../lib/prisma.js";
 import { created, ok, list } from "../lib/envelope.js";
 import { badRequest, notFound } from "../lib/errors.js";
+import { resourceAccessibleForStudy } from "../lib/visibility.js";
 import { currentUser, requireAuth } from "../middleware/auth.js";
+import { rateLimit } from "../middleware/rateLimit.js";
 import { singleUpload } from "../middleware/upload.js";
 import { checkGenerationQuota, incrementGenerationQuota } from "../middleware/generationQuota.js";
 import { extractText } from "../services/extraction.js";
@@ -11,6 +14,7 @@ import { generateTool } from "../services/ai/index.js";
 import { storage, keyFromUrl } from "../services/storage.js";
 
 export const quizLiveRouter: Router = Router();
+const roomLookupRateLimit = rateLimit({ scope: "quiz-live-room", limit: 120, windowSeconds: 300 });
 
 // Define schemas
 const QuestionSchema = z.object({
@@ -40,9 +44,12 @@ function parseResourceId(input: unknown): number | null {
   return null;
 }
 
-async function extractTextFromResource(resourceId: number): Promise<{ text: string; title: string }> {
-  const resource = await prisma.resource.findUnique({
-    where: { id: resourceId },
+async function extractTextFromResource(resourceId: number, viewerId: number): Promise<{ text: string; title: string }> {
+  const resource = await prisma.resource.findFirst({
+    where: {
+      id: resourceId,
+      AND: [await resourceAccessibleForStudy(viewerId)],
+    },
   });
 
   if (!resource) {
@@ -65,7 +72,7 @@ async function generateRoomCode() {
   const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
   let code = "";
   for (let i = 0; i < 6; i++) {
-    code += chars.charAt(Math.floor(Math.random() * chars.length));
+    code += chars.charAt(crypto.randomInt(0, chars.length));
   }
   return code;
 }
@@ -174,7 +181,7 @@ quizLiveRouter.post(
       if (!resId) {
         throw badRequest("Veuillez sélectionner un fichier ou indiquer un lien/ID de document valide.");
       }
-      const resData = await extractTextFromResource(resId);
+      const resData = await extractTextFromResource(resId, user.id);
       textToExtract = resData.text;
       if (!title) title = resData.title;
     }
@@ -219,7 +226,7 @@ quizLiveRouter.post("/generate-and-create/", requireAuth, checkGenerationQuota, 
     throw badRequest("Lien ou identifiant de ressource invalide.");
   }
 
-  const { text: textToExtract, title: resTitle } = await extractTextFromResource(resId);
+  const { text: textToExtract, title: resTitle } = await extractTextFromResource(resId, user.id);
   if (!textToExtract || textToExtract.trim().length < 50) {
     throw badRequest("Ce document ne contient pas de texte extractible.");
   }
@@ -432,7 +439,7 @@ quizLiveRouter.patch("/:roomCode/questions/", requireAuth, async (req, res) => {
   });
 });
 
-quizLiveRouter.get("/:roomCode/", async (req, res) => {
+quizLiveRouter.get("/:roomCode/", roomLookupRateLimit, async (req, res) => {
   const roomCode = (req.params.roomCode as string).toUpperCase().trim();
   const session = await prisma.quizLiveSession.findUnique({
     where: { roomCode },
@@ -454,7 +461,7 @@ quizLiveRouter.get("/:roomCode/", async (req, res) => {
   });
 });
 
-quizLiveRouter.get("/:roomCode/participants/", async (req, res) => {
+quizLiveRouter.get("/:roomCode/participants/", roomLookupRateLimit, async (req, res) => {
   const roomCode = (req.params.roomCode as string).toUpperCase().trim();
   const session = await prisma.quizLiveSession.findUnique({
     where: { roomCode },
@@ -470,8 +477,13 @@ quizLiveRouter.get("/:roomCode/participants/", async (req, res) => {
     throw notFound("Session introuvable");
   }
 
+  const isHostViewer = Boolean(req.user && req.user.id === session.hostId);
+  const participants = isHostViewer
+    ? session.participants
+    : session.participants.map(({ id, displayName, score }) => ({ id, displayName, score }));
+
   return ok(res, {
-    participants: session.participants,
-    participantCount: session.participants.length,
+    participants,
+    participantCount: participants.length,
   });
 });

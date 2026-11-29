@@ -22,6 +22,7 @@ import type { IncomingMessage, Server } from "node:http";
 import type { Duplex } from "node:stream";
 import { WebSocketServer, type WebSocket } from "ws";
 import { bearerToken, verifyToken } from "../lib/jwt.js";
+import { consumeWsTicket } from "../lib/ephemeralTokens.js";
 import { prisma } from "../lib/prisma.js";
 import { parseSlugId, encodeHashId } from "../lib/hashids.js";
 import { conversationChannel, publish, subscribe, userChannel, type ChannelKey } from "./hub.js";
@@ -55,16 +56,21 @@ async function authorise(request: IncomingMessage): Promise<Authorised | null> {
   const isNotifications = NOTIFICATIONS_PATH_RE.test(url.pathname);
   if (!chatMatch && !isNotifications) return null;
 
-  // Prefer the Authorization header when present (non-browser clients), fall back
-  // to the query parameter.
-  const token = bearerToken(request.headers.authorization) ?? url.searchParams.get("token");
-  if (!token) return null;
+  // Prefer ephemeral single-use ticket, then Authorization header, then legacy ?token= query param.
+  let userId: number | null = null;
+  const ticket = url.searchParams.get("ticket");
+  if (ticket) {
+    userId = await consumeWsTicket(ticket);
+    if (!userId) return null;
+  } else {
+    const token = bearerToken(request.headers.authorization) ?? url.searchParams.get("token");
+    if (!token) return null;
 
-  let userId: number;
-  try {
-    userId = verifyToken(token, "access").user_id;
-  } catch {
-    return null;
+    try {
+      userId = verifyToken(token, "access").user_id;
+    } catch {
+      return null;
+    }
   }
 
   const user = await prisma.user.findUnique({
@@ -102,14 +108,21 @@ async function authorise(request: IncomingMessage): Promise<Authorised | null> {
 }
 
 export function attachWebSockets(server: Server): void {
-  const wss = new WebSocketServer({ noServer: true });
+  const wss = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 });
 
   server.on("upgrade", (request: IncomingMessage, socket: Duplex, head: Buffer) => {
     const url = new URL(request.url ?? "", "http://localhost");
     const quizMatch = QUIZ_LIVE_PATH_RE.exec(url.pathname);
     
     if (quizMatch) {
-      handleQuizLiveUpgrade(request, socket, head, quizLiveWss, quizMatch[1]);
+      void handleQuizLiveUpgrade(request, socket, head, quizLiveWss, quizMatch[1]).catch((err) => {
+        console.error("[ws:quiz-live] upgrade failed", err);
+        try {
+          socket.destroy();
+        } catch {
+          // ignore
+        }
+      });
       return;
     }
 

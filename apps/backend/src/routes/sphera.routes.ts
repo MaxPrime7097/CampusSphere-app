@@ -71,6 +71,7 @@ import {
 } from "../serializers/sphera.js";
 import { httpCache, autoInvalidate } from "../lib/cache.js";
 import { parseSlugId } from "../lib/hashids.js";
+import { resourceAccessibleForStudy } from "../lib/visibility.js";
 
 export const spheraRouter: Router = Router();
 spheraRouter.use(autoInvalidate("sphera"));
@@ -275,7 +276,7 @@ spheraRouter.post("/guest/generate/", guestRateLimit, singleUpload("file", "reso
   res.status(403).json({
     success: false,
     error: "account_required",
-    message: "La génération Sphera nécessite un compte étudiant. Connecte-toi ou crée un compte gratuit pour profiter de tes 5 générations par semaine !",
+    message: `La génération Sphera nécessite un compte étudiant. Connecte-toi ou crée un compte gratuit pour profiter de tes ${WEEKLY_LIMIT} générations par semaine !`,
   });
 });
 
@@ -653,8 +654,11 @@ spheraRouter.post("/generate/from-resource/", checkGenerationQuota, async (req, 
   let link: { resourceId?: number; sphereFileId?: number };
 
   if (hasResource) {
-    const resource = await prisma.resource.findUnique({
-      where: { id: input.resource_id },
+    const resource = await prisma.resource.findFirst({
+      where: {
+        id: input.resource_id,
+        AND: [await resourceAccessibleForStudy(me.id)],
+      },
       select: { id: true, title: true, fileUrl: true, storageKey: true },
     });
     if (!resource) throw notFound("Ressource introuvable.");
@@ -869,8 +873,11 @@ spheraRouter.post("/generate/annale/", singleUpload("file", "resource"), async (
   let annaleResourceId: number | null = null;
 
   if (input.resource_id !== undefined) {
-    const resource = await prisma.resource.findUnique({
-      where: { id: input.resource_id },
+    const resource = await prisma.resource.findFirst({
+      where: {
+        id: input.resource_id,
+        AND: [await resourceAccessibleForStudy(me.id)],
+      },
       select: { id: true, title: true, fileUrl: true, storageKey: true },
     });
     if (!resource) throw notFound("Ressource d'annale introuvable.");
@@ -941,8 +948,11 @@ spheraRouter.post("/generate/annale/", singleUpload("file", "resource"), async (
   let coursText = "";
   let coursResourceId: number | null = null;
   if (input.cours_resource_id !== undefined) {
-    const cours = await prisma.resource.findUnique({
-      where: { id: input.cours_resource_id },
+    const cours = await prisma.resource.findFirst({
+      where: {
+        id: input.cours_resource_id,
+        AND: [await resourceAccessibleForStudy(me.id)],
+      },
       select: { id: true, title: true, fileUrl: true, storageKey: true },
     });
     if (!cours) throw notFound("Ressource cours introuvable.");
@@ -1022,8 +1032,11 @@ async function handleSingleToolGeneration(
     link = { resourceId: resource.id };
     sourceFilename = file.originalname;
   } else if (resourceId) {
-    const resource = await prisma.resource.findUnique({
-      where: { id: resourceId },
+    const resource = await prisma.resource.findFirst({
+      where: {
+        id: resourceId,
+        AND: [await resourceAccessibleForStudy(me.id)],
+      },
       select: { id: true, title: true, fileUrl: true, storageKey: true },
     });
     if (!resource) throw notFound("Ressource introuvable.");
@@ -2401,8 +2414,11 @@ spheraRouter.post("/annales/:id/correct/", checkGenerationQuota, async (req, res
 
   let coursText = "";
   if (session.coursResourceId) {
-    const cours = await prisma.resource.findUnique({
-      where: { id: session.coursResourceId },
+    const cours = await prisma.resource.findFirst({
+      where: {
+        id: session.coursResourceId,
+        AND: [await resourceAccessibleForStudy(me.id)],
+      },
       select: { id: true, title: true, fileUrl: true, storageKey: true },
     });
     if (cours?.fileUrl) {

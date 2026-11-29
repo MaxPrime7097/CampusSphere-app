@@ -1,9 +1,11 @@
 import { WebSocket, WebSocketServer } from "ws";
 import { IncomingMessage } from "http";
+import { bearerToken, verifyToken } from "../lib/jwt.js";
+import { consumeWsTicket } from "../lib/ephemeralTokens.js";
 import { prisma } from "../lib/prisma.js";
 import { publishFrame, quizRoomChannel, subscribe } from "./hub.js";
 
-export const quizLiveWss = new WebSocketServer({ noServer: true });
+export const quizLiveWss = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 });
 
 interface LiveSocket extends WebSocket {
     isAlive?: boolean;
@@ -14,6 +16,7 @@ interface ParticipantInfo {
     displayName: string;
     score: number;
     id?: number;
+    isHost?: boolean;
 }
 
 interface RoomState {
@@ -55,19 +58,16 @@ function getRoomState(roomCode: string): RoomState {
     return roomStates.get(roomCode)!;
 }
 
-function isHostAuthorized(ws: WebSocket, state: RoomState): boolean {
-    if (ws === state.hostSocket) return true;
+function isHostAuthorized(ws: WebSocket, state: RoomState, verifiedUserId: number | null): boolean {
+    if (verifiedUserId === null || typeof state.hostId !== "number" || verifiedUserId !== state.hostId) {
+        return false;
+    }
     const socketInfo = state.sockets.get(ws);
-    if (!socketInfo) return false;
-    if (socketInfo.displayName === "Hôte") {
-        state.hostSocket = ws;
-        return true;
+    if (!socketInfo || !socketInfo.isHost || socketInfo.userId !== state.hostId) {
+        return false;
     }
-    if (typeof state.hostId === "number" && socketInfo.userId === state.hostId) {
-        state.hostSocket = ws;
-        return true;
-    }
-    return false;
+    state.hostSocket = ws;
+    return true;
 }
 
 function broadcastToRoom(roomCode: string, message: any) {
@@ -135,20 +135,65 @@ async function sendNextQuestion(roomCode: string, session: any, questionIndex: n
     state.timers.push(timer);
 }
 
-export function handleQuizLiveUpgrade(
+async function resolveUpgradeUserId(request: IncomingMessage): Promise<{ ok: boolean; userId: number | null }> {
+    const url = new URL(request.url ?? "", "http://localhost");
+    const ticket = url.searchParams.get("ticket");
+    let candidateId: number | null = null;
+
+    if (ticket) {
+        candidateId = await consumeWsTicket(ticket);
+        if (!candidateId) return { ok: false, userId: null };
+    } else {
+        const token = bearerToken(request.headers.authorization) ?? url.searchParams.get("token");
+        if (!token) return { ok: true, userId: null }; // Anonymous guest participant
+        try {
+            candidateId = verifyToken(token, "access").user_id;
+        } catch {
+            return { ok: false, userId: null };
+        }
+    }
+
+    const user = await prisma.user.findUnique({
+        where: { id: candidateId },
+        select: { id: true, isActive: true },
+    });
+    if (!user?.isActive) return { ok: false, userId: null };
+    return { ok: true, userId: user.id };
+}
+
+export async function handleQuizLiveUpgrade(
     request: IncomingMessage,
     socket: any,
     head: Buffer,
     wss: WebSocketServer,
-    roomCode: string
-) {
+    rawRoomCode: string
+): Promise<void> {
+    const roomCode = (rawRoomCode || "").toUpperCase().trim();
+    const session = roomCode
+        ? await prisma.quizLiveSession.findUnique({ where: { roomCode }, select: { id: true } })
+        : null;
+
+    if (!session) {
+        socket.write("HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n");
+        socket.destroy();
+        return;
+    }
+
+    const auth = await resolveUpgradeUserId(request);
+    if (!auth.ok) {
+        socket.write("HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n");
+        socket.destroy();
+        return;
+    }
+
     wss.handleUpgrade(request, socket, head, (ws) => {
-        wss.emit("connection", ws, request, roomCode);
+        wss.emit("connection", ws, request, roomCode, auth.userId);
     });
 }
 
-quizLiveWss.on("connection", (ws: LiveSocket, _request: IncomingMessage, rawRoomCode: string) => {
+quizLiveWss.on("connection", (ws: LiveSocket, _request: IncomingMessage, rawRoomCode: string, authenticatedUserId: number | null = null) => {
     let participantId: number | undefined;
+    const verifiedUserId = authenticatedUserId;
     const roomCode = (rawRoomCode || "").toUpperCase().trim();
     const unsubscribeRedis = subscribe(quizRoomChannel(roomCode), ws);
 
@@ -167,7 +212,7 @@ quizLiveWss.on("connection", (ws: LiveSocket, _request: IncomingMessage, rawRoom
             const state = getRoomState(roomCode);
 
             if (type === "join") {
-                const { displayName, userId, role } = payload;
+                const { displayName, role } = payload;
                 const session = await prisma.quizLiveSession.findUnique({ where: { roomCode } });
                 
                 if (!session) {
@@ -185,20 +230,23 @@ quizLiveWss.on("connection", (ws: LiveSocket, _request: IncomingMessage, rawRoom
                     state.currentQuestionIndex = session.currentQuestionIndex;
                 }
 
-                const parsedUserId = typeof userId === "number" && !isNaN(userId)
-                    ? userId
-                    : (typeof userId === "string" && !isNaN(parseInt(userId, 10)) ? parseInt(userId, 10) : null);
+                // Derive identity solely from the verified WebSocket upgrade credential (never payload.userId/role).
+                const isVerifiedHost = verifiedUserId !== null && session.hostId === verifiedUserId;
+                if (role === "host" && !isVerifiedHost) {
+                    sendToClient(ws, { type: "error", payload: { message: "Only the session host can join as host" } });
+                    return;
+                }
 
-                // Disambiguate host vs participant:
-                // Only treat as host if role is explicitly 'host' or (no role specified AND userId matches hostId)
-                const isHost = role === "host" || (!role && parsedUserId !== null && session.hostId === parsedUserId);
+                const isHost = isVerifiedHost && role !== "participant";
+                const parsedUserId = verifiedUserId;
 
                 if (isHost) {
                     state.hostSocket = ws;
                     state.sockets.set(ws, {
                         userId: parsedUserId ?? undefined,
-                        displayName: displayName || "Hôte",
-                        score: 0
+                        displayName: (typeof displayName === "string" && displayName.trim()) ? displayName.trim().slice(0, 30) : "Hôte",
+                        score: 0,
+                        isHost: true,
                     });
                     sendToClient(ws, { type: "connected", payload: { roomCode, sessionId: session.id } });
                     
@@ -363,7 +411,7 @@ quizLiveWss.on("connection", (ws: LiveSocket, _request: IncomingMessage, rawRoom
                     });
                 }
             } else if (type === "start_countdown") {
-                 if (!isHostAuthorized(ws, state)) {
+                 if (!isHostAuthorized(ws, state, verifiedUserId)) {
                      sendToClient(ws, { type: "error", payload: { message: "Only the host can start the countdown" } });
                      return;
                  }
@@ -372,7 +420,7 @@ quizLiveWss.on("connection", (ws: LiveSocket, _request: IncomingMessage, rawRoom
                      payload: { duration: 3 }
                  });
             } else if (type === "start_quiz") {
-                 if (!isHostAuthorized(ws, state)) {
+                 if (!isHostAuthorized(ws, state, verifiedUserId)) {
                      sendToClient(ws, { type: "error", payload: { message: "Only the host can start the quiz" } });
                      return;
                  }
@@ -442,7 +490,7 @@ quizLiveWss.on("connection", (ws: LiveSocket, _request: IncomingMessage, rawRoom
                 }
 
             } else if (type === "stop_quiz") {
-                 if (!isHostAuthorized(ws, state)) {
+                 if (!isHostAuthorized(ws, state, verifiedUserId)) {
                      sendToClient(ws, { type: "error", payload: { message: "Only the host can stop the quiz" } });
                      return;
                  }
@@ -481,7 +529,7 @@ quizLiveWss.on("connection", (ws: LiveSocket, _request: IncomingMessage, rawRoom
                  });
 
             } else if (type === "next_question") {
-                 if (!isHostAuthorized(ws, state)) {
+                 if (!isHostAuthorized(ws, state, verifiedUserId)) {
                      sendToClient(ws, { type: "error", payload: { message: "Only the host can go to the next question" } });
                      return;
                  }
