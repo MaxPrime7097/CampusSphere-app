@@ -132,8 +132,17 @@ export async function renderPdfFromHtml(html: string, docTitle: string): Promise
 
     try {
       await page.setViewport({ width: 1200, height: 1600, deviceScaleFactor: 1.5 });
+      await page.setRequestInterception(true);
+      page.on("request", (req) => {
+        const url = req.url();
+        if (url.startsWith("http://") || url.startsWith("https://")) {
+          void req.abort();
+        } else {
+          void req.continue();
+        }
+      });
 
-      // Load HTML; wait for stylesheets/fonts up to 6s, falling back cleanly if offline
+      // Load HTML offline-safe (external HTTP(S) subrequests are blocked above)
       try {
         await page.setContent(html, { waitUntil: "load", timeout: 6000 });
       } catch {

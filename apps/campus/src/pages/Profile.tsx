@@ -280,6 +280,43 @@ export function Profile() {
   const [profileUnavailableDueToOnboarding, setProfileUnavailableDueToOnboarding] = useState(false);
 
   const [activeTab, setActiveTab] = useState("posts");
+  const prevUsernameRef = useRef<string | undefined>(username);
+
+  useEffect(() => {
+    if (prevUsernameRef.current === username) return;
+    prevUsernameRef.current = username;
+
+    const nextTarget =
+      !username || (currentUser && username === currentUser.username)
+        ? (currentUser ?? null)
+        : (queryClient.getQueryData<any>(["profile-user", username]) ?? null);
+
+    setTargetUser(nextTarget);
+    prevScoreRef.current = null;
+    setProfileLoadError(false);
+    setProfileUnavailableDueToOnboarding(false);
+    setLoading(Boolean(username && !nextTarget));
+
+    const ownerId = nextTarget?.id;
+    if (ownerId) {
+      const cachedPosts = queryClient.getQueryData<any[]>(["profile-posts", ownerId]);
+      const cachedConns = queryClient.getQueryData<any[]>(["profile-connections", ownerId]);
+      const cachedRes = queryClient.getQueryData<any[]>(["profile-resources", ownerId]);
+      setUserPosts(Array.isArray(cachedPosts) ? cachedPosts : []);
+      setUserConnections(
+        Array.isArray(cachedConns)
+          ? cachedConns.map((conn: any) => getConnectionCounterpart(conn, String(ownerId))).filter(Boolean)
+          : [],
+      );
+      setUserResources(Array.isArray(cachedRes) ? cachedRes : []);
+      setResourcesAvailable(Array.isArray(cachedRes) && cachedRes.length > 0);
+    } else {
+      setUserPosts([]);
+      setUserConnections([]);
+      setUserResources([]);
+      setResourcesAvailable(false);
+    }
+  }, [username, currentUser, queryClient]);
 
   useEffect(() => {
     if (!username && currentUser) {

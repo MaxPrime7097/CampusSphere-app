@@ -154,7 +154,7 @@ export default function App() {
       </Helmet>
       <SSOCatcher />
       <AppUpdatePrompt />
-      <main className="flex-1">
+      <div className="flex-1">
         <Suspense fallback={<RouteLoader />}>
         <Routes>
           {/* Public */}
@@ -195,7 +195,7 @@ export default function App() {
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
         </Suspense>
-      </main>
+      </div>
     </div>
   );
 }

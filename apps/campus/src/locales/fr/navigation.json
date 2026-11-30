@@ -135,6 +135,7 @@
   },
   "offline": {
     "connectionLost": "Connexion internet interrompue",
+    "subtitle": "Certaines actions sont limitées",
     "refresh": "Actualiser"
   },
   "cookieBanner": {

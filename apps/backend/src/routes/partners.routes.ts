@@ -3,7 +3,7 @@ import { prisma } from "../lib/prisma.js";
 import { notFound, badRequest } from "../lib/errors.js";
 import { requireAuth, currentUser } from "../middleware/auth.js";
 import { userSelect, serializeUser } from "../serializers/user.js";
-import { loadUserCounts } from "../lib/userCounts.js";
+import { loadUserCountsMany } from "../lib/userCounts.js";
 
 export const partnersRouter: Router = Router();
 
@@ -146,25 +146,28 @@ partnersRouter.get("/", async (req, res) => {
     },
     select: userSelect,
     orderBy: { dateJoined: "desc" },
+    take: 200,
   });
 
   const viewerId = req.user?.id ?? null;
-  const serialized = await Promise.all(
-    partners.map(async (p) => {
-      const counts = await loadUserCounts(p.id);
-      const isFollowing = viewerId
-        ? Boolean(
-            await prisma.follow.findUnique({
-              where: {
-                followerId_partnerId: {
-                  followerId: viewerId,
-                  partnerId: p.id,
-                },
-              },
-            }),
-          )
-        : false;
-      return serializeUser(p, { viewerId, counts, isFollowing });
+  const partnerIds = partners.map((p) => p.id);
+
+  const [countsMap, followRows] = await Promise.all([
+    loadUserCountsMany(partnerIds),
+    viewerId && partnerIds.length > 0
+      ? prisma.follow.findMany({
+          where: { followerId: viewerId, partnerId: { in: partnerIds } },
+          select: { partnerId: true },
+        })
+      : Promise.resolve([]),
+  ]);
+
+  const followedIds = new Set(followRows.map((f) => f.partnerId));
+  const serialized = partners.map((p) =>
+    serializeUser(p, {
+      viewerId,
+      counts: countsMap.get(p.id) ?? { joinedSpheres: 0, connections: 0, contributions: 0, followers: 0 },
+      isFollowing: followedIds.has(p.id),
     }),
   );
 

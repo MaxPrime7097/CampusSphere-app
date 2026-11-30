@@ -70,11 +70,12 @@ COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY apps/backend/package.json apps/backend/package.json
 COPY apps/backend/prisma apps/backend/prisma
 
-# Install only runtime dependencies for backend
+# Install only runtime dependencies for backend and prune store cache
 RUN pnpm install \
     --frozen-lockfile \
     --prod \
-    --filter @cs/backend...
+    --filter @cs/backend... \
+    && rm -rf /root/.local/share/pnpm/store
 
 WORKDIR /app/apps/backend
 

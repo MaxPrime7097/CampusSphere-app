@@ -1,16 +1,18 @@
-import React from 'react'
+import React, { useState } from 'react'
 import { useLocation, useNavigate, Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { SpheraHeader } from '../components/layout/SpheraHeader'
 import { FicheView, QuizView, FlashcardsView, AnnaleView } from '../components/app/ResultViews'
-import { ArrowLeft, ShareNetwork as Share2, Download, WarningCircle as AlertCircle } from "@phosphor-icons/react";
+import { ArrowLeft, ShareNetwork as Share2, Download, Check, WarningCircle as AlertCircle } from "@phosphor-icons/react";
 import { useSpheraAuth } from '../contexts/SpheraAuthContext'
+import { generateFicheHtml, generateAnnaleHtml, printHtmlDocument } from '../utils/printPdfGenerator'
 
 export default function GuestResult() {
   const { t } = useTranslation('study')
   const location = useLocation()
   const navigate = useNavigate()
   const { isAuthenticated } = useSpheraAuth()
+  const [copied, setCopied] = useState(false)
   
   const { tool, filename, result } = location.state || { tool: 'fiche', filename: 'document.pdf', result: null }
 
@@ -32,6 +34,41 @@ export default function GuestResult() {
       case 'annale': return t('guestResult.toolNames.annale')
       default: return t('guestResult.toolNames.default')
     }
+  }
+
+  const handleShare = async () => {
+    const shareUrl = window.location.href
+    const shareTitle = `${filename || 'Sphera'} — ${getToolName()}`
+    if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+      try {
+        await navigator.share({ title: shareTitle, url: shareUrl })
+        return
+      } catch (err) {
+        if ((err as DOMException)?.name === 'AbortError') return
+      }
+    }
+    try {
+      await navigator.clipboard?.writeText(shareUrl)
+      setCopied(true)
+      setTimeout(() => setCopied(false), 2000)
+    } catch {
+      // Ignore clipboard permission errors in restricted contexts
+    }
+  }
+
+  const handleDownload = async () => {
+    const docTitle = filename || getToolName()
+    if ((tool === 'fiche' || !tool) && result) {
+      const html = generateFicheHtml({ fiche: result, sourceName: filename })
+      await printHtmlDocument(html, docTitle)
+      return
+    }
+    if (tool === 'annale' && result) {
+      const html = generateAnnaleHtml({ annale: { content: result, mode: 'complete' }, sourceName: filename })
+      await printHtmlDocument(html, docTitle)
+      return
+    }
+    window.print()
   }
 
   return (
@@ -73,13 +110,26 @@ export default function GuestResult() {
           </div>
 
           <div className="flex items-center gap-3">
-            <button className="btn btn-outline border-sphera-border text-white hover:bg-sphera-surface-2 p-2 rounded-lg" title={t('guestResult.share')}>
-              <Share2 className="w-5 h-5" />
+            <button
+              type="button"
+              onClick={handleShare}
+              className="btn btn-outline border-sphera-border text-white hover:bg-sphera-surface-2 p-2 rounded-lg"
+              title={t('guestResult.share')}
+              aria-label={t('guestResult.share')}
+            >
+              {copied ? <Check className="w-5 h-5 text-sphera-green" aria-hidden="true" /> : <Share2 className="w-5 h-5" aria-hidden="true" />}
             </button>
-            <button className="btn btn-outline border-sphera-border text-white hover:bg-sphera-surface-2 p-2 rounded-lg" title={t('guestResult.download')}>
-              <Download className="w-5 h-5" />
+            <button
+              type="button"
+              onClick={handleDownload}
+              className="btn btn-outline border-sphera-border text-white hover:bg-sphera-surface-2 p-2 rounded-lg"
+              title={t('guestResult.download')}
+              aria-label={t('guestResult.download')}
+            >
+              <Download className="w-5 h-5" aria-hidden="true" />
             </button>
-            <button 
+            <button
+              type="button"
               onClick={() => navigate('/app')}
               className="sphera-primary-btn py-2 px-4 text-sm"
             >

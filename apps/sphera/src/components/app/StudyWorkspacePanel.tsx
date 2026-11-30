@@ -1037,192 +1037,150 @@ export function StudyWorkspacePanel({
               ) : (
               <div className="grid grid-cols-2 gap-2.5">
                 {/* 1. Podcast */}
-                <button
-                  type="button"
-                  onClick={() => handleOpenTool('audio')}
-                  disabled={isGeneratingTool}
-                  className="flex items-center justify-between p-3 rounded-xl border border-sphera-border bg-sphera-surface-2/60 hover:bg-sphera-surface-2 hover:border-purple-500/40 transition-all text-left group"
-                >
-                  <div className="flex items-center gap-2.5 min-w-0">
+                <div className={`flex items-center justify-between gap-1.5 p-2 rounded-xl border border-sphera-border bg-sphera-surface-2/60 hover:bg-sphera-surface-2 hover:border-purple-500/40 transition-all group ${isGeneratingTool ? 'opacity-60' : ''}`}>
+                  <button
+                    type="button"
+                    onClick={() => handleOpenTool('audio')}
+                    disabled={isGeneratingTool}
+                    className="flex items-center gap-2.5 min-w-0 flex-1 p-1 rounded-lg text-left disabled:cursor-not-allowed"
+                  >
                     <div className="w-8 h-8 rounded-lg bg-purple-500/10 border border-purple-500/20 flex items-center justify-center shrink-0">
                       <Waveform weight="duotone" className="w-4 h-4 text-purple-400" />
                     </div>
                     <span className="text-xs sm:text-sm font-semibold text-white truncate">
                       Cours audio
                     </span>
-                  </div>
+                  </button>
                   {generatingToolType === 'audio' ? (
-                    <Spinner className="w-4 h-4 text-purple-400 animate-spin shrink-0" />
+                    <Spinner className="w-4 h-4 text-purple-400 animate-spin shrink-0 mr-1" />
                   ) : (
-                    <div
-                      role="button"
-                      tabIndex={0}
-                      onClick={(e) => {
-                        e.stopPropagation()
-                        handleOpenSettingsTab('generation')
-                      }}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' || e.key === ' ') {
-                          e.stopPropagation()
-                          handleOpenSettingsTab('generation')
-                        }
-                      }}
-                      className="p-1 rounded-lg text-sphera-text-muted hover:text-purple-400 hover:bg-sphera-surface transition-colors shrink-0"
+                    <button
+                      type="button"
+                      onClick={() => handleOpenSettingsTab('generation')}
+                      className="p-1.5 rounded-lg text-sphera-text-muted hover:text-purple-400 hover:bg-sphera-surface transition-colors shrink-0"
                       title="Préférences de génération IA"
+                      aria-label="Préférences de génération IA pour Cours audio"
                     >
-                      <FadersHorizontal className="w-4 h-4" />
-                    </div>
+                      <FadersHorizontal className="w-4 h-4" aria-hidden="true" />
+                    </button>
                   )}
-                </button>
+                </div>
 
                 {/* 2. Résumé (Fiche) */}
-                <button
-                  type="button"
-                  onClick={() => handleOpenTool('fiche')}
-                  disabled={isGeneratingTool}
-                  className="flex items-center justify-between p-3 rounded-xl border border-sphera-border bg-sphera-surface-2/60 hover:bg-sphera-surface-2 hover:border-cyan-500/40 transition-all text-left group"
-                >
-                  <div className="flex items-center gap-2.5 min-w-0">
+                <div className={`flex items-center justify-between gap-1.5 p-2 rounded-xl border border-sphera-border bg-sphera-surface-2/60 hover:bg-sphera-surface-2 hover:border-cyan-500/40 transition-all group ${isGeneratingTool ? 'opacity-60' : ''}`}>
+                  <button
+                    type="button"
+                    onClick={() => handleOpenTool('fiche')}
+                    disabled={isGeneratingTool}
+                    className="flex items-center gap-2.5 min-w-0 flex-1 p-1 rounded-lg text-left disabled:cursor-not-allowed"
+                  >
                     <div className="w-8 h-8 rounded-lg bg-cyan-500/10 border border-cyan-500/20 flex items-center justify-center shrink-0">
                       <FileText weight="duotone" className="w-4 h-4 text-cyan-400" />
                     </div>
                     <span className="text-xs sm:text-sm font-semibold text-white truncate">
                       Fiche de cours
                     </span>
-                  </div>
+                  </button>
                   {generatingToolType === 'fiche' ? (
-                    <Spinner className="w-4 h-4 text-cyan-400 animate-spin shrink-0" />
+                    <Spinner className="w-4 h-4 text-cyan-400 animate-spin shrink-0 mr-1" />
                   ) : (
-                    <div
-                      role="button"
-                      tabIndex={0}
-                      onClick={(e) => {
-                        e.stopPropagation()
-                        handleOpenSettingsTab('generation')
-                      }}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' || e.key === ' ') {
-                          e.stopPropagation()
-                          handleOpenSettingsTab('generation')
-                        }
-                      }}
-                      className="p-1 rounded-lg text-sphera-text-muted hover:text-cyan-400 hover:bg-sphera-surface transition-colors shrink-0"
+                    <button
+                      type="button"
+                      onClick={() => handleOpenSettingsTab('generation')}
+                      className="p-1.5 rounded-lg text-sphera-text-muted hover:text-cyan-400 hover:bg-sphera-surface transition-colors shrink-0"
                       title="Préférences de génération IA"
+                      aria-label="Préférences de génération IA pour Fiche de cours"
                     >
-                      <FadersHorizontal className="w-4 h-4" />
-                    </div>
+                      <FadersHorizontal className="w-4 h-4" aria-hidden="true" />
+                    </button>
                   )}
-                </button>
+                </div>
 
                 {/* 3. Flashcards */}
-                <button
-                  type="button"
-                  onClick={() => handleOpenTool('flashcards')}
-                  disabled={isGeneratingTool}
-                  className="flex items-center justify-between p-3 rounded-xl border border-sphera-border bg-sphera-surface-2/60 hover:bg-sphera-surface-2 hover:border-orange-500/40 transition-all text-left group"
-                >
-                  <div className="flex items-center gap-2.5 min-w-0">
+                <div className={`flex items-center justify-between gap-1.5 p-2 rounded-xl border border-sphera-border bg-sphera-surface-2/60 hover:bg-sphera-surface-2 hover:border-orange-500/40 transition-all group ${isGeneratingTool ? 'opacity-60' : ''}`}>
+                  <button
+                    type="button"
+                    onClick={() => handleOpenTool('flashcards')}
+                    disabled={isGeneratingTool}
+                    className="flex items-center gap-2.5 min-w-0 flex-1 p-1 rounded-lg text-left disabled:cursor-not-allowed"
+                  >
                     <div className="w-8 h-8 rounded-lg bg-orange-500/10 border border-orange-500/20 flex items-center justify-center shrink-0">
                       <Cards weight="duotone" className="w-4 h-4 text-orange-400" />
                     </div>
                     <span className="text-xs sm:text-sm font-semibold text-white truncate">
                       Cartes mémoire
                     </span>
-                  </div>
+                  </button>
                   {generatingToolType === 'flashcards' ? (
-                    <Spinner className="w-4 h-4 text-orange-400 animate-spin shrink-0" />
+                    <Spinner className="w-4 h-4 text-orange-400 animate-spin shrink-0 mr-1" />
                   ) : (
                     <div className="flex items-center gap-1 shrink-0">
                       {sessionContent?.flashcards && (
-                        <div
-                          role="button"
-                          tabIndex={0}
-                          onClick={(e) => {
-                            e.stopPropagation()
-                            setScopeModal({ isOpen: true, toolType: 'flashcards' })
-                          }}
-                          className="p-1 rounded-lg text-sphera-text-muted hover:text-orange-400 hover:bg-sphera-surface transition-colors cursor-pointer"
+                        <button
+                          type="button"
+                          onClick={() => setScopeModal({ isOpen: true, toolType: 'flashcards' })}
+                          className="p-1.5 rounded-lg text-sphera-text-muted hover:text-orange-400 hover:bg-sphera-surface transition-colors shrink-0"
                           title="Générer des cartes mémoire par chapitre"
+                          aria-label="Générer des cartes mémoire par chapitre"
                         >
-                          <Plus className="w-4 h-4" />
-                        </div>
+                          <Plus className="w-4 h-4" aria-hidden="true" />
+                        </button>
                       )}
-                      <div
-                        role="button"
-                        tabIndex={0}
-                        onClick={(e) => {
-                          e.stopPropagation()
-                          handleOpenSettingsTab('tools')
-                        }}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter' || e.key === ' ') {
-                            e.stopPropagation()
-                            handleOpenSettingsTab('tools')
-                          }
-                        }}
-                        className="p-1 rounded-lg text-sphera-text-muted hover:text-orange-400 hover:bg-sphera-surface transition-colors shrink-0"
+                      <button
+                        type="button"
+                        onClick={() => handleOpenSettingsTab('tools')}
+                        className="p-1.5 rounded-lg text-sphera-text-muted hover:text-orange-400 hover:bg-sphera-surface transition-colors shrink-0"
                         title="Paramètres Quiz & Cartes mémoire"
+                        aria-label="Paramètres Quiz et Cartes mémoire"
                       >
-                        <FadersHorizontal className="w-4 h-4" />
-                      </div>
+                        <FadersHorizontal className="w-4 h-4" aria-hidden="true" />
+                      </button>
                     </div>
                   )}
-                </button>
+                </div>
 
                 {/* 4. Quiz */}
-                <button
-                  type="button"
-                  onClick={() => handleOpenTool('quiz')}
-                  disabled={isGeneratingTool}
-                  className="flex items-center justify-between p-3 rounded-xl border border-sphera-border bg-sphera-surface-2/60 hover:bg-sphera-surface-2 hover:border-rose-500/40 transition-all text-left group"
-                >
-                  <div className="flex items-center gap-2.5 min-w-0">
+                <div className={`flex items-center justify-between gap-1.5 p-2 rounded-xl border border-sphera-border bg-sphera-surface-2/60 hover:bg-sphera-surface-2 hover:border-rose-500/40 transition-all group ${isGeneratingTool ? 'opacity-60' : ''}`}>
+                  <button
+                    type="button"
+                    onClick={() => handleOpenTool('quiz')}
+                    disabled={isGeneratingTool}
+                    className="flex items-center gap-2.5 min-w-0 flex-1 p-1 rounded-lg text-left disabled:cursor-not-allowed"
+                  >
                     <div className="w-8 h-8 rounded-lg bg-rose-500/10 border border-rose-500/20 flex items-center justify-center shrink-0">
                       <Question weight="duotone" className="w-4 h-4 text-rose-400" />
                     </div>
                     <span className="text-xs sm:text-sm font-semibold text-white truncate">
                       Quiz
                     </span>
-                  </div>
+                  </button>
                   {generatingToolType === 'quiz' ? (
-                    <Spinner className="w-4 h-4 text-rose-400 animate-spin shrink-0" />
+                    <Spinner className="w-4 h-4 text-rose-400 animate-spin shrink-0 mr-1" />
                   ) : (
                     <div className="flex items-center gap-1 shrink-0">
                       {sessionContent?.quiz && (
-                        <div
-                          role="button"
-                          tabIndex={0}
-                          onClick={(e) => {
-                            e.stopPropagation()
-                            setScopeModal({ isOpen: true, toolType: 'quiz' })
-                          }}
-                          className="p-1 rounded-lg text-sphera-text-muted hover:text-rose-400 hover:bg-sphera-surface transition-colors cursor-pointer"
+                        <button
+                          type="button"
+                          onClick={() => setScopeModal({ isOpen: true, toolType: 'quiz' })}
+                          className="p-1.5 rounded-lg text-sphera-text-muted hover:text-rose-400 hover:bg-sphera-surface transition-colors shrink-0"
                           title="Générer un quiz par chapitre"
+                          aria-label="Générer un quiz par chapitre"
                         >
-                          <Plus className="w-4 h-4" />
-                        </div>
+                          <Plus className="w-4 h-4" aria-hidden="true" />
+                        </button>
                       )}
-                      <div
-                        role="button"
-                        tabIndex={0}
-                        onClick={(e) => {
-                          e.stopPropagation()
-                          handleOpenSettingsTab('tools')
-                        }}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter' || e.key === ' ') {
-                            e.stopPropagation()
-                            handleOpenSettingsTab('tools')
-                          }
-                        }}
-                        className="p-1 rounded-lg text-sphera-text-muted hover:text-rose-400 hover:bg-sphera-surface transition-colors shrink-0"
+                      <button
+                        type="button"
+                        onClick={() => handleOpenSettingsTab('tools')}
+                        className="p-1.5 rounded-lg text-sphera-text-muted hover:text-rose-400 hover:bg-sphera-surface transition-colors shrink-0"
                         title="Paramètres Quiz & Cartes mémoire"
+                        aria-label="Paramètres Quiz"
                       >
-                        <FadersHorizontal className="w-4 h-4" />
-                      </div>
+                        <FadersHorizontal className="w-4 h-4" aria-hidden="true" />
+                      </button>
                     </div>
                   )}
-                </button>
+                </div>
 
                 {/* 5. Notes */}
                 <button
@@ -1242,43 +1200,34 @@ export function StudyWorkspacePanel({
                 </button>
 
                 {/* 6. Mindmap */}
-                <button
-                  type="button"
-                  onClick={() => handleOpenTool('mindmap')}
-                  disabled={isGeneratingTool}
-                  className="flex items-center justify-between p-3 rounded-xl border border-sphera-border bg-sphera-surface-2/60 hover:bg-sphera-surface-2 hover:border-emerald-500/40 transition-all text-left group"
-                >
-                  <div className="flex items-center gap-2.5 min-w-0">
+                <div className={`flex items-center justify-between gap-1.5 p-2 rounded-xl border border-sphera-border bg-sphera-surface-2/60 hover:bg-sphera-surface-2 hover:border-emerald-500/40 transition-all group ${isGeneratingTool ? 'opacity-60' : ''}`}>
+                  <button
+                    type="button"
+                    onClick={() => handleOpenTool('mindmap')}
+                    disabled={isGeneratingTool}
+                    className="flex items-center gap-2.5 min-w-0 flex-1 p-1 rounded-lg text-left disabled:cursor-not-allowed"
+                  >
                     <div className="w-8 h-8 rounded-lg bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center shrink-0">
                       <GitFork weight="duotone" className="w-4 h-4 text-emerald-400" />
                     </div>
                     <span className="text-xs sm:text-sm font-semibold text-white truncate">
                       Schéma
                     </span>
-                  </div>
+                  </button>
                   {generatingToolType === 'mindmap' ? (
-                    <Spinner className="w-4 h-4 text-emerald-400 animate-spin shrink-0" />
+                    <Spinner className="w-4 h-4 text-emerald-400 animate-spin shrink-0 mr-1" />
                   ) : (
-                    <div
-                      role="button"
-                      tabIndex={0}
-                      onClick={(e) => {
-                        e.stopPropagation()
-                        handleOpenSettingsTab('generation')
-                      }}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' || e.key === ' ') {
-                          e.stopPropagation()
-                          handleOpenSettingsTab('generation')
-                        }
-                      }}
-                      className="p-1 rounded-lg text-sphera-text-muted hover:text-emerald-400 hover:bg-sphera-surface transition-colors shrink-0"
+                    <button
+                      type="button"
+                      onClick={() => handleOpenSettingsTab('generation')}
+                      className="p-1.5 rounded-lg text-sphera-text-muted hover:text-emerald-400 hover:bg-sphera-surface transition-colors shrink-0"
                       title="Préférences de génération IA"
+                      aria-label="Préférences de génération IA pour Schéma"
                     >
-                      <FadersHorizontal className="w-4 h-4" />
-                    </div>
+                      <FadersHorizontal className="w-4 h-4" aria-hidden="true" />
+                    </button>
                   )}
-                </button>
+                </div>
               </div>
               )}
             </div>

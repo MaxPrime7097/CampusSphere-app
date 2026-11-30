@@ -179,11 +179,18 @@ export function assertProductionConfig(): void {
 
   const problems: string[] = [];
   if (env.secretKey.startsWith("dev-")) problems.push("SECRET_KEY is still the development default");
+  if (!Number.isInteger(env.port) || env.port <= 0 || env.port > 65535) {
+    problems.push("PORT must be a valid TCP port (1-65535)");
+  }
   if (env.debug) problems.push("DEBUG must be false in production");
   if (!env.storage.useS3) {
     // Render's free plan has no persistent disk: local uploads are destroyed on
     // every redeploy. This was already true of the Django deployment.
     problems.push("USE_S3 must be true in production — local disk is ephemeral");
+  } else {
+    if (!env.storage.bucket) problems.push("AWS_STORAGE_BUCKET_NAME must be set when USE_S3=true");
+    if (!env.storage.accessKeyId) problems.push("AWS_ACCESS_KEY_ID must be set when USE_S3=true");
+    if (!env.storage.secretAccessKey) problems.push("AWS_SECRET_ACCESS_KEY must be set when USE_S3=true");
   }
   if (!env.redisUrl && !env.singleInstance) {
     // Without Redis, realtime fan-out, rate limits and scheduled jobs are all

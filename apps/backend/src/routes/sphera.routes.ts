@@ -72,6 +72,7 @@ import {
   serializeStudySession,
   serializeStudySessionListItem,
   studySessionInclude,
+  studySessionListInclude,
   type SerializableAnnaleSession,
   type SerializableStudySession,
 } from "../serializers/sphera.js";
@@ -1118,8 +1119,9 @@ spheraRouter.get("/sessions/", httpCache({ namespace: "sphera", ttlSeconds: 60 }
 
   const sessions = await prisma.studySession.findMany({
     where,
-    include: studySessionInclude,
+    include: studySessionListInclude,
     orderBy: { createdAt: "desc" },
+    take: 200,
   });
 
   list(res, sessions.map((s) => serializeStudySessionListItem(s as SerializableStudySession)));
@@ -2373,6 +2375,7 @@ spheraRouter.get("/annales/", httpCache({ namespace: "sphera", ttlSeconds: 60 })
     where: { ownerId: me.id },
     include: annaleSessionInclude,
     orderBy: { createdAt: "desc" },
+    take: 200,
   });
   list(res, sessions.map((s) => serializeAnnaleSessionListItem(s as SerializableAnnaleSession)));
 });
@@ -2599,6 +2602,7 @@ spheraRouter.get("/sphere/:id/annales/", async (req, res) => {
     where: { sharedSphereId: sphereId, isShared: true },
     include: annaleSessionInclude,
     orderBy: { createdAt: "desc" },
+    take: 200,
   });
   list(res, sessions.map((s) => serializeAnnaleSessionListItem(s as SerializableAnnaleSession)));
 });
@@ -2610,8 +2614,9 @@ spheraRouter.get("/sphere/:id/", async (req, res) => {
 
   const sessions = await prisma.studySession.findMany({
     where: { sharedSphereId: sphereId, isShared: true },
-    include: studySessionInclude,
+    include: studySessionListInclude,
     orderBy: { createdAt: "desc" },
+    take: 200,
   });
   list(res, sessions.map((s) => serializeStudySessionListItem(s as SerializableStudySession)));
 });
@@ -2629,6 +2634,9 @@ spheraRouter.post("/export-pdf/", exportPdfRateLimit, async (req, res) => {
   const parsed = exportPdfSchema.parse(req.body ?? {});
   if (!parsed.data || typeof parsed.data !== "object") {
     throw badRequest("Données de document invalides pour l'export PDF.");
+  }
+  if (JSON.stringify(parsed.data).length > 512 * 1024) {
+    throw badRequest("Document trop volumineux pour l'export PDF.");
   }
 
   const { generateSpheraPdf } = await import("../services/pdf/pdfGenerator.js");

@@ -30,12 +30,16 @@ export type SerializableAnnaleSession = AnnaleSession & {
   subject?: SubjectRef;
 };
 
-export const studySessionInclude = {
+export const studySessionListInclude = {
   owner: { select: { username: true } },
   resource: { select: { id: true, title: true, fileUrl: true } },
   sphereFile: { select: { id: true, title: true, fileUrl: true } },
   sharedSphere: { select: { id: true, name: true } },
   subject: { select: { id: true, name: true, color: true, examDate: true } },
+};
+
+export const studySessionInclude = {
+  ...studySessionListInclude,
   artefacts: { orderBy: { createdAt: "desc" as const } },
   chatThreads: {
     include: {

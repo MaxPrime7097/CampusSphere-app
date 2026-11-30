@@ -429,10 +429,19 @@
   .animate-pulse-glow { animation: pulse-glow 2s ease-in-out infinite; }
 
   /* ── App height helpers ────────────── */
-  .app-height-fix { height: calc(100vh - 64px); }
+  .app-height-fix {
+    height: calc(100vh - 64px);
+    height: calc(100dvh - 64px);
+  }
   @media (max-width: 768px) {
-    .app-height-fix { height: calc(100vh - 110px); }
-    .app-height-fix-no-nav { height: 100vh; }
+    .app-height-fix {
+      height: calc(100vh - 110px);
+      height: calc(100dvh - 110px);
+    }
+    .app-height-fix-no-nav {
+      height: 100vh;
+      height: 100dvh;
+    }
   }
 
   /* ── Scrollbar hide ─────────────────── */
