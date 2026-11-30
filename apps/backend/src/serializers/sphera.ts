@@ -1,10 +1,10 @@
 /**
  * Sphera session serialisation — API_CONTRACT §2 `<StudySession>` / `<AnnaleSession>`.
  *
- * `extracted_text` is never serialised: it is up to 12 000 characters of source
- * document, and every list response would carry a copy per row. It is still
- * *persisted* — `has_qa` reports whether it is there, and both Q&A endpoints read
- * it server-side.
+ * List serializers (`serializeStudySessionListItem`, `serializeAnnaleSessionListItem`)
+ * omit `extracted_text` and expose `has_qa` instead so list payloads stay compact,
+ * while single-session detail serializers (`serializeStudySession`, `serializeAnnaleSession`)
+ * return `extracted_text` for the Sphera workspace text viewer and chapter detection.
  */
 
 import type { AnnaleSession, Resource, SphereFile, StudySession } from "@prisma/client";

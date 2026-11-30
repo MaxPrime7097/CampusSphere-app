@@ -170,29 +170,64 @@ export const env = {
   },
 } as const;
 
+export interface ProductionConfigInput {
+  isProduction: boolean;
+  debug: boolean;
+  port: number;
+  secretKey: string;
+  databaseUrl: string;
+  redisUrl: string | null;
+  singleInstance: boolean;
+  rateLimitsEnabled: boolean;
+  storage: {
+    useS3: boolean;
+    bucket: string;
+    accessKeyId: string;
+    secretAccessKey: string;
+  };
+  supabase: {
+    url: string;
+    jwtSecret: string;
+    serviceRoleKey: string;
+  };
+}
+
 /**
- * Fail fast in production on configuration that is only safe in development.
- * Called from server.ts before the listener binds.
+ * Pure validator returning production configuration error messages without mutating globals.
  */
-export function assertProductionConfig(): void {
-  if (!env.isProduction) return;
+export function validateProductionConfig(cfg: ProductionConfigInput): string[] {
+  if (!cfg.isProduction) return [];
 
   const problems: string[] = [];
-  if (env.secretKey.startsWith("dev-")) problems.push("SECRET_KEY is still the development default");
-  if (!Number.isInteger(env.port) || env.port <= 0 || env.port > 65535) {
+  if (cfg.secretKey.startsWith("dev-")) problems.push("SECRET_KEY is still the development default");
+  if (!cfg.databaseUrl.trim()) problems.push("DATABASE_URL must be set in production");
+  if (!Number.isInteger(cfg.port) || cfg.port <= 0 || cfg.port > 65535) {
     problems.push("PORT must be a valid TCP port (1-65535)");
   }
-  if (env.debug) problems.push("DEBUG must be false in production");
-  if (!env.storage.useS3) {
+  if (cfg.debug) problems.push("DEBUG must be false in production");
+  if (!cfg.storage.useS3) {
     // Render's free plan has no persistent disk: local uploads are destroyed on
     // every redeploy. This was already true of the Django deployment.
     problems.push("USE_S3 must be true in production — local disk is ephemeral");
   } else {
-    if (!env.storage.bucket) problems.push("AWS_STORAGE_BUCKET_NAME must be set when USE_S3=true");
-    if (!env.storage.accessKeyId) problems.push("AWS_ACCESS_KEY_ID must be set when USE_S3=true");
-    if (!env.storage.secretAccessKey) problems.push("AWS_SECRET_ACCESS_KEY must be set when USE_S3=true");
+    if (!cfg.storage.bucket) problems.push("AWS_STORAGE_BUCKET_NAME must be set when USE_S3=true");
+    if (!cfg.storage.accessKeyId) problems.push("AWS_ACCESS_KEY_ID must be set when USE_S3=true");
+    if (!cfg.storage.secretAccessKey) problems.push("AWS_SECRET_ACCESS_KEY must be set when USE_S3=true");
   }
-  if (!env.redisUrl && !env.singleInstance) {
+  if ((cfg.supabase.jwtSecret || cfg.supabase.serviceRoleKey) && !cfg.supabase.url) {
+    problems.push("SUPABASE_URL must be set when SUPABASE_JWT_SECRET or SUPABASE_SERVICE_ROLE_KEY is configured");
+  }
+  if (cfg.supabase.url) {
+    try {
+      const parsed = new URL(cfg.supabase.url);
+      if (parsed.protocol !== "https:") {
+        problems.push("SUPABASE_URL must be a valid https:// URL in production");
+      }
+    } catch {
+      problems.push("SUPABASE_URL must be a valid https:// URL in production");
+    }
+  }
+  if (!cfg.redisUrl && !cfg.singleInstance) {
     // Without Redis, realtime fan-out, rate limits and scheduled jobs are all
     // process-local. On one instance that is harmless — there is no second process
     // to disagree with. On several it means chat events vanish, limits multiply by
@@ -203,8 +238,17 @@ export function assertProductionConfig(): void {
         "Set SINGLE_INSTANCE=true instead only if this service genuinely runs one instance.",
     );
   }
-  if (!env.rateLimitsEnabled) problems.push("DISABLE_RATE_LIMITS must not be set in production");
+  if (!cfg.rateLimitsEnabled) problems.push("DISABLE_RATE_LIMITS must not be set in production");
 
+  return problems;
+}
+
+/**
+ * Fail fast in production on configuration that is only safe in development.
+ * Called from server.ts before the listener binds.
+ */
+export function assertProductionConfig(): void {
+  const problems = validateProductionConfig(env);
   if (problems.length > 0) {
     throw new Error(`Refusing to start:\n  - ${problems.join("\n  - ")}`);
   }
