@@ -144,7 +144,7 @@ export function useMessageCrud({
               username: currentReplyingTo.senderUsername,
               avatar: currentReplyingTo.avatar,
             },
-            created_at: currentReplyingTo.timestamp,
+            created_at: currentReplyingTo.timestamp ?? undefined,
           }
         : null,
       isDeleted: false,

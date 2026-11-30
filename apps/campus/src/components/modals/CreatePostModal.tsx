@@ -26,12 +26,12 @@ interface PostDraftData {
   visibility: string;
   allowComments: boolean;
   files: File[];
-  scheduledDate: string;
-  scheduledTime: string;
+  scheduledDate: string | null;
+  scheduledTime: string | null;
   targetAudience: string;
-  university: string;
-  faculty: string;
-  studyYear: string;
+  university: string | null;
+  faculty: string | null;
+  studyYear: string | null;
   subject: string;
   type: string;
   audience: string;

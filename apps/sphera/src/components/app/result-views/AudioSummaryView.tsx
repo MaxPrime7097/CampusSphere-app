@@ -150,7 +150,7 @@ export function AudioSummaryView({
     if (isCurrentAudio) {
       podcastStore.togglePlay();
     } else {
-      podcastStore.loadAndPlay(currentTitle, audioUrl, normalizedDialogue, audioData?.lang, sessionId);
+      podcastStore.loadAndPlay(currentTitle, audioUrl, normalizedDialogue, audioData?.lang, sessionId ?? undefined);
     }
   };
 
@@ -168,7 +168,7 @@ export function AudioSummaryView({
 
   const handleJumpToTurn = (index: number) => {
     if (!isCurrentAudio) {
-      podcastStore.loadAndPlay(currentTitle, audioUrl, normalizedDialogue, audioData?.lang, sessionId);
+      podcastStore.loadAndPlay(currentTitle, audioUrl, normalizedDialogue, audioData?.lang, sessionId ?? undefined);
     }
     podcastStore.seekToTurn(index);
   };

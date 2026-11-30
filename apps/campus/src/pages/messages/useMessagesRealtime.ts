@@ -448,7 +448,7 @@ export function useMessagesRealtime({
     if (!conversationId) return;
     void getConversationPresence(conversationId)
       .then((res) => {
-        const onlineIds = (res.online_user_ids || []).map((id: any) => String(id));
+        const onlineIds = (res?.online_user_ids || []).map((id: any) => String(id));
         setConversations((prev) =>
           prev.map((conv) => {
             if (conv.id === String(conversationId)) {

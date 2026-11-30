@@ -22,7 +22,7 @@ interface WorkspaceChatComposerProps {
   chatHistory: any[]
   podcast: ReturnType<typeof usePodcastPlayer>
   setFooterSlotEl: (el: HTMLDivElement | null) => void
-  chatInputRef: RefObject<HTMLInputElement | null>
+  chatInputRef: RefObject<HTMLInputElement>
   chatMessage: string
   isChatting: boolean
   showCommandMenu: boolean

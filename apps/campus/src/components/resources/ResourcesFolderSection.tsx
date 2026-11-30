@@ -113,7 +113,7 @@ export function ResourcesFolderSection({
               onOpen={onOpenFolder}
               onDownloadZip={onDownloadZip}
               onEdit={onEditFolder}
-              onDelete={onDeleteFolder}
+              onDelete={(folderId) => onDeleteFolder(String(folderId))}
             />
           ))}
         </div>

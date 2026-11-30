@@ -177,7 +177,7 @@ export function EventFiltersBar({
         <div className="flex items-center gap-2 overflow-x-auto pb-1 sm:pb-0 no-scrollbar scrollbar-none [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none] flex-1">
           {EVENT_CATEGORY_OPTIONS.map((cat) => {
             const isSelected = activeCategory === cat.value;
-            const label = t(`categories.${cat.value}Short` as any, { defaultValue: cat.shortLabel || cat.label });
+            const label = t(`categories.${cat.value}Short` as any, { defaultValue: cat.shortLabel });
 
             return (
               <button

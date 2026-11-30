@@ -304,7 +304,7 @@ export function EventCreate() {
                           : "bg-muted/40 text-muted-foreground border-border/60 hover:bg-muted/80 hover:text-foreground"
                       )}
                     >
-                      {t(`categories.${cat.value}Short`, { defaultValue: cat.shortLabel || cat.label })}
+                      {t(`categories.${cat.value}Short`, { defaultValue: cat.shortLabel })}
                     </button>
                   );
                 })}

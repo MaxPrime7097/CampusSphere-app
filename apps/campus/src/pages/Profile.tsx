@@ -393,7 +393,7 @@ export function Profile() {
     }
   }, [postsQuery.data]);
 
-  const isOwnProfile = !username || (currentUser && username === currentUser.username);
+  const isOwnProfile = Boolean(!username || (currentUser && username === currentUser.username));
 
   const user = useMemo(() => {
     return mapProfileToViewModel({
@@ -764,7 +764,7 @@ export function Profile() {
             }}
             title={t("avatarModal.title")}
             description={t("avatarModal.desc")}
-            currentImage={currentUser?.avatar}
+            currentImage={currentUser?.avatar ?? undefined}
             shape="round"
             aspectRatio={1}
           />
@@ -781,7 +781,7 @@ export function Profile() {
             }}
             title={t("coverModal.title")}
             description={t("coverModal.desc")}
-            currentImage={currentUser?.coverPhoto}
+            currentImage={currentUser?.coverPhoto ?? undefined}
             shape="rect"
             aspectRatio={16 / 5}
           />

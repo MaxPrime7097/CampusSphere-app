@@ -26,10 +26,10 @@ import type { Message } from "@/types";
 
 interface MiniChatComposerProps {
   sphereName: string;
-  textareaRef: RefObject<HTMLTextAreaElement | null>;
-  fileInputRef: RefObject<HTMLInputElement | null>;
-  imageInputRef: RefObject<HTMLInputElement | null>;
-  sphereResourceInputRef: RefObject<HTMLInputElement | null>;
+  textareaRef: RefObject<HTMLTextAreaElement>;
+  fileInputRef: RefObject<HTMLInputElement>;
+  imageInputRef: RefObject<HTMLInputElement>;
+  sphereResourceInputRef: RefObject<HTMLInputElement>;
   replyingTo: Message | null;
   attachedFile: File | null;
   previewUrl: string | null;

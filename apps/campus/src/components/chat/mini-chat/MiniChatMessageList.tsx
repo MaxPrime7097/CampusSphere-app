@@ -39,8 +39,8 @@ import type { Message } from "@/types";
 import { QUICK_REACTIONS, getDateSeparatorLabel } from "./miniChatHelpers";
 
 interface MiniChatMessageListProps {
-  scrollContainerRef: RefObject<HTMLDivElement | null>;
-  bottomRef: RefObject<HTMLDivElement | null>;
+  scrollContainerRef: RefObject<HTMLDivElement>;
+  bottomRef: RefObject<HTMLDivElement>;
   isExpanded: boolean;
   isBootstrapping: boolean;
   loadError: string | null;

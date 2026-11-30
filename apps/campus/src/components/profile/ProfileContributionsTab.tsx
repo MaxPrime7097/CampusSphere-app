@@ -74,7 +74,7 @@ export function ProfileContributionsTab({
                 id: String(file.resourceId || file.id),
                 title: file.name,
                 subject: normalizeSubject(file.subject || ""),
-                type: normalizeResourceType(file.type || ""),
+                type: normalizeResourceType(file.type || "") ?? "other",
                 authorName: userName,
                 fileSize: file.size,
                 viewCount: file.viewCount || 0,

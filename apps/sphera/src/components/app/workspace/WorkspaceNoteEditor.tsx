@@ -15,7 +15,7 @@ import { MarkdownRenderer } from '../MarkdownRenderer'
 interface WorkspaceNoteEditorProps {
   noteViewMode: 'preview' | 'edit'
   noteText: string
-  noteTextareaRef: RefObject<HTMLTextAreaElement | null>
+  noteTextareaRef: RefObject<HTMLTextAreaElement>
   onSetNoteViewMode: (mode: 'preview' | 'edit') => void
   onChangeNoteText: (text: string) => void
   onApplyFormatting: (before: string, after?: string) => void

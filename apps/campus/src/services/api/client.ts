@@ -461,7 +461,7 @@ export function normalizePosts(posts: any[] = []): Post[] {
 
 const refreshController = createSingleFlightRefresh({
   getApiBase: () => API_BASE_URL,
-  getRefreshToken,
+  getRefreshToken: () => getRefreshToken() ?? null,
   setTokens,
 });
 

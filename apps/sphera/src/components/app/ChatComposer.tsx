@@ -58,7 +58,7 @@ interface ChatComposerProps {
   onNotify?: (message: string, type?: 'success' | 'error') => void
   /** Direction menus open: 'top' for ChatPage pinned bottom bar, 'bottom' for Dashboard hero bar */
   menuPlacement?: 'top' | 'bottom'
-  textareaRef?: React.RefObject<HTMLTextAreaElement | null>
+  textareaRef?: React.RefObject<HTMLTextAreaElement>
 }
 
 export function ChatComposer({
@@ -108,7 +108,7 @@ export function ChatComposer({
     }
   }, [])
 
-  const availableCourses = useMemo(() => {
+  const availableCourses = useMemo<Array<{ id: number; title: string }>>(() => {
     return (rawSessions || [])
       .filter(
         (s: any) =>
