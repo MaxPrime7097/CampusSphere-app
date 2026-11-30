@@ -863,6 +863,12 @@ export function PostCard({ post, onToggleSave }: PostCardProps) {
       {lightboxIndex !== null && (
         <Dialog open onOpenChange={() => setLightboxIndex(null)}>
           <DialogContent className="max-w-screen-lg w-full p-0 bg-black border-0">
+            <DialogTitle className="sr-only">
+              {imageAttachments[lightboxIndex]?.name || t("postCard.imagePreview", { defaultValue: "Aperçu de l'image" })}
+            </DialogTitle>
+            <DialogDescription className="sr-only">
+              {t("postCard.imagePreviewDesc", { defaultValue: "Visionneuse d'image" })}
+            </DialogDescription>
             <div className="relative flex items-center justify-center min-h-[60vh]">
               <img
                 src={imageAttachments[lightboxIndex]?.url}
@@ -872,12 +878,16 @@ export function PostCard({ post, onToggleSave }: PostCardProps) {
               {imageAttachments.length > 1 && (
                 <>
                   <button
+                    type="button"
+                    aria-label={t("postCard.prevImage", { defaultValue: "Image précédente" })}
                     className="absolute left-2 top-1/2 -translate-y-1/2 bg-black/50 hover:bg-black/80 text-white rounded-full p-2"
                     onClick={(e) => { e.stopPropagation(); setLightboxIndex((lightboxIndex - 1 + imageAttachments.length) % imageAttachments.length); }}
                   >
                     <ChevronLeft className="h-6 w-6" />
                   </button>
                   <button
+                    type="button"
+                    aria-label={t("postCard.nextImage", { defaultValue: "Image suivante" })}
                     className="absolute right-2 top-1/2 -translate-y-1/2 bg-black/50 hover:bg-black/80 text-white rounded-full p-2"
                     onClick={(e) => { e.stopPropagation(); setLightboxIndex((lightboxIndex + 1) % imageAttachments.length); }}
                   >
@@ -885,7 +895,13 @@ export function PostCard({ post, onToggleSave }: PostCardProps) {
                   </button>
                   <div className="absolute bottom-3 left-1/2 -translate-x-1/2 flex gap-1.5">
                     {imageAttachments.map((_, i) => (
-                      <button key={i} onClick={() => setLightboxIndex(i)} className={cn("w-2 h-2 rounded-full", i === lightboxIndex ? "bg-white" : "bg-white/40")} />
+                      <button
+                        key={i}
+                        type="button"
+                        aria-label={t("postCard.goToImage", { index: i + 1, defaultValue: `Image ${i + 1}` })}
+                        onClick={() => setLightboxIndex(i)}
+                        className={cn("w-2 h-2 rounded-full", i === lightboxIndex ? "bg-white" : "bg-white/40")}
+                      />
                     ))}
                   </div>
                 </>

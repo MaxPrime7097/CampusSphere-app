@@ -1,6 +1,7 @@
 import type { Icon as LucideIcon } from "@phosphor-icons/react";
 import { Scales as Scale, BookmarkSimple, FolderOpen, House as Home, Info, Lifebuoy as LifeBuoy, ChatCircle as MessageSquare, Scroll as ScrollText, Gear as Settings, Shield, User, Sphere, Bell, Plus, Link, Calendar, MagnifyingGlass as Search, Lightning as Zap } from "@phosphor-icons/react";
 import { SpheraIcon } from "@/components/ui/sphera-icon";
+import { getAccessToken } from "@/services/api/client";
 
 export interface NavigationUser {
   username?: string | null;
@@ -41,7 +42,7 @@ export function getNavigationSections(
   t?: (key: string, options?: { defaultValue?: string }) => string
 ): NavigationSections {
   const tr = (key: string, fallback: string) => (t ? t(key, { defaultValue: fallback }) : fallback);
-  const isAuthenticated = Boolean(user?.username) || Boolean(localStorage.getItem("access"));
+  const isAuthenticated = Boolean(user?.username) || Boolean(getAccessToken());
   const profileUrl = `/profile/${user?.username || "current"}`;
   const newPost = "#create-post";
   const adminEntry = isAdminUser(user) ? [{ title: tr("admin", "Admin"), url: "/admin/dashboard", icon: Shield }] : [];
@@ -77,10 +78,10 @@ export function getNavigationSections(
   const utilities: NavigationItem[] = [
     { title: tr("openSphera", "Ouvrir Sphera"), url: "/sphera/sso", icon: SpheraIcon, external: true },
     ...adminEntry,
-    { title: tr("impactScore", "Impact Score"), url: "/cs/impact-score", icon: Zap, external: true },
-    { title: tr("about", "À propos"), url: "/cs/about", icon: Info, external: true },
-    { title: tr("policies", "Politiques"), url: "/cs/policies", icon: Scale, external: true },
-    { title: tr("help", "Aide"), url: "/cs/contact", icon: LifeBuoy, external: true },
+    { title: tr("impactScore", "Impact Score"), url: "/cs/impact-score", icon: Zap },
+    { title: tr("about", "À propos"), url: "/cs/about", icon: Info },
+    { title: tr("policies", "Politiques"), url: "/cs/policies", icon: Scale },
+    { title: tr("help", "Aide"), url: "/cs/contact", icon: LifeBuoy },
   ];
 
   const mobileItems: NavigationItem[] = [

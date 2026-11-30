@@ -53,6 +53,8 @@ export function EventFiltersBar({
           />
           {filters.search && (
             <button
+              type="button"
+              aria-label={t("filters.clear")}
               onClick={() => onFilterChange({ search: "" })}
               className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
             >
@@ -71,6 +73,7 @@ export function EventFiltersBar({
             showMobileFilters || activeTimeframe !== "all" ? "border-primary text-primary bg-primary/5" : ""
           )}
           title={t("filters.filterTooltip")}
+          aria-label={t("filters.filterTooltip")}
         >
           <Filter className="h-4 w-4" />
         </Button>

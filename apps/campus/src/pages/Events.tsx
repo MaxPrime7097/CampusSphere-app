@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
@@ -36,7 +36,20 @@ export function Events() {
     search: "",
     timeframe: "all",
   });
+  const [debouncedSearch, setDebouncedSearch] = useState(filters.search || "");
   const [shareEvent, setShareEvent] = useState<Event | null>(null);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setDebouncedSearch(filters.search || "");
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [filters.search]);
+
+  const queryFilters = useMemo<EventFilters>(
+    () => ({ ...filters, search: debouncedSearch }),
+    [filters.category, filters.mode, filters.timeframe, debouncedSearch],
+  );
 
   // Fetch events via React Query
   const {
@@ -45,8 +58,8 @@ export function Events() {
     isRefetching,
     refetch,
   } = useQuery({
-    queryKey: ["events", filters],
-    queryFn: () => getEvents(filters),
+    queryKey: ["events", queryFilters],
+    queryFn: () => getEvents(queryFilters),
     staleTime: 5 * 60 * 1000,
     gcTime: 15 * 60 * 1000,
     refetchOnWindowFocus: false,

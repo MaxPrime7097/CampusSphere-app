@@ -67,6 +67,18 @@ export function SearchDropdown({ query, isVisible, onClose }: SearchDropdownProp
   const navigate = useNavigate();
   const dropdownRef = useRef<HTMLDivElement>(null);
   const normalizedQuery = query.trim().toLowerCase();
+  const [debouncedQuery, setDebouncedQuery] = useState("");
+
+  useEffect(() => {
+    if (!normalizedQuery || !isVisible) {
+      setDebouncedQuery("");
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setDebouncedQuery(normalizedQuery);
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [normalizedQuery, isVisible]);
 
   const [results, setResults] = useState<{
     users: any[];
@@ -83,18 +95,18 @@ export function SearchDropdown({ query, isVisible, onClose }: SearchDropdownProp
   });
 
   const searchQuery = useQuery({
-    queryKey: ["search-dropdown", normalizedQuery],
+    queryKey: ["search-dropdown", debouncedQuery],
     queryFn: async () => {
       const [searchRes, eventsRes] = await Promise.all([
-        globalSearch(query, "all", 4),
-        getEvents({ search: query }).catch((): any[] => []),
+        globalSearch(debouncedQuery, "all", 4),
+        getEvents({ search: debouncedQuery }).catch((): any[] => []),
       ]);
       return {
         search: searchRes,
         events: Array.isArray(eventsRes) ? eventsRes.slice(0, 3) : [],
       };
     },
-    enabled: isVisible && normalizedQuery.length > 0,
+    enabled: isVisible && debouncedQuery.length > 0,
     staleTime: 30 * 1000,
     gcTime: 5 * 60 * 1000,
     refetchOnWindowFocus: false,

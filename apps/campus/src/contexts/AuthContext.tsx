@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { getCurrentUser, logoutUser as apiLogout, supabaseSignOut, exchangeSupabaseToken } from "@/services/api";
 import { supabase } from "@/lib/supabase";
@@ -29,7 +29,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   });
   const [isLoading, setIsLoading] = useState(true);
 
-  const setUser = (u: UserProfile | null) => {
+  const setUser = useCallback((u: UserProfile | null) => {
     setUserState(u);
     try {
       if (u) {
@@ -40,9 +40,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     } catch {
       // ignore storage errors
     }
-  };
+  }, []);
 
-  const refreshUser = async () => {
+  const refreshUser = useCallback(async () => {
     let token = getAccessToken();
 
     // 1. If no local token, attempt to recover from Supabase session
@@ -125,7 +125,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     } finally {
       setIsLoading(false);
     }
-  };
+  }, [queryClient, setUser]);
 
   useEffect(() => {
     refreshUser();
@@ -157,12 +157,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     };
   }, []);
 
-  const login = (userData: any, tokens: { access: string; refresh: string }) => {
+  const login = useCallback((userData: any, tokens: { access: string; refresh: string }) => {
     setTokens(tokens.access, tokens.refresh);
     setUser(userData);
-  };
+  }, [setUser]);
 
-  const logout = async (): Promise<void> => {
+  const logout = useCallback(async (): Promise<void> => {
     resetUnreadCounts();
     try {
       await Promise.allSettled([
@@ -175,17 +175,22 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       queryClient.clear();
       resetUnreadCounts();
     }
-  };
+  }, [queryClient, setUser]);
+
+  const contextValue = useMemo<AuthContextType>(
+    () => ({
+      user,
+      isAuthenticated: !!user,
+      isLoading,
+      login,
+      logout,
+      refreshUser,
+    }),
+    [user, isLoading, login, logout, refreshUser],
+  );
 
   return (
-    <AuthContext.Provider value={{ 
-      user, 
-      isAuthenticated: !!user, 
-      isLoading, 
-      login, 
-      logout,
-      refreshUser 
-    }}>
+    <AuthContext.Provider value={contextValue}>
       {children}
     </AuthContext.Provider>
   );

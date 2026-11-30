@@ -135,6 +135,7 @@
   },
   "offline": {
     "connectionLost": "Internet connection lost",
+    "subtitle": "Some actions are unavailable",
     "refresh": "Refresh"
   },
   "cookieBanner": {

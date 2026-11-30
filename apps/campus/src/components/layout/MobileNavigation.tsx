@@ -62,7 +62,7 @@ export function MobileNavigation({ user: externalUser }: { user?: NavigationUser
                     "flex-1 flex flex-col items-center justify-center h-full min-w-[52px] py-1 cursor-pointer select-none transition-all active:scale-95 duration-150 relative",
                     isActive
                       ? "text-primary"
-                      : "text-muted-foreground/45 hover:text-foreground/75"
+                      : "text-muted-foreground hover:text-foreground"
                   )
                 }
               >
@@ -80,7 +80,7 @@ export function MobileNavigation({ user: externalUser }: { user?: NavigationUser
                           "transition-all duration-200",
                           isActive
                             ? "h-6 w-6 text-primary scale-105"
-                            : "h-6 w-6 text-muted-foreground/60"
+                            : "h-6 w-6 text-muted-foreground"
                         )}
                       />
 
@@ -146,7 +146,7 @@ export function MobileNavigation({ user: externalUser }: { user?: NavigationUser
                     "flex-1 flex flex-col items-center justify-center h-full min-w-[52px] py-1 cursor-pointer select-none transition-all active:scale-95 duration-150 relative",
                     isActive
                       ? "text-primary"
-                      : "text-muted-foreground/45 hover:text-foreground/75"
+                      : "text-muted-foreground hover:text-foreground"
                   )
                 }
               >
@@ -164,7 +164,7 @@ export function MobileNavigation({ user: externalUser }: { user?: NavigationUser
                           "transition-all duration-200",
                           isActive
                             ? "h-6 w-6 text-primary scale-105"
-                            : "h-6 w-6 text-muted-foreground/60"
+                            : "h-6 w-6 text-muted-foreground"
                         )}
                       />
 

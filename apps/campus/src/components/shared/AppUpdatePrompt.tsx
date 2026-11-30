@@ -201,7 +201,7 @@ export function AppUpdatePrompt() {
     <div
       role="status"
       aria-live="polite"
-      className="fixed bottom-20 left-3 right-3 sm:left-auto sm:right-5 sm:bottom-5 z-[60] max-w-sm ml-auto animate-in fade-in-0 slide-in-from-bottom-4 duration-200"
+      className="fixed bottom-24 left-3 right-3 sm:left-auto sm:right-5 sm:bottom-5 z-[60] max-w-sm ml-auto animate-in fade-in-0 slide-in-from-bottom-4 duration-200"
     >
       <div className="flex items-start gap-3 rounded-2xl border border-border/80 bg-background/95 backdrop-blur-md p-3.5 shadow-xl">
         <div className="h-9 w-9 rounded-xl bg-primary/15 text-primary flex items-center justify-center shrink-0">

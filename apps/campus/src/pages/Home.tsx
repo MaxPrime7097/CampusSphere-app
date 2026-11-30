@@ -58,6 +58,9 @@ export function Home() {
   });
 
   const [posts, setPosts] = useState<PostCardData[]>([]);
+  const [page, setPage] = useState(1);
+  const [hasMore, setHasMore] = useState(true);
+  const [isLoadingMore, setIsLoadingMore] = useState(false);
 
   const postsQuery = useQuery({
     queryKey: ["home", "posts"],
@@ -119,6 +122,8 @@ export function Home() {
   useEffect(() => {
     if (Array.isArray(postsQuery.data)) {
       setPosts(postsQuery.data);
+      setPage(1);
+      setHasMore(postsQuery.data.length > 0);
     }
   }, [postsQuery.data]);
 
@@ -175,11 +180,40 @@ export function Home() {
 
   const fetchPosts = async () => {
     const result = await postsQuery.refetch();
-    setPosts((result.data || []) as any[]);
+    const fresh = (result.data || []) as PostCardData[];
+    setPosts(fresh);
+    setPage(1);
+    setHasMore(fresh.length > 0);
   };
 
-  const handleLoadMore = () => {
-    void handleRefresh();
+  const handleLoadMore = async () => {
+    if (isLoadingMore || isLoading || !hasMore) return;
+    setIsLoadingMore(true);
+    const nextPage = page + 1;
+    try {
+      const rawNext = await listPosts({ page: nextPage });
+      const mappedNext = (rawNext || []).map(mapPostToCard);
+      const existingIds = new Set(posts.map((p) => String(p.id)));
+      const fresh = mappedNext.filter((p) => !existingIds.has(String(p.id)));
+      if (fresh.length === 0) {
+        setHasMore(false);
+      } else {
+        setPosts((prev) => {
+          const prevIds = new Set(prev.map((p) => String(p.id)));
+          const unique = fresh.filter((p) => !prevIds.has(String(p.id)));
+          return unique.length > 0 ? [...prev, ...unique] : prev;
+        });
+        setPage(nextPage);
+      }
+    } catch (e: any) {
+      toast({
+        title: t("home.error"),
+        description: e?.message || t("home.loadError"),
+        variant: "destructive",
+      });
+    } finally {
+      setIsLoadingMore(false);
+    }
   };
 
   const handleRefresh = async () => {
@@ -286,23 +320,25 @@ export function Home() {
             </div>
 
             {/* Load More */}
-            <div className="text-center py-6">
-              <Button
-                variant="outline"
-                onClick={handleLoadMore}
-                disabled={isLoading}
-                className="font-medium"
-              >
-                {isLoading ? (
-                  <>
-                    <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                    {t("home.loading")}
-                  </>
-                ) : (
-                  t("home.loadMore")
-                )}
-              </Button>
-            </div>
+            {hasMore && feedItems.length > 0 && (
+              <div className="text-center py-6">
+                <Button
+                  variant="outline"
+                  onClick={handleLoadMore}
+                  disabled={isLoadingMore || isLoading}
+                  className="font-medium"
+                >
+                  {isLoadingMore ? (
+                    <>
+                      <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                      {t("home.loading")}
+                    </>
+                  ) : (
+                    t("home.loadMore")
+                  )}
+                </Button>
+              </div>
+            )}
           </div>
 
           {/* Right Sidebar - Desktop Only */}

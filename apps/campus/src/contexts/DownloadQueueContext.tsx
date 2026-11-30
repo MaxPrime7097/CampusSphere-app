@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useRef, useEffect, useCallback } from "react";
+import React, { createContext, useContext, useState, useRef, useEffect, useCallback, useMemo } from "react";
 import { useToast } from "@/hooks/use-toast";
 import {
   downloadResource,
@@ -90,6 +90,8 @@ export function DownloadQueueProvider({ children }: { children: React.ReactNode 
   const activeControllersRef = useRef<Map<string, AbortController>>(new Map());
   const processingIdsRef = useRef<Set<string>>(new Set());
   const forceNativeIdsRef = useRef<Set<string>>(new Set());
+  const itemsRef = useRef<DownloadQueueItem[]>(items);
+  itemsRef.current = items;
 
   const toggleDock = useCallback(() => {
     setIsDockOpen((prev) => !prev);
@@ -99,43 +101,46 @@ export function DownloadQueueProvider({ children }: { children: React.ReactNode 
     (input: EnqueueResourceDownloadInput) => {
       const targetId = String(input.resourceId);
       const knownSize = parseByteSize(input.fileSize);
+      const existingActive = itemsRef.current.find(
+        (it) =>
+          it.kind === "resource" &&
+          it.targetId === targetId &&
+          (it.status === "queued" || it.status === "downloading"),
+      );
+
+      setIsDockOpen(true);
+      if (existingActive) return;
+
+      const id = `download-res-${targetId}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+      if (input.forceNative) {
+        forceNativeIdsRef.current.add(id);
+      }
+
+      const item: DownloadQueueItem = {
+        id,
+        kind: "resource",
+        targetId,
+        title: input.title || `Ressource #${targetId}`,
+        knownSize,
+        loadedBytes: 0,
+        totalBytes: knownSize,
+        progress: knownSize ? 0 : null,
+        mode:
+          input.forceNative || (knownSize && knownSize >= NATIVE_DOWNLOAD_THRESHOLD_BYTES)
+            ? "native"
+            : "stream",
+        status: "queued",
+        createdAt: Date.now(),
+      };
 
       setItems((prev) => {
-        const existingActive = prev.find(
+        const alreadyActive = prev.some(
           (it) =>
             it.kind === "resource" &&
             it.targetId === targetId &&
             (it.status === "queued" || it.status === "downloading"),
         );
-        if (existingActive) {
-          setIsDockOpen(true);
-          return prev;
-        }
-
-        const id = `download-res-${targetId}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-        if (input.forceNative) {
-          forceNativeIdsRef.current.add(id);
-        }
-
-        const item: DownloadQueueItem = {
-          id,
-          kind: "resource",
-          targetId,
-          title: input.title || `Ressource #${targetId}`,
-          knownSize,
-          loadedBytes: 0,
-          totalBytes: knownSize,
-          progress: knownSize ? 0 : null,
-          mode:
-            input.forceNative || (knownSize && knownSize >= NATIVE_DOWNLOAD_THRESHOLD_BYTES)
-              ? "native"
-              : "stream",
-          status: "queued",
-          createdAt: Date.now(),
-        };
-
-        setIsDockOpen(true);
-        return [...prev, item];
+        return alreadyActive ? prev : [...prev, item];
       });
 
       toast({
@@ -154,43 +159,46 @@ export function DownloadQueueProvider({ children }: { children: React.ReactNode 
     (input: EnqueueFolderDownloadInput) => {
       const targetId = String(input.folderId);
       const knownSize = parseByteSize(input.totalSize);
+      const existingActive = itemsRef.current.find(
+        (it) =>
+          it.kind === "folder" &&
+          it.targetId === targetId &&
+          (it.status === "queued" || it.status === "downloading"),
+      );
+
+      setIsDockOpen(true);
+      if (existingActive) return;
+
+      const id = `download-fld-${targetId}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+      if (input.forceNative) {
+        forceNativeIdsRef.current.add(id);
+      }
+
+      const item: DownloadQueueItem = {
+        id,
+        kind: "folder",
+        targetId,
+        title: `${input.name}.zip`,
+        knownSize,
+        loadedBytes: 0,
+        totalBytes: knownSize,
+        progress: null,
+        mode:
+          input.forceNative || (knownSize && knownSize >= NATIVE_DOWNLOAD_THRESHOLD_BYTES)
+            ? "native"
+            : "stream",
+        status: "queued",
+        createdAt: Date.now(),
+      };
 
       setItems((prev) => {
-        const existingActive = prev.find(
+        const alreadyActive = prev.some(
           (it) =>
             it.kind === "folder" &&
             it.targetId === targetId &&
             (it.status === "queued" || it.status === "downloading"),
         );
-        if (existingActive) {
-          setIsDockOpen(true);
-          return prev;
-        }
-
-        const id = `download-fld-${targetId}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-        if (input.forceNative) {
-          forceNativeIdsRef.current.add(id);
-        }
-
-        const item: DownloadQueueItem = {
-          id,
-          kind: "folder",
-          targetId,
-          title: `${input.name}.zip`,
-          knownSize,
-          loadedBytes: 0,
-          totalBytes: knownSize,
-          progress: null,
-          mode:
-            input.forceNative || (knownSize && knownSize >= NATIVE_DOWNLOAD_THRESHOLD_BYTES)
-              ? "native"
-              : "stream",
-          status: "queued",
-          createdAt: Date.now(),
-        };
-
-        setIsDockOpen(true);
-        return [...prev, item];
+        return alreadyActive ? prev : [...prev, item];
       });
 
       toast({
@@ -399,25 +407,45 @@ export function DownloadQueueProvider({ children }: { children: React.ReactNode 
         )
       : 0;
 
-  const value: DownloadQueueContextValue = {
-    items,
-    isDockOpen,
-    setIsDockOpen,
-    toggleDock,
-    enqueueResourceDownload,
-    enqueueFolderDownload,
-    cancelItem,
-    retryItem,
-    removeItem,
-    clearCompleted,
-    isDownloadingResource,
-    isDownloadingFolder,
-    isProcessing,
-    activeCount,
-    completedCount,
-    errorCount,
-    overallProgress,
-  };
+  const value = useMemo<DownloadQueueContextValue>(
+    () => ({
+      items,
+      isDockOpen,
+      setIsDockOpen,
+      toggleDock,
+      enqueueResourceDownload,
+      enqueueFolderDownload,
+      cancelItem,
+      retryItem,
+      removeItem,
+      clearCompleted,
+      isDownloadingResource,
+      isDownloadingFolder,
+      isProcessing,
+      activeCount,
+      completedCount,
+      errorCount,
+      overallProgress,
+    }),
+    [
+      items,
+      isDockOpen,
+      toggleDock,
+      enqueueResourceDownload,
+      enqueueFolderDownload,
+      cancelItem,
+      retryItem,
+      removeItem,
+      clearCompleted,
+      isDownloadingResource,
+      isDownloadingFolder,
+      isProcessing,
+      activeCount,
+      completedCount,
+      errorCount,
+      overallProgress,
+    ],
+  );
 
   return <DownloadQueueContext.Provider value={value}>{children}</DownloadQueueContext.Provider>;
 }

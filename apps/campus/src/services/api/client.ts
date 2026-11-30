@@ -553,6 +553,26 @@ export async function apiFetch<T>(
   const contentType = (res.headers.get("content-type") || "").toLowerCase();
 
   if (!res.ok) {
+    if (res.status === 401 && !_retry) {
+      const refresh = getRefreshToken();
+      if (refresh) {
+        if (!refreshPromise) {
+          refreshPromise = performRefreshRaw(refresh);
+        }
+        const refreshRes = await refreshPromise.catch((): null => null);
+        refreshPromise = null;
+        if (refreshRes && refreshRes !== "TEMPORARY_ERROR") {
+          return apiFetch<T>(path, { ...options, token: refreshRes, _retry: true });
+        }
+        if (refreshRes === "TEMPORARY_ERROR") {
+          // Network issue or server hiccup: DO NOT wipe user session!
+          throw new ApiRequestError("Problème temporaire de connexion. Veuillez réessayer.", 401);
+        }
+      }
+      // Only clear tokens when the refresh token was definitively rejected (401/403)
+      clearTokens();
+    }
+
     let errMsg = `Request failed: ${res.status}`;
 
     if (contentType.includes("application/json")) {
@@ -560,28 +580,7 @@ export async function apiFetch<T>(
         const errJson = await res.json();
         const { parseBackendError } = await import("@/lib/errorUtils");
         errMsg = parseBackendError(errJson, res.status) || errMsg;
-
-        if (res.status === 401 && !_retry) {
-          const refresh = getRefreshToken();
-          if (refresh) {
-            if (!refreshPromise) {
-              refreshPromise = performRefreshRaw(refresh);
-            }
-            const refreshRes = await refreshPromise.catch((): null => null);
-            refreshPromise = null;
-            if (refreshRes && refreshRes !== "TEMPORARY_ERROR") {
-              return apiFetch<T>(path, { ...options, token: refreshRes, _retry: true });
-            }
-            if (refreshRes === "TEMPORARY_ERROR") {
-              // Network issue or server hiccup: DO NOT wipe user session!
-              throw new ApiRequestError("Problème temporaire de connexion. Veuillez réessayer.", 401);
-            }
-          }
-          // Only clear tokens when the refresh token was definitively rejected (401/403)
-          clearTokens();
-        }
-      } catch (innerErr) {
-        if (innerErr instanceof ApiRequestError) throw innerErr;
+      } catch {
         // parsing json failed, fallback will be used
       }
     } else {

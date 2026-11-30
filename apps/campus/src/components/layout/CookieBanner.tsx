@@ -29,14 +29,19 @@ export function CookieBanner() {
   if (!visible) return null;
 
   return (
-    <div className="fixed bottom-0 left-0 right-0 z-50 p-3 md:p-4 md:bottom-4 md:left-4 md:right-auto md:max-w-sm">
+    <div className="fixed bottom-20 left-0 right-0 z-50 p-3 md:p-4 md:bottom-4 md:left-4 md:right-auto md:max-w-sm">
       <div className="bg-card border rounded-xl shadow-lg p-4 space-y-3">
         <div className="flex items-start justify-between gap-2">
           <div className="flex items-center gap-2">
             <Cookie className="h-5 w-5 text-primary flex-shrink-0" />
             <p className="text-sm font-semibold">{t("cookieBanner.title")}</p>
           </div>
-          <button onClick={decline} className="text-muted-foreground hover:text-foreground">
+          <button
+            type="button"
+            aria-label={t("cookieBanner.decline")}
+            onClick={decline}
+            className="text-muted-foreground hover:text-foreground"
+          >
             <X className="h-4 w-4" />
           </button>
         </div>

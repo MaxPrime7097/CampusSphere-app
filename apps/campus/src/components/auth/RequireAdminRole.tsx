@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Navigate } from "react-router-dom";
 import { getAdminPermissions as getAdminPermissionsFromApi, type AdminPermissions as ApiAdminPermissions } from "@/services/api";
+import { getAccessToken } from "@/services/api/client";
 import { canAdmin } from "@/lib/adminPermissions";
 import { useAuth } from "@/contexts/AuthContext";
 
@@ -10,7 +11,7 @@ interface RequireAdminRoleProps {
 }
 
 export function RequireAdminRole({ action = "view", children }: RequireAdminRoleProps) {
-  const hasToken = Boolean(localStorage.getItem("access"));
+  const hasToken = Boolean(getAccessToken());
   const [isLoading, setIsLoading] = useState(true);
   const [backendPermissions, setBackendPermissions] = useState<ApiAdminPermissions | null>(null);
   const { user, isLoading: isAuthLoading } = useAuth();
