@@ -8,6 +8,8 @@ jobs:
     environment:
       CI: "true"
       TURBO_TELEMETRY_DISABLED: "1"
+      DATABASE_URL: "postgresql://postgres:postgres@localhost:5432/campussphere_ci"
+      DIRECT_URL: "postgresql://postgres:postgres@localhost:5432/campussphere_ci"
     steps:
       - checkout
       - run:
