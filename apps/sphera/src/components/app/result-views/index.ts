@@ -1,0 +1,6 @@
+export { FicheView } from './FicheView'
+export { QuizView } from './QuizView'
+export { FlashcardsView } from './FlashcardsView'
+export { AnnaleView } from './AnnaleView'
+export { MindmapView } from './MindmapView'
+export { AudioSummaryView } from './AudioSummaryView'
