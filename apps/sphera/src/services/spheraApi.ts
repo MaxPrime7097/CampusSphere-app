@@ -4,6 +4,7 @@
  * Supporte mode invité (sans token) et mode connecté (avec JWT)
  */
 export * from "@cs/types";
+import { getApiBase as resolveSharedApiBase, createSingleFlightRefresh } from "@cs/api-client";
 import type {
   GenerationQuota,
   SpheraPreferencesData,
@@ -11,22 +12,7 @@ import type {
   SpheraStatsData,
 } from "@cs/types";
 
-const getApiBase = () => {
-  if (import.meta.env.VITE_API_URL) return import.meta.env.VITE_API_URL;
-  const { hostname } = window.location;
-  if (
-    hostname === "www.campussphere.app" ||
-    hostname === "campussphere.app" ||
-    hostname.includes("campussphere.app") ||
-    hostname.includes("vercel.app")
-  ) {
-    return "https://api.campussphere.app";
-  }
-  if (hostname.includes("onrender.com") && !hostname.includes("-backend")) {
-    return "https://campus-sphere-backend-dyfu.onrender.com";
-  }
-  return "http://127.0.0.1:3000";
-};
+const getApiBase = () => resolveSharedApiBase(import.meta.env.VITE_API_URL);
 export const API_BASE = getApiBase();
 
 export function resolveMediaUrl(url: string): string {
@@ -65,47 +51,11 @@ export class SpheraApiError extends Error {
   }
 }
 
-let refreshPromise: Promise<string | null> | null = null;
-
-async function performRefreshRaw(refresh: string): Promise<string | null> {
-  try {
-    const url = `${API_BASE.replace(/\/$/, "")}/api/auth/refresh/`;
-    const res = await fetch(url, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ refresh }),
-      credentials: "include",
-    });
-    if (!res.ok) {
-      if (res.status === 401 || res.status === 403) return null;
-      return "TEMPORARY_ERROR";
-    }
-    const json = await res.json().catch(() => null as any);
-    const newAccess = json?.access || json?.accessToken || json?.data?.access || null;
-    const newRefresh = json?.refresh || json?.refreshToken || json?.data?.refresh || refresh;
-    if (newAccess) {
-      setTokens(newAccess, newRefresh);
-    }
-    return newAccess;
-  } catch {
-    return "TEMPORARY_ERROR";
-  }
-}
-
-async function refreshAccessTokenOnce(): Promise<string | "TEMPORARY_ERROR" | null> {
-  const refresh = getRefreshToken();
-  if (!refresh) return null;
-  if (!refreshPromise) {
-    refreshPromise = performRefreshRaw(refresh);
-  }
-  try {
-    return await refreshPromise;
-  } catch {
-    return null;
-  } finally {
-    refreshPromise = null;
-  }
-}
+const { refreshOnce: refreshAccessTokenOnce } = createSingleFlightRefresh({
+  getApiBase: () => API_BASE,
+  getRefreshToken,
+  setTokens,
+});
 
 // ─── Core fetch ─────────────────────────────────────────────────
 function translateSpheraApiError(errJson: any, status: number): string {

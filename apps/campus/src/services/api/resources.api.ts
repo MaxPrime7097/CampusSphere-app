@@ -4,13 +4,11 @@ import {
   API_BASE_URL,
   ApiRequestError,
   apiFetch,
+  fetchWithAuthRefresh,
   getAccessToken,
-  getRefreshToken,
   normalizeResource,
   normalizeResources,
   parseBackendError,
-  performRefreshRaw,
-  setTokens,
   unwrapItem,
   unwrapList,
 } from "./client";
@@ -181,40 +179,6 @@ export async function downloadUrlAsFile(url: string, filename: string): Promise<
     // Fallback if cross-origin storage blocks fetch
     window.open(url, "_blank", "noopener,noreferrer");
   }
-}
-
-async function fetchWithAuthRefresh(
-  url: string,
-  options: { method?: string; token?: string; signal?: AbortSignal; headers?: Record<string, string> } = {},
-): Promise<Response> {
-  const { method = "GET", token, signal, headers: extraHeaders } = options;
-  const effectiveToken = token || getAccessToken();
-
-  const doFetch = (bearer?: string) =>
-    fetch(url, {
-      method,
-      headers: {
-        ...(extraHeaders ?? {}),
-        ...(bearer ? { Authorization: `Bearer ${bearer}` } : {}),
-      },
-      credentials: "include",
-      signal,
-    });
-
-  let response = await doFetch(effectiveToken);
-
-  if (response.status === 401 && !token) {
-    const refresh = getRefreshToken();
-    if (refresh) {
-      const nextToken = await performRefreshRaw(refresh).catch((): null => null);
-      if (nextToken && nextToken !== "TEMPORARY_ERROR") {
-        setTokens(nextToken, refresh);
-        response = await doFetch(nextToken);
-      }
-    }
-  }
-
-  return response;
 }
 
 // ============================================================================

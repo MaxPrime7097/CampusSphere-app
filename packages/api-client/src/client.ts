@@ -4,7 +4,8 @@
  * Supporte : tokens JWT, mutex refresh automatique, upload FormData, traduction erreurs
  */
 
-export function getApiBase(): string {
+export function getApiBase(envApiUrl?: string): string {
+  if (envApiUrl) return envApiUrl;
   if (typeof window !== "undefined") {
     const metaEnv = (import.meta as any).env;
     if (metaEnv?.VITE_API_URL) return metaEnv.VITE_API_URL;
@@ -60,29 +61,71 @@ export function clearTokens() {
   } catch {}
 }
 
-let refreshPromise: Promise<string | null> | null = null;
+export type TokenRefreshResult = string | "TEMPORARY_ERROR" | null;
 
-async function performRefreshRaw(refresh: string): Promise<string | null> {
-  try {
-    const url = `${getApiBase().replace(/\/$/, "")}/api/auth/refresh/`;
-    const res = await fetch(url, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ refresh }),
-      credentials: "include",
-    });
-    if (!res.ok) return null;
-    const json = await res.json().catch(() => null as any);
-    const newAccess = json?.access || json?.accessToken || json?.data?.access || null;
-    const newRefresh = json?.refresh || json?.refreshToken || json?.data?.refresh || refresh;
-    if (newAccess) {
-      setTokens(newAccess, newRefresh);
-    }
-    return newAccess;
-  } catch {
-    return null;
-  }
+export interface SingleFlightRefreshConfig {
+  getApiBase: () => string;
+  getRefreshToken: () => string | null;
+  setTokens: (access: string, refresh: string) => void;
 }
+
+export interface SingleFlightRefreshController {
+  performRefreshRaw: (refresh: string) => Promise<TokenRefreshResult>;
+  refreshOnce: (explicitRefresh?: string) => Promise<TokenRefreshResult>;
+}
+
+/** Creates a single-flight JWT refresh controller shared across concurrent callers. */
+export function createSingleFlightRefresh(
+  config: SingleFlightRefreshConfig,
+): SingleFlightRefreshController {
+  let inFlight: Promise<TokenRefreshResult> | null = null;
+
+  const performRefreshRaw = async (refresh: string): Promise<TokenRefreshResult> => {
+    try {
+      const url = `${config.getApiBase().replace(/\/$/, "")}/api/auth/refresh/`;
+      const res = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ refresh }),
+        credentials: "include",
+      });
+      if (!res.ok) {
+        if (res.status === 401 || res.status === 403) {
+          return null;
+        }
+        return "TEMPORARY_ERROR";
+      }
+      const json = await res.json().catch(() => null as any);
+      const newAccess = json?.access || json?.accessToken || json?.data?.access || null;
+      const newRefresh = json?.refresh || json?.refreshToken || json?.data?.refresh || refresh;
+      if (newAccess) {
+        config.setTokens(newAccess, newRefresh);
+      }
+      return newAccess;
+    } catch {
+      return "TEMPORARY_ERROR";
+    }
+  };
+
+  const refreshOnce = (explicitRefresh?: string): Promise<TokenRefreshResult> => {
+    const refresh = explicitRefresh ?? config.getRefreshToken();
+    if (!refresh) return Promise.resolve(null);
+    if (!inFlight) {
+      inFlight = performRefreshRaw(refresh).finally(() => {
+        inFlight = null;
+      });
+    }
+    return inFlight;
+  };
+
+  return { performRefreshRaw, refreshOnce };
+}
+
+const defaultRefreshController = createSingleFlightRefresh({
+  getApiBase,
+  getRefreshToken,
+  setTokens,
+});
 
 export function translateApiError(errJson: any, status: number): string {
   if (!errJson && status === 429) {
@@ -181,23 +224,15 @@ export async function apiFetch<T = any>(endpoint: string, options: ApiFetchOptio
 
   // Handle 401 automatic token refresh
   if (response.status === 401 && !options.skipAuth) {
-    const refresh = getRefreshToken();
-    if (refresh) {
-      if (!refreshPromise) {
-        refreshPromise = performRefreshRaw(refresh).finally(() => {
-          refreshPromise = null;
-        });
-      }
-      const newAccess = await refreshPromise;
-      if (newAccess) {
-        headers.set("Authorization", `Bearer ${newAccess}`);
-        response = await fetch(url, {
-          ...options,
-          headers,
-          body,
-          credentials: "include",
-        });
-      }
+    const newAccess = await defaultRefreshController.refreshOnce();
+    if (newAccess && newAccess !== "TEMPORARY_ERROR") {
+      headers.set("Authorization", `Bearer ${newAccess}`);
+      response = await fetch(url, {
+        ...options,
+        headers,
+        body,
+        credentials: "include",
+      });
     }
   }
 
