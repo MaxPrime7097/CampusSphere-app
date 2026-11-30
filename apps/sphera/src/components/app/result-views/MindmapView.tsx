@@ -1,8 +1,8 @@
-import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react'
+import React, { useState, useEffect, useCallback, useRef, useMemo, memo, type KeyboardEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { List, CheckCircle as CheckCircle2, CaretDown as ChevronDown, CaretRight as ChevronRight, Lightning as Zap, GitFork, Crosshair as LocateFixed, Sparkle as Sparkles, ArrowsOut as Maximize2, ArrowsIn as Minimize2, Eye, X } from '@phosphor-icons/react'
-import ReactFlow, { Background, Controls, Position, type Node, type Edge, type ReactFlowInstance } from 'reactflow'
+import ReactFlow, { Background, Controls, Handle, Position, type Node, type Edge, type NodeProps, type ReactFlowInstance } from 'reactflow'
 import 'reactflow/dist/style.css'
 import type { WorkspaceSlots } from '../workspaceSlots'
 import { useInlineSpheraAsk, InlineSpheraAnswerCard } from '../InlineSpheraExplanation'
@@ -37,6 +37,119 @@ function getBranchColor(couleurStr?: string, index: number = 0) {
   return palette[index % palette.length];
 }
 
+interface CentralNodeData {
+  centralNode: string;
+  branchCount: number;
+  masteryPct: number;
+}
+
+interface BranchNodeData {
+  label: string;
+  branchIndex: number;
+  subCount: number;
+  isCollapsed: boolean;
+  isMastered: boolean;
+  colorHex: string;
+  onToggleBranch: (idx: number) => void;
+}
+
+interface SubNodeData {
+  label: string;
+  isMastered: boolean;
+}
+
+const MindmapCentralNode = memo(function MindmapCentralNode({ data }: NodeProps<CentralNodeData>) {
+  return (
+    <>
+      <Handle type="source" position={Position.Right} className="!bg-transparent !border-0 !w-1 !h-1" />
+      {data.branchCount === 0 ? (
+        <div className="p-3 text-center select-none font-bold text-sm text-white">
+          {data.centralNode}
+        </div>
+      ) : (
+        <div className="flex flex-col items-start p-3 select-none cursor-pointer">
+          <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-400 mb-0.5">
+            Sujet central
+          </span>
+          <span className="font-bold text-sm text-white leading-snug">
+            {data.centralNode}
+          </span>
+          <span className="text-[10px] text-sphera-text-muted mt-1 font-mono">
+            {data.branchCount} branches · {data.masteryPct}% maîtrisé
+          </span>
+        </div>
+      )}
+    </>
+  );
+});
+
+const MindmapBranchNode = memo(function MindmapBranchNode({ data }: NodeProps<BranchNodeData>) {
+  return (
+    <>
+      <Handle type="target" position={Position.Left} className="!bg-transparent !border-0 !w-1 !h-1" />
+      <Handle type="source" position={Position.Right} className="!bg-transparent !border-0 !w-1 !h-1" />
+      <div className="flex items-center justify-between gap-2.5 p-2.5 text-left select-none cursor-pointer">
+        <div className="flex items-center gap-2 min-w-0">
+          {data.isMastered ? (
+            <CheckCircle2 weight="fill" className="w-4 h-4 text-emerald-400 shrink-0" />
+          ) : (
+            <span
+              className="w-2.5 h-2.5 rounded-full shrink-0"
+              style={{ backgroundColor: data.colorHex }}
+            />
+          )}
+          <span className={`font-semibold text-xs sm:text-sm leading-tight truncate ${data.isMastered ? 'text-emerald-300' : 'text-white'}`}>
+            {data.label}
+          </span>
+        </div>
+        {data.subCount > 0 && (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              data.onToggleBranch(data.branchIndex);
+            }}
+            className={`shrink-0 text-[10px] px-2 py-0.5 rounded-full font-bold transition-all border flex items-center gap-0.5 cursor-pointer ${
+              data.isCollapsed
+                ? 'bg-sphera-surface-2 text-sphera-text-muted border-sphera-border hover:text-white'
+                : 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
+            }`}
+            title={data.isCollapsed ? "Déplier les sous-branches" : "Replier les sous-branches"}
+            aria-label={data.isCollapsed ? `Déplier ${data.label}` : `Replier ${data.label}`}
+            aria-expanded={!data.isCollapsed}
+          >
+            <span>{data.isCollapsed ? `+ ${data.subCount}` : `- ${data.subCount}`}</span>
+          </button>
+        )}
+      </div>
+    </>
+  );
+});
+
+const MindmapSubNode = memo(function MindmapSubNode({ data }: NodeProps<SubNodeData>) {
+  return (
+    <>
+      <Handle type="target" position={Position.Left} className="!bg-transparent !border-0 !w-1 !h-1" />
+      <div className="flex items-start gap-1.5 p-2 text-xs leading-snug select-none cursor-pointer">
+        {data.isMastered ? (
+          <CheckCircle2 weight="fill" className="w-3.5 h-3.5 text-emerald-400 shrink-0 mt-0.5" />
+        ) : (
+          <span className="text-sphera-text-muted text-[10px] mt-0.5">•</span>
+        )}
+        <span className={data.isMastered ? 'text-emerald-300 font-medium' : 'text-white/90'}>
+          {data.label}
+        </span>
+      </div>
+    </>
+  );
+});
+
+const mindmapNodeTypes = {
+  mindmapCentral: MindmapCentralNode,
+  mindmapBranch: MindmapBranchNode,
+  mindmapSub: MindmapSubNode,
+} as const;
+
 export function MindmapView({
   content,
   sessionId,
@@ -57,7 +170,10 @@ export function MindmapView({
   const { t } = useTranslation('study')
   const mapData = content?.mindmap || content || {};
   const centralNode = mapData?.noeud_central || mapData?.titre || "Concept Central";
-  const branches: any[] = Array.isArray(mapData?.branches) ? mapData.branches : [];
+  const branches: any[] = useMemo(
+    () => (Array.isArray(mapData?.branches) ? mapData.branches : []),
+    [mapData?.branches]
+  );
 
   const [viewMode, setViewMode] = useState<'canvas' | 'tree'>(() =>
     typeof window !== 'undefined' && window.innerWidth < 768 ? 'tree' : 'canvas'
@@ -157,23 +273,21 @@ export function MindmapView({
   };
 
   const handleToggleTestMode = () => {
-    setTestMode((prev) => {
-      const next = !prev;
-      if (next) {
-        const all: Record<number, boolean> = {};
-        branches.forEach((_, i) => { all[i] = true; });
-        setCollapsedBranches(all);
-        setTimeout(() => {
-          reactFlowInstance.current?.fitView({ padding: 0.22, duration: 300 });
-        }, 50);
-      } else {
-        setCollapsedBranches({});
-        setTimeout(() => {
-          reactFlowInstance.current?.fitView({ padding: 0.2, duration: 300 });
-        }, 50);
-      }
-      return next;
-    });
+    const next = !testMode;
+    setTestMode(next);
+    if (next) {
+      const all: Record<number, boolean> = {};
+      branches.forEach((_, i) => { all[i] = true; });
+      setCollapsedBranches(all);
+      setTimeout(() => {
+        reactFlowInstance.current?.fitView({ padding: 0.22, duration: 300 });
+      }, 50);
+    } else {
+      setCollapsedBranches({});
+      setTimeout(() => {
+        reactFlowInstance.current?.fitView({ padding: 0.2, duration: 300 });
+      }, 50);
+    }
   };
 
   const handleRecenter = () => {
@@ -280,14 +394,13 @@ export function MindmapView({
     if (branchCount === 0) {
       nodesList.push({
         id: 'central',
+        type: 'mindmapCentral',
         sourcePosition: Position.Right,
         targetPosition: Position.Left,
         data: {
-          label: (
-            <div className="p-3 text-center select-none font-bold text-sm text-white">
-              {centralNode}
-            </div>
-          ),
+          centralNode,
+          branchCount: 0,
+          masteryPct,
         },
         position: { x: 50, y: 150 },
         style: {
@@ -320,22 +433,13 @@ export function MindmapView({
     // Central core node on the left
     nodesList.push({
       id: 'central',
+      type: 'mindmapCentral',
       sourcePosition: Position.Right,
       targetPosition: Position.Left,
       data: {
-        label: (
-          <div className="flex flex-col items-start p-3 select-none cursor-pointer">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-400 mb-0.5">
-              Sujet central
-            </span>
-            <span className="font-bold text-sm text-white leading-snug">
-              {centralNode}
-            </span>
-            <span className="text-[10px] text-sphera-text-muted mt-1 font-mono">
-              {branches.length} branches · {masteryPct}% maîtrisé
-            </span>
-          </div>
-        ),
+        centralNode,
+        branchCount: branches.length,
+        masteryPct,
       },
       position: { x: 40, y: Math.max(40, centralY) },
       style: {
@@ -368,43 +472,17 @@ export function MindmapView({
 
       nodesList.push({
         id: branchId,
+        type: 'mindmapBranch',
         sourcePosition: Position.Right,
         targetPosition: Position.Left,
         data: {
-          label: (
-            <div className="flex items-center justify-between gap-2.5 p-2.5 text-left select-none cursor-pointer">
-              <div className="flex items-center gap-2 min-w-0">
-                {isMastered ? (
-                  <CheckCircle2 weight="fill" className="w-4 h-4 text-emerald-400 shrink-0" />
-                ) : (
-                  <span
-                    className="w-2.5 h-2.5 rounded-full shrink-0"
-                    style={{ backgroundColor: color.hex }}
-                  />
-                )}
-                <span className={`font-semibold text-xs sm:text-sm leading-tight truncate ${isMastered ? 'text-emerald-300' : 'text-white'}`}>
-                  {b.label}
-                </span>
-              </div>
-              {subCount > 0 && (
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    toggleBranch(i);
-                  }}
-                  className={`shrink-0 text-[10px] px-2 py-0.5 rounded-full font-bold transition-all border flex items-center gap-0.5 cursor-pointer ${
-                    isCollapsed
-                      ? 'bg-sphera-surface-2 text-sphera-text-muted border-sphera-border hover:text-white'
-                      : 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
-                  }`}
-                  title={isCollapsed ? "Déplier les sous-branches" : "Replier les sous-branches"}
-                >
-                  <span>{isCollapsed ? `+ ${subCount}` : `- ${subCount}`}</span>
-                </button>
-              )}
-            </div>
-          ),
+          label: b.label,
+          branchIndex: i,
+          subCount,
+          isCollapsed,
+          isMastered,
+          colorHex: color.hex,
+          onToggleBranch: toggleBranch,
         },
         position: { x: 380, y: branchY },
         style: {
@@ -441,19 +519,12 @@ export function MindmapView({
 
           nodesList.push({
             id: subId,
+            type: 'mindmapSub',
             sourcePosition: Position.Right,
             targetPosition: Position.Left,
             data: {
-              label: (
-                <div className="flex items-start gap-1.5 p-2 text-xs leading-snug select-none cursor-pointer">
-                  {isSubMastered ? (
-                    <CheckCircle2 weight="fill" className="w-3.5 h-3.5 text-emerald-400 shrink-0 mt-0.5" />
-                  ) : (
-                    <span className="text-sphera-text-muted text-[10px] mt-0.5">•</span>
-                  )}
-                  <span className={isSubMastered ? 'text-emerald-300 font-medium' : 'text-white/90'}>{subLabel}</span>
-                </div>
-              ),
+              label: subLabel,
+              isMastered: isSubMastered,
             },
             position: { x: 700, y: subY },
             style: {
@@ -486,7 +557,16 @@ export function MindmapView({
     });
 
     return { nodes: nodesList, edges: edgesList };
-  }, [centralNode, branches, collapsedBranches, masteredIds, selectedConcept?.id, masteryPct]);
+  }, [centralNode, branches, collapsedBranches, masteredIds, selectedConcept?.id, masteryPct, toggleBranch]);
+
+  const handleTreeRowKeyDown =
+    (action: () => void) => (e: KeyboardEvent<HTMLDivElement>) => {
+      if (e.target !== e.currentTarget) return;
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        action();
+      }
+    };
 
   const renderSubBranches = (subList: any[], branchIdx: number, level = 1) => {
     if (!Array.isArray(subList) || subList.length === 0) return null;
@@ -502,8 +582,15 @@ export function MindmapView({
           return (
             <li key={idx} className="text-sm">
               <div
+                role={level === 1 ? 'button' : undefined}
+                tabIndex={level === 1 ? 0 : undefined}
                 onClick={() => level === 1 && selectBranchConcept(branchIdx, idx)}
-                className={`flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg transition-colors ${
+                onKeyDown={
+                  level === 1
+                    ? handleTreeRowKeyDown(() => selectBranchConcept(branchIdx, idx))
+                    : undefined
+                }
+                className={`flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sphera-green/50 ${
                   level === 1 ? 'cursor-pointer hover:bg-sphera-surface' : ''
                 } ${isSelected ? 'bg-sphera-green/10 border border-sphera-green/30' : ''}`}
               >
@@ -517,6 +604,7 @@ export function MindmapView({
                       }}
                       className="mt-0.5 shrink-0 cursor-pointer"
                       title={isMastered ? 'Marquer à revoir' : 'Marquer comme maîtrisé'}
+                      aria-label={isMastered ? `Marquer ${label} à revoir` : `Marquer ${label} comme maîtrisé`}
                     >
                       <CheckCircle2
                         weight={isMastered ? 'fill' : 'regular'}
@@ -550,6 +638,7 @@ export function MindmapView({
                     }}
                     className="p-1 rounded-md text-sphera-text-muted hover:text-sphera-green hover:bg-sphera-surface-2 transition-colors shrink-0 cursor-pointer"
                     title="Expliquer ce concept avec Sphera"
+                    aria-label={`Expliquer ${label} avec Sphera`}
                   >
                     <Sparkles weight="fill" className="w-3.5 h-3.5" />
                   </button>
@@ -881,6 +970,7 @@ export function MindmapView({
           <ReactFlow
             nodes={nodes}
             edges={edges}
+            nodeTypes={mindmapNodeTypes}
             onNodeClick={onNodeClick}
             fitView
             onInit={(instance) => {
@@ -933,11 +1023,18 @@ export function MindmapView({
                 }`}
               >
                 <div
+                  role="button"
+                  tabIndex={0}
+                  aria-expanded={isExpanded}
                   onClick={() => {
                     selectBranchConcept(i);
                     toggleBranch(i);
                   }}
-                  className="w-full p-4 flex items-center justify-between text-left hover:bg-white/[0.02] transition-colors cursor-pointer"
+                  onKeyDown={handleTreeRowKeyDown(() => {
+                    selectBranchConcept(i);
+                    toggleBranch(i);
+                  })}
+                  className="w-full p-4 flex items-center justify-between text-left hover:bg-white/[0.02] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sphera-green/50"
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
                     <button
@@ -948,6 +1045,7 @@ export function MindmapView({
                       }}
                       className="shrink-0 cursor-pointer"
                       title={isMastered ? 'Marquer à revoir' : 'Marquer cette branche maîtrisée'}
+                      aria-label={isMastered ? `Marquer ${b.label} à revoir` : `Marquer ${b.label} maîtrisée`}
                     >
                       <CheckCircle2
                         weight={isMastered ? 'fill' : 'regular'}
