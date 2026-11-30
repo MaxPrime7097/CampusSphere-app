@@ -251,7 +251,17 @@ const ScrollToTop = (): null => {
     window.scrollTo({ top: 0, left: 0, behavior: "instant" });
     const isPublic = pathname === '/cs' || pathname.startsWith('/cs/') || pathname === '/login' || pathname === '/register' || pathname === '/forgot-password' || pathname === '/reset-password' || pathname === '/onboarding' || pathname === '/campus-unlock' || (!isAuthenticated && pathname === '/');
     if (isPublic) {
-      document.documentElement.classList.remove('dark');
+      document.documentElement.classList.remove("dark");
+    } else {
+      try {
+        const storedTheme = localStorage.getItem("theme");
+        const shouldBeDark =
+          storedTheme === "dark" ||
+          (!storedTheme && window.matchMedia?.("(prefers-color-scheme: dark)").matches);
+        document.documentElement.classList.toggle("dark", Boolean(shouldBeDark));
+      } catch {
+        // ignore storage access errors
+      }
     }
   }, [pathname, isAuthenticated]);
   return null;

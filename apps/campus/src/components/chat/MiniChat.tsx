@@ -58,6 +58,7 @@ export function MiniChat({
   const [isSending, setIsSending] = useState(false);
   const [isBootstrapping, setIsBootstrapping] = useState(() => !cachedData);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [retryNonce, setRetryNonce] = useState(0);
   const [transportMode, setTransportMode] = useState<"ws" | "polling" | "idle">("idle");
   const [showScrollBottom, setShowScrollBottom] = useState(false);
   const [isDraggingOver, setIsDraggingOver] = useState(false);
@@ -351,7 +352,7 @@ export function MiniChat({
       mounted = false;
       stopRealtime();
     };
-  }, [sphereId, currentUser?.id]);
+  }, [sphereId, currentUser?.id, retryNonce]);
 
   // Scroll detection & Smooth scroll
   const handleScroll = () => {
@@ -765,6 +766,7 @@ export function MiniChat({
         isExpanded={isExpanded}
         isBootstrapping={isBootstrapping}
         loadError={loadError}
+        onRetry={() => setRetryNonce((n) => n + 1)}
         sphereName={sphereName}
         filteredMessages={filteredMessages}
         membersMap={membersMap}

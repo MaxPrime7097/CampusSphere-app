@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, type KeyboardEvent } from "react";
 import { useSearchParams, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import {
@@ -464,6 +464,15 @@ export function SearchResults() {
   const hasActiveQuery = debouncedSearchTerm.trim().length > 0;
   const hasEmptyResults = hasActiveQuery && totalResults === 0 && !isSearching && !searchError;
 
+  const handleCardKeyDown =
+    (action: () => void) => (e: KeyboardEvent<HTMLDivElement>) => {
+      if (e.target !== e.currentTarget) return;
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        action();
+      }
+    };
+
   return (
     <div className="min-h-screen bg-background">
       <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
@@ -652,8 +661,11 @@ export function SearchResults() {
                     return (
                       <div
                         key={evt.id}
+                        role="button"
+                        tabIndex={0}
                         onClick={() => navigate(getEventUrl(evt))}
-                        className="p-4 rounded-2xl border border-border/40 bg-card hover:border-border transition-all cursor-pointer space-y-3 flex flex-col justify-between"
+                        onKeyDown={handleCardKeyDown(() => navigate(getEventUrl(evt)))}
+                        className="p-4 rounded-2xl border border-border/40 bg-card hover:border-border transition-all cursor-pointer space-y-3 flex flex-col justify-between focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
                       >
                         <div className="space-y-2.5">
                           <div className="flex items-center justify-between gap-2">
@@ -714,8 +726,11 @@ export function SearchResults() {
                   {discoverySpheresQuery.data.map((sphere: any) => (
                     <div
                       key={sphere.id}
+                      role="button"
+                      tabIndex={0}
                       onClick={() => navigate(getSphereUrl(sphere))}
-                      className="p-4 rounded-2xl border border-border/40 bg-card hover:border-border transition-all cursor-pointer space-y-3 flex flex-col justify-between"
+                      onKeyDown={handleCardKeyDown(() => navigate(getSphereUrl(sphere)))}
+                      className="p-4 rounded-2xl border border-border/40 bg-card hover:border-border transition-all cursor-pointer space-y-3 flex flex-col justify-between focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
                     >
                       <div className="space-y-2">
                         <div className="flex items-center justify-between gap-2">
@@ -768,8 +783,11 @@ export function SearchResults() {
                   {discoveryResourcesQuery.data.map((res: any) => (
                     <div
                       key={res.id}
+                      role="button"
+                      tabIndex={0}
                       onClick={() => navigate(getResourceUrl(res))}
-                      className="p-4 rounded-2xl border border-border/40 bg-card hover:border-border transition-all cursor-pointer space-y-3 flex flex-col justify-between"
+                      onKeyDown={handleCardKeyDown(() => navigate(getResourceUrl(res)))}
+                      className="p-4 rounded-2xl border border-border/40 bg-card hover:border-border transition-all cursor-pointer space-y-3 flex flex-col justify-between focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
                     >
                       <div className="space-y-2">
                         <div className="flex items-center justify-between gap-2">
@@ -877,8 +895,11 @@ export function SearchResults() {
                       {sortedResults.posts.slice(0, 3).map((post) => (
                         <div
                           key={post.id}
+                          role="button"
+                          tabIndex={0}
                           onClick={() => navigate(getPostUrl(post))}
-                          className="group flex items-start justify-between gap-3 sm:gap-4 p-3.5 sm:p-4 rounded-xl border border-border/50 bg-card/40 hover:bg-muted/30 hover:border-border transition-all cursor-pointer"
+                          onKeyDown={handleCardKeyDown(() => navigate(getPostUrl(post)))}
+                          className="group flex items-start justify-between gap-3 sm:gap-4 p-3.5 sm:p-4 rounded-xl border border-border/50 bg-card/40 hover:bg-muted/30 hover:border-border transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
                         >
                           <div className="flex items-start gap-3 min-w-0 flex-1">
                             <Avatar className="h-9 w-9 shrink-0 mt-0.5">
@@ -976,8 +997,11 @@ export function SearchResults() {
                         return (
                           <div
                             key={evt.id}
+                            role="button"
+                            tabIndex={0}
                             onClick={() => navigate(getEventUrl(evt))}
-                            className="p-4 rounded-2xl border border-border/40 bg-card hover:border-border transition-all cursor-pointer space-y-3 flex flex-col justify-between"
+                            onKeyDown={handleCardKeyDown(() => navigate(getEventUrl(evt)))}
+                            className="p-4 rounded-2xl border border-border/40 bg-card hover:border-border transition-all cursor-pointer space-y-3 flex flex-col justify-between focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
                           >
                             <div className="space-y-2.5">
                               <div className="flex items-center justify-between gap-2">
@@ -1045,8 +1069,11 @@ export function SearchResults() {
                           className="p-3.5 rounded-2xl border border-border/40 bg-card hover:border-border transition-all flex items-center justify-between gap-3"
                         >
                           <div
-                            className="flex items-center gap-3 min-w-0 flex-1 cursor-pointer"
+                            role="button"
+                            tabIndex={0}
+                            className="flex items-center gap-3 min-w-0 flex-1 cursor-pointer rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
                             onClick={() => navigate(`/profile/${user.username}`)}
+                            onKeyDown={handleCardKeyDown(() => navigate(`/profile/${user.username}`))}
                           >
                             <Avatar className="h-11 w-11 rounded-full shrink-0 border border-border/40">
                               <AvatarImage src={user.avatar} className="object-cover" />
@@ -1111,8 +1138,11 @@ export function SearchResults() {
                       {sortedResults.spheres.slice(0, 3).map((sphere) => (
                         <div
                           key={sphere.id}
+                          role="button"
+                          tabIndex={0}
                           onClick={() => navigate(getSphereUrl(sphere))}
-                          className="p-4 rounded-2xl border border-border/40 bg-card hover:border-border transition-all cursor-pointer space-y-3 flex flex-col justify-between"
+                          onKeyDown={handleCardKeyDown(() => navigate(getSphereUrl(sphere)))}
+                          className="p-4 rounded-2xl border border-border/40 bg-card hover:border-border transition-all cursor-pointer space-y-3 flex flex-col justify-between focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
                         >
                           <div className="space-y-2">
                             <div className="flex items-center justify-between gap-2">
@@ -1173,8 +1203,11 @@ export function SearchResults() {
                       {sortedResults.resources.slice(0, 6).map((res) => (
                         <div
                           key={res.id}
+                          role="button"
+                          tabIndex={0}
                           onClick={() => navigate(getResourceUrl(res))}
-                          className="p-4 rounded-2xl border border-border/40 bg-card hover:border-border transition-all cursor-pointer space-y-3 flex flex-col justify-between"
+                          onKeyDown={handleCardKeyDown(() => navigate(getResourceUrl(res)))}
+                          className="p-4 rounded-2xl border border-border/40 bg-card hover:border-border transition-all cursor-pointer space-y-3 flex flex-col justify-between focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
                         >
                           <div className="space-y-2">
                             <div className="flex items-center gap-1.5 flex-wrap">
@@ -1231,8 +1264,11 @@ export function SearchResults() {
                 {sortedResults.posts.map((post) => (
                   <div
                     key={post.id}
+                    role="button"
+                    tabIndex={0}
                     onClick={() => navigate(getPostUrl(post))}
-                    className="group flex items-start justify-between gap-3 sm:gap-4 p-3.5 sm:p-4 rounded-xl border border-border/50 bg-card/40 hover:bg-muted/30 hover:border-border transition-all cursor-pointer"
+                    onKeyDown={handleCardKeyDown(() => navigate(getPostUrl(post)))}
+                    className="group flex items-start justify-between gap-3 sm:gap-4 p-3.5 sm:p-4 rounded-xl border border-border/50 bg-card/40 hover:bg-muted/30 hover:border-border transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
                   >
                     <div className="flex items-start gap-3 min-w-0 flex-1">
                       <Avatar className="h-9 w-9 shrink-0 mt-0.5">
@@ -1313,8 +1349,11 @@ export function SearchResults() {
                   return (
                     <div
                       key={evt.id}
+                      role="button"
+                      tabIndex={0}
                       onClick={() => navigate(getEventUrl(evt))}
-                      className="p-4 rounded-2xl border border-border/40 bg-card hover:border-border transition-all cursor-pointer space-y-3 flex flex-col justify-between"
+                      onKeyDown={handleCardKeyDown(() => navigate(getEventUrl(evt)))}
+                      className="p-4 rounded-2xl border border-border/40 bg-card hover:border-border transition-all cursor-pointer space-y-3 flex flex-col justify-between focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
                     >
                       <div className="space-y-2.5">
                         <div className="flex items-center justify-between gap-2">
@@ -1365,8 +1404,11 @@ export function SearchResults() {
                     className="p-4 rounded-2xl border border-border/40 bg-card hover:border-border transition-all flex items-center justify-between gap-3"
                   >
                     <div
-                      className="flex items-center gap-3 min-w-0 flex-1 cursor-pointer"
+                      role="button"
+                      tabIndex={0}
+                      className="flex items-center gap-3 min-w-0 flex-1 cursor-pointer rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
                       onClick={() => navigate(`/profile/${user.username}`)}
+                      onKeyDown={handleCardKeyDown(() => navigate(`/profile/${user.username}`))}
                     >
                       <Avatar className="h-11 w-11 rounded-full shrink-0 border border-border/40">
                         <AvatarImage src={user.avatar} className="object-cover" />
@@ -1414,8 +1456,11 @@ export function SearchResults() {
                 {sortedResults.resources.map((res) => (
                   <div
                     key={res.id}
+                    role="button"
+                    tabIndex={0}
                     onClick={() => navigate(getResourceUrl(res))}
-                    className="p-4 rounded-2xl border border-border/40 bg-card hover:border-border transition-all cursor-pointer space-y-3 flex flex-col justify-between"
+                    onKeyDown={handleCardKeyDown(() => navigate(getResourceUrl(res)))}
+                    className="p-4 rounded-2xl border border-border/40 bg-card hover:border-border transition-all cursor-pointer space-y-3 flex flex-col justify-between focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
                   >
                     <div className="space-y-2">
                       <div className="flex items-center gap-1.5 flex-wrap">
@@ -1474,8 +1519,11 @@ export function SearchResults() {
                 {sortedResults.spheres.map((sphere) => (
                   <div
                     key={sphere.id}
+                    role="button"
+                    tabIndex={0}
                     onClick={() => navigate(getSphereUrl(sphere))}
-                    className="p-4 rounded-2xl border border-border/40 bg-card hover:border-border transition-all cursor-pointer space-y-3 flex flex-col justify-between"
+                    onKeyDown={handleCardKeyDown(() => navigate(getSphereUrl(sphere)))}
+                    className="p-4 rounded-2xl border border-border/40 bg-card hover:border-border transition-all cursor-pointer space-y-3 flex flex-col justify-between focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
                   >
                     <div className="space-y-2">
                       <div className="flex items-center justify-between gap-2">

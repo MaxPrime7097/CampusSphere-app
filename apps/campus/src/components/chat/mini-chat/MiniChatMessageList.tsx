@@ -45,6 +45,7 @@ interface MiniChatMessageListProps {
   isExpanded: boolean;
   isBootstrapping: boolean;
   loadError: string | null;
+  onRetry?: () => void;
   sphereName: string;
   filteredMessages: Message[];
   membersMap: Map<string, any>;
@@ -72,6 +73,7 @@ export function MiniChatMessageList({
   isExpanded,
   isBootstrapping,
   loadError,
+  onRetry,
   sphereName,
   filteredMessages,
   membersMap,
@@ -118,7 +120,7 @@ export function MiniChatMessageList({
               <Button
                 variant="outline"
                 size="sm"
-                onClick={() => window.location.reload()}
+                onClick={() => (onRetry ? onRetry() : window.location.reload())}
                 className="mt-2 text-xs"
               >
                 Réessayer
@@ -475,7 +477,7 @@ export function MiniChatMessageList({
 
                     {/* Slack Floating Hover Action Bar */}
                     {!msg.isDeleted && (
-                      <div className="absolute right-3 -top-3 hidden group-hover/msg:flex items-center gap-0.5 bg-card border border-border/80 rounded-lg shadow-md px-1 py-0.5 z-10 backdrop-blur-xs">
+                      <div className="absolute right-3 -top-3 flex opacity-0 pointer-events-none group-hover/msg:opacity-100 group-hover/msg:pointer-events-auto group-focus-within/msg:opacity-100 group-focus-within/msg:pointer-events-auto max-md:opacity-100 max-md:pointer-events-auto max-md:static max-md:mt-1.5 max-md:w-fit max-md:shadow-none transition-opacity items-center gap-0.5 bg-card border border-border/80 rounded-lg shadow-md px-1 py-0.5 z-10 backdrop-blur-xs">
                         {QUICK_REACTIONS.slice(0, 3).map((emoji) => (
                           <button
                             key={emoji}
@@ -483,6 +485,7 @@ export function MiniChatMessageList({
                             onClick={() => onToggleReaction(msg.id, emoji)}
                             className="h-7 w-7 rounded-md hover:bg-muted flex items-center justify-center text-sm transition-transform active:scale-90"
                             title="Réagir"
+                            aria-label={`Réagir avec ${emoji}`}
                           >
                             {emoji}
                           </button>
@@ -493,6 +496,7 @@ export function MiniChatMessageList({
                           onClick={() => onReply(msg)}
                           className="h-7 w-7 rounded-md hover:bg-muted flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors"
                           title="Répondre"
+                          aria-label="Répondre"
                         >
                           <ArrowBendUpLeft className="h-3.5 w-3.5" />
                         </button>
@@ -503,6 +507,7 @@ export function MiniChatMessageList({
                               type="button"
                               className="h-7 w-7 rounded-md hover:bg-muted flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors"
                               title="Plus d'actions"
+                              aria-label="Plus d'actions"
                             >
                               <MoreVertical className="h-3.5 w-3.5" />
                             </button>

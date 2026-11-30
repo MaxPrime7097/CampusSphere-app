@@ -159,6 +159,19 @@ function mapSavedResources(data: any): any[] {
   }));
 }
 
+function SavedLoadError({ onRetry }: { onRetry: () => void }) {
+  return (
+    <div className="flex flex-col items-center justify-center gap-3 rounded-2xl border border-destructive/20 bg-destructive/5 p-6 text-center">
+      <p className="text-sm font-medium text-destructive">
+        Impossible de charger les éléments enregistrés.
+      </p>
+      <Button type="button" variant="outline" size="sm" onClick={onRetry}>
+        Réessayer
+      </Button>
+    </div>
+  );
+}
+
 export function SavedItems() {
   const { t } = useTranslation("navigation");
   const queryClient = useQueryClient();
@@ -291,6 +304,8 @@ export function SavedItems() {
                 <SavedPostSkeleton />
                 <SavedPostSkeleton />
               </>
+            ) : savedPostsQuery.isError && savedPosts.length === 0 ? (
+              <SavedLoadError onRetry={() => void savedPostsQuery.refetch()} />
             ) : savedPosts.length === 0 ? (
               <EmptyState
                 icon={BookOpen}
@@ -314,6 +329,8 @@ export function SavedItems() {
               <div className="flex flex-col">
                 {Array.from({ length: 6 }).map((_, i) => <ResourceSkeleton key={i} />)}
               </div>
+            ) : savedResourcesQuery.isError && savedResources.length === 0 ? (
+              <SavedLoadError onRetry={() => void savedResourcesQuery.refetch()} />
             ) : savedResources.length === 0 ? (
               <EmptyState
                 icon={BookmarkSimple}
