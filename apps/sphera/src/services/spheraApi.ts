@@ -4,6 +4,12 @@
  * Supporte mode invité (sans token) et mode connecté (avec JWT)
  */
 export * from "@cs/types";
+import type {
+  GenerationQuota,
+  SpheraPreferencesData,
+  SpheraProfileData,
+  SpheraStatsData,
+} from "@cs/types";
 
 const getApiBase = () => {
   if (import.meta.env.VITE_API_URL) return import.meta.env.VITE_API_URL;
@@ -1193,13 +1199,6 @@ export async function updateQuizQuestions(roomCode: string, questions: any[], ti
 }
 
 // ─── Quota ──────────────────────────────────────────────────────
-export interface GenerationQuota {
-  used: number;
-  remaining: number;
-  limit: number;
-  resetsOn: string;
-}
-
 export async function getQuota(): Promise<{ success: boolean; data: GenerationQuota }> {
   return apiFetch<{ success: boolean; data: GenerationQuota }>('api/sphera/quota/', {
     method: 'GET',
@@ -1208,42 +1207,6 @@ export async function getQuota(): Promise<{ success: boolean; data: GenerationQu
 }
 
 // ─── Sphera Preferences & Settings ──────────────────────────────
-export interface SpheraPreferencesData {
-  id: number;
-  user_id: number;
-  default_language: 'auto' | 'fr' | 'en';
-  detail_level: 'court' | 'standard' | 'detaille';
-  tone: 'decontracte' | 'formel';
-  quiz_question_count: number | null;
-  quiz_time_limit: number;
-  flashcard_count: number | null;
-  theme: 'system' | 'sombre' | 'clair';
-  created_at: string;
-  updated_at: string;
-}
-
-export interface SpheraProfileData {
-  id: number;
-  username: string;
-  first_name: string;
-  last_name: string;
-  full_name: string;
-  avatar: string | null;
-  university: string;
-  faculty: string;
-  study_year: string;
-  edit_url: string;
-}
-
-export interface SpheraStatsData {
-  total_sessions: number;
-  current_streak: number;
-  longest_streak: number;
-  favorite_tool: string;
-  tool_counts: Record<string, number>;
-  activity_grid: Record<string, number>;
-}
-
 export async function getSpheraPreferences(): Promise<{ success: boolean; data: SpheraPreferencesData }> {
   return apiFetch<{ success: boolean; data: SpheraPreferencesData }>('api/sphera/preferences/', {
     method: 'GET',

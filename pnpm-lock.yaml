@@ -27,6 +27,9 @@ importers:
       '@aws-sdk/client-s3':
         specifier: ^3.1105.0
         version: 3.1140.0
+      '@cs/types':
+        specifier: workspace:*
+        version: link:../../packages/types
       '@node-rs/argon2':
         specifier: ^2.0.2
         version: 2.2.1
