@@ -101,7 +101,7 @@ export function UploadProgressDock() {
   return (
     <aside
       aria-label="File d'attente des transferts"
-      className="fixed z-50 bottom-20 md:bottom-6 right-4 md:right-6 pointer-events-auto max-w-[calc(100vw-2rem)] select-none"
+      className="fixed z-50 bottom-[calc(4.75rem+env(safe-area-inset-bottom,0px))] md:bottom-6 right-4 md:right-6 pointer-events-auto max-w-[calc(100vw-2rem)] select-none"
     >
       {/* ─── Mode Déplié (Panneau Détaillé Unifié ↑ / ↓) ─── */}
       {isDockOpen ? (
@@ -148,6 +148,7 @@ export function UploadProgressDock() {
                 onClick={toggleDock}
                 className="h-7 w-7 text-muted-foreground hover:text-foreground rounded-lg"
                 title="Réduire"
+                aria-label="Réduire"
               >
                 <CaretDown className="h-4 w-4" />
               </Button>

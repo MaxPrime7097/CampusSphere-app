@@ -1,5 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import { getApiBase, createSingleFlightRefresh } from "@cs/api-client";
 import { normalizeResourceType } from "@/constants/resourceTypes";
+import { parseBackendError } from "@/lib/errorUtils";
 import type { UserProfile, Sphere, Post, Resource, PostFile } from "@/types";
 
 export {
@@ -74,24 +76,7 @@ export function withSupabaseRateLimitError(error: unknown): never {
 // URL RESOLUTION & TOKENS
 // ============================================================================
 
-const getDetectedApiUrl = (): string => {
-  if (import.meta.env.VITE_API_URL) return import.meta.env.VITE_API_URL;
-  const { hostname } = window.location;
-  if (
-    hostname === "www.campussphere.app" ||
-    hostname === "campussphere.app" ||
-    hostname.includes("campussphere.app") ||
-    hostname.includes("vercel.app")
-  ) {
-    return "https://api.campussphere.app";
-  }
-  if (hostname.includes("onrender.com") && !hostname.includes("-backend")) {
-    return `https://campus-sphere-backend-dyfu.onrender.com`;
-  }
-  return "http://127.0.0.1:3000";
-};
-
-export const API_BASE_URL = getDetectedApiUrl();
+export const API_BASE_URL = getApiBase(import.meta.env.VITE_API_URL);
 
 export function getFullUrl(path: string | null | undefined): string {
   if (!path) return "";
@@ -474,34 +459,44 @@ export function normalizePosts(posts: any[] = []): Post[] {
 // CORE API FETCH WITH AUTO REFRESH
 // ============================================================================
 
-let refreshPromise: Promise<string | null> | null = null;
+const refreshController = createSingleFlightRefresh({
+  getApiBase: () => API_BASE_URL,
+  getRefreshToken,
+  setTokens,
+});
 
-export async function performRefreshRaw(refresh: string): Promise<string | null> {
-  try {
-    const url = `${API_BASE_URL.replace(/\/$/, "")}/api/auth/refresh/`;
-    const res = await fetch(url, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ refresh }),
+export const performRefreshRaw = refreshController.performRefreshRaw;
+export const refreshAccessTokenOnce = refreshController.refreshOnce;
+
+/** Executes fetch with credentials and a single-flight 401 refresh retry when using stored auth. */
+export async function fetchWithAuthRefresh(
+  url: string,
+  options: { method?: string; token?: string; signal?: AbortSignal; headers?: Record<string, string> } = {},
+): Promise<Response> {
+  const { method = "GET", token, signal, headers: extraHeaders } = options;
+  const effectiveToken = token || getAccessToken();
+
+  const doFetch = (bearer?: string) =>
+    fetch(url, {
+      method,
+      headers: {
+        ...(extraHeaders ?? {}),
+        ...(bearer ? { Authorization: `Bearer ${bearer}` } : {}),
+      },
       credentials: "include",
+      signal,
     });
-    if (!res.ok) {
-      if (res.status === 401 || res.status === 403) {
-        return null; // genuinely expired or revoked by server
-      }
-      return "TEMPORARY_ERROR";
+
+  let response = await doFetch(effectiveToken);
+
+  if (response.status === 401 && !token) {
+    const nextToken = await refreshAccessTokenOnce();
+    if (nextToken && nextToken !== "TEMPORARY_ERROR") {
+      response = await doFetch(nextToken);
     }
-    const json = await res.json().catch(() => null as any);
-    const newAccess = json?.access || json?.accessToken || json?.data?.access || null;
-    const newRefresh = json?.refresh || json?.refreshToken || json?.data?.refresh || refresh;
-    if (newAccess) {
-      setTokens(newAccess, newRefresh);
-    }
-    return newAccess;
-  } catch {
-    // Network offline, timeout, server restarting: keep tokens
-    return "TEMPORARY_ERROR";
   }
+
+  return response;
 }
 
 export async function apiFetch<T>(
@@ -554,20 +549,13 @@ export async function apiFetch<T>(
 
   if (!res.ok) {
     if (res.status === 401 && !_retry) {
-      const refresh = getRefreshToken();
-      if (refresh) {
-        if (!refreshPromise) {
-          refreshPromise = performRefreshRaw(refresh);
-        }
-        const refreshRes = await refreshPromise.catch((): null => null);
-        refreshPromise = null;
-        if (refreshRes && refreshRes !== "TEMPORARY_ERROR") {
-          return apiFetch<T>(path, { ...options, token: refreshRes, _retry: true });
-        }
-        if (refreshRes === "TEMPORARY_ERROR") {
-          // Network issue or server hiccup: DO NOT wipe user session!
-          throw new ApiRequestError("Problème temporaire de connexion. Veuillez réessayer.", 401);
-        }
+      const refreshRes = await refreshAccessTokenOnce();
+      if (refreshRes && refreshRes !== "TEMPORARY_ERROR") {
+        return apiFetch<T>(path, { ...options, token: refreshRes, _retry: true });
+      }
+      if (refreshRes === "TEMPORARY_ERROR") {
+        // Network issue or server hiccup: DO NOT wipe user session!
+        throw new ApiRequestError("Problème temporaire de connexion. Veuillez réessayer.", 401);
       }
       // Only clear tokens when the refresh token was definitively rejected (401/403)
       clearTokens();
@@ -578,7 +566,6 @@ export async function apiFetch<T>(
     if (contentType.includes("application/json")) {
       try {
         const errJson = await res.json();
-        const { parseBackendError } = await import("@/lib/errorUtils");
         errMsg = parseBackendError(errJson, res.status) || errMsg;
       } catch {
         // parsing json failed, fallback will be used

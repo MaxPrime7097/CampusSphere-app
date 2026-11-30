@@ -9,7 +9,7 @@
  */
 import { useState, useEffect } from "react";
 import { Spinner as Loader2, Eye, EyeSlash as EyeOff } from "@phosphor-icons/react";
-import { FcGoogle } from "react-icons/fc";
+import { GoogleIcon } from "@cs/ui";
 import { supabase } from "@/lib/supabase";
 import { supabaseSignIn, exchangeSupabaseToken, createSsoCode } from "@/services/api";
 import { sendSsoTokens, isAllowedSpheraOrigin, SPHERA_ORIGINS } from "@cs/sso";
@@ -216,7 +216,7 @@ export function SSOPopup() {
             </>
           ) : (
             <>
-              <FcGoogle className="w-5 h-5 shrink-0 group-hover:scale-105 transition-transform" />
+              <GoogleIcon className="w-5 h-5 shrink-0 group-hover:scale-105 transition-transform" />
               <span className="text-sm">Continuer avec Google</span>
             </>
           )}

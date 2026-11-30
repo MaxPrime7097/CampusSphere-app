@@ -67,13 +67,21 @@ function SSOCatcher() {
     const ssoCode = searchParams.get('sso_code');
     if (!ssoCode) return;
 
+    const landedPath = window.location.pathname;
+    const landedHash = window.location.hash;
+
     // Clean URL immediately so the single-use code is stripped from history
+    searchParams.delete('sso_code');
+    const remaining = searchParams.toString();
+    const nextRelativeUrl = `${landedPath}${remaining ? `?${remaining}` : ''}${landedHash}`;
     if (window.history.replaceState) {
-      searchParams.delete('sso_code');
-      const remaining = searchParams.toString();
-      const nextUrl = `${window.location.pathname}${remaining ? `?${remaining}` : ''}${window.location.hash}`;
-      window.history.replaceState({}, document.title, nextUrl);
+      window.history.replaceState({}, document.title, nextRelativeUrl);
     }
+
+    const destination =
+      landedPath && landedPath !== '/' && landedPath !== '/login' && landedPath !== '/register'
+        ? nextRelativeUrl
+        : '/app';
 
     let cancelled = false;
     import('./services/spheraApi').then(async ({ exchangeSsoCode, getCurrentUser }) => {
@@ -87,7 +95,7 @@ function SSOCatcher() {
         // Code invalid or expired — fall through cleanly
       } finally {
         if (!cancelled) {
-          navigate('/app', { replace: true });
+          navigate(destination, { replace: true });
         }
       }
     });

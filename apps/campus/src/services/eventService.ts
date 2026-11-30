@@ -1,6 +1,7 @@
 import {
   API_BASE_URL,
   apiFetch as clientApiFetch,
+  fetchWithAuthRefresh,
   getAccessToken,
   unwrapItem,
   unwrapList,
@@ -219,12 +220,9 @@ export async function checkInAttendee(
 }
 
 export async function exportAttendeesCsv(eventId: string | number, eventTitle?: string): Promise<void> {
-  const token = getAccessToken();
   const url = `${API_BASE_URL.replace(/\/$/, "")}/api/events/${eventId}/attendees/export/`;
 
-  const res = await fetch(url, {
-    headers: token ? { Authorization: `Bearer ${token}` } : {},
-  });
+  const res = await fetchWithAuthRefresh(url, { method: "GET" });
   if (!res.ok) throw new Error("Erreur lors du téléchargement du fichier.");
   const blob = await res.blob();
   const downloadUrl = window.URL.createObjectURL(blob);

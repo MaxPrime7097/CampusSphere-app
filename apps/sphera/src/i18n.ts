@@ -1,6 +1,5 @@
-import i18n from 'i18next';
-import { initReactI18next } from 'react-i18next';
-import LanguageDetector from 'i18next-browser-languagedetector';
+import type { Resource } from 'i18next';
+import { setupI18n } from '@cs/i18n';
 
 import commonFr from '@cs/i18n/locales/fr/common.json';
 import commonEn from '@cs/i18n/locales/en/common.json';
@@ -35,9 +34,7 @@ import showcaseEn from './locales/en/showcase.json';
 import studyFr from './locales/fr/study.json';
 import studyEn from './locales/en/study.json';
 
-import { DEFAULT_LANGUAGE, STORAGE_KEY_LANGUAGE } from '@cs/i18n';
-
-export const resources = {
+export const resources: Resource = {
   fr: {
     common: commonFr,
     auth: authFr,
@@ -64,51 +61,23 @@ export const resources = {
     showcase: showcaseEn,
     study: studyEn,
   },
-} as const;
+};
 
-i18n
-  .use(LanguageDetector)
-  .use(initReactI18next)
-  .init({
-    fallbackLng: DEFAULT_LANGUAGE,
-    supportedLngs: ['fr', 'en'],
-    load: 'languageOnly',
-    cleanCode: true,
-    nonExplicitSupportedLngs: true,
-    defaultNS: 'common',
-    ns: [
-      'common',
-      'auth',
-      'blog',
-      'landing',
-      'legal',
-      'live',
-      'navigation',
-      'pricing',
-      'settings',
-      'showcase',
-      'study',
-    ],
-    resources,
-    detection: {
-      order: ['localStorage', 'navigator'],
-      lookupLocalStorage: STORAGE_KEY_LANGUAGE,
-      caches: ['localStorage'],
-    },
-    interpolation: {
-      escapeValue: false,
-    },
-    react: {
-      useSuspense: false,
-    },
-  });
-
-// Keep HTML document lang in sync
-if (typeof document !== 'undefined') {
-  document.documentElement.lang = i18n.language || DEFAULT_LANGUAGE;
-  i18n.on('languageChanged', (lng: string) => {
-    document.documentElement.lang = lng;
-  });
-}
+const i18n = setupI18n({
+  resources,
+  ns: [
+    'common',
+    'auth',
+    'blog',
+    'landing',
+    'legal',
+    'live',
+    'navigation',
+    'pricing',
+    'settings',
+    'showcase',
+    'study',
+  ],
+});
 
 export default i18n;

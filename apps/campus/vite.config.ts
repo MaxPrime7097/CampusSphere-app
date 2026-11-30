@@ -37,7 +37,7 @@ export default defineConfig(({ mode }) => ({
     port: 8080,
   },
   build: {
-    sourcemap: true,
+    sourcemap: "hidden",
     chunkSizeWarningLimit: 600,
     rollupOptions: {
       output: {
@@ -95,6 +95,7 @@ export default defineConfig(({ mode }) => ({
       injectRegister: null,
       workbox: {
         maximumFileSizeToCacheInBytes: 4000000, // 4MB
+        globIgnores: ["**/*.map"],
         cleanupOutdatedCaches: true,
         navigateFallbackDenylist: [/^\/version\.json$/],
       },

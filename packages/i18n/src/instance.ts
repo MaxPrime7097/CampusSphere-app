@@ -31,7 +31,6 @@ export function setupI18n(options?: InitOptions) {
       defaultNS: 'common',
       fallbackNS: 'common',
       ns: ['common'],
-      resources: mergedResources,
       detection: {
         order: ['localStorage', 'navigator'],
         lookupLocalStorage: STORAGE_KEY_LANGUAGE,
@@ -44,6 +43,7 @@ export function setupI18n(options?: InitOptions) {
         useSuspense: false,
       },
       ...options,
+      resources: mergedResources,
     });
 
   // Keep HTML document lang attribute in sync

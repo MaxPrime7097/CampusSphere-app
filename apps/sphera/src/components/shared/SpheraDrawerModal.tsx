@@ -1,4 +1,4 @@
-import React from 'react'
+import { cn } from '@cs/ui'
 
 /**
  * Responsive modal classes matching Campus's Dialog/Drawer design system:
@@ -20,7 +20,10 @@ export const SPHERA_DRAWER_MODAL_BASE =
 export function SpheraDrawerHandle({ className = '' }: { className?: string }) {
   return (
     <div
-      className={`sm:hidden sticky top-0 z-30 w-full flex items-center justify-center pt-3 pb-1.5 shrink-0 select-none touch-none ${className}`}
+      className={cn(
+        'sm:hidden sticky top-0 z-30 w-full flex items-center justify-center pt-3 pb-1.5 shrink-0 select-none touch-none',
+        className,
+      )}
       aria-hidden="true"
     >
       <span className="h-1 w-9 rounded-full bg-white/20 block" />

@@ -29,7 +29,7 @@ export function CookieBanner() {
   if (!visible) return null;
 
   return (
-    <div className="fixed bottom-20 left-0 right-0 z-50 p-3 md:p-4 md:bottom-4 md:left-4 md:right-auto md:max-w-sm">
+    <div className="fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom,0px))] left-0 right-0 z-50 p-3 md:p-4 md:bottom-4 md:left-4 md:right-auto md:max-w-sm">
       <div className="bg-card border rounded-xl shadow-lg p-4 space-y-3">
         <div className="flex items-start justify-between gap-2">
           <div className="flex items-center gap-2">
