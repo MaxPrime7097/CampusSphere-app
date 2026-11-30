@@ -16,6 +16,9 @@ jobs:
   validate:
     name: Typecheck, Lint, Test & Build
     runs-on: ubuntu-latest
+    env:
+      DATABASE_URL: "postgresql://postgres:postgres@localhost:5432/campussphere_ci"
+      DIRECT_URL: "postgresql://postgres:postgres@localhost:5432/campussphere_ci"
 
     steps:
       - name: Checkout Code
