@@ -53,12 +53,9 @@ const Privacy = lazy(() => import("./pages/public/Privacy").then(m => ({ default
 const Terms = lazy(() => import("./pages/public/Terms").then(m => ({ default: m.Terms })));
 const Connections = lazy(() => import("./pages/Connections").then(m => ({ default: m.Connections })));
 const MobileMenu = lazy(() => import("./pages/MobileMenu").then(m => ({ default: m.MobileMenu })));
-const SpheraHome = lazy(() => import("./sphera/pages/SpheraHome").then(m => ({ default: m.SpheraHome })));
 const SpheraSSORedirect = lazy(() => import("./sphera/pages/SpheraSSORedirect").then(m => ({ default: m.SpheraSSORedirect })));
 const SSOBridge = lazy(() => import("./pages/sso/SSOBridge").then(m => ({ default: m.SSOBridge })));
 const SSOPopup = lazy(() => import("./pages/sso/SSOPopup").then(m => ({ default: m.SSOPopup })));
-const StudySessionDetail = lazy(() => import("./sphera/pages/StudySessionDetail").then(m => ({ default: m.StudySessionDetail })));
-const AnnaleDetail = lazy(() => import("./sphera/pages/AnnaleDetail").then(m => ({ default: m.AnnaleDetail })));
 const CommunityGuidelines = lazy(() => import("./pages/public/CommunityGuidelines").then(m => ({ default: m.CommunityGuidelines })));
 const Copyright = lazy(() => import("./pages/public/Copyright").then(m => ({ default: m.Copyright })));
 const CookiePolicy = lazy(() => import("./pages/public/CookiePolicy").then(m => ({ default: m.CookiePolicy })));
@@ -458,17 +455,13 @@ const App = (): React.ReactElement => (
             } />
 
             {/* ─── Sphera SSO Direct Redirect ─── */}
-            <Route path="/sphera" element={<Navigate to="/sphera/sso" replace />} />
-            <Route path="/sphera/sso" element={
-              <Protected>
-                <SpheraSSORedirect />
-              </Protected>
-            } />
-            <Route path="/sphera/*" element={<Navigate to="/sphera/sso" replace />} />
+            <Route path="/sphera" element={<Protected><SpheraSSORedirect /></Protected>} />
+            <Route path="/sphera/sso" element={<Protected><SpheraSSORedirect /></Protected>} />
+            <Route path="/sphera/*" element={<Protected><SpheraSSORedirect /></Protected>} />
 
             {/* Rétrocompatibilité : anciennes URLs → nouvelles */}
-            <Route path="/study-sessions" element={<Navigate to="/sphera" replace />} />
-            <Route path="/study-sessions/:id" element={<Navigate to="/sphera/sessions/:id" replace />} />
+            <Route path="/study-sessions" element={<Protected><SpheraSSORedirect /></Protected>} />
+            <Route path="/study-sessions/:id" element={<Protected><SpheraSSORedirect /></Protected>} />
 
             {/* Admin routes - v2 panel */}
             <Route path="/admin" element={
