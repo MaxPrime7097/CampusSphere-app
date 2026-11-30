@@ -9,7 +9,7 @@ import {
   Spinner,
   WarningCircle,
 } from "@phosphor-icons/react";
-import { FcGoogle } from "react-icons/fc";
+import { GoogleIcon } from "@cs/ui";
 import { Link, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { z } from "zod";
@@ -224,7 +224,7 @@ export function Login() {
               {isGoogleLoading ? (
                 <Spinner size={18} className="animate-spin text-[#ff9800]" aria-hidden="true" />
               ) : (
-                <FcGoogle className="h-5 w-5" aria-hidden="true" />
+                <GoogleIcon className="h-5 w-5" />
               )}
               {t("login.google", { defaultValue: "Continuer avec Google" })}
             </button>

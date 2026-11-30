@@ -14,7 +14,7 @@ import {
   WarningCircle,
   X,
 } from "@phosphor-icons/react";
-import { FcGoogle } from "react-icons/fc";
+import { GoogleIcon } from "@cs/ui";
 import { z } from "zod";
 import { Input, REGISTRATION_MAX_LENGTHS } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -458,7 +458,7 @@ export function Register() {
                   {isGoogleLoading ? (
                     <Spinner size={18} className="animate-spin text-[#ff9800]" aria-hidden="true" />
                   ) : (
-                    <FcGoogle className="h-5 w-5" aria-hidden="true" />
+                    <GoogleIcon className="h-5 w-5" />
                   )}
                   {t("login.google")}
                 </button>
