@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   createWsTicket,
   deleteMessage,
@@ -118,7 +118,7 @@ export function MiniChat({
   }, [previewUrl]);
 
   // Fetch messages helper
-  const fetchMessages = async (convId: string, myId: string) => {
+  const fetchMessages = useCallback(async (convId: string, myId: string) => {
     try {
       const data = await getConversationMessages(convId);
       const list = Array.isArray(data) ? data : (data as any)?.results || [];
@@ -169,9 +169,9 @@ export function MiniChat({
     } catch {
       /* ignore */
     }
-  };
+  }, [sphereId]);
 
-  const stopRealtime = () => {
+  const stopRealtime = useCallback(() => {
     if (socketRef.current) {
       socketRef.current.onopen = null;
       socketRef.current.onclose = null;
@@ -185,17 +185,17 @@ export function MiniChat({
       pollingRef.current = null;
     }
     setTransportMode("idle");
-  };
+  }, []);
 
-  const startPolling = (convId: string, myId: string) => {
+  const startPolling = useCallback((convId: string, myId: string) => {
     if (pollingRef.current) return;
     pollingRef.current = window.setInterval(() => {
       void fetchMessages(convId, myId).catch((): void => {});
     }, 5000);
     setTransportMode("polling");
-  };
+  }, [fetchMessages]);
 
-  const connectWS = async (convId: string, myId: string, isMounted: () => boolean) => {
+  const connectWS = useCallback(async (convId: string, myId: string, isMounted: () => boolean) => {
     stopRealtime();
     const proto = window.location.protocol === "https:" ? "wss" : "ws";
     const apiUrl = (import.meta.env.VITE_API_URL as string | undefined) || "";
@@ -314,7 +314,7 @@ export function MiniChat({
 
     ws.onerror = () => startPolling(convId, myId);
     ws.onclose = () => startPolling(convId, myId);
-  };
+  }, [sphereId, startPolling, stopRealtime]);
 
   // Bootstrap conversation from dedicated endpoint
   useEffect(() => {
@@ -352,7 +352,7 @@ export function MiniChat({
       mounted = false;
       stopRealtime();
     };
-  }, [sphereId, currentUser?.id, retryNonce]);
+  }, [sphereId, currentUser?.id, retryNonce, fetchMessages, connectWS, stopRealtime]);
 
   // Scroll detection & Smooth scroll
   const handleScroll = () => {

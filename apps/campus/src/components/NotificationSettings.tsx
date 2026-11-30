@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
@@ -23,6 +23,7 @@ export function NotificationSettings({
   const { toast } = useToast();
   const [showSettings, setShowSettings] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
+  const isLoadingRef = useRef(false);
   const [isSaving, setIsSaving] = useState(false);
   const [notificationSettings, setNotificationSettings] = useState({
     // Email notifications
@@ -48,14 +49,8 @@ export function NotificationSettings({
     marketing_emails: false
   });
 
-  // Load notification settings when dialog opens
-  useEffect(() => {
-    if (showSettings && !isLoading) {
-      loadNotificationSettings();
-    }
-  }, [showSettings]);
-
-  const loadNotificationSettings = async () => {
+  const loadNotificationSettings = useCallback(async () => {
+    isLoadingRef.current = true;
     setIsLoading(true);
     try {
       const settings = await getNotificationSettings();
@@ -71,9 +66,17 @@ export function NotificationSettings({
         variant: "destructive",
       });
     } finally {
+      isLoadingRef.current = false;
       setIsLoading(false);
     }
-  };
+  }, [t, toast]);
+
+  // Load notification settings when dialog opens
+  useEffect(() => {
+    if (showSettings && !isLoadingRef.current) {
+      void loadNotificationSettings();
+    }
+  }, [showSettings, loadNotificationSettings]);
 
   const handleSettingsChange = async (key: string, value: boolean) => {
     // Update local state immediately for UI responsiveness

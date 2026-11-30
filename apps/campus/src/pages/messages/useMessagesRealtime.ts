@@ -1,4 +1,4 @@
-import { useEffect, useRef, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
+import { useCallback, useEffect, useRef, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
 import type { QueryClient } from "@tanstack/react-query";
 import {
   createWsTicket,
@@ -95,7 +95,7 @@ export function useMessagesRealtime({
     return () => clearInterval(interval);
   }, [setTypingUsers]);
 
-  const stopRealtime = () => {
+  const stopRealtime = useCallback(() => {
     if (wsReconnectTimerRef.current) {
       window.clearTimeout(wsReconnectTimerRef.current);
       wsReconnectTimerRef.current = null;
@@ -113,9 +113,11 @@ export function useMessagesRealtime({
       pollingRef.current = null;
     }
     setTransportMode("idle");
-  };
+  }, [setTransportMode]);
 
-  const fetchConversationMessages = async (targetConversationId: string) => {
+  const currentUserId = currentUser?.id;
+
+  const fetchConversationMessages = useCallback(async (targetConversationId: string) => {
     if (targetConversationId !== activeConvIdRef.current) return;
     try {
       const data = await getConversationMessages(targetConversationId);
@@ -124,7 +126,7 @@ export function useMessagesRealtime({
 
       const rawData = unwrapApiData(data) || [];
       const mapped = (Array.isArray(rawData) ? rawData : []).map((msg: any) =>
-        mapMessage(msg, String(currentUser?.id || ""))
+        mapMessage(msg, String(currentUserId || ""))
       );
       setMessages((prev) => {
         if (targetConversationId !== activeConvIdRef.current) return prev;
@@ -153,9 +155,9 @@ export function useMessagesRealtime({
     } catch {
       // ignore
     }
-  };
+  }, [activeConvIdRef, currentUserId, queryClient, setMessages, setReactions]);
 
-  const startPolling = (targetConversationId: string) => {
+  const startPolling = useCallback((targetConversationId: string) => {
     if (targetConversationId !== activeConvIdRef.current) return;
     if (pollingRef.current) window.clearInterval(pollingRef.current);
     pollingRef.current = window.setInterval(() => {
@@ -169,7 +171,7 @@ export function useMessagesRealtime({
       void fetchConversationMessages(targetConversationId).catch((): void => {});
     }, 3000);
     setTransportMode("polling");
-  };
+  }, [activeConvIdRef, fetchConversationMessages, setTransportMode]);
 
   // Active conversation WebSocket connection + polling fallback
   useEffect(() => {
@@ -218,7 +220,7 @@ export function useMessagesRealtime({
           const data = payload?.payload || {};
           if (eventType === "message_created") {
             const rawMsg = data.message;
-            const next = mapMessage(rawMsg, String(currentUser?.id || ""));
+            const next = mapMessage(rawMsg, String(currentUserId || ""));
             setMessages((prev) => {
               if (prev.some((item: any) => String(item.id) === String(next.id))) {
                 return prev;
@@ -261,7 +263,7 @@ export function useMessagesRealtime({
             }
           }
           if (eventType === "message_updated") {
-            const next = mapMessage(data.message, String(currentUser?.id || ""));
+            const next = mapMessage(data.message, String(currentUserId || ""));
             setMessages((prev) =>
               prev.map((item: any) => (item.id === next.id ? { ...item, ...next } : item))
             );
@@ -269,7 +271,7 @@ export function useMessagesRealtime({
           if (eventType === "message_deleted") {
             const deletedId = String(data?.message_id || "");
             if (data?.message) {
-              const next = mapMessage(data.message, String(currentUser?.id || ""));
+              const next = mapMessage(data.message, String(currentUserId || ""));
               setMessages((prev) =>
                 prev.map((item: any) => (item.id === deletedId ? { ...item, ...next } : item))
               );
@@ -289,7 +291,7 @@ export function useMessagesRealtime({
           }
           if (eventType === "conversation_updated") {
             if (data?.conversation) {
-              const updatedConv = mapConversation(data.conversation, String(currentUser?.id || ""));
+              const updatedConv = mapConversation(data.conversation, String(currentUserId || ""));
               setConversations((prev) =>
                 prev.map((c) => (c.id === updatedConv.id ? { ...c, ...updatedConv } : c))
               );
@@ -297,7 +299,7 @@ export function useMessagesRealtime({
           }
           if (eventType === "conversation_read") {
             const readerId = String(data?.reader_id || "");
-            if (readerId === String(currentUser?.id || "")) {
+            if (readerId === String(currentUserId || "")) {
               setConversations((prev) =>
                 prev.map((conversation) =>
                   conversation.id === String(conversationId)
@@ -323,7 +325,7 @@ export function useMessagesRealtime({
                 if (!Array.isArray(list)) return old;
                 return list.map((m: any) => {
                   const isAuthor =
-                    String(m.author || m.author_info?.id) === String(currentUser?.id || "");
+                    String(m.author || m.author_info?.id) === String(currentUserId || "");
                   if (isAuthor) {
                     return { ...m, status: "read", is_read: true, is_read_by_user: true };
                   }
@@ -334,7 +336,7 @@ export function useMessagesRealtime({
           }
           if (eventType === "user_typing") {
             const typerId = String(data?.user_id || "");
-            if (typerId && typerId !== String(currentUser?.id)) {
+            if (typerId && typerId !== String(currentUserId)) {
               const isTyping = Boolean(data?.is_typing);
               const username = data?.username || "Quelqu'un";
               setTypingUsers((prev) => {
@@ -356,7 +358,7 @@ export function useMessagesRealtime({
               prev.map((conv) => {
                 if (conv.id === String(conversationId)) {
                   const other = (conv.participants || []).find(
-                    (p: any) => String(p.id) !== String(currentUser?.id)
+                    (p: any) => String(p.id) !== String(currentUserId)
                   );
                   const isOnline = other ? onlineIds.includes(String(other.id)) : false;
                   return { ...conv, isOnline, onlineUserIds: onlineIds };
@@ -368,13 +370,13 @@ export function useMessagesRealtime({
           if (eventType === "user_presence") {
             const userId = String(data?.user_id || "");
             const isOnline = Boolean(data?.is_online ?? data?.status === "online");
-            if (userId === String(currentUser?.id)) return;
+            if (userId === String(currentUserId)) return;
 
             setConversations((prev) =>
               prev.map((conv) => {
                 if (conv.id === String(conversationId)) {
                   const other = (conv.participants || []).find(
-                    (p: any) => String(p.id) !== String(currentUser?.id)
+                    (p: any) => String(p.id) !== String(currentUserId)
                   );
                   const isOther = other && String(other.id) === userId;
                   const prevOnline: string[] = ((conv as any).onlineUserIds as string[]) || [];
@@ -426,7 +428,20 @@ export function useMessagesRealtime({
       cancelled = true;
       stopRealtime();
     };
-  }, [conversationId, currentUser]);
+  }, [
+    conversationId,
+    currentUserId,
+    activeConvIdRef,
+    fetchConversationMessages,
+    queryClient,
+    setConversations,
+    setMessages,
+    setReactions,
+    setTransportMode,
+    setTypingUsers,
+    startPolling,
+    stopRealtime,
+  ]);
 
   // Fetch initial presence for conversation
   useEffect(() => {

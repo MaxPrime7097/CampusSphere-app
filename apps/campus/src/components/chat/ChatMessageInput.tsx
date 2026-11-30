@@ -26,6 +26,7 @@ import {
 } from "@/components/ui/popover";
 import type { Message } from "@/types";
 import { useToast } from "@/hooks/use-toast";
+import { EMOJI_CATEGORIES } from "./chatEmojiData";
 
 interface ChatMessageInputProps {
   value: string;
@@ -36,47 +37,6 @@ interface ChatMessageInputProps {
   replyingTo?: Message | null;
   onCancelReply?: () => void;
 }
-
-export const EMOJI_CATEGORIES = [
-  {
-    name: "Smileys",
-    icon: "😀",
-    emojis: [
-      "😀", "😃", "😄", "😁", "😆", "😅", "🤣", "😂", "🙂", "🙃",
-      "😉", "😊", "😇", "🥰", "😍", "🤩", "😘", "😗", "😚", "😋",
-      "😛", "😜", "🤪", "😝", "🤗", "🤭", "🤫", "🤔", "🤐", "🤨",
-      "😐", "😑", "😶", "😏", "😒", "🙄", "😬", "🤥", "😌", "😔",
-      "😪", "🤤", "😴", "😷", "🤒", "🤕", "🤢", "🤮", "🤧", "🥵",
-      "🥶", "🥴", "😵", "🤯", "🤠", "🥳", "😎", "🤓", "🧐",
-    ],
-  },
-  {
-    name: "Gestes & Mains",
-    icon: "👍",
-    emojis: [
-      "👍", "👎", "👊", "✊", "🤛", "🤜", "👏", "🙌", "👐", "🤲",
-      "🤝", "🙏", "✍️", "💅", "🤳", "💪", "👈", "👉", "👆", "👇",
-      "✌️", "🤞", "🖖", "🤘", "🤙", "🖐️", "✋", "👌", "👋", "🫡",
-    ],
-  },
-  {
-    name: "Cœurs & Amour",
-    icon: "❤️",
-    emojis: [
-      "❤️", "🧡", "💛", "💚", "💙", "💜", "🖤", "🤍", "🤎", "💔",
-      "❣️", "💕", "💞", "💓", "💗", "💖", "💘", "💝", "💟", "💌",
-    ],
-  },
-  {
-    name: "Fêtes & Objets",
-    icon: "🔥",
-    emojis: [
-      "🔥", "✨", "🌟", "💥", "💯", "💢", "💫", "💬", "💭", "🎉",
-      "🎊", "🎁", "🎈", "🏆", "🥇", "🥈", "🥉", "⚽", "🏀", "🎓",
-      "📚", "💡", "🚀", "☕", "🍕", "🍔", "🍻", "🍿", "🎵", "📷",
-    ],
-  },
-];
 
 function formatFileSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} o`;

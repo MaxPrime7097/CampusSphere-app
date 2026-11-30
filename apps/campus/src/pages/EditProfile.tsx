@@ -105,7 +105,7 @@ export function EditProfile() {
     setPreviousEducation(currentUser.previousEducation || []);
     setPortfolioLinks(currentUser.portfolioLinks || []);
     setIsLoading(false);
-  }, [currentUser, isAuthLoading, navigate, toast]);
+  }, [currentUser, isAuthLoading, navigate, toast, t]);
 
   const handleSave = async () => {
     if (dateOfBirth) {

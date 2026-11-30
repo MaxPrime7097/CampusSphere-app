@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { getSphereOverview } from "@/services/api";
 import { Progress } from "@/components/ui/progress";
 import { Badge } from "@/components/ui/badge";
@@ -52,7 +52,7 @@ export function SphereOverview({
   // Normalize sphereType using canonical mapping
   const canonicalType = normalizeSphereType(sphereType);
 
-  const load = async () => {
+  const load = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
@@ -62,11 +62,11 @@ export function SphereOverview({
     } finally {
       setLoading(false);
     }
-  };
+  }, [sphereId]);
 
   useEffect(() => {
     void load();
-  }, [sphereId]);
+  }, [load]);
 
   const fmt = (d?: string | null) =>
     d ? new Date(d).toLocaleDateString("fr-FR", { day: "2-digit", month: "short" }) : null;

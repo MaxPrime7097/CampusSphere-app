@@ -6,7 +6,7 @@ import { motion } from "motion/react";
 import { ArrowRight, ArrowUpRight, Envelope } from "@phosphor-icons/react";
 import { Footer } from "@/components/layout/Footer";
 import { Header } from "@/components/layout/Header";
-import { POLICY_CATALOG } from "@/components/layout/PolicyLayout";
+import { POLICY_CATALOG } from "@/components/layout/policyCatalog";
 import {
   PUBLIC_EASE,
   PublicMotionProvider,

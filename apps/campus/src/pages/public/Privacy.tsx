@@ -4,7 +4,7 @@ import { Trans, useTranslation } from "react-i18next";
 import { PolicyLayout } from "@/components/layout/PolicyLayout";
 
 export function Privacy(): JSX.Element {
-  const { t, i18n } = useTranslation("policies");
+  const { t } = useTranslation("policies");
 
   const sections = useMemo(
     () => [
@@ -16,7 +16,7 @@ export function Privacy(): JSX.Element {
       { id: "securite", title: t("privacy.toc.s6") },
       { id: "contact-dpo", title: t("privacy.toc.s7") },
     ],
-    [t, i18n.language]
+    [t]
   );
 
   return (

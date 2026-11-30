@@ -68,7 +68,7 @@ export const AudioPlayerView: React.FC<AudioPlayerViewProps> = ({ data }) => {
   const audioRef = useRef<HTMLAudioElement | null>(null);
 
   const audioUrl = data.audioUrl;
-  const dialogue: DialogueTurn[] = data.dialogue || [];
+  const dialogue = useMemo<DialogueTurn[]>(() => data.dialogue || [], [data.dialogue]);
   const titre = data.titre || "Résumé audio";
 
   const normalizedDialogue = useMemo(() => {

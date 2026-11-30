@@ -60,7 +60,7 @@ function isProfilePayloadValid(profile: any): boolean {
   return hasValidIdentifier && hasValidUsername;
 }
 
-export function getConnectionCounterpart(conn: any, targetUserId: string) {
+function getConnectionCounterpart(conn: any, targetUserId: string) {
   const requesterId = normalizeId(conn?.requester ?? conn?.requester_id ?? conn?.requester_info?.id);
   const recipientId = normalizeId(conn?.recipient ?? conn?.recipient_id ?? conn?.recipient_info?.id);
 
@@ -340,11 +340,14 @@ export function Profile() {
     },
   });
 
+  const targetUserRef = useRef(targetUser);
+  targetUserRef.current = targetUser;
+
   useEffect(() => {
     if (!username) return;
 
     if (targetUserQuery.isLoading) {
-      if (!targetUser) setLoading(true);
+      if (!targetUserRef.current) setLoading(true);
       return;
     }
 

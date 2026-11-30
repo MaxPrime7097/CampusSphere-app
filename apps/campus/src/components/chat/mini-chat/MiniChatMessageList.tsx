@@ -31,9 +31,8 @@ import {
   CustomVideoPlayer,
   SoundwavePlayer,
   StatusCheckmarks,
-  formatFileSize,
-  formatMessageTime,
 } from "../ChatMessageItem";
+import { formatFileSize, formatMessageTime } from "../chatFormatters";
 import { triggerDirectDownload } from "@/lib/mediaCache";
 import { renderMentionText } from "@/lib/mentions";
 import type { Message } from "@/types";

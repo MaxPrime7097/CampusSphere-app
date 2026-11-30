@@ -1,4 +1,4 @@
-import { useEffect, useState, useMemo } from "react";
+import { useCallback, useEffect, useRef, useState, useMemo } from "react";
 import { FileText, MagnifyingGlass as Search, Trash as Trash2, Spinner as Loader2, ArrowClockwise as RefreshCw, ArrowSquareOut as ExternalLink, BookOpen, Eye, Calendar, User, FileCode, Tag } from "@phosphor-icons/react";
 import { Link } from "react-router-dom";
 import { getResourceUrl } from "@/lib/utils";
@@ -28,8 +28,10 @@ export function AdminResourcesPage() {
   const [inspectingResource, setInspectingResource] = useState<any | null>(null);
   const [isDetailOpen, setIsDetailOpen] = useState(false);
   const { toast } = useToast();
+  const searchRef = useRef(search);
+  searchRef.current = search;
 
-  const load = async (p = 1, s = search) => {
+  const load = useCallback(async (p = 1, s = searchRef.current) => {
     setLoading(true);
     try {
       const res = await getAdminResources({ page: p, search: s });
@@ -40,11 +42,11 @@ export function AdminResourcesPage() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [toast]);
 
   useEffect(() => {
     void load();
-  }, []);
+  }, [load]);
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();

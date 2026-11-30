@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "@/lib/supabase";
 import { exchangeSupabaseToken, getCampusStatus } from "@/services/api";
@@ -43,6 +43,8 @@ export function AuthCallback() {
   const { toast } = useToast();
   const { refreshUser, user } = useAuth();
   const [status, setStatus] = useState("Finalisation...");
+  const userRef = useRef(user);
+  userRef.current = user;
 
   useEffect(() => {
     let isMounted = true;
@@ -89,11 +91,12 @@ export function AuthCallback() {
           });
         } else {
           // Fallback: check profile data manually
-          shouldCompleteProfile = !hasCompleteProfile(user as Record<string, unknown>);
+          const latestUser = userRef.current;
+          shouldCompleteProfile = !hasCompleteProfile(latestUser as Record<string, unknown>);
           debugRoutingDecision({
             source: "fallback_profile_check",
             profile_completion_required: shouldCompleteProfile,
-            profile_data: user,
+            profile_data: latestUser,
             destination: shouldCompleteProfile ? "/onboarding" : "/",
           });
         }
@@ -102,7 +105,7 @@ export function AuthCallback() {
           console.info("[AuthCallback] Redirecting to onboarding");
           navigate("/onboarding", { replace: true });
         } else {
-          const authUser = (data?.user || user) as Record<string, any> | undefined;
+          const authUser = (data?.user || userRef.current) as Record<string, any> | undefined;
           const rawUniversity = (authUser?.university || "").toLowerCase().trim();
           const isPilot = rawUniversity === "iuc" || rawUniversity.includes("côte") || rawUniversity.includes("cote");
 
@@ -150,7 +153,7 @@ export function AuthCallback() {
     })();
 
     return () => { isMounted = false; };
-  }, [navigate, toast]);
+  }, [navigate, toast, refreshUser]);
 
   return (
     <div className="min-h-screen flex flex-col items-center justify-center bg-gradient-to-br from-background to-accent/20">

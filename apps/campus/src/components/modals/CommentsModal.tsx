@@ -83,6 +83,29 @@ function normalizeCommentAuthor(rawAuthor: any, fallbackName?: string) {
   };
 }
 
+function mapApiComment(apiComment: any, parentId?: string): Comment {
+  return {
+    id: String(apiComment.id),
+    authorId: apiComment.author_id
+      ? String(apiComment.author_id)
+      : apiComment.author?.id
+      ? String(apiComment.author.id)
+      : undefined,
+    canEdit: typeof apiComment.can_edit === "boolean" ? apiComment.can_edit : undefined,
+    canDelete: typeof apiComment.can_delete === "boolean" ? apiComment.can_delete : undefined,
+    author: normalizeCommentAuthor(apiComment.author_info ?? apiComment.author, apiComment.author_name),
+    content: apiComment.content || "",
+    timestamp: apiComment.created_at || new Date().toISOString(),
+    likes: Number(apiComment.likes_count || apiComment.likes || 0),
+    isLiked: Boolean(apiComment.is_liked),
+    isReply: Boolean(parentId),
+    parentId,
+    replies: (apiComment.replies || []).map((reply: any) =>
+      mapApiComment(reply, String(apiComment.id))
+    ),
+  };
+}
+
 export function CommentsModal({ open, onOpenChange, postId, allowComments = true }: CommentsModalProps) {
   const { t } = useTranslation("feed");
   const { toast } = useToast();
@@ -129,21 +152,6 @@ export function CommentsModal({ open, onOpenChange, postId, allowComments = true
   useEffect(() => {
     setCurrentUserId(currentUser?.id ? String(currentUser.id) : null);
   }, [currentUser?.id]);
-
-  const mapApiComment = (apiComment: any, parentId?: string): Comment => ({
-    id: String(apiComment.id),
-    authorId: apiComment.author_id ? String(apiComment.author_id) : apiComment.author?.id ? String(apiComment.author.id) : undefined,
-    canEdit: typeof apiComment.can_edit === "boolean" ? apiComment.can_edit : undefined,
-    canDelete: typeof apiComment.can_delete === "boolean" ? apiComment.can_delete : undefined,
-    author: normalizeCommentAuthor(apiComment.author_info ?? apiComment.author, apiComment.author_name),
-    content: apiComment.content || "",
-    timestamp: apiComment.created_at || new Date().toISOString(),
-    likes: Number(apiComment.likes_count || apiComment.likes || 0),
-    isLiked: Boolean(apiComment.is_liked),
-    isReply: Boolean(parentId),
-    parentId,
-    replies: (apiComment.replies || []).map((reply: any) => mapApiComment(reply, String(apiComment.id))),
-  });
 
   const findCommentDepth = (items: Comment[], targetId: string, depth = 0): number | null => {
     for (const item of items) {

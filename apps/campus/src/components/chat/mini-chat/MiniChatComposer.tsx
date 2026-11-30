@@ -20,8 +20,8 @@ import {
   UploadSimple,
   X,
 } from "@phosphor-icons/react";
-import { EMOJI_CATEGORIES } from "../ChatMessageInput";
-import { formatAudioTime, formatFileSize } from "../ChatMessageItem";
+import { EMOJI_CATEGORIES } from "../chatEmojiData";
+import { formatAudioTime, formatFileSize } from "../chatFormatters";
 import type { Message } from "@/types";
 
 interface MiniChatComposerProps {

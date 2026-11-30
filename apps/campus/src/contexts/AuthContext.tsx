@@ -155,7 +155,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return () => {
       subscription.unsubscribe();
     };
-  }, []);
+  }, [refreshUser, setUser]);
 
   const login = useCallback((userData: any, tokens: { access: string; refresh: string }) => {
     setTokens(tokens.access, tokens.refresh);
