@@ -40,4 +40,25 @@ describe('@cs/i18n core (fr & en)', () => {
     i18n.changeLanguage('en');
     expect(i18n.t('hello', { ns: 'custom' })).toBe('Hello world');
   });
+
+  it('preserves common namespace when app passes custom resources and ns options', async () => {
+    const i18n = setupI18n({
+      lng: 'fr',
+      ns: ['common', 'custom'],
+      resources: {
+        fr: {
+          custom: { greeting: 'Salut' },
+        },
+        en: {
+          custom: { greeting: 'Hi' },
+        },
+      },
+    });
+
+    expect(i18n.t('actions.save')).toBe('Enregistrer');
+    expect(i18n.t('greeting', { ns: 'custom' })).toBe('Salut');
+    await i18n.changeLanguage('en');
+    expect(i18n.t('actions.save')).toBe('Save');
+    expect(i18n.t('greeting', { ns: 'custom' })).toBe('Hi');
+  });
 });
