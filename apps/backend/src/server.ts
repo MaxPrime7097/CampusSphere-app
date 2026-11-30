@@ -11,26 +11,28 @@ import { prisma } from "./lib/prisma.js";
 import { closeRedis, redisEnabled } from "./lib/redis.js";
 import { startJobs, stopJobs } from "./jobs/index.js";
 import { attachWebSockets } from "./realtime/websocket.js";
+import { logger } from "./lib/logger.js";
 
 assertProductionConfig();
 
 const app = createApp();
 const server = app.listen(env.port, () => {
-  console.log(`[server] CampusSphere API listening on :${env.port} (${env.isProduction ? "production" : "development"})`);
+  logger.info("server_listening", {
+    port: env.port,
+    mode: env.isProduction ? "production" : "development",
+  });
   if (!redisEnabled) {
     // Loud, and repeated on every boot: this is correct on one instance and silently
     // broken on two, and nothing in the running system can tell the difference.
-    console.warn(
-      "[server] REDIS_URL unset: realtime fan-out, rate limits and jobs are process-local.\n" +
-        "[server] This is correct for ONE instance only. Adding a second instance without Redis\n" +
-        "[server] will deliver chat events to only some clients, multiply every rate limit by the\n" +
-        "[server] instance count, and run every scheduled job once per instance.",
-    );
+    logger.warn("redis_unset_process_local_mode", {
+      singleInstance: env.singleInstance,
+      isProduction: env.isProduction,
+    });
     if (env.isProduction && env.singleInstance) {
-      console.warn("[server] running with SINGLE_INSTANCE=true — remove it and set REDIS_URL before scaling out");
+      logger.warn("single_instance_flag_active");
     }
   } else if (env.singleInstance) {
-    console.warn("[server] SINGLE_INSTANCE is set but REDIS_URL is configured — the flag is redundant and can be removed");
+    logger.warn("single_instance_flag_redundant");
   }
 });
 
@@ -59,17 +61,17 @@ let shuttingDown = false;
 function shutdown(signal: string): void {
   if (shuttingDown) return;
   shuttingDown = true;
-  console.log(`[server] ${signal} received, draining`);
+  logger.info("server_shutdown_started", { signal });
   stopJobs();
   server.close(() => {
     void Promise.allSettled([prisma.$disconnect(), closeRedis()]).finally(() => {
-      console.log("[server] shutdown complete");
+      logger.info("server_shutdown_complete");
       process.exit(0);
     });
   });
 
   setTimeout(() => {
-    console.error("[server] drain timed out, forcing exit");
+    logger.error("server_drain_timeout_forcing_exit");
     process.exit(1);
   }, 10_000).unref();
 }
@@ -77,9 +79,14 @@ function shutdown(signal: string): void {
 process.on("SIGTERM", () => shutdown("SIGTERM"));
 process.on("SIGINT", () => shutdown("SIGINT"));
 process.on("unhandledRejection", (reason) => {
-  console.error("[server] unhandledRejection:", reason);
+  logger.error("process_unhandled_rejection", {
+    reason: reason instanceof Error ? reason.message : String(reason),
+  });
 });
 process.on("uncaughtException", (error) => {
-  console.error("[server] uncaughtException:", error);
+  logger.error("process_uncaught_exception", {
+    error: error.message,
+    stack: error.stack,
+  });
   shutdown("uncaughtException");
 });

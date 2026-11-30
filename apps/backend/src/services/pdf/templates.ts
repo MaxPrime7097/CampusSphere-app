@@ -1,6 +1,30 @@
+import fs from "node:fs";
+import path from "node:path";
+import { createRequire } from "node:module";
 import katex from "katex";
 
-const KATEX_CDN_CSS = "https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css";
+const require = createRequire(import.meta.url);
+let cachedInlineKatexCss: string | null = null;
+
+function getInlineKatexCss(): string {
+  if (cachedInlineKatexCss !== null) return cachedInlineKatexCss;
+  try {
+    const cssPath = require.resolve("katex/dist/katex.min.css");
+    const katexDistDir = path.dirname(cssPath);
+    const rawCss = fs.readFileSync(cssPath, "utf8");
+    cachedInlineKatexCss = rawCss
+      .replace(/,\s*url\(fonts\/[^)]+\.(?:woff|ttf)\)\s*format\("[^"]+"\)/g, "")
+      .replace(/url\(fonts\/([^)]+\.woff2)\)/g, (match, filename: string) => {
+        const fontPath = path.join(katexDistDir, "fonts", filename);
+        if (!fs.existsSync(fontPath)) return match;
+        const b64 = fs.readFileSync(fontPath).toString("base64");
+        return `url(data:font/woff2;base64,${b64})`;
+      });
+  } catch {
+    cachedInlineKatexCss = "";
+  }
+  return cachedInlineKatexCss;
+}
 
 const ICONS = {
   resume: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#059669" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><line x1="10" y1="9" x2="8" y2="9"/></svg>`,
@@ -260,8 +284,6 @@ function renderFormulaBox(rawFormula: string): string {
 
 function buildEditorialStyles(): string {
   return `
-    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap');
-
     * { box-sizing: border-box; margin: 0; padding: 0; }
 
     body {
@@ -1061,7 +1083,7 @@ export function generateFichePdfHtml(rawFiche: any, sourceName?: string): { html
 <head>
   <meta charset="UTF-8" />
   <title>${escapeHtml(title)}</title>
-  <link rel="stylesheet" href="${KATEX_CDN_CSS}" />
+  <style>${getInlineKatexCss()}</style>
   <style>${buildEditorialStyles()}</style>
 </head>
 <body>${body}</body>
@@ -1239,7 +1261,7 @@ export function generateAnnalePdfHtml(rawAnnale: any, sourceName?: string): { ht
 <head>
   <meta charset="UTF-8" />
   <title>${escapeHtml(title)}</title>
-  <link rel="stylesheet" href="${KATEX_CDN_CSS}" />
+  <style>${getInlineKatexCss()}</style>
   <style>${buildEditorialStyles()}</style>
 </head>
 <body>${body}</body>

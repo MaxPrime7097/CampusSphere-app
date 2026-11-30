@@ -11,7 +11,7 @@
 
 import { Router, type Request, type Response } from "express";
 import { z } from "zod";
-import { Prisma, type ProfileVisibility, type Connection } from "@prisma/client";
+import { Prisma, type ProfileVisibility, type Connection, type SphereRole } from "@prisma/client";
 import { prisma } from "../lib/prisma.js";
 import { env } from "../config/env.js";
 import { decoyHash, hashPassword, verifyPassword } from "../lib/password.js";
@@ -431,6 +431,12 @@ usersRouter.post("/auth/change-email/", requireAuth, credentialMutationRateLimit
 
 const deleteAccountSchema = z.object({ confirmation_text: z.string() });
 
+const SPHERE_ROLE_PRIORITY: Record<SphereRole, number> = {
+  ADMIN: 0,
+  MODERATOR: 1,
+  MEMBER: 2,
+};
+
 usersRouter.delete("/auth/delete-account/", requireAuth, credentialMutationRateLimit, async (req, res) => {
   const input = deleteAccountSchema.parse(req.body ?? {});
   if (input.confirmation_text.trim().toUpperCase() !== "SUPPRIMER") {
@@ -458,7 +464,40 @@ usersRouter.delete("/auth/delete-account/", requireAuth, credentialMutationRateL
   }
   await markUserTokensRevokedBefore(me.id);
 
-  await prisma.user.delete({ where: { id: me.id } });
+  await prisma.$transaction(async (tx) => {
+    // Transfer community spheres to the highest-ranking active member before user delete cascades solo spheres.
+    const ownedSpheres = await tx.sphere.findMany({
+      where: { createdById: me.id },
+      select: { id: true },
+    });
+
+    for (const sphere of ownedSpheres) {
+      const candidates = await tx.sphereMember.findMany({
+        where: { sphereId: sphere.id, userId: { not: me.id }, status: "ACTIVE" },
+        select: { id: true, userId: true, role: true },
+        orderBy: { joinedAt: "asc" },
+      });
+
+      if (candidates.length === 0) continue;
+
+      candidates.sort((a, b) => SPHERE_ROLE_PRIORITY[a.role] - SPHERE_ROLE_PRIORITY[b.role]);
+      const successor = candidates[0];
+
+      await tx.sphere.update({
+        where: { id: sphere.id },
+        data: { createdById: successor.userId },
+      });
+
+      if (successor.role !== "ADMIN") {
+        await tx.sphereMember.update({
+          where: { id: successor.id },
+          data: { role: "ADMIN" },
+        });
+      }
+    }
+
+    await tx.user.delete({ where: { id: me.id } });
+  });
 
   if (existing?.supabaseUid && env.supabase.url && env.supabase.serviceRoleKey) {
     try {

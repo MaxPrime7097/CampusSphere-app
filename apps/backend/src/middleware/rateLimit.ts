@@ -40,6 +40,8 @@ export const RATE_LIMITS = {
   loginPerIp: { limit: 100, windowSeconds: HOUR },
   /** Account creation and password-reset mail, per address. */
   registration: { limit: 30, windowSeconds: HOUR },
+  /** Per-user cap protecting against client retry loops and scraping. */
+  authenticated: { limit: 600, windowSeconds: 5 * 60 },
 } as const;
 
 /**
@@ -105,6 +107,19 @@ export const anonymousRateLimit = rateLimit({
   ...RATE_LIMITS.anonymous,
   skip: (req) =>
     Boolean(req.user) ||
+    req.path === "/health/" ||
+    req.path === "/health" ||
+    req.path === "/health/ready/" ||
+    req.path === "/health/ready",
+});
+
+/** Global per-user safety limiter on authenticated API routes. */
+export const authenticatedRateLimit = rateLimit({
+  scope: "auth-api",
+  ...RATE_LIMITS.authenticated,
+  key: (req) => String(req.user!.id),
+  skip: (req) =>
+    !req.user ||
     req.path === "/health/" ||
     req.path === "/health" ||
     req.path === "/health/ready/" ||

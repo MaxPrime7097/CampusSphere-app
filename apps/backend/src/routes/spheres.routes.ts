@@ -24,6 +24,7 @@ import { currentUser, requireAuth } from "../middleware/auth.js";
 import { singleUpload } from "../middleware/upload.js";
 import { keyFromUrl, storage } from "../services/storage.js";
 import { httpCache, autoInvalidate } from "../lib/cache.js";
+import { logger } from "../lib/logger.js";
 
 export const spheresRouter: Router = Router();
 spheresRouter.use(requireAuth);
@@ -644,6 +645,16 @@ spheresRouter.delete("/:id/files/:fileId/", async (req, res) => {
   if (file.uploadedById !== me.id && !isMod) throw forbidden("Permission denied.");
 
   await prisma.sphereFile.delete({ where: { id: file.id } });
+  const key = file.storageKey || keyFromUrl(file.fileUrl);
+  if (key) {
+    await storage.delete(key).catch((err) => {
+      logger.warn("sphere_file_storage_delete_failed", {
+        fileId: file.id,
+        key,
+        err: err instanceof Error ? err.message : String(err),
+      });
+    });
+  }
   ok(res, null, "File deleted.");
 });
 

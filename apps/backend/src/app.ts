@@ -11,9 +11,10 @@ import { env } from "./config/env.js";
 import { apiRouter } from "./routes/index.js";
 import { attachUser } from "./middleware/auth.js";
 import { appendSlash, noStore } from "./middleware/trailingSlash.js";
-import { anonymousRateLimit } from "./middleware/rateLimit.js";
+import { anonymousRateLimit, authenticatedRateLimit } from "./middleware/rateLimit.js";
 import { errorHandler, notFoundHandler } from "./middleware/errorHandler.js";
 import { LOCAL_UPLOAD_ROOT } from "./services/storage.js";
+import { requestLogger } from "./lib/logger.js";
 
 export function createApp(): Express {
   const app = express();
@@ -23,6 +24,7 @@ export function createApp(): Express {
   app.set("trust proxy", 1);
   app.disable("x-powered-by");
   app.set("etag", "weak");
+  app.use(requestLogger);
 
   app.use((_req, res, next) => {
     res.setHeader("X-Content-Type-Options", "nosniff");
@@ -53,7 +55,7 @@ export function createApp(): Express {
         callback(null, false);
       },
       credentials: true,
-      exposedHeaders: ["Content-Disposition", "Content-Length", "Content-Range", "Accept-Ranges", "ETag"],
+      exposedHeaders: ["Content-Disposition", "Content-Length", "Content-Range", "Accept-Ranges", "ETag", "X-Request-Id"],
     }),
   );
 
@@ -80,9 +82,9 @@ export function createApp(): Express {
   app.use(noStore);
   app.use(attachUser);
 
-  // After attachUser: the anonymous limit exempts authenticated callers, matching
-  // DRF's AnonRateThrottle, so it has to know whether a token was presented.
-  app.use("/api", anonymousRateLimit, apiRouter);
+  // After attachUser: the anonymous limit exempts authenticated callers, while
+  // authenticatedRateLimit caps per-user bursts across authenticated endpoints.
+  app.use("/api", anonymousRateLimit, authenticatedRateLimit, apiRouter);
 
   // WebSocket endpoints fallback: if a reverse proxy (like Cloudflare) or client
   // forwards a WebSocket request as plain HTTP without upgrading, inform the client

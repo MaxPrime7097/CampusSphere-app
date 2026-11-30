@@ -371,6 +371,7 @@ model User {
 
   @@index([university])
   @@index([faculty])
+  @@index([role, isActive])
   @@map("users")
 }
 
@@ -531,6 +532,7 @@ model SphereFile {
   studySessions StudySession[]
 
   @@index([sphereId])
+  @@index([sphereId, createdAt])
   @@map("sphere_files")
 }
 
@@ -749,6 +751,7 @@ model Resource {
 
   @@index([visibility, createdAt])
   @@index([authorId])
+  @@index([folderId])
   @@map("resources")
 }
 
@@ -762,6 +765,7 @@ model ResourceSave {
   user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([resourceId, userId])
+  @@index([userId, savedAt])
   @@map("resource_saves")
 }
 

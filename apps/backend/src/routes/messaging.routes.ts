@@ -113,18 +113,47 @@ async function lastMessageOf(conversationId: number): Promise<SerializableMessag
   });
 }
 
-/** Hydrate a page of conversations with per-viewer unread counts and last messages. */
+/** Hydrate a page of conversations with per-viewer unread counts and last messages in 3 queries. */
 async function serializeMany(conversations: Awaited<ReturnType<typeof prisma.conversation.findMany>>, viewerId: number) {
-  return Promise.all(
-    (conversations as never[]).map(async (c: never) => {
-      const conversation = c as unknown as Parameters<typeof serializeConversation>[0];
-      const [unreadCount, lastMessage] = await Promise.all([
-        unreadCountFor(conversation.id, viewerId),
-        lastMessageOf(conversation.id),
-      ]);
-      return serializeConversation(conversation, { viewerId, unreadCount, lastMessage });
-    }),
-  );
+  if (conversations.length === 0) return [];
+
+  const convIds = conversations.map((c) => c.id);
+  const [latestRows, unreadRows] = await Promise.all([
+    prisma.$queryRaw<Array<{ id: number }>>(
+      Prisma.sql`SELECT DISTINCT ON (conversation_id) id FROM messages WHERE conversation_id IN (${Prisma.join(convIds)}) ORDER BY conversation_id, created_at DESC, id DESC`,
+    ),
+    prisma.$queryRaw<Array<{ conversation_id: number; unread_count: bigint }>>(
+      Prisma.sql`SELECT m.conversation_id, COUNT(*)::bigint AS unread_count FROM messages m LEFT JOIN conversation_read_receipts r ON r.conversation_id = m.conversation_id AND r.user_id = ${viewerId} WHERE m.conversation_id IN (${Prisma.join(convIds)}) AND m.author_id <> ${viewerId} AND (r.last_read_at IS NULL OR m.created_at > r.last_read_at) GROUP BY m.conversation_id`,
+    ),
+  ]);
+
+  const latestIds = latestRows.map((row) => row.id);
+  const latestMessages =
+    latestIds.length > 0
+      ? await prisma.message.findMany({
+          where: { id: { in: latestIds } },
+          include: messageInclude,
+        })
+      : [];
+
+  const lastMessageByConv = new Map<number, SerializableMessage>();
+  for (const msg of latestMessages) {
+    lastMessageByConv.set(msg.conversationId, msg);
+  }
+
+  const unreadByConv = new Map<number, number>();
+  for (const row of unreadRows) {
+    unreadByConv.set(row.conversation_id, Number(row.unread_count));
+  }
+
+  return conversations.map((c) => {
+    const conversation = c as unknown as Parameters<typeof serializeConversation>[0];
+    return serializeConversation(conversation, {
+      viewerId,
+      unreadCount: unreadByConv.get(conversation.id) ?? 0,
+      lastMessage: lastMessageByConv.get(conversation.id) ?? null,
+    });
+  });
 }
 
 // ── Listings ────────────────────────────────────────────────────────────────
@@ -374,13 +403,36 @@ messagingRouter.get("/:id/messages/", async (req, res) => {
   );
 });
 
+const optionalPositiveInt = z.preprocess(
+  (v) => (v === undefined || v === null || v === "" ? undefined : Number(v)),
+  z.number().int().positive().optional(),
+);
+const optionalDuration = z.preprocess(
+  (v) => (v === undefined || v === null || v === "" ? undefined : Number(v)),
+  z.number().finite().min(0).max(86_400).optional(),
+);
+const optionalFileSize = z.preprocess(
+  (v) => (v === undefined || v === null || v === "" ? undefined : Number(v)),
+  z.number().int().min(0).max(500 * 1024 * 1024).optional(),
+);
+const createMessageSchema = z.object({
+  content: z.string().max(10_000).optional().default(""),
+  reply_to_id: optionalPositiveInt,
+  duration: optionalDuration,
+  media_url: z.string().max(2048).optional(),
+  media_type: z.string().max(120).optional(),
+  file_name: z.string().max(255).optional(),
+  file_size: optionalFileSize,
+  type: z.string().max(20).optional(),
+});
+
 messagingRouter.post("/:id/messages/", singleUpload("file", "other"), async (req, res) => {
   const { conversation, me } = await loadConversation(req);
-  const body = req.body ?? {};
+  const input = createMessageSchema.parse(req.body ?? {});
 
-  let content = typeof body.content === "string" ? body.content.trim() : "";
-  const replyToId = body.reply_to_id ? Number(body.reply_to_id) : undefined;
-  const duration = body.duration ? Number(body.duration) : undefined;
+  const content = input.content.trim();
+  const replyToId = input.reply_to_id;
+  const duration = input.duration;
 
   let mediaUrl: string | null = null;
   let mediaType: string | null = null;
@@ -416,17 +468,17 @@ messagingRouter.post("/:id/messages/", singleUpload("file", "other"), async (req
     } else {
       type = "FILE";
     }
-  } else if (body.media_url) {
-    const rawMediaUrl = String(body.media_url).trim();
+  } else if (input.media_url?.trim()) {
+    const rawMediaUrl = input.media_url.trim();
     if (!isSafeMediaUrl(rawMediaUrl)) {
       throw badRequest("Invalid media URL.");
     }
     mediaUrl = rawMediaUrl;
-    mediaType = body.media_type ? String(body.media_type) : null;
-    fileName = body.file_name ? String(body.file_name) : null;
-    fileSize = body.file_size ? Number(body.file_size) : null;
-    if (body.type && ["IMAGE", "AUDIO", "FILE"].includes(String(body.type).toUpperCase())) {
-      type = String(body.type).toUpperCase() as typeof type;
+    mediaType = input.media_type ?? null;
+    fileName = input.file_name ?? null;
+    fileSize = input.file_size ?? null;
+    if (input.type && ["IMAGE", "AUDIO", "FILE"].includes(input.type.toUpperCase())) {
+      type = input.type.toUpperCase() as typeof type;
     }
   }
 
@@ -534,7 +586,7 @@ messagingRouter.patch("/:id/messages/:messageId/", async (req, res) => {
     throw badRequest("Les messages vocaux ne peuvent pas être modifiés.");
   }
 
-  const { content } = z.object({ content: z.string().min(1) }).parse(req.body ?? {});
+  const { content } = z.object({ content: z.string().trim().min(1).max(10_000) }).parse(req.body ?? {});
   const updated = await prisma.message.update({
     where: { id: message.id },
     data: { content, isEdited: true, updatedAt: new Date() },

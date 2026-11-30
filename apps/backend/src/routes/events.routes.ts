@@ -7,7 +7,7 @@ import { parseSlugId } from "../lib/hashids.js";
  */
 
 import crypto from "node:crypto";
-import { Router, type Request } from "express";
+import { Router, type Request, type Response } from "express";
 import { z } from "zod";
 import {
   EventCategory,
@@ -522,7 +522,7 @@ eventsRouter.post("/", requireAuth, async (req, res) => {
  * PUT/PATCH /api/events/:id
  * Update an existing event (organizer or staff only).
  */
-eventsRouter.put("/:id", requireAuth, async (req, res) => {
+const updateEventHandler = async (req: Request, res: Response) => {
   const id = idParam(req);
   const user = req.user!;
 
@@ -632,7 +632,10 @@ eventsRouter.put("/:id", requireAuth, async (req, res) => {
       userAttendee: isExternal ? null : viewerAttendance,
     })
   );
-});
+};
+
+eventsRouter.put("/:id", requireAuth, updateEventHandler);
+eventsRouter.patch("/:id", requireAuth, updateEventHandler);
 
 /**
  * DELETE /api/events/:id
@@ -776,6 +779,16 @@ eventsRouter.get("/:id/attendees", async (req, res) => {
   list(res, payload);
 });
 
+const CheckInSchema = z
+  .object({
+    ticketCode: z.string().trim().min(1).max(128).optional(),
+    userId: z.coerce.number().int().positive().optional(),
+    attendeeId: z.coerce.number().int().positive().optional(),
+  })
+  .refine((d) => Boolean(d.ticketCode || d.userId || d.attendeeId), {
+    message: "Code de billet ou identifiant de participant requis.",
+  });
+
 /**
  * POST /api/events/:id/check-in
  * Validate attendee ticket & mark as ATTENDED (organizer or staff only).
@@ -798,23 +811,19 @@ eventsRouter.post("/:id/check-in", requireAuth, async (req, res) => {
     throw forbidden("Seul l'organisateur de l'événement ou le staff peut valider les entrées.");
   }
 
-  const { ticketCode, userId, attendeeId } = req.body as {
-    ticketCode?: string;
-    userId?: number;
-    attendeeId?: number;
-  };
-
-  if (!ticketCode && !userId && !attendeeId) {
-    throw badRequest("Code de billet ou identifiant de participant requis.");
+  const parsedCheckIn = CheckInSchema.safeParse(req.body ?? {});
+  if (!parsedCheckIn.success) {
+    throw badRequest(parsedCheckIn.error.errors.map((e) => e.message).join(", "));
   }
+  const { ticketCode, userId, attendeeId } = parsedCheckIn.data;
 
   const attendee = await prisma.eventAttendee.findFirst({
     where: {
       eventId: id,
       OR: [
-        ...(ticketCode ? [{ ticketCode: ticketCode.trim() }] : []),
-        ...(userId ? [{ userId: Number(userId) }] : []),
-        ...(attendeeId ? [{ id: Number(attendeeId) }] : []),
+        ...(ticketCode ? [{ ticketCode }] : []),
+        ...(userId ? [{ userId }] : []),
+        ...(attendeeId ? [{ id: attendeeId }] : []),
       ],
     },
     include: {

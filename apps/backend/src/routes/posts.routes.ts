@@ -339,7 +339,7 @@ postsRouter.get("/comments/:commentId/", requireAuth, async (req, res) => {
   ok(res, serializeComment(comment, { viewerId: me.id }));
 });
 
-const commentUpdateSchema = z.object({ content: z.string().min(1) });
+const commentUpdateSchema = z.object({ content: z.string().trim().min(1).max(5000) });
 
 async function updateComment(req: Request, res: import("express").Response) {
   const me = currentUser(req);
@@ -688,7 +688,7 @@ postsRouter.get("/:id/comments/", requireAuth, async (req, res) => {
 });
 
 const commentCreateSchema = z.object({
-  content: z.string().min(1),
+  content: z.string().trim().min(1).max(5000),
   parent: z.number().int().positive().nullable().optional(),
 });
 

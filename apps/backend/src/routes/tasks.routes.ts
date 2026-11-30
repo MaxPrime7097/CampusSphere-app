@@ -348,6 +348,9 @@ const moveSchema = z.object({ kanban_status: z.enum(KANBAN) });
 
 tasksRouter.patch("/:id/move/", async (req, res) => {
   const { task, membership, me } = await loadTask(req);
+  if (task.assignedToId !== me.id && task.createdById !== me.id && !isModerator(membership)) {
+    throw forbidden("Only the task assignee, creator, or a sphere moderator can move this task.");
+  }
   const { kanban_status } = moveSchema.parse(req.body ?? {});
 
   const next = kanban_status.toUpperCase() as KanbanStatus;
