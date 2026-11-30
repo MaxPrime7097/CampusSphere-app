@@ -3,31 +3,7 @@ import { useLocation, useParams } from "react-router-dom";
 import { Spinner as Loader2 } from "@phosphor-icons/react";
 import { SPHERA_ORIGINS, isLocalHostname } from "@cs/sso";
 import { createSsoCode, getAccessToken } from "@/services/api";
-
-function isSafeRelativePath(path: string | null): path is string {
-  return Boolean(path && path.startsWith("/") && !path.startsWith("//") && !path.startsWith("/\\"));
-}
-
-function resolveSpheraTargetPath(pathname: string, search: string, sessionId?: string): string {
-  if (pathname.startsWith("/study-sessions/") && sessionId) {
-    return `/sessions/${encodeURIComponent(sessionId)}`;
-  }
-
-  if (pathname === "/sphera/sso" || pathname === "/sphera" || pathname === "/study-sessions") {
-    const nextParam = new URLSearchParams(search).get("next");
-    return isSafeRelativePath(nextParam) ? nextParam : "/app";
-  }
-
-  if (pathname.startsWith("/sphera/")) {
-    const subpath = pathname.slice("/sphera".length);
-    if (!subpath || subpath === "/" || subpath === "/sso" || !isSafeRelativePath(subpath)) {
-      return "/app";
-    }
-    return `${subpath}${search}`;
-  }
-
-  return "/app";
-}
+import { resolveSpheraTargetPath } from "./spheraRedirectPath";
 
 export function SpheraSSORedirect() {
   const location = useLocation();
