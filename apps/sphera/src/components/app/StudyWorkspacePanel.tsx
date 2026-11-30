@@ -4,7 +4,7 @@ import { SpheraSettingsModal } from '../settings/SpheraSettingsModal'
 import { ChapterFicheView } from './ChapterFicheView'
 import { FicheView, QuizView, FlashcardsView, MindmapView, AudioSummaryView, AnnaleView } from './ResultViews'
 import { AiMessageItem } from './AiMessageItem'
-import { COMMANDS, type Command } from './CommandMenu'
+import { COMMANDS, type Command } from './commandMenuData'
 import { isTextEnglish } from '../../utils/detectLanguage'
 import {
   createArtefact,

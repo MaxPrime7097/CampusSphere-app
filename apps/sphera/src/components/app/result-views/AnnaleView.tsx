@@ -5,7 +5,7 @@ import { Question as HelpCircle, Medal as Award, MagnifyingGlass as Search, Care
 import DownloadPDFButton from '../../shared/DownloadPDFButton'
 import { useDownloadPDF } from '../../../hooks/useDownloadPDF'
 import type { WorkspaceSlots } from '../workspaceSlots'
-import { useInlineSpheraAsk } from '../InlineSpheraExplanation'
+import { useInlineSpheraAsk } from '../useInlineSpheraAsk'
 import { formatText } from './formatText'
 import { QuestionCard } from './AnnaleAnswers'
 
@@ -39,7 +39,17 @@ export function AnnaleView({
       ? 'complete'
       : (content?.mode === 'rapide' || rawAnnale?.mode === 'rapide' ? 'rapide' : 'complete');
   const isRawArray = Array.isArray(content);
-  const rawSections: any[] = !isRawArray && (Array.isArray(content?.sections) ? content.sections : (Array.isArray(content?.parties) ? content.parties : []));
+  const rawSections: any[] = useMemo(
+    () =>
+      !isRawArray
+        ? Array.isArray(content?.sections)
+          ? content.sections
+          : Array.isArray(content?.parties)
+          ? content.parties
+          : []
+        : [],
+    [isRawArray, content?.sections, content?.parties],
+  );
   const hasSections = Array.isArray(rawSections) && rawSections.length > 0;
   const hasLegacy = !isRawArray && Array.isArray(content?.corrections) && content.corrections.length > 0;
   const hasQuestions = !isRawArray && Array.isArray(content?.questions) && content.questions.length > 0;

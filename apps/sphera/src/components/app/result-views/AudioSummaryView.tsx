@@ -109,7 +109,10 @@ export function AudioSummaryView({
 }) {
   const { t } = useTranslation('study');
   const audioData = content?.audio || content || {};
-  const dialogue: Array<{ speaker: string; text: string }> = Array.isArray(audioData?.dialogue) ? audioData.dialogue : [];
+  const dialogue = useMemo<Array<{ speaker: string; text: string }>>(
+    () => (Array.isArray(audioData?.dialogue) ? audioData.dialogue : []),
+    [audioData?.dialogue],
+  );
   const audioUrl: string | undefined = audioData?.audioUrl;
 
   const podcast = usePodcastPlayer();

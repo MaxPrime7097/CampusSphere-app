@@ -25,4 +25,11 @@ export default tseslint.config(
       'no-empty': ['error', { allowEmptyCatch: true }],
     },
   },
+  // React Context modules intentionally co-locate the Provider component and consumer hook.
+  {
+    files: ['src/contexts/**/*Context.tsx'],
+    rules: {
+      'react-refresh/only-export-components': 'off',
+    },
+  },
 )

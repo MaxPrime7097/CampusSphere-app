@@ -34,14 +34,14 @@ import {
 import { AiMessageItem } from '../components/app/AiMessageItem'
 import { DeleteConfirmModal } from '../components/app/DeleteConfirmModal'
 import { LearningMemoryPopover } from '../components/app/LearningMemoryPopover'
+import { ChatComposer } from '../components/app/ChatComposer'
 import {
-  ChatComposer,
   compressImageIfNeeded,
   MAX_ATTACHMENT_BYTES,
   MAX_CHAT_ATTACHMENTS,
   type ChatContextSelection,
   type PendingChatAttachment,
-} from '../components/app/ChatComposer'
+} from '../components/app/chatComposerHelpers'
 import { encodeHashId, parseSlugId } from '../lib/hashids'
 import { invalidateSpheraSessions } from '../hooks/useSpheraQueries'
 
@@ -205,6 +205,18 @@ export default function ChatPage() {
     }
   }, [isLoadingMessages, messages.length])
 
+  const startNewChatRef = useRef<
+    ((
+      questionText: string,
+      attachmentsToSend?: ChatAttachment[],
+      overrides?: {
+        mode?: ChatMode
+        context?: ChatContextSelection
+        webSearch?: boolean
+      },
+    ) => Promise<void>) | null
+  >(null)
+
   // ─── 2. Handle initial launch from Dashboard unified composer ─
   useEffect(() => {
     const state = (location.state as {
@@ -222,13 +234,13 @@ export default function ChatPage() {
       if (state?.initialContext !== undefined) setAttachedContext(state.initialContext)
       if (typeof state?.initialWebSearch === 'boolean') setWebSearchEnabled(state.initialWebSearch)
       navigate(location.pathname, { replace: true, state: {} })
-      handleStartNewChatWithQuestion(initialQ, initialAtts, {
+      void startNewChatRef.current?.(initialQ, initialAtts, {
         mode: state?.initialMode,
         context: state?.initialContext,
         webSearch: state?.initialWebSearch,
       })
     }
-  }, [location.state])
+  }, [location.pathname, location.state, navigate])
 
   // ─── 3. Load Active Thread Details ───────────────────────────
   useEffect(() => {
@@ -489,6 +501,7 @@ export default function ChatPage() {
       setIsSending(false)
     }
   }
+  startNewChatRef.current = handleStartNewChatWithQuestion
 
   const handleSendMessageWithText = async (text: string, attachmentsToSend: ChatAttachment[] = []) => {
     const trimmed = text.trim()
