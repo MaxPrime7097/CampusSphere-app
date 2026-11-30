@@ -40,7 +40,10 @@ export const ActivityStreakGrid: React.FC<ActivityStreakGridProps> = ({ stats, i
     for (let i = totalDays - 1; i >= 0; i--) {
       const d = new Date(today)
       d.setDate(d.getDate() - i)
-      const dateStr = d.toISOString().slice(0, 10)
+      const yyyy = d.getFullYear()
+      const mm = String(d.getMonth() + 1).padStart(2, '0')
+      const dd = String(d.getDate()).padStart(2, '0')
+      const dateStr = `${yyyy}-${mm}-${dd}`
       const count = stats?.activity_grid?.[dateStr] || 0
       days.push({ dateStr, date: d, count })
     }

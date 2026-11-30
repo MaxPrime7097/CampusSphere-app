@@ -2573,7 +2573,9 @@ export function MindmapView({
   const centralNode = mapData?.noeud_central || mapData?.titre || "Concept Central";
   const branches: any[] = Array.isArray(mapData?.branches) ? mapData.branches : [];
 
-  const [viewMode, setViewMode] = useState<'canvas' | 'tree'>('canvas');
+  const [viewMode, setViewMode] = useState<'canvas' | 'tree'>(() =>
+    typeof window !== 'undefined' && window.innerWidth < 768 ? 'tree' : 'canvas'
+  );
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [collapsedBranches, setCollapsedBranches] = useState<Record<number, boolean>>({});
   const [testMode, setTestMode] = useState(false);
@@ -2647,9 +2649,9 @@ export function MindmapView({
     }
   }, [sessionId, sessionType]);
 
-  const toggleBranch = (idx: number) => {
+  const toggleBranch = useCallback((idx: number) => {
     setCollapsedBranches(prev => ({ ...prev, [idx]: !prev[idx] }));
-  };
+  }, []);
 
   const expandAll = () => {
     setTestMode(false);
@@ -3389,7 +3391,7 @@ export function MindmapView({
         </div>
       ) : viewMode === 'canvas' ? (
         /* Real Interactive Radial ReactFlow Mind Map Canvas with Clickable Concept Inspector */
-        <div className={`relative w-full rounded-2xl border border-sphera-border bg-[#070b14] overflow-hidden shadow-2xl ${isFullscreen ? 'flex-1 h-full' : workspaceSlots?.headerSlot ? 'flex-1 min-h-[480px]' : 'h-[620px]'}`}>
+        <div className={`relative w-full rounded-2xl border border-sphera-border bg-[#070b14] overflow-hidden shadow-2xl ${isFullscreen ? 'flex-1 h-full' : workspaceSlots?.headerSlot ? 'flex-1 min-h-[380px] sm:min-h-[480px]' : 'h-[420px] sm:h-[540px] lg:h-[620px]'}`}>
           <ReactFlow
             nodes={nodes}
             edges={edges}

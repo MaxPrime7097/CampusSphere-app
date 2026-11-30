@@ -45,6 +45,7 @@ export default {
         sphera: {
           green: "rgb(var(--sphera-green) / <alpha-value>)",
           "green-dim": "rgb(var(--sphera-green-dim) / <alpha-value>)",
+          "green-hover": "rgb(var(--sphera-green-dim) / <alpha-value>)",
           bg: "rgb(var(--sphera-bg) / <alpha-value>)",
           surface: "rgb(var(--sphera-surface) / <alpha-value>)",
           "surface-2": "rgb(var(--sphera-surface-2) / <alpha-value>)",

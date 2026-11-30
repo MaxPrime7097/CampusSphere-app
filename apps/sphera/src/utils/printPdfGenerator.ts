@@ -1131,23 +1131,36 @@ export function printHtmlDocument(htmlContent: string, documentTitle: string): P
 
     // Attendre le chargement des polices et KaTeX
     const triggerPrint = () => {
-      try {
-        iframe.contentWindow?.focus()
-        // Titre de l'onglet/fichier pour la boîte de dialogue d'enregistrement PDF
-        const originalTitle = document.title
-        document.title = documentTitle
-        iframe.contentWindow?.print()
-        setTimeout(() => {
-          document.title = originalTitle
-          document.body.removeChild(iframe)
-          resolve()
-        }, 1000)
-      } catch (err) {
-        console.error('[PDF Print Engine Error]', err)
+      const originalTitle = document.title
+      let cleaned = false
+      let safetyTimer: ReturnType<typeof setTimeout> | undefined
+
+      const cleanup = () => {
+        if (cleaned) return
+        cleaned = true
+        if (safetyTimer !== undefined) clearTimeout(safetyTimer)
         try {
-          document.body.removeChild(iframe)
+          iframe.contentWindow?.removeEventListener('afterprint', cleanup)
+        } catch (_) {}
+        window.removeEventListener('afterprint', cleanup)
+        document.title = originalTitle
+        try {
+          iframe.parentNode?.removeChild(iframe)
         } catch (_) {}
         resolve()
+      }
+
+      try {
+        iframe.contentWindow?.addEventListener('afterprint', cleanup, { once: true })
+        window.addEventListener('afterprint', cleanup, { once: true })
+        iframe.contentWindow?.focus()
+        // Titre de l'onglet/fichier pour la boîte de dialogue d'enregistrement PDF
+        document.title = documentTitle
+        iframe.contentWindow?.print()
+        safetyTimer = setTimeout(cleanup, 1500)
+      } catch (err) {
+        console.error('[PDF Print Engine Error]', err)
+        cleanup()
       }
     }
 

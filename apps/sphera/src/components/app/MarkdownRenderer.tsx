@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useMemo, useState } from 'react'
 import { Check, Copy } from "@phosphor-icons/react";
 import katex from 'katex'
 import { sanitizeHref } from '../../utils/urlSafety'
@@ -12,17 +12,33 @@ function escapeHtml(str: string): string {
     .replace(/'/g, '&#039;')
 }
 
+const MAX_KATEX_CACHE = 500
+const katexCache = new Map<string, string>()
+
 function renderKatexHtml(expr: string, displayMode: boolean): string {
+  const trimmed = expr.trim()
+  const cacheKey = `${displayMode ? 'D' : 'I'}:${trimmed}`
+  const cached = katexCache.get(cacheKey)
+  if (cached !== undefined) return cached
+
+  let html: string
   try {
-    return katex.renderToString(expr.trim(), {
+    html = katex.renderToString(trimmed, {
       displayMode,
       throwOnError: false,
       strict: false,
       trust: false,
     })
   } catch {
-    return escapeHtml(expr)
+    html = escapeHtml(expr)
   }
+
+  if (katexCache.size >= MAX_KATEX_CACHE) {
+    const oldestKey = katexCache.keys().next().value
+    if (oldestKey !== undefined) katexCache.delete(oldestKey)
+  }
+  katexCache.set(cacheKey, html)
+  return html
 }
 
 interface MarkdownRendererProps {
@@ -45,11 +61,15 @@ function isTableSeparator(line: string): boolean {
   return cells.every(c => /^:?-{2,}:?$/.test(c.trim()))
 }
 
-export function MarkdownRenderer({ content, className = '' }: MarkdownRendererProps) {
-  if (!content) return null
+export const MarkdownRenderer = React.memo(function MarkdownRenderer({
+  content,
+  className = '',
+}: MarkdownRendererProps) {
+  const renderedElements = useMemo(() => {
+    if (!content) return null
 
-  const lines = content.split('\n')
-  const elements: React.ReactNode[] = []
+    const lines = content.split('\n')
+    const elements: React.ReactNode[] = []
 
   let inCodeBlock = false
   let codeBlockLang = ''
@@ -362,8 +382,13 @@ export function MarkdownRenderer({ content, className = '' }: MarkdownRendererPr
     )
   }
 
-  return <div className={`space-y-1 leading-relaxed ${className}`}>{elements}</div>
-}
+    return elements
+  }, [content])
+
+  if (!renderedElements) return null
+
+  return <div className={`space-y-1 leading-relaxed ${className}`}>{renderedElements}</div>
+})
 
 function CodeBlockItem({ code, lang }: { code: string; lang: string }) {
   const [copied, setCopied] = useState(false)
