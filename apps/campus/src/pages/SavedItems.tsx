@@ -38,6 +38,7 @@ interface SavedPostItemProps {
 }
 
 function SavedPostItem({ post, onUnsave, onClick }: SavedPostItemProps) {
+  const { t } = useTranslation("navigation");
   const thumbnail = post.files?.find((f: any) => {
     const type = (f.type || "").toLowerCase();
     const ext = (f.name?.split(".").pop() || "").toLowerCase();
@@ -67,7 +68,7 @@ function SavedPostItem({ post, onUnsave, onClick }: SavedPostItemProps) {
             )}
             <span className="text-xs text-muted-foreground/50">·</span>
             <span className="text-xs text-muted-foreground shrink-0">
-              {post.createdAt ? formatRelativeTime(post.createdAt) : "Récemment"}
+              {post.createdAt ? formatRelativeTime(post.createdAt) : t("savedItems.recently")}
             </span>
             {post.category && post.category.toLowerCase() !== "général" && post.category.toLowerCase() !== "general" && (
               <span className="text-[10px] font-medium text-muted-foreground bg-muted/60 px-1.5 py-0.5 rounded shrink-0">
@@ -109,7 +110,7 @@ function SavedPostItem({ post, onUnsave, onClick }: SavedPostItemProps) {
           size="icon"
           className="h-8 w-8 text-muted-foreground hover:text-destructive shrink-0"
           onClick={onUnsave}
-          title="Retirer des enregistrements"
+          title={t("savedItems.unsave")}
         >
           <BookmarkSimple className="h-4 w-4 text-primary" weight="fill" />
         </Button>
@@ -118,11 +119,15 @@ function SavedPostItem({ post, onUnsave, onClick }: SavedPostItemProps) {
   );
 }
 
-function mapSavedPosts(data: any): any[] {
+function mapSavedPosts(
+  data: any,
+  fallbackUser = "Utilisateur",
+  fallbackCategory = "Général"
+): any[] {
   return (data || []).map((post: any) => ({
     id: String(post.id),
     author: {
-      name: post.author?.name || "Utilisateur",
+      name: post.author?.name || fallbackUser,
       avatar: post.author?.avatar || "/placeholder-avatar.jpg",
       username: post.author?.username || "user",
     },
@@ -130,7 +135,7 @@ function mapSavedPosts(data: any): any[] {
     createdAt: post.createdAt || post.created_at || null,
     likes: Number(post.likesCount ?? post.likes_count ?? 0),
     comments: Number(post.commentsCount ?? post.comments_count ?? 0),
-    category: post.category || "Général",
+    category: post.category || fallbackCategory,
     impactScore: Number(post.impactScore ?? post.impact_score ?? 0),
     isLiked: Boolean(post.isLiked ?? post.is_liked),
     isSaved: true,
@@ -141,14 +146,14 @@ function mapSavedPosts(data: any): any[] {
   }));
 }
 
-function mapSavedResources(data: any): any[] {
+function mapSavedResources(data: any, unknownAuthor = "Unknown"): any[] {
   return (data || []).map((r: any) => ({
     id: String(r.id),
     title: r.title,
     description: r.description || '',
     subject: normalizeSubject(r.subject),
     type: normalizeResourceType(r.type),
-    authorName: r.author?.name || r.author_info?.name || r.author_name || 'Unknown',
+    authorName: r.author?.name || r.author_info?.name || r.author_name || unknownAuthor,
     fileUrl: r.fileUrl || r.file_url || r.file || '',
     fileSize: r.fileSize || r.file_size || '0 MB',
     tags: r.tags || [],
@@ -160,13 +165,14 @@ function mapSavedResources(data: any): any[] {
 }
 
 function SavedLoadError({ onRetry }: { onRetry: () => void }) {
+  const { t } = useTranslation("navigation");
   return (
     <div className="flex flex-col items-center justify-center gap-3 rounded-2xl border border-destructive/20 bg-destructive/5 p-6 text-center">
       <p className="text-sm font-medium text-destructive">
-        Impossible de charger les éléments enregistrés.
+        {t("savedItems.loadError")}
       </p>
       <Button type="button" variant="outline" size="sm" onClick={onRetry}>
-        Réessayer
+        {t("savedItems.retry")}
       </Button>
     </div>
   );
@@ -177,11 +183,13 @@ export function SavedItems() {
   const queryClient = useQueryClient();
   const [savedPosts, setSavedPosts] = useState<any[]>(() => {
     const cached = queryClient.getQueryData<any[]>(["saved-posts"]);
-    return cached ? mapSavedPosts(cached) : [];
+    return cached
+      ? mapSavedPosts(cached, t("savedItems.fallbackUser"), t("savedItems.fallbackCategory"))
+      : [];
   });
   const [savedResources, setSavedResources] = useState<any[]>(() => {
     const cached = queryClient.getQueryData<any[]>(["saved-resources"]);
-    return cached ? mapSavedResources(cached) : [];
+    return cached ? mapSavedResources(cached, t("savedItems.unknownAuthor")) : [];
   });
   const downloadQueue = useDownloadQueue();
   const downloadingIds = useMemo(() => {
@@ -223,22 +231,24 @@ export function SavedItems() {
 
   useEffect(() => {
     if (savedPostsQuery.data) {
-      setSavedPosts(mapSavedPosts(savedPostsQuery.data));
+      setSavedPosts(
+        mapSavedPosts(savedPostsQuery.data, t("savedItems.fallbackUser"), t("savedItems.fallbackCategory"))
+      );
     }
-  }, [savedPostsQuery.data]);
+  }, [savedPostsQuery.data, t]);
 
   useEffect(() => {
     if (savedResourcesQuery.data) {
-      setSavedResources(mapSavedResources(savedResourcesQuery.data));
+      setSavedResources(mapSavedResources(savedResourcesQuery.data, t("savedItems.unknownAuthor")));
     }
-  }, [savedResourcesQuery.data]);
+  }, [savedResourcesQuery.data, t]);
 
   const handleDownload = (e: React.MouseEvent, resourceId: string) => {
     e.stopPropagation();
     const match = savedResources.find((r) => String(r.id) === String(resourceId));
     downloadQueue.enqueueResourceDownload({
       resourceId,
-      title: match?.title || `Ressource #${resourceId}`,
+      title: match?.title || t("savedItems.resourceFallback", { id: resourceId }),
       fileSize: match?.fileSize ?? match?.file_size ?? null,
     });
   };
@@ -253,7 +263,7 @@ export function SavedItems() {
       );
       toast({ title: t("savedItems.toasts.resourceRemoved"), duration: 2000 });
     } catch (err: any) {
-      toast({ title: t("status.error", { defaultValue: "Erreur" }), description: err?.message, variant: "destructive" });
+      toast({ title: t("savedItems.errorTitle"), description: err?.message, variant: "destructive" });
     }
   };
 
@@ -272,7 +282,7 @@ export function SavedItems() {
       });
     } catch (err: any) {
       toast({
-        title: t("status.error", { defaultValue: "Erreur" }),
+        title: t("savedItems.errorTitle"),
         description: err?.message || t("savedItems.toasts.removeFailed"),
         variant: "destructive",
       });

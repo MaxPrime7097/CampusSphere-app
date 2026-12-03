@@ -49,6 +49,15 @@
   "savedItems": {
     "title": "Saved items",
     "subtitle": "Quickly find your saved posts and academic resources",
+    "recently": "Recently",
+    "unsave": "Remove from saved items",
+    "fallbackUser": "User",
+    "fallbackCategory": "General",
+    "unknownAuthor": "Unknown",
+    "loadError": "Unable to load saved items.",
+    "retry": "Retry",
+    "resourceFallback": "Resource #{{id}}",
+    "errorTitle": "Error",
     "tabs": {
       "posts": "Posts",
       "resources": "Resources"

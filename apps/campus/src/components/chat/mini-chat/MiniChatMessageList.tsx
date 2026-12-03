@@ -1,4 +1,5 @@
 import React, { type RefObject } from "react";
+import { useTranslation } from "react-i18next";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -93,6 +94,13 @@ export function MiniChatMessageList({
   onOpenLightbox,
   onCopyText,
 }: MiniChatMessageListProps) {
+  const { t, i18n } = useTranslation("messages");
+  const dateLocale = i18n.language === "en" ? "en-US" : "fr-FR";
+  const dateSeparatorOpts = {
+    today: t("miniChat.today"),
+    yesterday: t("miniChat.yesterday"),
+    locale: dateLocale,
+  };
   return (
     <>
       {/* Slack Continuous Message Stream */}
@@ -107,7 +115,7 @@ export function MiniChatMessageList({
             <div className="absolute inset-0 flex flex-col items-center justify-center bg-background/80 z-20 gap-3">
               <Loader2 className="h-7 w-7 animate-spin text-primary" />
               <p className="text-xs font-medium text-muted-foreground">
-                Connexion au salon de la sphère...
+                {t("miniChat.connectingRoom")}
               </p>
             </div>
           )}
@@ -122,7 +130,7 @@ export function MiniChatMessageList({
                 onClick={() => (onRetry ? onRetry() : window.location.reload())}
                 className="mt-2 text-xs"
               >
-                Réessayer
+                {t("miniChat.retry")}
               </Button>
             </div>
           )}
@@ -133,10 +141,11 @@ export function MiniChatMessageList({
               <div className="h-12 w-12 rounded-2xl bg-primary/10 border border-primary/20 flex items-center justify-center text-primary mb-3">
                 <Hash className="h-6 w-6 font-bold" weight="bold" />
               </div>
-              <h4 className="font-bold text-sm text-foreground">Bienvenue dans #{sphereName}</h4>
+              <h4 className="font-bold text-sm text-foreground">
+                {t("miniChat.welcomeTitle", { name: sphereName })}
+              </h4>
               <p className="text-xs text-muted-foreground mt-1.5 leading-relaxed">
-                C'est le début du salon de travail de cette sphère. Échangez avec vos camarades, posez
-                vos questions et partagez des ressources !
+                {t("miniChat.welcomeDesc")}
               </p>
               <div className="flex flex-wrap items-center justify-center gap-1.5 mt-4">
                 {QUICK_REACTIONS.map((emoji) => (
@@ -188,7 +197,7 @@ export function MiniChatMessageList({
                           <div className="w-full border-t border-border/40" />
                         </div>
                         <div className="relative bg-background px-3 py-0.5 rounded-full border border-border/50 text-[11px] font-semibold text-muted-foreground shadow-2xs">
-                          {getDateSeparatorLabel(msg.timestamp)}
+                          {getDateSeparatorLabel(msg.timestamp, dateSeparatorOpts)}
                         </div>
                       </div>
                     )}
@@ -218,7 +227,7 @@ export function MiniChatMessageList({
                         <div className="w-full border-t border-border/40" />
                       </div>
                       <div className="relative bg-background px-3 py-0.5 rounded-full border border-border/50 text-[11px] font-semibold text-muted-foreground shadow-2xs">
-                        {getDateSeparatorLabel(msg.timestamp)}
+                        {getDateSeparatorLabel(msg.timestamp, dateSeparatorOpts)}
                       </div>
                     </div>
                   )}
@@ -250,7 +259,7 @@ export function MiniChatMessageList({
                             className="text-[10px] py-0 px-1.5 h-4 gap-1 border-amber-500/30 text-amber-600 dark:text-amber-400 bg-amber-500/10 font-medium"
                           >
                             <Crown className="h-2.5 w-2.5" weight="fill" />
-                            <span>Créateur</span>
+                            <span>{t("miniChat.roleCreator")}</span>
                           </Badge>
                         )}
                         {isTeacher && (
@@ -259,7 +268,7 @@ export function MiniChatMessageList({
                             className="text-[10px] py-0 px-1.5 h-4 gap-1 border-blue-500/30 text-blue-600 dark:text-blue-400 bg-blue-500/10 font-medium"
                           >
                             <GraduationCap className="h-2.5 w-2.5" weight="bold" />
-                            <span>Professeur</span>
+                            <span>{t("miniChat.roleTeacher")}</span>
                           </Badge>
                         )}
                         {isAdmin && !isCreator && (
@@ -268,14 +277,14 @@ export function MiniChatMessageList({
                             className="text-[10px] py-0 px-1.5 h-4 gap-1 border-purple-500/30 text-purple-600 dark:text-purple-400 bg-purple-500/10 font-medium"
                           >
                             <ShieldCheck className="h-2.5 w-2.5" weight="bold" />
-                            <span>Admin</span>
+                            <span>{t("miniChat.roleAdmin")}</span>
                           </Badge>
                         )}
 
                         <span
                           className="text-[11px] text-muted-foreground ml-1"
                           title={
-                            msg.timestamp ? new Date(msg.timestamp).toLocaleString("fr-FR") : undefined
+                            msg.timestamp ? new Date(msg.timestamp).toLocaleString(dateLocale) : undefined
                           }
                         >
                           {formatMessageTime(msg.timestamp)}
@@ -288,7 +297,9 @@ export function MiniChatMessageList({
                         )}
 
                         {msg.isEdited && (
-                          <span className="text-[10px] text-muted-foreground/75 italic">(modifié)</span>
+                          <span className="text-[10px] text-muted-foreground/75 italic">
+                            {t("miniChat.editedBadge")}
+                          </span>
                         )}
                       </div>
 
@@ -297,11 +308,11 @@ export function MiniChatMessageList({
                         <div className="flex items-center gap-1.5 text-xs text-muted-foreground mt-1 mb-1 border-l-2 border-primary/60 pl-2.5 py-0.5 bg-muted/30 rounded-r">
                           <ArrowBendUpLeft className="h-3 w-3 shrink-0 text-primary" />
                           <span className="font-semibold text-foreground">
-                            {msg.replyTo.author_info?.name || "Message"}
+                            {msg.replyTo.author_info?.name || t("miniChat.replyFallbackSender")}
                           </span>
                           :
                           <span className="truncate max-w-sm text-foreground/80">
-                            {msg.replyTo.content || "Pièce jointe"}
+                            {msg.replyTo.content || t("miniChat.replyFallbackAttachment")}
                           </span>
                         </div>
                       )}
@@ -309,7 +320,7 @@ export function MiniChatMessageList({
                       {/* Content Section */}
                       {msg.isDeleted ? (
                         <p className="text-xs italic text-muted-foreground flex items-center gap-1 mt-1">
-                          <Prohibit className="h-3.5 w-3.5" /> Ce message a été supprimé
+                          <Prohibit className="h-3.5 w-3.5" /> {t("miniChat.deletedText")}
                         </p>
                       ) : isEditing ? (
                         /* Inline Message Editor */
@@ -329,7 +340,7 @@ export function MiniChatMessageList({
                           />
                           <div className="flex items-center gap-2">
                             <Button size="xs" onClick={onSaveEdit} className="h-7 text-xs">
-                              Enregistrer
+                              {t("miniChat.save")}
                             </Button>
                             <Button
                               size="xs"
@@ -337,7 +348,7 @@ export function MiniChatMessageList({
                               onClick={onCancelEdit}
                               className="h-7 text-xs"
                             >
-                              Annuler
+                              {t("miniChat.cancel")}
                             </Button>
                           </div>
                         </div>
@@ -353,7 +364,7 @@ export function MiniChatMessageList({
                             <div className="mt-2 max-w-sm rounded-xl overflow-hidden border border-border/50 cursor-pointer shadow-2xs hover:border-primary/40 transition-colors">
                               <CachedImage
                                 src={msg.mediaUrl}
-                                alt={msg.fileName || "Photo"}
+                                alt={msg.fileName || t("miniChat.photoAlt")}
                                 className="max-h-72 w-auto object-cover rounded-xl hover:opacity-95 transition-opacity"
                                 onClick={() =>
                                   onOpenLightbox({
@@ -402,7 +413,7 @@ export function MiniChatMessageList({
                                 </div>
                                 <div className="min-w-0">
                                   <p className="text-xs font-semibold text-foreground truncate">
-                                    {msg.fileName || "Fichier joint"}
+                                    {msg.fileName || t("miniChat.attachedFile")}
                                   </p>
                                   <p className="text-[10px] text-muted-foreground">
                                     {formatFileSize(msg.fileSize)}
@@ -414,9 +425,12 @@ export function MiniChatMessageList({
                                 variant="ghost"
                                 className="h-8 w-8 rounded-full shrink-0 text-muted-foreground hover:text-foreground"
                                 onClick={() =>
-                                  triggerDirectDownload(msg.mediaUrl!, msg.fileName || "fichier")
+                                  triggerDirectDownload(
+                                    msg.mediaUrl!,
+                                    msg.fileName || t("miniChat.defaultFileName")
+                                  )
                                 }
-                                title="Télécharger"
+                                title={t("miniChat.download")}
                               >
                                 <DownloadSimple className="h-4 w-4" />
                               </Button>
@@ -452,7 +466,7 @@ export function MiniChatMessageList({
                               <button
                                 type="button"
                                 className="flex items-center justify-center h-6 w-6 rounded-full bg-muted/40 hover:bg-muted text-muted-foreground hover:text-foreground border border-border/40 text-xs transition-colors"
-                                title="Ajouter une réaction"
+                                title={t("miniChat.addReaction")}
                               >
                                 <Smiley className="h-3.5 w-3.5" />
                               </button>
@@ -483,8 +497,8 @@ export function MiniChatMessageList({
                             type="button"
                             onClick={() => onToggleReaction(msg.id, emoji)}
                             className="h-7 w-7 rounded-md hover:bg-muted flex items-center justify-center text-sm transition-transform active:scale-90"
-                            title="Réagir"
-                            aria-label={`Réagir avec ${emoji}`}
+                            title={t("miniChat.react")}
+                            aria-label={t("miniChat.reactWith", { emoji })}
                           >
                             {emoji}
                           </button>
@@ -494,8 +508,8 @@ export function MiniChatMessageList({
                           type="button"
                           onClick={() => onReply(msg)}
                           className="h-7 w-7 rounded-md hover:bg-muted flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors"
-                          title="Répondre"
-                          aria-label="Répondre"
+                          title={t("miniChat.reply")}
+                          aria-label={t("miniChat.reply")}
                         >
                           <ArrowBendUpLeft className="h-3.5 w-3.5" />
                         </button>
@@ -505,8 +519,8 @@ export function MiniChatMessageList({
                             <button
                               type="button"
                               className="h-7 w-7 rounded-md hover:bg-muted flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors"
-                              title="Plus d'actions"
-                              aria-label="Plus d'actions"
+                              title={t("miniChat.moreActions")}
+                              aria-label={t("miniChat.moreActions")}
                             >
                               <MoreVertical className="h-3.5 w-3.5" />
                             </button>
@@ -517,7 +531,7 @@ export function MiniChatMessageList({
                               className="gap-2 cursor-pointer text-xs"
                             >
                               <Copy className="h-3.5 w-3.5" />
-                              <span>Copier le texte</span>
+                              <span>{t("miniChat.copyText")}</span>
                             </DropdownMenuItem>
                             {canEdit && (
                               <DropdownMenuItem
@@ -525,7 +539,7 @@ export function MiniChatMessageList({
                                 className="gap-2 cursor-pointer text-xs"
                               >
                                 <PencilSimple className="h-3.5 w-3.5" />
-                                <span>Modifier (15 min)</span>
+                                <span>{t("miniChat.editTimeLimit")}</span>
                               </DropdownMenuItem>
                             )}
                             {canDelete && (
@@ -534,7 +548,7 @@ export function MiniChatMessageList({
                                 className="gap-2 cursor-pointer text-xs text-destructive focus:text-destructive"
                               >
                                 <Trash className="h-3.5 w-3.5" />
-                                <span>Supprimer</span>
+                                <span>{t("miniChat.delete")}</span>
                               </DropdownMenuItem>
                             )}
                           </DropdownMenuContent>
@@ -556,7 +570,7 @@ export function MiniChatMessageList({
           type="button"
           onClick={() => onScrollToBottom("smooth")}
           className="absolute right-4 bottom-28 z-20 h-9 w-9 rounded-full bg-card border border-border shadow-md flex items-center justify-center text-foreground hover:bg-muted transition-all active:scale-95"
-          title="Faire défiler vers le bas"
+          title={t("miniChat.scrollBottom")}
         >
           <ArrowDown className="h-4 w-4" />
         </button>

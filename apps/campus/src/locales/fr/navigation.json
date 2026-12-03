@@ -49,6 +49,15 @@
   "savedItems": {
     "title": "Éléments enregistrés",
     "subtitle": "Retrouvez rapidement vos publications et ressources académiques mises de côté",
+    "recently": "Récemment",
+    "unsave": "Retirer des enregistrements",
+    "fallbackUser": "Utilisateur",
+    "fallbackCategory": "Général",
+    "unknownAuthor": "Inconnu",
+    "loadError": "Impossible de charger les éléments enregistrés.",
+    "retry": "Réessayer",
+    "resourceFallback": "Ressource #{{id}}",
+    "errorTitle": "Erreur",
     "tabs": {
       "posts": "Posts",
       "resources": "Ressources"
