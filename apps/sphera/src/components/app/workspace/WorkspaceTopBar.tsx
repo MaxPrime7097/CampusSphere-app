@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next'
 import {
   ArrowLeft,
   CalendarCheck,
@@ -72,6 +73,8 @@ export function WorkspaceTopBar({
   onCompleteTodayTask,
   panelFeedback,
 }: WorkspaceTopBarProps) {
+  const { t } = useTranslation('study')
+  const wordCount = noteText.trim() ? noteText.trim().split(/\s+/).length : 0
   return (
     <>
       <div className="h-14 border-b border-sphera-border flex items-center justify-between gap-2 px-3 sm:px-4 bg-sphera-surface-2/80 backdrop-blur-md shrink-0 z-20">
@@ -82,10 +85,10 @@ export function WorkspaceTopBar({
                 type="button"
                 onClick={onOpenChat}
                 className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-sphera-surface hover:bg-sphera-surface-2 border border-sphera-border text-sphera-green hover:border-sphera-green/40 transition-colors shadow-xs"
-                title="Ouvrir le dialogue Q&A"
+                title={t('workspace.topBar.openQaTooltip')}
               >
                 <ChatCircle weight="duotone" className="w-4 h-4" />
-                <span>Q&amp;A</span>
+                <span>{t('workspace.views.qaShort')}</span>
                 {chatHistoryLength > 0 && (
                   <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-sphera-green/20 text-sphera-green font-mono">
                     {chatHistoryLength}
@@ -105,7 +108,7 @@ export function WorkspaceTopBar({
                   type="button"
                   onClick={onOpenShare}
                   className="p-1.5 rounded-lg text-sphera-text-muted hover:text-white hover:bg-sphera-surface transition-colors"
-                  title="Partager"
+                  title={t('workspace.topBar.shareTooltip')}
                 >
                   <ShareNetwork className="w-4 h-4" />
                 </button>
@@ -115,7 +118,7 @@ export function WorkspaceTopBar({
                   type="button"
                   onClick={onOpenDelete}
                   className="p-1.5 rounded-lg text-red-500/60 hover:text-red-500 hover:bg-red-500/10 transition-colors"
-                  title="Supprimer"
+                  title={t('workspace.topBar.deleteTooltip')}
                 >
                   <Trash className="w-4 h-4" />
                 </button>
@@ -126,11 +129,11 @@ export function WorkspaceTopBar({
               type="button"
               onClick={onReturnToDashboard}
               className="flex items-center gap-1.5 px-2 sm:px-2.5 py-1.5 rounded-lg text-xs font-medium text-sphera-text-muted hover:text-white hover:bg-sphera-surface transition-colors cursor-pointer shrink-0"
-              title="Retour aux outils"
+              title={t('workspace.topBar.backTooltip')}
             >
               <ArrowLeft className="w-4 h-4" />
-              <span className="sm:hidden">Outils</span>
-              <span className="hidden sm:inline">Retour</span>
+              <span className="sm:hidden">{t('workspace.topBar.toolsMobile')}</span>
+              <span className="hidden sm:inline">{t('workspace.topBar.backDesktop')}</span>
             </button>
           )}
         </div>
@@ -143,7 +146,7 @@ export function WorkspaceTopBar({
                 <Note weight="duotone" className="w-4 h-4 text-yellow-400 shrink-0 hidden sm:block" />
                 <span className="text-xs sm:text-sm font-semibold text-white truncate">{activeView.title}</span>
                 <span className="text-[11px] text-sphera-text-muted hidden md:inline shrink-0">
-                  • {noteText.trim() ? noteText.trim().split(/\s+/).length : 0} mots
+                  {t('workspace.topBar.wordCount', { count: wordCount })}
                 </span>
               </div>
               <div className="flex items-center gap-1.5 shrink-0">
@@ -156,10 +159,10 @@ export function WorkspaceTopBar({
                         ? 'bg-sphera-surface-2 text-white font-medium shadow-xs'
                         : 'text-sphera-text-muted hover:text-white'
                     }`}
-                    title="Mode visualisation (Aperçu formaté)"
+                    title={t('workspace.topBar.previewTooltip')}
                   >
                     <Eye className="w-3.5 h-3.5" />
-                    <span className="hidden sm:inline">Aperçu</span>
+                    <span className="hidden sm:inline">{t('workspace.topBar.previewLabel')}</span>
                   </button>
                   <button
                     type="button"
@@ -169,10 +172,10 @@ export function WorkspaceTopBar({
                         ? 'bg-sphera-surface-2 text-white font-medium shadow-xs'
                         : 'text-sphera-text-muted hover:text-white'
                     }`}
-                    title="Mode édition Markdown"
+                    title={t('workspace.topBar.markdownTooltip')}
                   >
                     <FileCode className="w-3.5 h-3.5" />
-                    <span className="hidden sm:inline">MD</span>
+                    <span className="hidden sm:inline">{t('workspace.topBar.markdownLabel')}</span>
                   </button>
                 </div>
                 {saveSuccessLocal && (
@@ -191,7 +194,9 @@ export function WorkspaceTopBar({
                   ) : (
                     <Check className="w-3.5 h-3.5 sm:hidden" />
                   )}
-                  <span className="hidden sm:inline">{isSavingNoteLocal ? 'Enregistrement…' : 'Enregistrer'}</span>
+                  <span className="hidden sm:inline">
+                    {isSavingNoteLocal ? t('workspace.topBar.saving') : t('workspace.topBar.save')}
+                  </span>
                 </button>
               </div>
             </div>
@@ -203,7 +208,7 @@ export function WorkspaceTopBar({
           <div className="flex-1 flex items-center justify-center min-w-0">
             <span className="text-xs font-semibold text-white/90 truncate flex items-center gap-1.5">
               <ChatCircle weight="duotone" className="w-4 h-4 text-sphera-green shrink-0" />
-              <span>Discussion Q&amp;A</span>
+              <span>{t('workspace.views.qaTitle')}</span>
             </span>
           </div>
         )}
@@ -213,8 +218,8 @@ export function WorkspaceTopBar({
             type="button"
             onClick={onTogglePdfExpanded}
             className="hidden md:inline-flex items-center justify-center p-1.5 rounded-lg text-sphera-text-muted hover:text-white hover:bg-sphera-surface transition-colors shrink-0 cursor-pointer"
-            title={isPdfExpanded ? 'Masquer le document (plein écran)' : 'Afficher le document côte à côte'}
-            aria-label={isPdfExpanded ? 'Masquer le document' : 'Afficher le document'}
+            title={isPdfExpanded ? t('workspace.topBar.hideDocTooltip') : t('workspace.topBar.showDocTooltip')}
+            aria-label={isPdfExpanded ? t('workspace.topBar.hideDocAria') : t('workspace.topBar.showDocAria')}
           >
             {isPdfExpanded ? <Maximize2 className="w-4 h-4" /> : <Columns className="w-4 h-4" />}
           </button>
@@ -237,9 +242,9 @@ export function WorkspaceTopBar({
             <CalendarCheck weight="duotone" className="w-4 h-4 text-sphera-green shrink-0" />
             <span className="text-xs text-white/90 truncate">
               {milestoneTaskId === pendingTodayTask.id ? (
-                <strong className="text-sphera-green">Bravo ! Séance terminée — </strong>
+                <strong className="text-sphera-green">{t('workspace.topBar.plannerCongrats')}</strong>
               ) : (
-                <span className="text-sphera-green font-semibold">Séance du jour : </span>
+                <span className="text-sphera-green font-semibold">{t('workspace.topBar.plannerToday')}</span>
               )}
               <span>{pendingTodayTask.label}</span>
             </span>
@@ -259,7 +264,11 @@ export function WorkspaceTopBar({
             ) : (
               <CheckCircle weight="fill" className="w-3.5 h-3.5" />
             )}
-            <span>{milestoneTaskId === pendingTodayTask.id ? 'Valider dans Mon Plan' : 'Marquer fait'}</span>
+            <span>
+              {milestoneTaskId === pendingTodayTask.id
+                ? t('workspace.topBar.plannerValidate')
+                : t('workspace.topBar.plannerMarkDone')}
+            </span>
           </button>
         </div>
       )}

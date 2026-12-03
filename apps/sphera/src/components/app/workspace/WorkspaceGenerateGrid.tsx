@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next'
 import {
   BookOpen,
   Cards,
@@ -40,11 +41,14 @@ export function WorkspaceGenerateGrid({
   onOpenSettingsTab,
   onOpenScopeModal,
 }: WorkspaceGenerateGridProps) {
+  const { t } = useTranslation('study')
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between px-1">
-        <span className="text-xs font-semibold uppercase tracking-wider text-white">Générer</span>
-        <span className="text-[11px] text-sphera-text-muted">Création instantanée par IA</span>
+        <span className="text-xs font-semibold uppercase tracking-wider text-white">
+          {t('workspace.generateGrid.title')}
+        </span>
+        <span className="text-[11px] text-sphera-text-muted">{t('workspace.generateGrid.subtitle')}</span>
       </div>
 
       {isAnnale ? (
@@ -65,16 +69,16 @@ export function WorkspaceGenerateGrid({
                 <Spinner className="w-4 h-4 text-amber-400 animate-spin" />
               ) : (
                 <span className="text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-amber-500/10 border border-amber-500/20 text-amber-400">
-                  Express
+                  {t('workspace.generateGrid.annaleRapideBadge')}
                 </span>
               )}
             </div>
             <div>
               <p className="text-sm font-semibold text-white group-hover:text-amber-300 transition-colors">
-                Correction Rapide
+                {t('workspace.generateGrid.annaleRapideTitle')}
               </p>
               <p className="text-[11px] text-sphera-text-muted mt-0.5">
-                Points clés, réponses directes &amp; barème indicatif
+                {t('workspace.generateGrid.annaleRapideDesc')}
               </p>
             </div>
           </button>
@@ -94,16 +98,16 @@ export function WorkspaceGenerateGrid({
                 <Spinner className="w-4 h-4 text-cyan-400 animate-spin" />
               ) : (
                 <span className="text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-cyan-500/10 border border-cyan-500/20 text-cyan-400">
-                  Détaillée
+                  {t('workspace.generateGrid.annaleCompleteBadge')}
                 </span>
               )}
             </div>
             <div>
               <p className="text-sm font-semibold text-white group-hover:text-cyan-300 transition-colors">
-                Correction Complète
+                {t('workspace.generateGrid.annaleCompleteTitle')}
               </p>
               <p className="text-[11px] text-sphera-text-muted mt-0.5">
-                Résolution détaillée, méthodes, explications &amp; pièges
+                {t('workspace.generateGrid.annaleCompleteDesc')}
               </p>
             </div>
           </button>
@@ -122,10 +126,10 @@ export function WorkspaceGenerateGrid({
             </div>
             <div>
               <p className="text-sm font-semibold text-white group-hover:text-yellow-300 transition-colors">
-                Notes &amp; Brouillon
+                {t('workspace.generateGrid.annaleNotesTitle')}
               </p>
               <p className="text-[11px] text-sphera-text-muted mt-0.5">
-                Espace personnel pour noter tes réflexions et démarches
+                {t('workspace.generateGrid.annaleNotesDesc')}
               </p>
             </div>
           </button>
@@ -145,7 +149,9 @@ export function WorkspaceGenerateGrid({
               <div className="w-8 h-8 rounded-lg bg-purple-500/10 border border-purple-500/20 flex items-center justify-center shrink-0">
                 <Waveform weight="duotone" className="w-4 h-4 text-purple-400" />
               </div>
-              <span className="text-xs sm:text-sm font-semibold text-white truncate">Cours audio</span>
+              <span className="text-xs sm:text-sm font-semibold text-white truncate">
+                {t('workspace.toolsShort.audio')}
+              </span>
             </button>
             {generatingToolType === 'audio' ? (
               <Spinner className="w-4 h-4 text-purple-400 animate-spin shrink-0 mr-1" />
@@ -154,8 +160,8 @@ export function WorkspaceGenerateGrid({
                 type="button"
                 onClick={() => onOpenSettingsTab('generation')}
                 className="p-1.5 rounded-lg text-sphera-text-muted hover:text-purple-400 hover:bg-sphera-surface transition-colors shrink-0"
-                title="Préférences de génération IA"
-                aria-label="Préférences de génération IA pour Cours audio"
+                title={t('workspace.generateGrid.aiPrefsTooltip')}
+                aria-label={t('workspace.generateGrid.aiPrefsAriaAudio')}
               >
                 <FadersHorizontal className="w-4 h-4" aria-hidden="true" />
               </button>
@@ -175,7 +181,9 @@ export function WorkspaceGenerateGrid({
               <div className="w-8 h-8 rounded-lg bg-cyan-500/10 border border-cyan-500/20 flex items-center justify-center shrink-0">
                 <FileText weight="duotone" className="w-4 h-4 text-cyan-400" />
               </div>
-              <span className="text-xs sm:text-sm font-semibold text-white truncate">Fiche de cours</span>
+              <span className="text-xs sm:text-sm font-semibold text-white truncate">
+                {t('workspace.toolsShort.fiche')}
+              </span>
             </button>
             {generatingToolType === 'fiche' ? (
               <Spinner className="w-4 h-4 text-cyan-400 animate-spin shrink-0 mr-1" />
@@ -184,8 +192,8 @@ export function WorkspaceGenerateGrid({
                 type="button"
                 onClick={() => onOpenSettingsTab('generation')}
                 className="p-1.5 rounded-lg text-sphera-text-muted hover:text-cyan-400 hover:bg-sphera-surface transition-colors shrink-0"
-                title="Préférences de génération IA"
-                aria-label="Préférences de génération IA pour Fiche de cours"
+                title={t('workspace.generateGrid.aiPrefsTooltip')}
+                aria-label={t('workspace.generateGrid.aiPrefsAriaFiche')}
               >
                 <FadersHorizontal className="w-4 h-4" aria-hidden="true" />
               </button>
@@ -205,7 +213,9 @@ export function WorkspaceGenerateGrid({
               <div className="w-8 h-8 rounded-lg bg-orange-500/10 border border-orange-500/20 flex items-center justify-center shrink-0">
                 <Cards weight="duotone" className="w-4 h-4 text-orange-400" />
               </div>
-              <span className="text-xs sm:text-sm font-semibold text-white truncate">Cartes mémoire</span>
+              <span className="text-xs sm:text-sm font-semibold text-white truncate">
+                {t('workspace.toolsShort.flashcards')}
+              </span>
             </button>
             {generatingToolType === 'flashcards' ? (
               <Spinner className="w-4 h-4 text-orange-400 animate-spin shrink-0 mr-1" />
@@ -216,8 +226,8 @@ export function WorkspaceGenerateGrid({
                     type="button"
                     onClick={() => onOpenScopeModal('flashcards')}
                     className="p-1.5 rounded-lg text-sphera-text-muted hover:text-orange-400 hover:bg-sphera-surface transition-colors shrink-0"
-                    title="Générer des cartes mémoire par chapitre"
-                    aria-label="Générer des cartes mémoire par chapitre"
+                    title={t('workspace.generateGrid.chapterFlashcardsTooltip')}
+                    aria-label={t('workspace.generateGrid.chapterFlashcardsTooltip')}
                   >
                     <Plus className="w-4 h-4" aria-hidden="true" />
                   </button>
@@ -226,8 +236,8 @@ export function WorkspaceGenerateGrid({
                   type="button"
                   onClick={() => onOpenSettingsTab('tools')}
                   className="p-1.5 rounded-lg text-sphera-text-muted hover:text-orange-400 hover:bg-sphera-surface transition-colors shrink-0"
-                  title="Paramètres Quiz & Cartes mémoire"
-                  aria-label="Paramètres Quiz et Cartes mémoire"
+                  title={t('workspace.generateGrid.quizFlashcardsSettingsTooltip')}
+                  aria-label={t('workspace.generateGrid.quizFlashcardsSettingsAria')}
                 >
                   <FadersHorizontal className="w-4 h-4" aria-hidden="true" />
                 </button>
@@ -248,7 +258,9 @@ export function WorkspaceGenerateGrid({
               <div className="w-8 h-8 rounded-lg bg-rose-500/10 border border-rose-500/20 flex items-center justify-center shrink-0">
                 <Question weight="duotone" className="w-4 h-4 text-rose-400" />
               </div>
-              <span className="text-xs sm:text-sm font-semibold text-white truncate">Quiz</span>
+              <span className="text-xs sm:text-sm font-semibold text-white truncate">
+                {t('workspace.toolsShort.quiz')}
+              </span>
             </button>
             {generatingToolType === 'quiz' ? (
               <Spinner className="w-4 h-4 text-rose-400 animate-spin shrink-0 mr-1" />
@@ -259,8 +271,8 @@ export function WorkspaceGenerateGrid({
                     type="button"
                     onClick={() => onOpenScopeModal('quiz')}
                     className="p-1.5 rounded-lg text-sphera-text-muted hover:text-rose-400 hover:bg-sphera-surface transition-colors shrink-0"
-                    title="Générer un quiz par chapitre"
-                    aria-label="Générer un quiz par chapitre"
+                    title={t('workspace.generateGrid.chapterQuizTooltip')}
+                    aria-label={t('workspace.generateGrid.chapterQuizTooltip')}
                   >
                     <Plus className="w-4 h-4" aria-hidden="true" />
                   </button>
@@ -269,8 +281,8 @@ export function WorkspaceGenerateGrid({
                   type="button"
                   onClick={() => onOpenSettingsTab('tools')}
                   className="p-1.5 rounded-lg text-sphera-text-muted hover:text-rose-400 hover:bg-sphera-surface transition-colors shrink-0"
-                  title="Paramètres Quiz & Cartes mémoire"
-                  aria-label="Paramètres Quiz"
+                  title={t('workspace.generateGrid.quizFlashcardsSettingsTooltip')}
+                  aria-label={t('workspace.generateGrid.quizSettingsAria')}
                 >
                   <FadersHorizontal className="w-4 h-4" aria-hidden="true" />
                 </button>
@@ -288,7 +300,9 @@ export function WorkspaceGenerateGrid({
               <div className="w-8 h-8 rounded-lg bg-yellow-500/10 border border-yellow-500/20 flex items-center justify-center shrink-0">
                 <Note weight="duotone" className="w-4 h-4 text-yellow-400" />
               </div>
-              <span className="text-xs sm:text-sm font-semibold text-white truncate">Notes</span>
+              <span className="text-xs sm:text-sm font-semibold text-white truncate">
+                {t('workspace.generateGrid.notesTile')}
+              </span>
             </div>
             <Plus className="w-4 h-4 text-sphera-text-muted group-hover:text-yellow-400 transition-colors shrink-0" />
           </button>
@@ -306,7 +320,9 @@ export function WorkspaceGenerateGrid({
               <div className="w-8 h-8 rounded-lg bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center shrink-0">
                 <GitFork weight="duotone" className="w-4 h-4 text-emerald-400" />
               </div>
-              <span className="text-xs sm:text-sm font-semibold text-white truncate">Schéma</span>
+              <span className="text-xs sm:text-sm font-semibold text-white truncate">
+                {t('workspace.toolsShort.mindmap')}
+              </span>
             </button>
             {generatingToolType === 'mindmap' ? (
               <Spinner className="w-4 h-4 text-emerald-400 animate-spin shrink-0 mr-1" />
@@ -315,8 +331,8 @@ export function WorkspaceGenerateGrid({
                 type="button"
                 onClick={() => onOpenSettingsTab('generation')}
                 className="p-1.5 rounded-lg text-sphera-text-muted hover:text-emerald-400 hover:bg-sphera-surface transition-colors shrink-0"
-                title="Préférences de génération IA"
-                aria-label="Préférences de génération IA pour Schéma"
+                title={t('workspace.generateGrid.aiPrefsTooltip')}
+                aria-label={t('workspace.generateGrid.aiPrefsAriaMindmap')}
               >
                 <FadersHorizontal className="w-4 h-4" aria-hidden="true" />
               </button>

@@ -1,4 +1,5 @@
 import type { FormEvent, KeyboardEvent, RefObject } from 'react'
+import { useTranslation } from 'react-i18next'
 import { At as AtSign, Pause, Play, PaperPlaneTilt as Send, Square, Waveform, X } from '@phosphor-icons/react'
 import { CommandMenu, type Command } from '../CommandMenu'
 import { QuestionSuggestions } from '../QuestionSuggestions'
@@ -64,6 +65,7 @@ export function WorkspaceChatComposer({
   onCommandSelect,
   onSetChatMessage,
 }: WorkspaceChatComposerProps) {
+  const { t } = useTranslation('study')
   if (isToolView) {
     return (
       <>
@@ -73,9 +75,14 @@ export function WorkspaceChatComposer({
             <div className="max-w-3xl mx-auto flex items-center justify-between gap-3">
               <button
                 type="button"
-                onClick={() => onSelectView({ type: 'audio', title: podcast.title || 'Cours en audio' })}
+                onClick={() =>
+                  onSelectView({
+                    type: 'audio',
+                    title: podcast.title || t('workspace.composer.audioFallbackTitle'),
+                  })
+                }
                 className="flex items-center gap-2 min-w-0 text-left hover:opacity-80 transition-opacity group cursor-pointer"
-                title="Ouvrir le cours en audio"
+                title={t('workspace.composer.openAudioTooltip')}
               >
                 <div className="w-6 h-6 rounded-md bg-purple-500/15 border border-purple-500/30 flex items-center justify-center shrink-0">
                   <Waveform className="w-3.5 h-3.5 text-purple-400" />
@@ -94,7 +101,11 @@ export function WorkspaceChatComposer({
                   type="button"
                   onClick={() => podcastStore.togglePlay()}
                   className="w-7 h-7 rounded-full bg-purple-500 text-black flex items-center justify-center shadow-md hover:brightness-110 active:scale-95 transition-all cursor-pointer"
-                  title={podcast.isPlaying ? 'Mettre en pause' : 'Reprendre'}
+                  title={
+                    podcast.isPlaying
+                      ? t('workspace.composer.pauseTooltip')
+                      : t('workspace.composer.resumeTooltip')
+                  }
                 >
                   {podcast.isPlaying ? (
                     <Pause weight="fill" className="w-3.5 h-3.5" />
@@ -106,7 +117,7 @@ export function WorkspaceChatComposer({
                   type="button"
                   onClick={() => podcastStore.close()}
                   className="p-1 rounded-lg text-sphera-text-muted hover:text-white hover:bg-sphera-surface transition-colors cursor-pointer"
-                  title="Fermer le lecteur"
+                  title={t('workspace.composer.closePlayerTooltip')}
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>
@@ -147,9 +158,14 @@ export function WorkspaceChatComposer({
             {/* Left: Animated Icon + Title (clickable to return to podcast view) */}
             <button
               type="button"
-              onClick={() => onSelectView({ type: 'audio', title: podcast.title || 'Cours en audio' })}
+              onClick={() =>
+                onSelectView({
+                  type: 'audio',
+                  title: podcast.title || t('workspace.composer.audioFallbackTitle'),
+                })
+              }
               className="flex items-center gap-2.5 min-w-0 text-left hover:opacity-80 transition-opacity group cursor-pointer"
-              title="Ouvrir le cours en audio"
+              title={t('workspace.composer.openAudioTooltip')}
             >
               <div className="w-7 h-7 rounded-lg bg-purple-500/15 border border-purple-500/30 flex items-center justify-center shrink-0">
                 {podcast.isPlaying ? (
@@ -164,12 +180,17 @@ export function WorkspaceChatComposer({
               </div>
               <div className="min-w-0">
                 <div className="flex items-center gap-1.5">
-                  <span className="text-[10px] uppercase font-bold tracking-wider text-purple-400">Audio en cours</span>
+                  <span className="text-[10px] uppercase font-bold tracking-wider text-purple-400">
+                    {t('workspace.composer.audioInProgress')}
+                  </span>
                   <span className="text-[10px] text-sphera-text-muted">•</span>
                   <span className="text-[10px] text-sphera-text-muted font-mono">
                     {podcast.audioUrl
                       ? `${formatPodcastTime(podcast.currentTime)} / ${formatPodcastTime(podcast.duration)}`
-                      : `${podcast.currentTime} / ${podcast.duration || 0} répliques`}
+                      : t('workspace.composer.audioLines', {
+                          current: podcast.currentTime,
+                          total: podcast.duration || 0,
+                        })}
                   </span>
                 </div>
                 <p className="text-xs font-medium text-white truncate max-w-[200px] sm:max-w-md group-hover:text-purple-300 transition-colors">
@@ -184,7 +205,11 @@ export function WorkspaceChatComposer({
                 type="button"
                 onClick={() => podcastStore.togglePlay()}
                 className="w-7 h-7 rounded-full bg-purple-500 text-black flex items-center justify-center shadow-md hover:brightness-110 active:scale-95 transition-all cursor-pointer"
-                title={podcast.isPlaying ? 'Mettre en pause' : 'Reprendre'}
+                title={
+                  podcast.isPlaying
+                    ? t('workspace.composer.pauseTooltip')
+                    : t('workspace.composer.resumeTooltip')
+                }
               >
                 {podcast.isPlaying ? (
                   <Pause weight="fill" className="w-3.5 h-3.5" />
@@ -196,7 +221,7 @@ export function WorkspaceChatComposer({
                 type="button"
                 onClick={() => podcastStore.close()}
                 className="p-1 rounded-lg text-sphera-text-muted hover:text-white hover:bg-sphera-surface-2 transition-colors cursor-pointer"
-                title="Fermer le lecteur"
+                title={t('workspace.composer.closePlayerTooltip')}
               >
                 <X className="w-4 h-4" />
               </button>
@@ -220,7 +245,7 @@ export function WorkspaceChatComposer({
           <button
             type="button"
             onClick={onToggleCommandMenu}
-            title="Commandes rapides (@)"
+            title={t('workspace.composer.quickCommandsTooltip')}
             className={`p-1.5 rounded-full transition-colors shrink-0 ${
               showCommandMenu
                 ? 'bg-sphera-green text-black'
@@ -232,7 +257,7 @@ export function WorkspaceChatComposer({
           <input
             ref={chatInputRef}
             type="text"
-            placeholder="Demande n'importe quoi..."
+            placeholder={t('workspace.composer.placeholder')}
             value={chatMessage}
             onChange={(e) => onChatInputChange(e.target.value)}
             onKeyDown={onChatKeyDown}
@@ -242,8 +267,8 @@ export function WorkspaceChatComposer({
             <button
               type="button"
               onClick={onStopChat}
-              title="Arrêter la réponse"
-              aria-label="Arrêter la réponse"
+              title={t('workspace.composer.stopResponse')}
+              aria-label={t('workspace.composer.stopResponse')}
               className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-sphera-green hover:bg-green-400 text-black flex items-center justify-center transition-all flex-shrink-0 shadow-[0_0_15px_rgba(34,197,94,0.3)] animate-in fade-in cursor-pointer"
             >
               <Square className="w-3.5 h-3.5 fill-current" />
@@ -253,8 +278,8 @@ export function WorkspaceChatComposer({
               type="button"
               onClick={() => onSendChat()}
               disabled={!chatMessage.trim()}
-              title="Envoyer la question"
-              aria-label="Envoyer la question"
+              title={t('workspace.composer.sendQuestion')}
+              aria-label={t('workspace.composer.sendQuestion')}
               className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-sphera-green text-black flex items-center justify-center hover:bg-green-400 disabled:opacity-50 disabled:hover:bg-sphera-green transition-colors flex-shrink-0 shadow-[0_0_15px_rgba(34,197,94,0.3)] cursor-pointer"
             >
               <Send weight="fill" className="w-3.5 h-3.5 sm:w-4 sm:h-4 ml-0.5" />

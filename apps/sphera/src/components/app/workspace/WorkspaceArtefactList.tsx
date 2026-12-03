@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next'
 import {
   BookOpen,
   Cards,
@@ -21,14 +22,6 @@ import type { ArtefactItem, ToolType } from '../../../services/spheraApi'
 import type { ActiveWorkspaceView } from '../StudyWorkspacePanel'
 
 export type WorkspaceFilterType = 'all' | 'fiche' | 'quiz' | 'flashcards' | 'note' | 'audio' | 'mindmap'
-
-const TOOL_META: Record<ToolType, { label: string; color: string }> = {
-  audio: { label: 'Cours audio', color: 'purple' },
-  fiche: { label: 'Fiche de cours', color: 'cyan' },
-  flashcards: { label: 'Cartes mémoire', color: 'orange' },
-  quiz: { label: 'Quiz', color: 'rose' },
-  mindmap: { label: 'Schéma', color: 'emerald' },
-}
 
 const TOOL_COLORS: Record<ToolType, string> = {
   audio: '#a855f7',
@@ -97,6 +90,14 @@ export function WorkspaceArtefactList({
   onDeleteArtefact,
   showPanelFeedback,
 }: WorkspaceArtefactListProps) {
+  const { t } = useTranslation('study')
+  const toolLabels: Record<ToolType, string> = {
+    audio: t('workspace.toolsShort.audio'),
+    fiche: t('workspace.toolsShort.fiche'),
+    flashcards: t('workspace.toolsShort.flashcards'),
+    quiz: t('workspace.toolsShort.quiz'),
+    mindmap: t('workspace.toolsShort.mindmap'),
+  }
   const isAnnaleFilter = activeFilter === ('annale' as any)
   const filteredArtefacts = artefacts.filter(
     (art) =>
@@ -109,7 +110,9 @@ export function WorkspaceArtefactList({
   return (
     <div className="space-y-3 pt-2">
       <div className="flex items-center justify-between px-1">
-        <span className="text-xs font-semibold uppercase tracking-wider text-white">Mes outils</span>
+        <span className="text-xs font-semibold uppercase tracking-wider text-white">
+          {t('workspace.artefactList.title')}
+        </span>
         <div className="flex items-center gap-2">
           <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-sphera-surface-2 text-sphera-text-muted border border-sphera-border">
             {(activeFilter === 'all' && chatHistoryLength > 0 ? 1 : 0) +
@@ -138,7 +141,7 @@ export function WorkspaceArtefactList({
                   ? 'bg-sphera-green/15 text-sphera-green border-sphera-green/30'
                   : 'text-sphera-text-muted hover:text-white border-sphera-border bg-sphera-surface-2/60'
               }`}
-              title="Filtrer mes outils"
+              title={t('workspace.artefactList.filterTooltip')}
             >
               <Funnel className="w-3.5 h-3.5" />
             </button>
@@ -146,17 +149,17 @@ export function WorkspaceArtefactList({
             {showFilterDropdown && (
               <div className="absolute right-0 top-full mt-1.5 w-44 p-1.5 rounded-xl border border-sphera-border bg-sphera-surface-2 shadow-2xl z-30 text-xs animate-in fade-in zoom-in-95 duration-150 space-y-0.5">
                 <div className="px-2 py-1 text-[10px] font-semibold uppercase text-sphera-text-muted tracking-wider">
-                  Filtrer par type
+                  {t('workspace.artefactList.filterHeader')}
                 </div>
                 {[
-                  { id: 'all', label: 'Tous les outils' },
-                  { id: 'annale', label: "Corrigés d'examens" },
-                  { id: 'fiche', label: 'Fiches de cours' },
-                  { id: 'quiz', label: 'Quiz' },
-                  { id: 'flashcards', label: 'Cartes mémoire' },
-                  { id: 'note', label: 'Notes personnelles' },
-                  { id: 'audio', label: 'Cours en audio' },
-                  { id: 'mindmap', label: 'Schémas de cours' },
+                  { id: 'all', label: t('workspace.artefactList.filters.all') },
+                  { id: 'annale', label: t('workspace.artefactList.filters.annale') },
+                  { id: 'fiche', label: t('workspace.artefactList.filters.fiche') },
+                  { id: 'quiz', label: t('workspace.artefactList.filters.quiz') },
+                  { id: 'flashcards', label: t('workspace.artefactList.filters.flashcards') },
+                  { id: 'note', label: t('workspace.artefactList.filters.note') },
+                  { id: 'audio', label: t('workspace.artefactList.filters.audio') },
+                  { id: 'mindmap', label: t('workspace.artefactList.filters.mindmap') },
                 ].map((item) => (
                   <button
                     key={item.id}
@@ -185,15 +188,19 @@ export function WorkspaceArtefactList({
       {hasDirectAnnaleCorrection && (activeFilter === 'all' || isAnnaleFilter) && (
         <button
           type="button"
-          onClick={() => onSelectView({ type: 'annale', title: "Corrigé de l'annale" })}
+          onClick={() => onSelectView({ type: 'annale', title: t('workspace.artefactList.directAnnaleTitle') })}
           className="flex items-center gap-3 p-3 rounded-xl border border-sphera-border bg-sphera-surface-2/60 hover:bg-sphera-surface-2 transition-all text-left w-full group mb-2"
         >
           <div className="w-8 h-8 rounded-lg bg-orange-500/10 border border-orange-500/20 flex items-center justify-center shrink-0">
             <Exam weight="duotone" className="w-4 h-4 text-orange-400" />
           </div>
           <div className="flex-1 min-w-0">
-            <span className="text-sm font-semibold text-white block truncate">Corrigé de l'annale</span>
-            <span className="text-[11px] text-sphera-text-muted">Correction détaillée pas à pas &amp; barème</span>
+            <span className="text-sm font-semibold text-white block truncate">
+              {t('workspace.artefactList.directAnnaleTitle')}
+            </span>
+            <span className="text-[11px] text-sphera-text-muted">
+              {t('workspace.artefactList.directAnnaleDesc')}
+            </span>
           </div>
           <CaretRight className="w-4 h-4 text-sphera-text-muted group-hover:text-white transition-colors" />
         </button>
@@ -207,9 +214,13 @@ export function WorkspaceArtefactList({
           </div>
           <div className="flex-1 min-w-0">
             <span className="text-sm font-semibold text-white truncate block">
-              {generatingAnnaleMode === 'rapide' ? 'Correction Rapide' : 'Correction Complète'}
+              {generatingAnnaleMode === 'rapide'
+                ? t('workspace.views.annaleRapideTitle')
+                : t('workspace.views.annaleCompleteTitle')}
             </span>
-            <span className="text-[11px] text-sphera-text-muted">Génération IA de l'annale en cours…</span>
+            <span className="text-[11px] text-sphera-text-muted">
+              {t('workspace.artefactList.generatingAnnaleDesc')}
+            </span>
           </div>
         </div>
       )}
@@ -218,18 +229,18 @@ export function WorkspaceArtefactList({
       {(activeFilter === 'all' || activeFilter === ('chat' as any)) && (
         <button
           type="button"
-          onClick={() => onSelectView({ type: 'chat', title: 'Discussion Q&A' })}
+          onClick={() => onSelectView({ type: 'chat', title: t('workspace.views.qaTitle') })}
           className="flex items-center gap-3 p-3 rounded-xl border border-sphera-border bg-sphera-surface-2/60 hover:bg-sphera-surface-2 hover:border-sphera-green/40 transition-all text-left w-full group mb-2 cursor-pointer"
         >
           <div className="w-8 h-8 rounded-lg bg-sphera-green/10 border border-sphera-green/20 flex items-center justify-center shrink-0">
             <ChatCircle weight="duotone" className="w-4 h-4 text-sphera-green" />
           </div>
           <div className="flex-1 min-w-0">
-            <span className="text-sm font-semibold text-white block truncate">Discussion Q&amp;A</span>
+            <span className="text-sm font-semibold text-white block truncate">{t('workspace.views.qaTitle')}</span>
             <span className="text-[11px] text-sphera-text-muted">
               {chatHistoryLength > 0
-                ? `${chatHistoryLength} message${chatHistoryLength > 1 ? 's échangés' : ' échangé'}`
-                : "Posez des questions à l'assistant IA sur ce cours"}
+                ? t('workspace.artefactList.qaDescCount', { count: chatHistoryLength })
+                : t('workspace.artefactList.qaDescEmpty')}
             </span>
           </div>
           <CaretRight className="w-4 h-4 text-sphera-text-muted group-hover:text-white transition-colors" />
@@ -272,7 +283,7 @@ export function WorkspaceArtefactList({
           <button
             key={tool}
             type="button"
-            onClick={() => onSelectView({ type: tool, title: TOOL_META[tool].label })}
+            onClick={() => onSelectView({ type: tool, title: toolLabels[tool] })}
             className="flex items-center gap-3 p-3 rounded-xl border border-sphera-border bg-sphera-surface-2/60 hover:bg-sphera-surface-2 transition-all text-left w-full group mb-2 cursor-pointer"
           >
             <div
@@ -283,11 +294,13 @@ export function WorkspaceArtefactList({
             </div>
             <div className="flex-1 min-w-0">
               <div className="flex items-center gap-2">
-                <span className="text-sm font-semibold text-white truncate">{TOOL_META[tool].label}</span>
+                <span className="text-sm font-semibold text-white truncate">{toolLabels[tool]}</span>
                 {toolProg && (
                   <span className="px-1.5 py-0.5 rounded-full text-[10px] font-semibold bg-sphera-green/15 text-sphera-green border border-sphera-green/30 shrink-0">
-                    En cours • {toolProg.current}
-                    {toolProg.total ? `/${toolProg.total}` : ''}
+                    {t('workspace.artefactList.inProgressBadge', {
+                      current: toolProg.current,
+                      totalPart: toolProg.total ? `/${toolProg.total}` : '',
+                    })}
                   </span>
                 )}
               </div>
@@ -307,7 +320,7 @@ export function WorkspaceArtefactList({
           <div className="w-8 h-8 rounded-lg bg-sphera-surface flex items-center justify-center shrink-0">
             <Spinner className="w-4 h-4 text-sphera-green animate-spin" />
           </div>
-          <span className="text-sm text-sphera-text-muted">Génération en cours…</span>
+          <span className="text-sm text-sphera-text-muted">{t('workspace.artefactList.generatingTool')}</span>
         </div>
       )}
 
@@ -325,10 +338,14 @@ export function WorkspaceArtefactList({
             </div>
             <div className="flex-1 min-w-0">
               <span className="text-sm font-semibold text-white truncate block">
-                {generatingChapterArtefact.type === 'quiz' ? 'Quiz' : 'Cartes mémoire'} -{' '}
-                {generatingChapterArtefact.chapter}
+                {generatingChapterArtefact.type === 'quiz'
+                  ? t('workspace.toolsShort.quiz')
+                  : t('workspace.toolsShort.flashcards')}{' '}
+                - {generatingChapterArtefact.chapter}
               </span>
-              <span className="text-[11px] text-sphera-text-muted">Création en cours…</span>
+              <span className="text-[11px] text-sphera-text-muted">
+                {t('workspace.artefactList.creatingChapterArtefact')}
+              </span>
             </div>
           </div>
         )}
@@ -342,9 +359,9 @@ export function WorkspaceArtefactList({
         (activeFilter !== 'all' && activeFilter !== generatingChapterArtefact.type)) &&
       (activeFilter !== 'all' || chatHistoryLength === 0) ? (
         <div className="p-6 rounded-2xl border border-dashed border-sphera-border bg-sphera-surface/40 text-center">
-          <p className="text-xs text-sphera-text-muted">Aucun ensemble correspondant pour l'instant.</p>
+          <p className="text-xs text-sphera-text-muted">{t('workspace.artefactList.emptyTitle')}</p>
           <p className="text-[11px] text-sphera-text-muted/70 mt-1">
-            Clique sur un outil ci-dessus pour générer un corrigé d'annale, un quiz ou tes notes.
+            {t('workspace.artefactList.emptyDesc')}
           </p>
         </div>
       ) : (
@@ -412,7 +429,7 @@ export function WorkspaceArtefactList({
                         onBlur={() => {
                           if (editingTitle.trim() && editingTitle.trim() !== art.title) {
                             onRenameArtefact(art.id, editingTitle.trim())
-                            showPanelFeedback('Outil renommé avec succès !', 'success')
+                            showPanelFeedback(t('workspace.feedback.toolRenamed'), 'success')
                           }
                           onSetEditingArtefactId(null)
                         }}
@@ -420,7 +437,7 @@ export function WorkspaceArtefactList({
                           if (e.key === 'Enter') {
                             if (editingTitle.trim() && editingTitle.trim() !== art.title) {
                               onRenameArtefact(art.id, editingTitle.trim())
-                              showPanelFeedback('Outil renommé avec succès !', 'success')
+                              showPanelFeedback(t('workspace.feedback.toolRenamed'), 'success')
                             }
                             onSetEditingArtefactId(null)
                           } else if (e.key === 'Escape') {
@@ -457,13 +474,18 @@ export function WorkspaceArtefactList({
                               <p className="text-xs sm:text-sm font-semibold text-white truncate">{art.title}</p>
                               {artProg && (
                                 <span className="px-1.5 py-0.5 rounded-full text-[10px] font-semibold bg-sphera-green/15 text-sphera-green border border-sphera-green/30 shrink-0">
-                                  En cours • {artProg.current}
-                                  {artProg.total ? `/${artProg.total}` : ''}
+                                  {t('workspace.artefactList.inProgressBadge', {
+                                    current: artProg.current,
+                                    totalPart: artProg.total ? `/${artProg.total}` : '',
+                                  })}
                                 </span>
                               )}
                             </div>
                             <p className="text-[11px] text-sphera-text-muted truncate mt-0.5">
-                              {art.subtitle || (art.targetChapter ? `Chapitre: ${art.targetChapter}` : 'Généré par Sphera')}
+                              {art.subtitle ||
+                                (art.targetChapter
+                                  ? t('workspace.artefactList.chapterSubtitle', { chapter: art.targetChapter })
+                                  : t('workspace.artefactList.generatedBySphera'))}
                             </p>
                             {artProg && artProg.total > 0 && (
                               <div className="mt-1.5 h-1 w-full max-w-[160px] bg-sphera-bg rounded-full overflow-hidden">
@@ -509,7 +531,7 @@ export function WorkspaceArtefactList({
                         className="flex items-center gap-2 w-full px-2.5 py-1.5 rounded-lg text-left text-white/90 hover:bg-sphera-surface transition-colors"
                       >
                         <PencilSimple className="w-3.5 h-3.5" />
-                        <span>Renommer</span>
+                        <span>{t('workspace.artefactList.rename')}</span>
                       </button>
                       <button
                         type="button"
@@ -517,12 +539,12 @@ export function WorkspaceArtefactList({
                           e.stopPropagation()
                           onSetMenuOpenId(null)
                           onDeleteArtefact(art.id)
-                          showPanelFeedback('Outil supprimé avec succès.', 'info')
+                          showPanelFeedback(t('workspace.feedback.toolDeleted'), 'info')
                         }}
                         className="flex items-center gap-2 w-full px-2.5 py-1.5 rounded-lg text-left text-red-400 hover:bg-red-500/10 transition-colors"
                       >
                         <Trash className="w-3.5 h-3.5" />
-                        <span>Supprimer</span>
+                        <span>{t('workspace.artefactList.delete')}</span>
                       </button>
                     </div>
                   )}

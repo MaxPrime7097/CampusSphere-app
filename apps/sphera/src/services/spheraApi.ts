@@ -5,12 +5,16 @@
  */
 export * from "@cs/types";
 import { getApiBase as resolveSharedApiBase, createSingleFlightRefresh } from "@cs/api-client";
+import i18n from "../i18n";
 import type {
   GenerationQuota,
   SpheraPreferencesData,
   SpheraProfileData,
   SpheraStatsData,
 } from "@cs/types";
+
+const tApiErr = (key: string, opts?: Record<string, string | number>): string =>
+  i18n.t(`study:apiErrors.${key}`, opts ?? {}) as string;
 
 const getApiBase = () => resolveSharedApiBase(import.meta.env.VITE_API_URL);
 export const API_BASE = getApiBase();
@@ -60,19 +64,19 @@ const { refreshOnce: refreshAccessTokenOnce } = createSingleFlightRefresh({
 // ─── Core fetch ─────────────────────────────────────────────────
 function translateSpheraApiError(errJson: any, status: number): string {
   if (!errJson && status === 429) {
-    return "Limite de requêtes atteinte. Vous avez effectué trop d'actions en peu de temps ou atteint votre quota de 10 générations hebdomadaires. Veuillez patienter un instant.";
+    return tApiErr("rateLimit429");
   }
 
   const FIELD_NAMES: Record<string, string> = {
-    email: "Adresse email",
-    password: "Mot de passe",
-    confirm_password: "Confirmation du mot de passe",
-    username: "Nom d'utilisateur",
-    first_name: "Prénom",
-    last_name: "Nom",
-    file: "Document",
-    roomCode: "Code du salon",
-    title: "Titre",
+    email: tApiErr("fields.email"),
+    password: tApiErr("fields.password"),
+    confirm_password: tApiErr("fields.confirm_password"),
+    username: tApiErr("fields.username"),
+    first_name: tApiErr("fields.first_name"),
+    last_name: tApiErr("fields.last_name"),
+    file: tApiErr("fields.file"),
+    roomCode: tApiErr("fields.roomCode"),
+    title: tApiErr("fields.title"),
   }
 
   // 1. Extraire les erreurs de champs (Zod/backend field_errors ou DRF errors)
@@ -88,9 +92,9 @@ function translateSpheraApiError(errJson: any, status: number): string {
           .map((m: any) => {
             const str = typeof m === 'string' ? m : m?.message || m?.msg || JSON.stringify(m)
             // Traduction des messages Zod courants
-            if (str.includes('Invalid email')) return 'Format d\'adresse email invalide'
-            if (str.includes('at least 8 character')) return 'Doit contenir au moins 8 caractères'
-            if (str.includes('Required')) return 'Champ obligatoire'
+            if (str.includes('Invalid email')) return tApiErr("invalidEmail")
+            if (str.includes('at least 8 character')) return tApiErr("minPassword8")
+            if (str.includes('Required')) return tApiErr("required")
             return str
           })
           .join(', ')
@@ -119,7 +123,7 @@ function translateSpheraApiError(errJson: any, status: number): string {
 
   // SSO-only account: user registered via Google/Supabase, has no password
   if (errJson?.error === "sso_account" || lower.includes("sso_account") || lower.includes("uses campussphere sso")) {
-    return "Ce compte a été créé via Google ou CampusSphere SSO. Utilise le bouton « Se connecter avec CampusSphere » ci-dessus — pas besoin de mot de passe !";
+    return tApiErr("ssoAccount");
   }
 
   if (
@@ -128,29 +132,29 @@ function translateSpheraApiError(errJson: any, status: number): string {
     lower.includes("mot de passe incorrect") ||
     lower.includes("incorrect password")
   ) {
-    return "Adresse email ou mot de passe incorrect. Veuillez vérifier vos identifiants de connexion.";
+    return tApiErr("invalidCredentials");
   }
 
   if (lower.includes("account is disabled") || lower.includes("account_disabled")) {
-    return "Votre compte étudiant est temporairement désactivé. Veuillez contacter le support de CampusSphere.";
+    return tApiErr("accountDisabled");
   }
 
   if (lower.includes("account no longer exists") || lower.includes("user not found")) {
-    return "Aucun compte étudiant n'est associé à cette adresse email. Veuillez vérifier l'adresse ou vous inscrire.";
+    return tApiErr("userNotFound");
   }
 
   if (lower.includes("already exists") || lower.includes("unique constraint") || lower.includes("conflict")) {
     if (lower.includes("email")) {
-      return "Cette adresse email est déjà associée à un compte CampusSphere existant. Connectez-vous avec vos identifiants habituels.";
+      return tApiErr("emailExists");
     }
     if (lower.includes("username")) {
-      return "Ce nom d'utilisateur est déjà pris par un autre étudiant. Veuillez en choisir un autre.";
+      return tApiErr("usernameExists");
     }
-    return "Un compte ou un enregistrement avec ces informations existe déjà.";
+    return tApiErr("alreadyExists");
   }
 
   if (lower.includes("passwords do not match") || lower.includes("passwords_dont_match")) {
-    return "Les deux mots de passe saisis ne correspondent pas. Veuillez vérifier votre saisie.";
+    return tApiErr("passwordsMismatch");
   }
 
   // 3. Quota et Rate limiting
@@ -162,59 +166,59 @@ function translateSpheraApiError(errJson: any, status: number): string {
     lower.includes("throttled")
   ) {
     if (lower.includes("weekly_limit_reached") || lower.includes("tu as utilisé tes")) {
-      return "Quota hebdomadaire atteint : vous avez utilisé vos 10 générations gratuites de la semaine. Votre solde se renouvelle automatiquement chaque lundi matin.";
+      return tApiErr("weeklyLimitReached");
     }
     if (lower.includes("insufficient_quota") || lower.includes("quota insuffisant")) {
-      return "Générations insuffisantes : l'outil demandé dépasse votre solde disponible pour cette semaine.";
+      return tApiErr("insufficientQuota");
     }
     const match = String(raw).match(/available in (\d+)\s*seconds/i);
     if (match?.[1]) {
-      return `Trop d'actions envoyées rapidement. Veuillez patienter environ ${match[1]} seconde(s) avant de continuer.`;
+      return tApiErr("retryInSeconds", { seconds: match[1] });
     }
-    return "Trop de requêtes envoyées en peu de temps ou quota hebdomadaire atteint. Veuillez patienter un instant avant de réessayer.";
+    return tApiErr("tooManyRequests");
   }
 
   if (lower.includes("weekly_limit_reached")) {
-    return "Limite hebdomadaire atteinte : vous avez utilisé vos 10 générations Sphera gratuites pour cette semaine (solde renouvelé chaque lundi).";
+    return tApiErr("weeklyLimitShort");
   }
   if (lower.includes("insufficient_quota")) {
-    return "Quota insuffisant : cette action nécessite plus de générations que votre solde restant.";
+    return tApiErr("insufficientQuotaShort");
   }
 
   // 4. Fichiers et Uploads
   if (status === 413 || lower.includes("too large") || lower.includes("file_too_large")) {
-    return "Le document sélectionné est trop volumineux. La taille maximale autorisée est de 20 Mo.";
+    return tApiErr("fileTooLarge");
   }
   if (status === 415 || lower.includes("unsupported") || lower.includes("invalid file type")) {
-    return "Format de document non supporté. Sphera accepte les fichiers PDF, Word (.docx) et texte brut (.txt).";
+    return tApiErr("unsupportedFileType");
   }
 
   // 5. Providers IA
   if (status === 503 || lower.includes("ai_providers_failed") || lower.includes("allprovidersfailed") || lower.includes("all ai providers failed")) {
-    return "Les serveurs d'intelligence artificielle pédagogique sont temporairement surchargés. Veuillez relancer la génération dans quelques instants.";
+    return tApiErr("aiProvidersFailed");
   }
 
   // 6. Statuts HTTP génériques
   if (status === 401) {
-    return "Votre session a expiré ou vos identifiants sont invalides. Veuillez vous reconnecter.";
+    return tApiErr("unauthorized");
   }
   if (status === 403) {
     if (lower.includes("account_required")) {
-      return "Cette action nécessite un compte étudiant. Connectez-vous ou créez un compte gratuit pour continuer.";
+      return tApiErr("accountRequired");
     }
-    return raw || "Accès restreint : vous n'avez pas les autorisations nécessaires pour effectuer cette action.";
+    return raw || tApiErr("forbidden");
   }
   if (status === 404) {
-    return raw || "Le document, la session d'étude ou la ressource demandée est introuvable ou a été supprimée.";
+    return raw || tApiErr("notFound");
   }
   if (status === 400) {
-    return raw || "La requête envoyée est incomplète ou invalide. Veuillez vérifier les informations saisies.";
+    return raw || tApiErr("badRequest");
   }
   if (status >= 500) {
-    return "Une erreur technique interne est survenue sur les serveurs de Sphera. Nos équipes ont été alertées, veuillez réessayer dans un instant.";
+    return tApiErr("serverError");
   }
 
-  return raw || `Erreur de communication (Code HTTP ${status})`;
+  return raw || tApiErr("httpFallback", { status });
 }
 
 async function apiFetch<T>(
@@ -226,7 +230,7 @@ async function apiFetch<T>(
   const token = getToken()
 
   if (requireAuth && !token) {
-    throw new Error('Connexion requise pour effectuer cette opération.')
+    throw new Error(tApiErr("authRequired"))
   }
 
   const headers: Record<string, string> = {}
@@ -246,7 +250,7 @@ async function apiFetch<T>(
     if (netErr?.name === 'AbortError' || signal?.aborted) {
       throw netErr
     }
-    throw new Error("Impossible de contacter les serveurs Sphera. Vérifiez votre connexion Internet ou réessayez dans un instant.")
+    throw new Error(tApiErr("networkError"))
   }
 
   if (!res.ok) {
@@ -259,7 +263,7 @@ async function apiFetch<T>(
       }
       if (newAccess === "TEMPORARY_ERROR") {
         throw new SpheraApiError(
-          "Problème temporaire de connexion. Veuillez réessayer dans un instant.",
+          tApiErr("temporaryConnectionError"),
           503,
           "temporary_error",
         );
@@ -330,11 +334,11 @@ export async function streamApiFetch({
     })
   } catch (netErr: any) {
     if (netErr?.name === 'AbortError' || signal?.aborted) {
-      const abortErr = new Error('Génération interrompue')
+      const abortErr = new Error(tApiErr("streamAborted"))
       abortErr.name = 'AbortError'
       throw abortErr
     }
-    throw new Error('Impossible de joindre le serveur Sphera. Vérifiez votre connexion internet.')
+    throw new Error(tApiErr("streamNetworkError"))
   }
 
   if (!res.ok) {
@@ -353,7 +357,7 @@ export async function streamApiFetch({
       }
       if (newAccess === 'TEMPORARY_ERROR') {
         throw new SpheraApiError(
-          'Problème temporaire de connexion. Veuillez réessayer dans un instant.',
+          tApiErr("temporaryConnectionError"),
           503,
           'temporary_error',
         )
@@ -375,7 +379,7 @@ export async function streamApiFetch({
   }
 
   if (!res.body) {
-    throw new Error('Flux de réponse non disponible.')
+    throw new Error(tApiErr("streamUnavailable"))
   }
 
   const reader = res.body.getReader()
@@ -503,7 +507,7 @@ export async function requestWsTicket(): Promise<string> {
   });
   const ticket = res?.data?.ticket ?? (res as any)?.ticket;
   if (!ticket || typeof ticket !== 'string') {
-    throw new Error('Impossible d’obtenir un ticket WebSocket');
+    throw new Error(tApiErr("wsTicketError"));
   }
   return ticket;
 }
@@ -1219,7 +1223,7 @@ export async function exportPdfFromBackend(
       }
       if (newAccess === 'TEMPORARY_ERROR') {
         throw new SpheraApiError(
-          'Problème temporaire de connexion. Veuillez réessayer dans un instant.',
+          tApiErr("temporaryConnectionError"),
           503,
           'temporary_error',
         );
@@ -1231,7 +1235,7 @@ export async function exportPdfFromBackend(
       const err = await res.json().catch(() => ({}));
       throw new SpheraApiError(translateSpheraApiError(err, res.status), res.status);
     }
-    throw new SpheraApiError(`PDF export failed (HTTP ${res.status})`, res.status);
+    throw new SpheraApiError(tApiErr("pdfExportFailed", { status: res.status }), res.status);
   }
 
   const blob = await res.blob();
