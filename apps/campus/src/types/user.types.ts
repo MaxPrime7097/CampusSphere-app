@@ -2,26 +2,46 @@ export type UserRole = "student" | "teacher" | "impact_partner" | "admin";
 
 export type PartnerOrganizationType = "entreprise" | "club" | "association" | "institution";
 
+export interface PartnerSocialLink {
+  label?: string;
+  url: string;
+}
+
+export interface ImpactPartner {
+  id: number;
+  slug: string;
+  name: string;
+  email?: string;
+  organizationType: PartnerOrganizationType | string;
+  sector: string;
+  description: string;
+  website: string;
+  city: string;
+  logo: string | null;
+  avatar?: string | null;
+  coverPhoto: string | null;
+  socialLinks: PartnerSocialLink[];
+  isVerified: boolean;
+  verifiedAt?: string | null;
+  isActive: boolean;
+  followersCount: number;
+  postsCount?: number;
+  eventsCount?: number;
+  spheresCount?: number;
+  isFollowing?: boolean;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
 export interface PartnerProfile {
   id?: number;
   organizationName: string;
   organizationType: PartnerOrganizationType | string;
   sector?: string;
   website?: string;
+  city?: string;
   isVerified: boolean;
   verifiedAt?: string | null;
-}
-
-export interface PartnerApplication {
-  id: number;
-  organizationName: string;
-  organizationType: PartnerOrganizationType | string;
-  contactEmail: string;
-  description: string;
-  status: "PENDING" | "APPROVED" | "REJECTED" | "pending" | "approved" | "rejected";
-  createdAt: string;
-  reviewedAt?: string | null;
-  reviewedBy?: { id: number; username: string; firstName: string; lastName: string } | null;
 }
 
 export interface UserStats {
@@ -95,6 +115,9 @@ export interface UserProfile {
   followersCount?: number;
   isFollowing?: boolean;
   role?: UserRole;
+  isPartner?: boolean;
+  partnerId?: number | null;
+  slug?: string;
   partnerProfile?: PartnerProfile | null;
   partner_profile?: PartnerProfile | null;
   dateJoined: string | null;

@@ -250,6 +250,11 @@ export function normalizeUser(user: any): UserProfile | null {
     connectionsCount: user.connectionsCount ?? user.connections_count ?? 0,
     followersCount: toNumber(user.followersCount ?? user.followers_count, 0),
     isFollowing: Boolean(user.isFollowing ?? user.is_following ?? false),
+    isPartner: Boolean(user.isPartner ?? user.is_partner ?? ((user.role || "").toLowerCase() === "impact_partner")),
+    is_partner: Boolean(user.is_partner ?? user.isPartner ?? ((user.role || "").toLowerCase() === "impact_partner")),
+    partnerId: user.partnerId ?? user.partner_id ?? null,
+    partner_id: user.partner_id ?? user.partnerId ?? null,
+    slug: user.slug ?? undefined,
     role: (user.role || "student").toLowerCase(),
     partnerProfile: user.partnerProfile ?? user.partner_profile ?? null,
     partner_profile: user.partnerProfile ?? user.partner_profile ?? null,
@@ -259,7 +264,7 @@ export function normalizeUser(user: any): UserProfile | null {
     dateOfBirth: user.dateOfBirth ?? user.date_of_birth ?? "",
     isVerified: Boolean(user.is_verified ?? user.isVerified ?? false),
     is_profile_complete:
-      (user.role || "").toLowerCase() === "impact_partner"
+      Boolean(user.isPartner ?? user.is_partner) || (user.role || "").toLowerCase() === "impact_partner"
         ? true
         : Boolean(
             user.is_profile_complete ??

@@ -815,8 +815,8 @@
       "titleLine1": "Become an Impact Partner",
       "titleLine2": "at the heart of campuses.",
       "lede": "Companies, student clubs, associations, and institutions: bring visibility to your opportunities, conferences, and initiatives directly within the CampusSphere community.",
-      "ctaPrimary": "Submit an application",
-      "ctaSecondary": "Discover CampusSphere",
+      "ctaPrimary": "Create an Impact Partner page",
+      "ctaSecondary": "Discover Impact Partners",
       "pillars": {
         "p1": {
           "num": "01",
@@ -830,15 +830,15 @@
         },
         "p3": {
           "num": "03",
-          "title": "Fast 48h review",
-          "desc": "Every Impact Partner account is manually verified by our team."
+          "title": "Instant launch & verified badge",
+          "desc": "Create your organization page right away and earn official verification from CampusSphere."
         }
       }
     },
     "benefits": {
       "b1": {
         "title": "Targeted student audience",
-        "desc": "Students can follow your official page. Your announcements, internship offers, and news appear directly in their campus feed."
+        "desc": "Students can follow your official page. Your announcements, internship offers, and news appear directly in the campus feed."
       },
       "b2": {
         "title": "Events, talks & internships",
@@ -846,49 +846,29 @@
       },
       "b3": {
         "title": "Verified badge & dedicated Spheres",
-        "desc": "Receive a verified Impact Partner account and run official Spheres to build a lasting student community."
+        "desc": "Earn an official Impact Partner verification badge and run dedicated Spheres and direct conversations with students."
       }
     },
-    "form": {
-      "sectionAria": "Impact Partner application",
-      "titleStart": "Application",
-      "titleHighlight": "form.",
-      "subtitle": "Manual review by the CampusSphere team within 48 business hours before activating your partner space.",
-      "orgNameLabel": "Organization name *",
-      "orgNamePlaceholder": "E.g. Tech Solutions, Computer Science Club, Association...",
-      "orgTypeLabel": "Organization type *",
-      "orgTypePlaceholder": "Select a type",
-      "orgTypes": {
-        "entreprise": "Company",
-        "club": "University / student club",
-        "association": "Association",
-        "institution": "Institution / School"
+    "launch": {
+      "sectionAria": "Create or sign in to an Impact Partner page",
+      "titleStart": "Your partner",
+      "titleHighlight": "page.",
+      "subtitle": "An autonomous space dedicated to your organization — launch immediately without waiting through an application queue.",
+      "features": {
+        "f1": "Dedicated public page with logo, cover image, sector, and official links.",
+        "f2": "Immediate publishing of posts, job offers, internships, and announcements.",
+        "f3": "Create campus events, official Spheres, and use direct messaging.",
+        "f4": "Impact Partner certification badge reviewed by the CampusSphere team."
       },
-      "emailLabel": "Official email *",
-      "emailPlaceholder": "contact@organization.com",
-      "descLabel": "Overview & goals",
-      "descPlaceholder": "Briefly describe your activities and what you would like to offer students (internships, conferences, workshops, competitions...)",
-      "submit": "Submit my application",
-      "submitting": "Submitting...",
-      "sentTitle": "Application submitted!",
-      "sentDescPrefix": "Thank you for your interest. The CampusSphere team is reviewing your request and will get back to you within 48 hours at",
-      "sentDescSuffix": "to activate your access.",
-      "backHome": "Back to home",
-      "newApplication": "New application"
-    },
-    "toasts": {
-      "requiredTitle": "Required fields",
-      "requiredDesc": "Please provide at least your organization name and contact email.",
-      "sentTitle": "Application submitted!",
-      "sentDesc": "Our team received your application and will reach out within 48 hours.",
-      "errorTitle": "Error",
-      "errorDesc": "An error occurred while sending your application."
+      "createBtn": "Create an Impact Partner page",
+      "loginBtn": "Sign in to my space",
+      "directoryBtn": "Explore Impact Partners"
     },
     "cta": {
       "ariaLabel": "Contact partnerships team",
       "titleLine1": "A custom project",
       "titleLine2": "with our campuses?",
-      "body": "Want to discuss an academic partnership, sponsorship, or dedicated event before submitting your form? Let’s talk directly.",
+      "body": "Want to discuss an academic partnership, sponsorship, or dedicated campus event with our team? Let’s talk directly.",
       "ctaPrimary": "Contact us"
     }
   },

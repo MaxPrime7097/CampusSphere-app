@@ -815,8 +815,8 @@
       "titleLine1": "Devenez Impact Partner",
       "titleLine2": "au cœur des campus.",
       "lede": "Entreprises, clubs étudiants, associations et institutions : donnez de la visibilité à vos opportunités, conférences et initiatives directement auprès de la communauté CampusSphere.",
-      "ctaPrimary": "Déposer une candidature",
-      "ctaSecondary": "Découvrir CampusSphere",
+      "ctaPrimary": "Créer une page Impact Partner",
+      "ctaSecondary": "Découvrir les Impact Partners",
       "pillars": {
         "p1": {
           "num": "01",
@@ -830,15 +830,15 @@
         },
         "p3": {
           "num": "03",
-          "title": "Validation rapide sous 48h",
-          "desc": "Chaque compte Impact Partner est vérifié manuellement par notre équipe."
+          "title": "Publication immédiate & badge certifié",
+          "desc": "Créez votre page en quelques clics et obtenez le badge vérifié de l’équipe CampusSphere."
         }
       }
     },
     "benefits": {
       "b1": {
         "title": "Audience étudiante ciblée",
-        "desc": "Les étudiants peuvent suivre votre page officielle. Vos annonces, offres de stages et actualités apparaissent directement dans leur fil d’actualité."
+        "desc": "Les étudiants peuvent suivre votre page officielle. Vos annonces, offres de stages et actualités apparaissent directement dans le fil d’actualité campus."
       },
       "b2": {
         "title": "Événements, conférences & stages",
@@ -846,49 +846,29 @@
       },
       "b3": {
         "title": "Badge certifié & Sphères dédiées",
-        "desc": "Bénéficiez d’un compte vérifié Impact Partner et animez des Sphères officielles pour fédérer durablement votre communauté étudiante."
+        "desc": "Demandez la certification Impact Partner et animez des Sphères officielles ainsi que des échanges directs avec la communauté étudiante."
       }
     },
-    "form": {
-      "sectionAria": "Candidature Impact Partner",
-      "titleStart": "Formulaire de",
-      "titleHighlight": "candidature.",
-      "subtitle": "Validation manuelle par l’équipe CampusSphere sous 48h ouvrées avant activation de votre espace partenaire.",
-      "orgNameLabel": "Nom de l’organisation *",
-      "orgNamePlaceholder": "Ex. Tech Solutions, Club Informatique, Association...",
-      "orgTypeLabel": "Type d’organisation *",
-      "orgTypePlaceholder": "Sélectionnez le type",
-      "orgTypes": {
-        "entreprise": "Entreprise",
-        "club": "Club universitaire / étudiant",
-        "association": "Association",
-        "institution": "Institution / École"
+    "launch": {
+      "sectionAria": "Créer ou accéder à une page Impact Partner",
+      "titleStart": "Votre page",
+      "titleHighlight": "partenaire.",
+      "subtitle": "Un espace autonome dédié à votre organisation — sans passer par un formulaire de candidature ni attendre de validation préalable.",
+      "features": {
+        "f1": "Page publique dédiée avec logo, couverture, secteur et liens officiels.",
+        "f2": "Publication immédiate de posts, offres d’emploi, stages et annonces.",
+        "f3": "Création d’événements campus, de Sphères officielles et messagerie directe.",
+        "f4": "Certification Impact Partner délivrée par l’équipe CampusSphere."
       },
-      "emailLabel": "Email officiel *",
-      "emailPlaceholder": "contact@organisation.com",
-      "descLabel": "Présentation & objectifs",
-      "descPlaceholder": "Présentez brièvement vos activités et ce que vous souhaitez proposer aux étudiants (stages, conférences, ateliers, concours...)",
-      "submit": "Envoyer ma candidature",
-      "submitting": "Transmission en cours...",
-      "sentTitle": "Candidature transmise !",
-      "sentDescPrefix": "Merci pour votre intérêt. L’équipe CampusSphere étudie votre demande et vous recontactera sous 48h à l’adresse",
-      "sentDescSuffix": "pour activer vos accès.",
-      "backHome": "Retour à l’accueil",
-      "newApplication": "Nouvelle candidature"
-    },
-    "toasts": {
-      "requiredTitle": "Champs requis",
-      "requiredDesc": "Veuillez renseigner au moins le nom de l’organisation et l’email de contact.",
-      "sentTitle": "Candidature transmise !",
-      "sentDesc": "Notre équipe a bien reçu votre demande et vous recontactera sous 48h.",
-      "errorTitle": "Erreur",
-      "errorDesc": "Une erreur est survenue lors de l’envoi de votre candidature."
+      "createBtn": "Créer une page Impact Partner",
+      "loginBtn": "Se connecter à mon espace",
+      "directoryBtn": "Explorer les Impact Partners"
     },
     "cta": {
       "ariaLabel": "Contacter l’équipe partenariats",
       "titleLine1": "Un projet sur mesure",
       "titleLine2": "avec nos campus ?",
-      "body": "Vous souhaitez discuter d’un partenariat académique, d’un parrainage ou d’un événement dédié avant de déposer votre dossier ? Parlons-en directement.",
+      "body": "Vous souhaitez discuter d’un partenariat académique, d’un parrainage ou d’un événement dédié avec nos équipes ? Parlons-en directement.",
       "ctaPrimary": "Nous contacter"
     }
   },
