@@ -49,8 +49,8 @@ export function PartnerLogin() {
         description: `Vous gérez maintenant la page ${result.partner.name}.`,
       });
       navigate(`/partners/${result.partner.slug}`, { replace: true });
-    } catch (err: any) {
-      const msg = err?.message || "Email ou mot de passe partenaire incorrect.";
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Email ou mot de passe partenaire incorrect.";
       setErrorMsg(msg);
       toast({
         variant: "destructive",

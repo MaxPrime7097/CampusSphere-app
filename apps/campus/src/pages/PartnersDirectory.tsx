@@ -70,11 +70,11 @@ export function PartnersDirectory() {
           pageSize: 60,
         });
         setPartners(list);
-      } catch (err: any) {
+      } catch (err: unknown) {
         toast({
           variant: "destructive",
           title: "Erreur",
-          description: err?.message || "Impossible de charger les Impact Partners.",
+          description: err instanceof Error ? err.message : "Impossible de charger les Impact Partners.",
         });
       } finally {
         setIsLoading(false);
@@ -121,7 +121,7 @@ export function PartnersDirectory() {
       } else {
         await followPartner(partner.id);
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
       setPartners((prev) =>
         prev.map((item) =>
           item.id === partner.id
@@ -136,7 +136,7 @@ export function PartnersDirectory() {
       toast({
         variant: "destructive",
         title: "Erreur",
-        description: err?.message || "Impossible de mettre à jour votre abonnement.",
+        description: err instanceof Error ? err.message : "Impossible de mettre à jour votre abonnement.",
       });
     } finally {
       setTogglingIds((p) => ({ ...p, [partner.id]: false }));

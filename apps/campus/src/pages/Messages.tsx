@@ -361,12 +361,19 @@ export function Messages() {
       });
       return;
     }
-    const candidatePool: any[] = [
+    const candidatePool: Array<{
+      id?: string | number;
+      username?: string;
+      slug?: string;
+      isPartner?: boolean;
+      is_partner?: boolean;
+      role?: string;
+    }> = [
       ...(selectedConv?.participants || []),
       ...participants,
     ];
     const matched = candidatePool.find(
-      (p: any) => p?.username === username || p?.slug === username
+      (p) => p?.username === username || p?.slug === username
     );
     const isPartner = Boolean(
       matched?.isPartner ||

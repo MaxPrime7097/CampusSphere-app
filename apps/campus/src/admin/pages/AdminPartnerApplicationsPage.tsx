@@ -75,11 +75,11 @@ export function AdminPartnerApplicationsPage(): JSX.Element {
         description: `${updated.name} a bien été mis à jour.`,
       });
     },
-    onError: (err: any) => {
+    onError: (err: unknown) => {
       toast({
         variant: "destructive",
         title: "Erreur",
-        description: err?.message || "Impossible de modifier la certification.",
+        description: err instanceof Error ? err.message : "Impossible de modifier la certification.",
       });
     },
   });
@@ -96,11 +96,11 @@ export function AdminPartnerApplicationsPage(): JSX.Element {
         description: `${updated.name} est désormais ${updated.isActive ? "active" : "suspendue"}.`,
       });
     },
-    onError: (err: any) => {
+    onError: (err: unknown) => {
       toast({
         variant: "destructive",
         title: "Erreur",
-        description: err?.message || "Impossible de modifier le statut du partenaire.",
+        description: err instanceof Error ? err.message : "Impossible de modifier le statut du partenaire.",
       });
     },
   });
@@ -115,11 +115,11 @@ export function AdminPartnerApplicationsPage(): JSX.Element {
       });
       setPartnerToDelete(null);
     },
-    onError: (err: any) => {
+    onError: (err: unknown) => {
       toast({
         variant: "destructive",
         title: "Erreur",
-        description: err?.message || "Impossible de supprimer cette page partenaire.",
+        description: err instanceof Error ? err.message : "Impossible de supprimer cette page partenaire.",
       });
     },
   });

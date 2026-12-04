@@ -116,8 +116,9 @@ export function PartnerRegister() {
         description: `Bienvenue ${result.partner.name}. Vous pouvez dès maintenant publier et personnaliser votre page.`,
       });
       navigate(`/partners/${result.partner.slug}`, { replace: true });
-    } catch (err: any) {
-      const msg = err?.message || "Impossible de créer votre page partenaire pour le moment.";
+    } catch (err: unknown) {
+      const msg =
+        err instanceof Error ? err.message : "Impossible de créer votre page partenaire pour le moment.";
       setErrorMsg(msg);
       toast({
         variant: "destructive",

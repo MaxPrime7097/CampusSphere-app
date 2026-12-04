@@ -478,7 +478,9 @@ export function PostCard({ post, onToggleSave }: PostCardProps) {
   };
 
   const handleProfileClick = () => {
-    const author: any = post.author;
+    const author = post.author as
+      | { username?: string; slug?: string; isPartner?: boolean; is_partner?: boolean; role?: string }
+      | undefined;
     const isAuthorPartner = Boolean(
       author?.isPartner ||
         author?.is_partner ||

@@ -51,6 +51,7 @@ import { EventFeedCard } from "@/components/feed/EventFeedCard";
 import { PartnerCityCombobox } from "@/components/forms/PartnerCityCombobox";
 import { SectorCombobox } from "@/components/forms/SectorCombobox";
 import { ProfilePostsTab } from "@/components/profile";
+import type { Event as CampusEvent } from "@/types/events.types";
 import { useAuth } from "@/contexts/AuthContext";
 import { useToast } from "@/hooks/use-toast";
 import {
@@ -201,12 +202,12 @@ export function PartnerProfile() {
           ? `Vous ne suivez plus ${partner.name}.`
           : `Vous suivez désormais ${partner.name}.`,
       });
-    } catch (err: any) {
+    } catch (err: unknown) {
       queryClient.invalidateQueries({ queryKey: ["impact-partner", targetSlug] });
       toast({
         variant: "destructive",
         title: "Erreur",
-        description: err?.message || "Impossible de mettre à jour votre abonnement.",
+        description: err instanceof Error ? err.message : "Impossible de mettre à jour votre abonnement.",
       });
     } finally {
       setFollowLoading(false);
@@ -228,11 +229,11 @@ export function PartnerProfile() {
       } else {
         navigate("/messages");
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
       toast({
         variant: "destructive",
         title: "Erreur",
-        description: err?.message || "Impossible d'ouvrir la discussion.",
+        description: err instanceof Error ? err.message : "Impossible d'ouvrir la discussion.",
       });
     } finally {
       setMessageLoading(false);
@@ -277,11 +278,11 @@ export function PartnerProfile() {
       if (updated.slug && updated.slug !== targetSlug) {
         navigate(`/partners/${updated.slug}`, { replace: true });
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
       toast({
         variant: "destructive",
         title: "Erreur",
-        description: err?.message || "Impossible d'enregistrer les modifications.",
+        description: err instanceof Error ? err.message : "Impossible d'enregistrer les modifications.",
       });
     } finally {
       setSavingEdit(false);
@@ -598,7 +599,7 @@ export function PartnerProfile() {
             />
           ) : (
             <div className="space-y-4">
-              {(eventsQuery.data || []).map((evt: any) => (
+              {(eventsQuery.data || []).map((evt: CampusEvent) => (
                 <EventFeedCard key={evt.id} event={evt} />
               ))}
             </div>
@@ -633,7 +634,16 @@ export function PartnerProfile() {
             />
           ) : (
             <div className="grid sm:grid-cols-2 gap-4">
-              {(spheresQuery.data || []).map((sphere: any) => (
+              {(spheresQuery.data || []).map(
+                (sphere: {
+                  id: string | number;
+                  slug?: string;
+                  name: string;
+                  category?: string;
+                  description?: string;
+                  membersCount?: number;
+                  members_count?: number;
+                }) => (
                 <Card
                   key={sphere.id}
                   onClick={() => navigate(`/spheres/${sphere.slug || sphere.id}`)}

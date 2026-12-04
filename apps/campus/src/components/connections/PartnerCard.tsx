@@ -50,13 +50,13 @@ export function PartnerCard({ partner, onNavigateProfile }: PartnerCardProps) {
           duration: 2500,
         });
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
       setIsFollowing(previous);
       setFollowersCount((prev) => (previous ? prev + 1 : Math.max(0, prev - 1)));
       toast({
         variant: "destructive",
         title: "Erreur",
-        description: err?.message || "Une erreur est survenue lors du suivi.",
+        description: err instanceof Error ? err.message : "Une erreur est survenue lors du suivi.",
       });
     } finally {
       setIsLoading(false);
