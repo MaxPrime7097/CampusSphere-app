@@ -38,6 +38,7 @@ import { registerToEvent, unregisterFromEvent } from "@/services/eventService";
 import { getAccessToken } from "@/services/api/client";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/contexts/AuthContext";
+import { useAccountCapabilities } from "@/hooks/useAccountCapabilities";
 import type { Event, AttendeeStatus } from "@/types/events.types";
 
 const CategoryIconMap: Record<string, any> = {
@@ -58,6 +59,7 @@ export function EventFeedCard({ event }: EventFeedCardProps) {
   const navigate = useNavigate();
   const { toast } = useToast();
   const { user } = useAuth();
+  const capabilities = useAccountCapabilities();
 
   const [isRegistering, setIsRegistering] = useState(false);
   const [localStatus, setLocalStatus] = useState<AttendeeStatus | null>(event.userStatus || null);
@@ -424,67 +426,73 @@ export function EventFeedCard({ event }: EventFeedCardProps) {
           </div>
         </div>
 
-        {/* ─── Bottom Action Bar (3 equal pills, matching PostCard & ResourceFeedCard) ── */}
-        <div className="grid grid-cols-3 gap-2 pt-3">
-          {/* Pill 1: Join / Registered / External Link */}
-          <Button
-            variant="ghost"
-            type="button"
-            disabled={isRegistering || isPast || isFull}
-            onClick={handleQuickRegister}
-            className={cn(
-              "w-full h-9 sm:h-9.5 px-2 flex items-center justify-center gap-1.5 sm:gap-2 rounded-full text-xs sm:text-sm font-medium border transition-all active:scale-95 select-none",
-              localStatus === "going"
-                ? "bg-primary/15 border-primary/35 text-primary font-semibold hover:bg-primary/20"
-                : "bg-muted/50 hover:bg-muted/80 text-muted-foreground hover:text-foreground border-border/30"
-            )}
-          >
-            {isExternal ? (
-              <>
-                <ArrowSquareOut className="h-4 w-4 shrink-0" />
-                <span className="truncate">
-                  {event.registrationUrl
-                    ? t("card.registerExternalShort", { ns: "events" })
-                    : t("card.viewDetails", { ns: "events" })}
-                </span>
-              </>
-            ) : localStatus === "going" ? (
-              <>
-                <Check className="h-4 w-4 shrink-0" weight="bold" />
-                <span className="truncate">{t("card.registered", { ns: "events" })}</span>
-              </>
-            ) : isFull ? (
-              <span className="truncate">{t("detail.full", { ns: "events" })}</span>
-            ) : (
-              <>
-                <Calendar className="h-4 w-4 shrink-0" />
-                <span className="truncate">{t("card.join", { ns: "events" })}</span>
-              </>
-            )}
-          </Button>
+        {/* ─── Bottom Action Bar ── */}
+        {(() => {
+          const showAttendAction = isExternal || capabilities.interactions.canAttendEvents;
+          return (
+            <div className={cn("grid gap-2 pt-3", showAttendAction ? "grid-cols-3" : "grid-cols-2")}>
+              {showAttendAction && (
+                <Button
+                  variant="ghost"
+                  type="button"
+                  disabled={isRegistering || isPast || isFull}
+                  onClick={handleQuickRegister}
+                  className={cn(
+                    "w-full h-9 sm:h-9.5 px-2 flex items-center justify-center gap-1.5 sm:gap-2 rounded-full text-xs sm:text-sm font-medium border transition-all active:scale-95 select-none",
+                    localStatus === "going"
+                      ? "bg-primary/15 border-primary/35 text-primary font-semibold hover:bg-primary/20"
+                      : "bg-muted/50 hover:bg-muted/80 text-muted-foreground hover:text-foreground border-border/30"
+                  )}
+                >
+                  {isExternal ? (
+                    <>
+                      <ArrowSquareOut className="h-4 w-4 shrink-0" />
+                      <span className="truncate">
+                        {event.registrationUrl
+                          ? t("card.registerExternalShort", { ns: "events" })
+                          : t("card.viewDetails", { ns: "events" })}
+                      </span>
+                    </>
+                  ) : localStatus === "going" ? (
+                    <>
+                      <Check className="h-4 w-4 shrink-0" weight="bold" />
+                      <span className="truncate">{t("card.registered", { ns: "events" })}</span>
+                    </>
+                  ) : isFull ? (
+                    <span className="truncate">{t("detail.full", { ns: "events" })}</span>
+                  ) : (
+                    <>
+                      <Calendar className="h-4 w-4 shrink-0" />
+                      <span className="truncate">{t("card.join", { ns: "events" })}</span>
+                    </>
+                  )}
+                </Button>
+              )}
 
-          {/* Pill 2: Event details */}
-          <Button
-            variant="ghost"
-            type="button"
-            onClick={handleCardClick}
-            className="w-full h-9 sm:h-9.5 px-2 flex items-center justify-center gap-1.5 sm:gap-2 rounded-full text-xs sm:text-sm font-medium bg-muted/50 hover:bg-muted/80 text-muted-foreground hover:text-foreground border border-border/30 transition-all active:scale-95"
-          >
-            <ArrowRight className="h-4 w-4 shrink-0" />
-            <span className="truncate">{t("eventCard.details", { ns: "feed" })}</span>
-          </Button>
+              {/* Event details */}
+              <Button
+                variant="ghost"
+                type="button"
+                onClick={handleCardClick}
+                className="w-full h-9 sm:h-9.5 px-2 flex items-center justify-center gap-1.5 sm:gap-2 rounded-full text-xs sm:text-sm font-medium bg-muted/50 hover:bg-muted/80 text-muted-foreground hover:text-foreground border border-border/30 transition-all active:scale-95"
+              >
+                <ArrowRight className="h-4 w-4 shrink-0" />
+                <span className="truncate">{t("eventCard.details", { ns: "feed" })}</span>
+              </Button>
 
-          {/* Pill 3: Share */}
-          <Button
-            variant="ghost"
-            type="button"
-            onClick={handleShare}
-            className="w-full h-9 sm:h-9.5 px-2 flex items-center justify-center gap-1.5 sm:gap-2 rounded-full text-xs sm:text-sm font-medium bg-muted/50 hover:bg-muted/80 text-muted-foreground hover:text-foreground border border-border/30 transition-all active:scale-95"
-          >
-            <Share className="h-4 w-4 shrink-0" />
-            <span className="truncate">{t("card.share", { ns: "events" })}</span>
-          </Button>
-        </div>
+              {/* Share */}
+              <Button
+                variant="ghost"
+                type="button"
+                onClick={handleShare}
+                className="w-full h-9 sm:h-9.5 px-2 flex items-center justify-center gap-1.5 sm:gap-2 rounded-full text-xs sm:text-sm font-medium bg-muted/50 hover:bg-muted/80 text-muted-foreground hover:text-foreground border border-border/30 transition-all active:scale-95"
+              >
+                <Share className="h-4 w-4 shrink-0" />
+                <span className="truncate">{t("card.share", { ns: "events" })}</span>
+              </Button>
+            </div>
+          );
+        })()}
       </div>
     </article>
   );

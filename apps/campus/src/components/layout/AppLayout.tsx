@@ -18,6 +18,7 @@ import { useToast } from "@/hooks/use-toast";
 import { SearchDropdown } from "./SearchDropdown";
 import { useUnreadCounts, refreshCounts } from "@/hooks/useUnreadCounts";
 import { useAuth } from "@/contexts/AuthContext";
+import { useAccountCapabilities } from "@/hooks/useAccountCapabilities";
 import { getVerificationAccessStatus } from "@/utils/verification";
 import ModalLoadingFallback from "@/components/shared/ModalLoadingFallback";
 import { LanguageSwitcher, useTranslation } from "@cs/i18n";
@@ -97,9 +98,16 @@ export function AppLayout({ children }: AppLayoutProps) {
   };
 
   const { user, isAuthenticated, isLoading: isAuthLoading } = useAuth();
+  const capabilities = useAccountCapabilities();
   const isProfileLoading = isAuthLoading;
   const verificationStatus = getVerificationAccessStatus(user);
-  const isVerified = verificationStatus.isVerified;
+  const canUseStudentCardModal = capabilities.verificationPolicy === "student_card";
+
+  useEffect(() => {
+    if (!canUseStudentCardModal) {
+      setIsVerificationModalOpen(false);
+    }
+  }, [canUseStudentCardModal]);
 
   // Real-time notifications
   useEffect(() => {
@@ -307,19 +315,21 @@ export function AppLayout({ children }: AppLayoutProps) {
                       </Suspense>
                     )}
 
-                    <Button
-                      variant="ghost"
-                      onClick={() => navigate('/notifications')}
-                      className="relative h-10 w-10 p-0 rounded-full hover:bg-muted text-foreground flex items-center justify-center transition-colors"
-                      aria-label={t('notifications', { defaultValue: 'Notifications' })}
-                    >
-                      <Bell className="h-6 w-6" weight={counts.notifications > 0 ? "fill" : "regular"} />
-                      {counts.notifications > 0 && (
-                        <span className="absolute top-1.5 right-1.5 min-w-[16px] h-4 bg-destructive text-destructive-foreground text-[10px] font-bold rounded-full flex items-center justify-center px-1 ring-2 ring-background">
-                          {counts.notifications > 99 ? "99+" : counts.notifications}
-                        </span>
-                      )}
-                    </Button>
+                    {capabilities.modules.notifications && (
+                      <Button
+                        variant="ghost"
+                        onClick={() => navigate('/notifications')}
+                        className="relative h-10 w-10 p-0 rounded-full hover:bg-muted text-foreground flex items-center justify-center transition-colors"
+                        aria-label={t('notifications', { defaultValue: 'Notifications' })}
+                      >
+                        <Bell className="h-6 w-6" weight={counts.notifications > 0 ? "fill" : "regular"} />
+                        {counts.notifications > 0 && (
+                          <span className="absolute top-1.5 right-1.5 min-w-[16px] h-4 bg-destructive text-destructive-foreground text-[10px] font-bold rounded-full flex items-center justify-center px-1 ring-2 ring-background">
+                            {counts.notifications > 99 ? "99+" : counts.notifications}
+                          </span>
+                        )}
+                      </Button>
+                    )}
                   </>
                 )}
 
@@ -340,7 +350,7 @@ export function AppLayout({ children }: AppLayoutProps) {
       </div>
       <CookieBanner />
       <OfflineBanner />
-      {isVerificationModalOpen && (
+      {canUseStudentCardModal && isVerificationModalOpen && (
         <Suspense fallback={<ModalLoadingFallback />}>
           <VerificationModal
             open={isVerificationModalOpen}

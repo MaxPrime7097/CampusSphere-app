@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { listNotifications, getUserConversations } from "@/services/api";
 import { getAccessToken } from "@/services/api/client";
+import { getStoredAccountCapabilities } from "@/config/accountCapabilities";
 
 interface UnreadCounts {
   notifications: number;
@@ -24,15 +25,20 @@ async function fetchCounts() {
       return;
     }
 
+    const capabilities = getStoredAccountCapabilities();
+    const shouldFetchNotifications = capabilities.modules.notifications;
+
     const [notifs, convs] = await Promise.allSettled([
-      listNotifications(),
+      shouldFetchNotifications ? listNotifications() : Promise.resolve([]),
       getUserConversations(),
     ]);
     if (!getAccessToken()) {
       stopUnreadPolling();
       return;
     }
-    if (notifs.status === "fulfilled") {
+    if (!shouldFetchNotifications) {
+      globalCounts.notifications = 0;
+    } else if (notifs.status === "fulfilled") {
       globalCounts.notifications = (notifs.value || []).filter((n: any) => !n.is_read && !n.read).length;
     }
     if (convs.status === "fulfilled") {

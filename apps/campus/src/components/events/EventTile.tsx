@@ -5,6 +5,7 @@ import { Calendar, Clock, MapPin, Globe, UsersThree as Users, Check, ShareNetwor
 import { Button } from "@/components/ui/button";
 import { getEventCategoryMeta } from "@/constants/eventCategories";
 import { registerToEvent, unregisterFromEvent } from "@/services/eventService";
+import { useAccountCapabilities } from "@/hooks/useAccountCapabilities";
 import { useToast } from "@/hooks/use-toast";
 import type { Event, AttendeeStatus } from "@/types/events.types";
 import { getEventUrl } from "@/lib/utils";
@@ -28,6 +29,7 @@ function getDomainLabel(url?: string | null): string | null {
 export function EventTile({ event, onStatusChange, onShare, className = "" }: EventTileProps) {
   const navigate = useNavigate();
   const { toast } = useToast();
+  const capabilities = useAccountCapabilities();
   const { t, i18n } = useTranslation("events");
   const [isRegistering, setIsRegistering] = useState(false);
   const [localStatus, setLocalStatus] = useState<AttendeeStatus | null>(event.userStatus || null);
@@ -232,6 +234,15 @@ export function EventTile({ event, onStatusChange, onShare, className = "" }: Ev
                     {t("card.viewDetails")}
                   </Button>
                 )
+              ) : !capabilities.interactions.canAttendEvents ? (
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  className="h-7 px-2 text-[11px] font-medium rounded-lg bg-secondary text-secondary-foreground hover:bg-muted border border-border/50"
+                  onClick={() => navigate(getEventUrl(event))}
+                >
+                  {t("card.viewDetails")}
+                </Button>
               ) : (
                 <Button
                   size="sm"

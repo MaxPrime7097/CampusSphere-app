@@ -35,6 +35,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { OptimizedImage } from "@/components/ui/optimized-image";
 import ModalLoadingFallback from "@/components/shared/ModalLoadingFallback";
 import { useAuth } from "@/contexts/AuthContext";
+import { useAccountCapabilities } from "@/hooks/useAccountCapabilities";
 import type { PostCardData } from "@/types";
 
 const CommentsModal = lazy(() => import("@/components/modals/CommentsModal").then((module) => ({ default: module.CommentsModal })));
@@ -50,6 +51,7 @@ export function PostCard({ post, onToggleSave }: PostCardProps) {
   const isMobile = useIsMobile();
   const { toast } = useToast();
   const { user: currentUser } = useAuth();
+  const capabilities = useAccountCapabilities();
   const [isLiked, setIsLiked] = useState(Boolean(post.isLiked));
   const [isSaved, setIsSaved] = useState(Boolean(post.isSaved));
   const [likesCount, setLikesCount] = useState(post.likes);
@@ -200,8 +202,12 @@ export function PostCard({ post, onToggleSave }: PostCardProps) {
     });
   };
 
+  const authorId = (post.author as { id?: string | number }).id;
   const isOwnPost = Boolean(
     post.canEdit ||
+      (currentUser?.id &&
+        authorId !== undefined &&
+        String(currentUser.id) === String(authorId)) ||
       (currentUser?.username &&
         post.author?.username &&
         currentUser.username.toLowerCase() === post.author.username.toLowerCase())
@@ -605,14 +611,16 @@ export function PostCard({ post, onToggleSave }: PostCardProps) {
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
-                <DropdownMenuItem onClick={handleSave} disabled={isSaving}>
-                  <BookmarkSimple className="h-4 w-4 mr-2" weight={isSaved ? "fill" : "regular"} />
-                  {isSaving
-                    ? t("postCard.saving")
-                    : isSaved
-                      ? t("postCard.saved")
-                      : t("postCard.save")}
-                </DropdownMenuItem>
+                {capabilities.interactions.canSavePosts && (
+                  <DropdownMenuItem onClick={handleSave} disabled={isSaving}>
+                    <BookmarkSimple className="h-4 w-4 mr-2" weight={isSaved ? "fill" : "regular"} />
+                    {isSaving
+                      ? t("postCard.saving")
+                      : isSaved
+                        ? t("postCard.saved")
+                        : t("postCard.save")}
+                  </DropdownMenuItem>
+                )}
                 <DropdownMenuItem onClick={handleShare}>
                   <Share className="h-4 w-4 mr-2" />
                   {t("postCard.share")}
@@ -621,10 +629,12 @@ export function PostCard({ post, onToggleSave }: PostCardProps) {
                   <Copy className="h-4 w-4 mr-2" />
                   {isCopyingLink ? t("postCard.copying") : t("postCard.copyLink")}
                 </DropdownMenuItem>
-                <DropdownMenuItem className="text-destructive" onClick={handleReport}>
-                  <Flag className="h-4 w-4 mr-2" />
-                  {t("postCard.report")}
-                </DropdownMenuItem>
+                {capabilities.interactions.canReportPosts && (
+                  <DropdownMenuItem className="text-destructive" onClick={handleReport}>
+                    <Flag className="h-4 w-4 mr-2" />
+                    {t("postCard.report")}
+                  </DropdownMenuItem>
+                )}
                 {post.canEdit && (
                   <DropdownMenuItem onClick={handleOpenEdit}>
                     <PencilSimple className="h-4 w-4 mr-2" />

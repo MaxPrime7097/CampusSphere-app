@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { getEventCategoryMeta } from "@/constants/eventCategories";
 import { registerToEvent, unregisterFromEvent } from "@/services/eventService";
+import { useAccountCapabilities } from "@/hooks/useAccountCapabilities";
 import { useToast } from "@/hooks/use-toast";
 import type { Event, AttendeeStatus } from "@/types/events.types";
 import { getEventUrl } from "@/lib/utils";
@@ -38,6 +39,7 @@ function getDomainLabel(url?: string | null): string | null {
 export function EventCard({ event, onStatusChange, onShare, className = "" }: EventCardProps) {
   const navigate = useNavigate();
   const { toast } = useToast();
+  const capabilities = useAccountCapabilities();
   const { t, i18n } = useTranslation("events");
   const [isRegistering, setIsRegistering] = useState(false);
   const [localStatus, setLocalStatus] = useState<AttendeeStatus | null>(event.userStatus || null);
@@ -212,6 +214,15 @@ export function EventCard({ event, onStatusChange, onShare, className = "" }: Ev
               {t("card.viewDetails")}
             </Button>
           )
+        ) : !capabilities.interactions.canAttendEvents ? (
+          <Button
+            size="sm"
+            variant="secondary"
+            className="h-8 px-2.5 text-xs bg-secondary hover:bg-muted text-secondary-foreground border border-border/60 font-normal"
+            onClick={() => navigate(getEventUrl(event))}
+          >
+            {t("card.viewDetails")}
+          </Button>
         ) : localStatus === "going" || localStatus === "attended" ? (
           <Button
             variant="outline"

@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { MenuDropdown } from "./MenuDropdown";
 import { useUnreadCounts } from "@/hooks/useUnreadCounts";
+import { useAccountCapabilities } from "@/hooks/useAccountCapabilities";
 import { SearchDropdown } from "./SearchDropdown";
 
 interface MobileTopBarProps {
@@ -21,6 +22,7 @@ export function MobileTopBar({ onMenuClick, user, isLoading }: MobileTopBarProps
   const isMobile = useIsMobile();
   const location = useLocation();
   const counts = useUnreadCounts();
+  const capabilities = useAccountCapabilities();
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [isSearchDropdownVisible, setIsSearchDropdownVisible] = useState(false);
@@ -112,20 +114,22 @@ export function MobileTopBar({ onMenuClick, user, isLoading }: MobileTopBarProps
               <Search className="h-6 w-6" />
             </Button>
             
-            <Button
-              variant="ghost"
-              size="icon"
-              onClick={() => navigate("/notifications")}
-              className="relative h-10 w-10 p-0 rounded-full flex items-center justify-center hover:bg-muted text-foreground active:scale-95 transition-transform"
-              aria-label={t("notifications")}
-            >
-              <Bell className="h-6 w-6" weight={counts.notifications > 0 ? "fill" : "regular"} />
-              {counts.notifications > 0 && (
-                <span className="absolute top-1.5 right-1.5 min-w-[16px] h-4 bg-destructive text-destructive-foreground text-[10px] font-bold rounded-full flex items-center justify-center px-1 ring-2 ring-background">
-                  {counts.notifications > 99 ? "99+" : counts.notifications}
-                </span>
-              )}
-            </Button>
+            {capabilities.modules.notifications && (
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={() => navigate("/notifications")}
+                className="relative h-10 w-10 p-0 rounded-full flex items-center justify-center hover:bg-muted text-foreground active:scale-95 transition-transform"
+                aria-label={t("notifications")}
+              >
+                <Bell className="h-6 w-6" weight={counts.notifications > 0 ? "fill" : "regular"} />
+                {counts.notifications > 0 && (
+                  <span className="absolute top-1.5 right-1.5 min-w-[16px] h-4 bg-destructive text-destructive-foreground text-[10px] font-bold rounded-full flex items-center justify-center px-1 ring-2 ring-background">
+                    {counts.notifications > 99 ? "99+" : counts.notifications}
+                  </span>
+                )}
+              </Button>
+            )}
             <Button
               variant="ghost"
               size="icon"

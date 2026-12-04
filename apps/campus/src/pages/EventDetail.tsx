@@ -24,6 +24,7 @@ import {
   exportAttendeesCsv,
 } from "@/services/eventService";
 import { useAuth } from "@/contexts/AuthContext";
+import { useAccountCapabilities } from "@/hooks/useAccountCapabilities";
 import { useToast } from "@/hooks/use-toast";
 import { useTranslation } from "react-i18next";
 import type { AttendeeStatus, EventAttendee } from "@/types/events.types";
@@ -80,6 +81,7 @@ export function EventDetail() {
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const { user: currentUser } = useAuth();
+  const capabilities = useAccountCapabilities();
 
   // Pre-emptive immediate address bar rewrite if rawParam is pure numeric
   useLayoutEffect(() => {
@@ -272,7 +274,11 @@ export function EventDetail() {
     );
   }
 
-  const isOrganizer = currentUser?.id === event.organizer.id;
+  const isOrganizer = Boolean(
+    currentUser?.id &&
+      event.organizer?.id &&
+      String(currentUser.id) === String(event.organizer.id)
+  );
   const isExternal = event.eventMode === "external";
   const hasTicketing = !isExternal && Boolean(event.hasTicketing);
   const userRegistration = !isExternal
@@ -772,6 +778,25 @@ export function EventDetail() {
                     <Button disabled className="w-full rounded-xl text-xs" variant="outline">
                       {t("detail.eventFinished")}
                     </Button>
+                  ) : !capabilities.interactions.canAttendEvents ? (
+                    <div className="grid grid-cols-2 gap-2">
+                      <Button asChild variant="outline" size="sm" className="rounded-xl text-xs font-medium gap-1.5">
+                        <a href={gcalUrl()} target="_blank" rel="noopener noreferrer">
+                          <Calendar className="h-3.5 w-3.5 shrink-0" />
+                          <span className="truncate">Google Agenda</span>
+                        </a>
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => setIsShareOpen(true)}
+                        className="rounded-xl text-xs font-medium gap-1.5"
+                      >
+                        <Share2 className="h-3.5 w-3.5 shrink-0" />
+                        <span>{t("detail.share")}</span>
+                      </Button>
+                    </div>
                   ) : isRegistered ? (
                     <div className="space-y-2.5">
                       <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-700 dark:text-emerald-300 text-xs font-semibold flex items-center justify-center gap-2">

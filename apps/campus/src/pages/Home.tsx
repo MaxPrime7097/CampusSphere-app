@@ -20,6 +20,8 @@ import { mapPostToCard } from "@/lib/postCardMapper";
 import { PostSkeleton } from "@/components/ui/skeletons";
 import { EmptyState } from "@/components/ui/empty-state";
 import ModalLoadingFallback from "@/components/shared/ModalLoadingFallback";
+import { useAuth } from "@/contexts/AuthContext";
+import { useAccountCapabilities } from "@/hooks/useAccountCapabilities";
 
 const VerificationModal = lazy(() =>
   import("@/components/modals/VerificationModal").then((module) => ({
@@ -40,12 +42,15 @@ export function Home() {
   const { t } = useTranslation("feed");
   const isMobile = useIsMobile();
   const { toast } = useToast();
+  const { user } = useAuth();
+  const capabilities = useAccountCapabilities();
+  const actorScopeKey = user?.id ?? "anon";
   const [isLoading, setIsLoading] = useState(false);
   const [lastRefresh, setLastRefresh] = useState(new Date());
   const [isVerificationModalOpen, setIsVerificationModalOpen] = useState(false);
 
   const spheresQuery = useQuery({
-    queryKey: ["home", "popular-spheres"],
+    queryKey: ["home", "popular-spheres", actorScopeKey],
     queryFn: () => listSpheres(),
     staleTime: 2 * 60 * 1000,
     gcTime: 10 * 60 * 1000,
@@ -63,7 +68,7 @@ export function Home() {
   const [isLoadingMore, setIsLoadingMore] = useState(false);
 
   const postsQuery = useQuery({
-    queryKey: ["home", "posts"],
+    queryKey: ["home", "posts", actorScopeKey],
     queryFn: () => listPosts(),
     staleTime: 5 * 60 * 1000,
     gcTime: 15 * 60 * 1000,
@@ -73,8 +78,9 @@ export function Home() {
   });
 
   const resourcesQuery = useQuery({
-    queryKey: ["home", "recent-resources"],
+    queryKey: ["home", "recent-resources", actorScopeKey],
     queryFn: () => listResources({ limit: 10 }),
+    enabled: capabilities.feed.showResources,
     staleTime: 5 * 60 * 1000,
     gcTime: 15 * 60 * 1000,
     refetchOnWindowFocus: false,
@@ -82,7 +88,7 @@ export function Home() {
   });
 
   const eventsQuery = useQuery({
-    queryKey: ["home", "feed-events"],
+    queryKey: ["home", "feed-events", actorScopeKey],
     queryFn: async (): Promise<CampusEvent[]> => {
       try {
         const allEvents = await getEvents();
@@ -135,11 +141,13 @@ export function Home() {
       date: (p as any).createdAt || "",
     }));
 
-    const resourceItems: FeedResource[] = ((resourcesQuery.data as Resource[]) || []).map((r) => ({
-      kind: "resource",
-      data: r,
-      date: r.createdAt || "",
-    }));
+    const resourceItems: FeedResource[] = capabilities.feed.showResources
+      ? ((resourcesQuery.data as Resource[]) || []).map((r) => ({
+          kind: "resource",
+          data: r,
+          date: r.createdAt || "",
+        }))
+      : [];
 
     const eventItems: FeedEvent[] = ((eventsQuery.data as CampusEvent[]) || []).map((e) => ({
       kind: "event",
@@ -170,7 +178,7 @@ export function Home() {
     }
 
     return sorted;
-  }, [posts, resourcesQuery.data, eventsQuery.data]);
+  }, [posts, resourcesQuery.data, eventsQuery.data, capabilities.feed.showResources]);
 
   const loadError = postsQuery.error
     ? (postsQuery.error as any)?.message || t("home.loadError")
@@ -220,7 +228,11 @@ export function Home() {
     setIsLoading(true);
 
     try {
-      await Promise.all([fetchPosts(), resourcesQuery.refetch(), eventsQuery.refetch()]);
+      await Promise.all([
+        fetchPosts(),
+        capabilities.feed.showResources ? resourcesQuery.refetch() : Promise.resolve(),
+        eventsQuery.refetch(),
+      ]);
       setLastRefresh(new Date());
 
       toast({
@@ -246,9 +258,11 @@ export function Home() {
 
   return (
     <div className="min-h-screen bg-background">
-      <WelcomeTeamModal />
-      <FeedCertificationModal onOpenVerificationModal={() => setIsVerificationModalOpen(true)} />
-      {isVerificationModalOpen && (
+      {capabilities.feed.showWelcomeTeam && <WelcomeTeamModal />}
+      {capabilities.feed.showCertificationModal && (
+        <FeedCertificationModal onOpenVerificationModal={() => setIsVerificationModalOpen(true)} />
+      )}
+      {capabilities.verificationPolicy === "student_card" && isVerificationModalOpen && (
         <Suspense fallback={<ModalLoadingFallback />}>
           <VerificationModal
             open={isVerificationModalOpen}
@@ -262,9 +276,11 @@ export function Home() {
           <div className={isMobile ? "w-full space-y-4" : "lg:col-span-8 xl:col-span-7 py-6 space-y-4 md:space-y-6"}>
 
             {/* Verification & Grace Period Banner */}
-            <div className={cn("campus-animate-fade-in", isMobile && "px-3.5 sm:px-4")}>
-              <FeedVerificationBanner onOpenVerificationModal={() => setIsVerificationModalOpen(true)} />
-            </div>
+            {capabilities.feed.showVerificationBanner && (
+              <div className={cn("campus-animate-fade-in", isMobile && "px-3.5 sm:px-4")}>
+                <FeedVerificationBanner onOpenVerificationModal={() => setIsVerificationModalOpen(true)} />
+              </div>
+            )}
 
             {/* Create Post */}
             <div className={cn("campus-animate-slide-up mb-2", isMobile && "px-3.5 sm:px-4")}>
@@ -272,9 +288,11 @@ export function Home() {
             </div>
 
             {/* Suggestions carousel (mobile and screens without sidebar) */}
-            <div className={cn(isMobile ? "block" : "lg:hidden")}>
-              <FriendSuggestions />
-            </div>
+            {capabilities.feed.showFriendSuggestions && (
+              <div className={cn(isMobile ? "block" : "lg:hidden")}>
+                <FriendSuggestions />
+              </div>
+            )}
 
             {/* Feed */}
             <div>
