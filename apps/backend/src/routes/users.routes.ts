@@ -15,6 +15,7 @@ import { Prisma, type ProfileVisibility, type Connection, type SphereRole } from
 import { prisma } from "../lib/prisma.js";
 import { env } from "../config/env.js";
 import { decoyHash, hashPassword, verifyPassword } from "../lib/password.js";
+import { clearAuthCookies, getAccessTokenCookie, getRefreshTokenCookie, setAuthCookies } from "../lib/authCookies.js";
 import { bearerToken, issueTokenPair, verifyToken } from "../lib/jwt.js";
 import { markUserTokensRevokedBefore, revokeAccessJti } from "../lib/sessionRevocation.js";
 import { loadUserCounts } from "../lib/userCounts.js";
@@ -192,11 +193,14 @@ usersRouter.post("/auth/register/", registrationRateLimit, async (req, res) => {
     select: userSelect,
   });
 
+  const tokens = issueTokenPair(user.id);
+  setAuthCookies(res, tokens);
+
   created(
     res,
     {
       user: serializeUser(user, { viewerId: user.id, counts: await loadUserCounts(user.id) }),
-      tokens: issueTokenPair(user.id),
+      tokens,
     },
     "User registered successfully.",
   );
@@ -284,35 +288,41 @@ usersRouter.post("/auth/login/", loginIpRateLimit, loginAccountRateLimit, async 
   await resetRateLimit(`${LOGIN_ACCOUNT_SCOPE}:${email}`);
 
   const { passwordHash: _passwordHash, isActive: _isActive, ...user } = record;
+  const tokens = issueTokenPair(user.id);
+  setAuthCookies(res, tokens);
 
   ok(
     res,
     {
       user: serializeUser(user, { viewerId: user.id, counts: await loadUserCounts(user.id) }),
-      tokens: issueTokenPair(user.id),
+      tokens,
     },
     "Login successful.",
   );
 });
 
+async function revokeRequestAccessToken(req: Request, userId: number): Promise<void> {
+  const accessRaw = req.accessTokenRaw ?? bearerToken(req.header("authorization")) ?? getAccessTokenCookie(req);
+  if (!accessRaw) return;
+  try {
+    const accessClaims = verifyToken(accessRaw, "access");
+    if (accessClaims.user_id === userId) {
+      const remainingTtl = accessClaims.exp - Math.floor(Date.now() / 1000);
+      await revokeAccessJti(accessClaims.jti, remainingTtl);
+    }
+  } catch {
+    // Ignore invalid/expired access token during logout or credential mutation.
+  }
+}
+
 const logoutSchema = z.object({ refresh: z.string().optional() });
 
 usersRouter.post("/auth/logout/", requireAuth, async (req, res) => {
-  const { refresh } = logoutSchema.parse(req.body ?? {});
+  const body = logoutSchema.parse(req.body ?? {});
+  const refresh = body.refresh ?? getRefreshTokenCookie(req);
   const me = currentUser(req);
 
-  const accessRaw = bearerToken(req.header("authorization"));
-  if (accessRaw) {
-    try {
-      const accessClaims = verifyToken(accessRaw, "access");
-      if (accessClaims.user_id === me.id) {
-        const remainingTtl = accessClaims.exp - Math.floor(Date.now() / 1000);
-        await revokeAccessJti(accessClaims.jti, remainingTtl);
-      }
-    } catch {
-      // Ignore invalid/expired access token during logout.
-    }
-  }
+  await revokeRequestAccessToken(req, me.id);
 
   if (refresh) {
     try {
@@ -330,6 +340,7 @@ usersRouter.post("/auth/logout/", requireAuth, async (req, res) => {
     }
   }
 
+  clearAuthCookies(res);
   ok(res, null, "Logout successful.");
 });
 
@@ -387,20 +398,12 @@ usersRouter.post("/auth/change-password/", requireAuth, credentialMutationRateLi
     data: { passwordHash: await hashPassword(input.new_password) },
   });
 
-  const accessRaw = bearerToken(req.header("authorization"));
-  if (accessRaw) {
-    try {
-      const accessClaims = verifyToken(accessRaw, "access");
-      if (accessClaims.user_id === me.id) {
-        await revokeAccessJti(accessClaims.jti, accessClaims.exp - Math.floor(Date.now() / 1000));
-      }
-    } catch {
-      // ignore
-    }
-  }
+  await revokeRequestAccessToken(req, me.id);
   await markUserTokensRevokedBefore(me.id);
 
-  ok(res, { tokens: issueTokenPair(me.id) }, "Password updated successfully.");
+  const tokens = issueTokenPair(me.id);
+  setAuthCookies(res, tokens);
+  ok(res, { tokens }, "Password updated successfully.");
 });
 
 const changeEmailSchema = z.object({ current_email: z.string().email(), new_email: z.string().email() });
@@ -451,17 +454,7 @@ usersRouter.delete("/auth/delete-account/", requireAuth, credentialMutationRateL
     select: { supabaseUid: true },
   });
 
-  const accessRaw = bearerToken(req.header("authorization"));
-  if (accessRaw) {
-    try {
-      const accessClaims = verifyToken(accessRaw, "access");
-      if (accessClaims.user_id === me.id) {
-        await revokeAccessJti(accessClaims.jti, accessClaims.exp - Math.floor(Date.now() / 1000));
-      }
-    } catch {
-      // ignore
-    }
-  }
+  await revokeRequestAccessToken(req, me.id);
   await markUserTokensRevokedBefore(me.id);
 
   await prisma.$transaction(async (tx) => {
@@ -514,6 +507,7 @@ usersRouter.delete("/auth/delete-account/", requireAuth, credentialMutationRateL
     }
   }
 
+  clearAuthCookies(res);
   ok(res, null, "Account deleted successfully.");
 });
 

@@ -8,6 +8,7 @@
  */
 
 import type { NextFunction, Request, Response } from "express";
+import { getAccessTokenCookie } from "../lib/authCookies.js";
 import { bearerToken, verifyToken } from "../lib/jwt.js";
 import { prisma } from "../lib/prisma.js";
 import { forbidden, unauthenticated } from "../lib/errors.js";
@@ -27,16 +28,22 @@ declare global {
   namespace Express {
     interface Request {
       user?: AuthUser;
+      authSource?: "bearer" | "cookie";
+      accessTokenRaw?: string;
       /** Set when a token was supplied but rejected, for diagnostics only. */
       authError?: string;
     }
   }
 }
 
-/** Resolve the bearer token to a user when possible. Never rejects the request. */
+/** Resolve the bearer header or HttpOnly cookie token to a user when possible. Never rejects. */
 export async function attachUser(req: Request, _res: Response, next: NextFunction): Promise<void> {
-  const token = bearerToken(req.header("authorization"));
+  const bearer = bearerToken(req.header("authorization"));
+  const cookieToken = bearer ? null : getAccessTokenCookie(req);
+  const token = bearer ?? cookieToken;
   if (!token) return next();
+
+  const source: "bearer" | "cookie" = bearer ? "bearer" : "cookie";
 
   try {
     const claims = verifyToken(token, "access");
@@ -51,8 +58,13 @@ export async function attachUser(req: Request, _res: Response, next: NextFunctio
       where: { id: claims.user_id },
       select: { id: true, username: true, email: true, isStaff: true, isSuperuser: true, isActive: true },
     });
-    if (user && user.isActive) req.user = user;
-    else req.authError = user ? "inactive_account" : "unknown_user";
+    if (user && user.isActive) {
+      req.user = user;
+      req.authSource = source;
+      req.accessTokenRaw = token;
+    } else {
+      req.authError = user ? "inactive_account" : "unknown_user";
+    }
   } catch (error) {
     req.authError = error instanceof Error ? error.message : "invalid_token";
   }

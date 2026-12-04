@@ -29,7 +29,16 @@ function csv(name: string, fallback: string): string[] {
     .filter(Boolean);
 }
 
+type CookieSameSite = "lax" | "strict" | "none";
+
+function cookieSameSite(name: string, fallback: CookieSameSite): CookieSameSite {
+  const raw = process.env[name]?.trim().toLowerCase();
+  if (raw === "lax" || raw === "strict" || raw === "none") return raw;
+  return fallback;
+}
+
 const isProduction = process.env.NODE_ENV === "production";
+const authCookieSameSite = cookieSameSite("AUTH_COOKIE_SAME_SITE", "lax");
 
 export const env = {
   isProduction,
@@ -167,6 +176,16 @@ export const env = {
   jwt: {
     accessTtlSeconds: 60 * 60,
     refreshTtlSeconds: 60 * 60 * 24 * 90,
+  },
+
+  /** Dual-mode HttpOnly auth cookie settings (SEC-017 Phase 1). */
+  authCookies: {
+    enabled: bool("AUTH_COOKIES_ENABLED", true),
+    accessCookieName: str("AUTH_ACCESS_COOKIE_NAME", "cs_access"),
+    refreshCookieName: str("AUTH_REFRESH_COOKIE_NAME", "cs_refresh"),
+    domain: process.env.AUTH_COOKIE_DOMAIN?.trim() || undefined,
+    sameSite: authCookieSameSite,
+    secure: bool("AUTH_COOKIE_SECURE", isProduction) || authCookieSameSite === "none",
   },
 } as const;
 

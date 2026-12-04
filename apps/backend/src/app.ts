@@ -10,11 +10,13 @@ import cors from "cors";
 import { env } from "./config/env.js";
 import { apiRouter } from "./routes/index.js";
 import { attachUser } from "./middleware/auth.js";
+import { csrfOriginGuard } from "./middleware/csrfOrigin.js";
 import { appendSlash, noStore } from "./middleware/trailingSlash.js";
 import { anonymousRateLimit, authenticatedRateLimit } from "./middleware/rateLimit.js";
 import { errorHandler, notFoundHandler } from "./middleware/errorHandler.js";
 import { LOCAL_UPLOAD_ROOT } from "./services/storage.js";
 import { requestLogger } from "./lib/logger.js";
+import { isAllowedOrigin } from "./lib/origins.js";
 
 export function createApp(): Express {
   const app = express();
@@ -42,17 +44,7 @@ export function createApp(): Express {
       origin(origin, callback) {
         // Same-origin and non-browser callers send no Origin header.
         if (!origin) return callback(null, true);
-        if (env.corsAllowedOrigins.includes(origin)) return callback(null, true);
-        // Mode Réseau Local / Hotspot : autoriser localhost et IP privées uniquement hors production
-        if (
-          !env.isProduction &&
-          /^http:\/\/(localhost|127\.0\.0\.1|192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+|172\.(?:1[6-9]|2\d|3[01])\.\d+\.\d+)(?::\d+)?$/.test(
-            origin,
-          )
-        ) {
-          return callback(null, true);
-        }
-        callback(null, false);
+        callback(null, isAllowedOrigin(origin));
       },
       credentials: true,
       exposedHeaders: ["Content-Disposition", "Content-Length", "Content-Range", "Accept-Ranges", "ETag", "X-Request-Id"],
@@ -81,6 +73,7 @@ export function createApp(): Express {
   app.use(appendSlash);
   app.use(noStore);
   app.use(attachUser);
+  app.use(csrfOriginGuard);
 
   // After attachUser: the anonymous limit exempts authenticated callers, while
   // authenticatedRateLimit caps per-user bursts across authenticated endpoints.

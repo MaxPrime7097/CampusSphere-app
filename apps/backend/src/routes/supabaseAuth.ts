@@ -13,6 +13,7 @@ import { z } from "zod";
 import { Prisma } from "@prisma/client";
 import { prisma } from "../lib/prisma.js";
 import { env } from "../config/env.js";
+import { setAuthCookies } from "../lib/authCookies.js";
 import { issueTokenPair } from "../lib/jwt.js";
 import { loadUserCounts } from "../lib/userCounts.js";
 import { isProfileComplete, serializeUser, userSelect } from "../serializers/user.js";
@@ -162,11 +163,13 @@ export async function supabaseExchange(req: Request, res: Response): Promise<voi
   // list, so `all([]) === true` force-wrote completion on every single login and
   // permanently defeated onboarding.
   const complete = isProfileComplete(user);
+  const tokens = issueTokenPair(user.id);
+  setAuthCookies(res, tokens);
 
   res.status(200).json({
     success: true,
     data: {
-      tokens: issueTokenPair(user.id),
+      tokens,
       user: serializeUser(user, { viewerId: user.id, counts: await loadUserCounts(user.id) }),
       is_new_user: isNewUser,
       needs_profile_completion: !complete,
