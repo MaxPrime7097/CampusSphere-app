@@ -23,6 +23,11 @@ const ACTION_CONFIG: Record<
   "resources.bulk_delete": { label: "Suppression Ressource", color: "text-orange-500", bgColor: "bg-orange-500/10 border-orange-500/20" },
   "reports.bulk_approve": { label: "Modération Traitée", color: "text-blue-500", bgColor: "bg-blue-500/10 border-blue-500/20" },
   "posts.bulk_delete": { label: "Suppression Post", color: "text-destructive", bgColor: "bg-destructive/10 border-destructive/20" },
+  "partners.verify": { label: "Partenaire Certifié", color: "text-emerald-600", bgColor: "bg-emerald-500/10 border-emerald-500/20" },
+  "partners.unverify": { label: "Certification Partenaire Retirée", color: "text-amber-600", bgColor: "bg-amber-500/10 border-amber-500/20" },
+  "partners.suspend": { label: "Partenaire Suspendu", color: "text-orange-600", bgColor: "bg-orange-500/10 border-orange-500/20" },
+  "partners.reactivate": { label: "Partenaire Réactivé", color: "text-blue-600", bgColor: "bg-blue-500/10 border-blue-500/20" },
+  "partners.delete": { label: "Partenaire Supprimé", color: "text-destructive", bgColor: "bg-destructive/10 border-destructive/20" },
 };
 
 export function AdminLogsPage() {

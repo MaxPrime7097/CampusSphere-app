@@ -19,7 +19,7 @@ export interface AdminNavigationItem {
   description: string;
   icon: LucideIcon;
   group: "Vue d'ensemble" | "Communauté & Contenu" | "Sécurité & Audit";
-  badgeKey?: "pendingVerification" | "pendingReports" | "unreadContact";
+  badgeKey?: "pendingVerification" | "pendingReports" | "unreadContact" | "unverifiedPartners";
 }
 
 export interface BreadcrumbItem {

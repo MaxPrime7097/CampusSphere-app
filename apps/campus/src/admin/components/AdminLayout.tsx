@@ -27,10 +27,12 @@ export function AdminLayout({ children }: { children?: React.ReactNode } = {}) {
     pendingVerification: number;
     pendingReports: number;
     unreadContact: number;
+    unverifiedPartners: number;
   }>({
     pendingVerification: 0,
     pendingReports: 0,
     unreadContact: 0,
+    unverifiedPartners: 0,
   });
 
   useEffect(() => {
@@ -46,8 +48,10 @@ export function AdminLayout({ children }: { children?: React.ReactNode } = {}) {
         if (!isMounted) return;
 
         let pendingReports = 0;
+        let unverifiedPartners = 0;
         if (statsRes.status === "fulfilled" && statsRes.value) {
           pendingReports = statsRes.value.pendingReports || 0;
+          unverifiedPartners = statsRes.value.unverifiedPartners || 0;
         }
 
         let pendingVerification = 0;
@@ -68,6 +72,7 @@ export function AdminLayout({ children }: { children?: React.ReactNode } = {}) {
           pendingReports,
           pendingVerification,
           unreadContact,
+          unverifiedPartners,
         });
       } catch {
         // Non-blocking
@@ -87,6 +92,7 @@ export function AdminLayout({ children }: { children?: React.ReactNode } = {}) {
     if (badgeKey === "pendingVerification") return counts.pendingVerification;
     if (badgeKey === "pendingReports") return counts.pendingReports;
     if (badgeKey === "unreadContact") return counts.unreadContact;
+    if (badgeKey === "unverifiedPartners") return counts.unverifiedPartners;
     return 0;
   };
 

@@ -75,7 +75,7 @@ const AdminLogsPage = lazy(() => import("./admin/pages/AdminLogsPage").then(m =>
 const AdminVerificationPage = lazy(() => import("./admin/pages/AdminVerificationPage").then(m => ({ default: m.AdminVerificationPage })));
 const AdminContactMessagesPage = lazy(() => import("./admin/pages/AdminContactMessagesPage").then(m => ({ default: m.AdminContactMessagesPage })));
 const AdminSpheraPage = lazy(() => import("./admin/pages/AdminSpheraPage").then(m => ({ default: m.AdminSpheraPage })));
-const AdminPartnerApplicationsPage = lazy(() => import("./admin/pages/AdminPartnerApplicationsPage").then(m => ({ default: m.AdminPartnerApplicationsPage })));
+const AdminPartnersPage = lazy(() => import("./admin/pages/AdminPartnersPage").then(m => ({ default: m.AdminPartnersPage })));
 const BecomePartner = lazy(() => import("./pages/public/BecomePartner").then(m => ({ default: m.BecomePartner })));
 const PartnerRegister = lazy(() => import("./pages/public/PartnerRegister").then(m => ({ default: m.PartnerRegister })));
 const PartnerLogin = lazy(() => import("./pages/public/PartnerLogin").then(m => ({ default: m.PartnerLogin })));
@@ -504,7 +504,7 @@ const App = (): React.ReactElement => (
             }>
               <Route path="dashboard" element={<AdminDashboardPage />} />
               <Route path="users" element={<AdminUsersPage />} />
-              <Route path="partners" element={<AdminPartnerApplicationsPage />} />
+              <Route path="partners" element={<AdminPartnersPage />} />
               <Route path="verification" element={<AdminVerificationPage />} />
               <Route path="spheres" element={<AdminSpheresPage />} />
               <Route path="moderation" element={<AdminModerationPage />} />
