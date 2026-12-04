@@ -23,7 +23,7 @@ import { useAuth } from "@/contexts/AuthContext";
 export function PartnerLogin() {
   const navigate = useNavigate();
   const { toast } = useToast();
-  const { refreshUser } = useAuth();
+  const { user: activeUser, switchToPartnerSession } = useAuth();
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -43,7 +43,7 @@ export function PartnerLogin() {
     setIsLoading(true);
     try {
       const result = await loginPartner({ email: email.trim(), password });
-      await refreshUser();
+      await switchToPartnerSession(result.user, result.tokens);
       toast({
         title: "Connexion réussie !",
         description: `Vous gérez maintenant la page ${result.partner.name}.`,
@@ -109,6 +109,15 @@ export function PartnerLogin() {
               Accédez à votre page partenaire, vos publications, événements et messages.
             </p>
           </div>
+
+          {activeUser &&
+            !activeUser.isPartner &&
+            !activeUser.is_partner &&
+            (activeUser.role || "").toLowerCase() !== "impact_partner" && (
+              <div className="mb-5 rounded-xl border border-amber-500/30 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-900 leading-relaxed">
+                Session étudiante active (<strong>@{activeUser.username}</strong>). La connexion à une page Impact Partner basculera votre session vers cet espace organisation indépendant.
+              </div>
+            )}
 
           <form onSubmit={handleSubmit} className="space-y-4">
             {errorMsg && (

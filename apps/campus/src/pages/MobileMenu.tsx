@@ -31,11 +31,20 @@ export function MobileMenu() {
 
   const { utilities } = getNavigationSections(user, t);
   const appVersion = import.meta.env.VITE_APP_VERSION || "2.0.0";
-  const profileUrl = user?.username ? `/profile/${user.username}` : "/profile/current";
+  const isPartner = Boolean(
+    user?.isPartner ||
+      user?.is_partner ||
+      (user?.role || "").toLowerCase() === "impact_partner"
+  );
+  const profileUrl = isPartner
+    ? `/partners/${user?.slug || user?.username || ""}`
+    : user?.username
+      ? `/profile/${user.username}`
+      : "/profile/current";
 
   const handleLogout = async () => {
     await logout();
-    navigate("/login", { replace: true });
+    navigate(isPartner ? "/partners/login" : "/login", { replace: true });
   };
 
   return (

@@ -10,7 +10,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { User, Gear as Settings, SignOut as LogOut, CaretDown as ChevronDown, SealCheck as BadgeCheck } from "@phosphor-icons/react";
+import { Buildings, User, Gear as Settings, SignOut as LogOut, CaretDown as ChevronDown, SealCheck as BadgeCheck } from "@phosphor-icons/react";
 import { useAuth } from "@/contexts/AuthContext";
 
 interface ProfileBubbleProps {
@@ -26,10 +26,18 @@ export function ProfileBubble({ user: externalUser, isLoading: externalLoading }
   // Determine which state to use
   const isLoading = externalLoading !== undefined ? externalLoading : authLoading;
   const user = externalUser !== undefined ? externalUser : authUser;
+  const isPartner = Boolean(
+    user?.isPartner ||
+      user?.is_partner ||
+      (user?.role || "").toLowerCase() === "impact_partner"
+  );
+  const profilePath = isPartner
+    ? `/partners/${user?.slug || user?.username || ""}`
+    : `/profile/${user?.username || "current"}`;
 
   const handleLogout = async () => {
     await logout();
-    navigate("/login", { replace: true });
+    navigate(isPartner ? "/partners/login" : "/login", { replace: true });
   };
 
   if (isLoading) {
@@ -72,17 +80,17 @@ export function ProfileBubble({ user: externalUser, isLoading: externalLoading }
               {user.isVerified && <BadgeCheck className="h-3.5 w-3.5 text-primary" weight="fill" />}
             </div>
             <p className="text-xs leading-none text-muted-foreground">
-              @{user.username}
+              {isPartner ? `Impact Partner · /${user.slug || user.username}` : `@${user.username}`}
             </p>
           </div>
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
-        <DropdownMenuItem 
-          onClick={() => navigate(`/profile/${user.username || 'current'}`)}
+        <DropdownMenuItem
+          onClick={() => navigate(profilePath)}
           className="cursor-pointer"
         >
-          <User className="mr-2 h-4 w-4" />
-          <span>Profil</span>
+          {isPartner ? <Buildings className="mr-2 h-4 w-4" /> : <User className="mr-2 h-4 w-4" />}
+          <span>{isPartner ? "Ma page" : "Profil"}</span>
         </DropdownMenuItem>
         <DropdownMenuItem 
           onClick={() => navigate("/settings")}

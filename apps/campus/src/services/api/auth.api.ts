@@ -7,6 +7,7 @@ import {
   getRefreshToken,
   normalizeUser,
   performRefreshRaw,
+  setAccountType,
   setTokens,
   withSupabaseRateLimitError,
 } from "./client";
@@ -101,6 +102,7 @@ export async function exchangeSupabaseToken(supabaseAccessToken: string) {
       });
       const tokens = response?.data?.tokens;
       if (tokens?.accessToken) {
+        setAccountType("user");
         setTokens(tokens.accessToken, tokens.refreshToken);
       }
       return response;
@@ -210,6 +212,7 @@ export async function login(payload: { email: string; password: string }) {
   const dataAny = (response as any)?.data ?? (response as any);
   const access = dataAny?.tokens?.accessToken || dataAny?.tokens?.access || dataAny?.access || null;
   const refresh = dataAny?.tokens?.refreshToken || dataAny?.tokens?.refresh || null;
+  if (access) setAccountType("user");
   setTokens(access, refresh);
 
   return response;

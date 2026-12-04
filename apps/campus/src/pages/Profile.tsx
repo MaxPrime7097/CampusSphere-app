@@ -209,7 +209,12 @@ export function Profile() {
         currentUser?.is_partner ||
         (currentUser?.role || "").toLowerCase() === "impact_partner"
     );
-    if (!username && currentUser && isPartnerAccount) {
+    const isTargetingOwnProfile =
+      !username ||
+      username === "current" ||
+      username === currentUser?.slug ||
+      username === currentUser?.username;
+    if (currentUser && isPartnerAccount && isTargetingOwnProfile) {
       navigate(`/partners/${currentUser.slug || currentUser.username}`, { replace: true });
     }
   }, [username, currentUser, navigate]);

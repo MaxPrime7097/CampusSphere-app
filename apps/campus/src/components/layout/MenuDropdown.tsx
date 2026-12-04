@@ -38,9 +38,16 @@ export function MenuDropdown({ user: externalUser }: { user?: NavigationUser }) 
       ? "bg-accent text-foreground font-medium" 
       : "hover:bg-accent text-primary";
   const { quickActions, utilities, navigationItems } = getNavigationSections(user, t);
-  const profileUrl = navigationItems.find((item) => item.title === t("profile", { defaultValue: "Profil" }))?.url || "/profile/current";
+  const isPartner = Boolean(
+    user?.isPartner ||
+      user?.is_partner ||
+      (user?.role || "").toLowerCase() === "impact_partner"
+  );
+  const profileUrl = isPartner
+    ? `/partners/${user?.slug || user?.username || ""}`
+    : navigationItems.find((item) => item.title === t("profile", { defaultValue: "Profil" }))?.url || "/profile/current";
 
-  const isAuthenticated = Boolean(user?.username);
+  const isAuthenticated = Boolean(user?.username || user?.slug);
   const displayName = user?.name || user?.username || "Invité";
   const displayUsername = user?.username ? `@${user.username}` : "@guest";
   const avatarUrl = user?.avatar || "/placeholder-avatar.jpg";
