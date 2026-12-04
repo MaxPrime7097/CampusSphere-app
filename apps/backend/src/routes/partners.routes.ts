@@ -369,6 +369,27 @@ partnersRouter.post("/me/change-password/", requirePartner, async (req, res) => 
 
 // ── Admin Moderation & Certification (before /:slugOrId) ────────────────────
 
+async function recordPartnerAudit(
+  actorId: number,
+  action: string,
+  partnerId: number,
+  payloadDiff: Record<string, unknown>,
+): Promise<void> {
+  try {
+    await prisma.adminAuditLog.create({
+      data: {
+        actorId,
+        action,
+        targetType: "impact_partner",
+        targetId: String(partnerId),
+        payloadDiff: payloadDiff as Prisma.InputJsonObject,
+      },
+    });
+  } catch (error) {
+    console.error("[partners] failed to write admin audit log", error);
+  }
+}
+
 partnersRouter.get("/admin/list/", requireAuth, requireAdmin, async (req, res) => {
   const status = String(req.query.status ?? "all").toLowerCase();
   const search = String(req.query.search ?? "").trim();
@@ -421,6 +442,13 @@ partnersRouter.patch("/admin/:id/verify/", requireAuth, requireAdmin, async (req
     select: partnerSelect,
   });
 
+  await recordPartnerAudit(
+    admin.id,
+    isVerified ? "partners.verify" : "partners.unverify",
+    id,
+    { name: updated.name, slug: updated.slug, isVerified },
+  );
+
   ok(
     res,
     serializePartner(updated, { counts: await loadPartnerCounts(id) }),
@@ -432,6 +460,7 @@ partnersRouter.patch("/admin/:id/status/", requireAuth, requireAdmin, async (req
   const id = Number(req.params.id);
   if (!Number.isInteger(id) || id <= 0) throw notFound("Impact Partner introuvable.");
   const { isActive } = z.object({ isActive: z.boolean() }).parse(req.body ?? {});
+  const admin = currentUser(req);
 
   const existing = await prisma.impactPartner.findUnique({ where: { id }, select: { id: true } });
   if (!existing) throw notFound("Impact Partner introuvable.");
@@ -446,6 +475,13 @@ partnersRouter.patch("/admin/:id/status/", requireAuth, requireAdmin, async (req
     await markUserTokensRevokedBefore(`partner:${id}`);
   }
 
+  await recordPartnerAudit(
+    admin.id,
+    isActive ? "partners.reactivate" : "partners.suspend",
+    id,
+    { name: updated.name, slug: updated.slug, isActive },
+  );
+
   ok(
     res,
     serializePartner(updated, { counts: await loadPartnerCounts(id) }),
@@ -456,12 +492,21 @@ partnersRouter.patch("/admin/:id/status/", requireAuth, requireAdmin, async (req
 partnersRouter.delete("/admin/:id/", requireAuth, requireAdmin, async (req, res) => {
   const id = Number(req.params.id);
   if (!Number.isInteger(id) || id <= 0) throw notFound("Impact Partner introuvable.");
+  const admin = currentUser(req);
 
-  const existing = await prisma.impactPartner.findUnique({ where: { id }, select: { id: true } });
+  const existing = await prisma.impactPartner.findUnique({
+    where: { id },
+    select: { id: true, name: true, slug: true },
+  });
   if (!existing) throw notFound("Impact Partner introuvable.");
 
   await markUserTokensRevokedBefore(`partner:${id}`);
   await prisma.impactPartner.delete({ where: { id } });
+
+  await recordPartnerAudit(admin.id, "partners.delete", id, {
+    name: existing.name,
+    slug: existing.slug,
+  });
 
   ok(res, null, "Page Impact Partner supprimée définitivement.");
 });
