@@ -12,6 +12,7 @@ import {
 import { GoogleIcon } from "@cs/ui";
 import { Link, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
+import { useQueryClient } from "@tanstack/react-query";
 import { z } from "zod";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -28,11 +29,13 @@ import {
 } from "@/services/api";
 import { AuthLanguageToggle, AuthSidePanel } from "@/components/auth/AuthSidePanel";
 import { useAuth } from "@/contexts/AuthContext";
+import { resetUnreadCounts } from "@/hooks/useUnreadCounts";
 import { sanitizeNextRedirect } from "@/utils/urlSafety";
 
 export function Login() {
   const { t } = useTranslation("auth");
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const { toast } = useToast();
   const { refreshUser } = useAuth();
   const [showPassword, setShowPassword] = useState(false);
@@ -92,6 +95,8 @@ export function Login() {
         }
       }
 
+      queryClient.clear();
+      resetUnreadCounts();
       await refreshUser();
 
       if (formData.rememberMe) {

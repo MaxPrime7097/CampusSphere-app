@@ -126,12 +126,38 @@ export function setTokens(access?: string | null, refresh?: string | null) {
   }
 }
 
+export type AuthAccountType = "user" | "partner";
+
+const ACCOUNT_TYPE_STORAGE_KEY = "cs_account_type";
+
+export function getAccountType(): AuthAccountType | null {
+  try {
+    const val = localStorage.getItem(ACCOUNT_TYPE_STORAGE_KEY);
+    return val === "partner" || val === "user" ? val : null;
+  } catch {
+    return null;
+  }
+}
+
+export function setAccountType(type: AuthAccountType | null) {
+  try {
+    if (!type) {
+      localStorage.removeItem(ACCOUNT_TYPE_STORAGE_KEY);
+    } else {
+      localStorage.setItem(ACCOUNT_TYPE_STORAGE_KEY, type);
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
 export function clearTokens() {
   try {
     localStorage.removeItem("access");
     localStorage.removeItem("refresh");
     localStorage.removeItem("access_token");
     localStorage.removeItem("refresh_token");
+    localStorage.removeItem(ACCOUNT_TYPE_STORAGE_KEY);
   } catch {
     // ignore
   }
@@ -512,13 +538,14 @@ export async function apiFetch<T>(
     token?: string;
     headers?: Record<string, string>;
     signal?: AbortSignal;
+    skipAuth?: boolean;
     _retry?: boolean;
   } = {}
 ): Promise<T> {
-  const { method = "GET", body, token, headers = {}, signal, _retry = false } = options as any;
+  const { method = "GET", body, token, headers = {}, signal, skipAuth = false, _retry = false } = options as any;
   const url = path.startsWith("http") ? path : `${API_BASE_URL.replace(/\/$/, "")}/${path.replace(/^\//, "")}`;
 
-  const effectiveToken = token ?? getAccessToken();
+  const effectiveToken = skipAuth ? undefined : (token ?? getAccessToken());
 
   const builtHeaders: Record<string, string> = {
     ...(effectiveToken ? { Authorization: `Bearer ${effectiveToken}` } : {}),
@@ -553,7 +580,7 @@ export async function apiFetch<T>(
   const contentType = (res.headers.get("content-type") || "").toLowerCase();
 
   if (!res.ok) {
-    if (res.status === 401 && !_retry) {
+    if (res.status === 401 && !_retry && !skipAuth) {
       const refreshRes = await refreshAccessTokenOnce();
       if (refreshRes && refreshRes !== "TEMPORARY_ERROR") {
         return apiFetch<T>(path, { ...options, token: refreshRes, _retry: true });

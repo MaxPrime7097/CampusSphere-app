@@ -44,7 +44,7 @@ const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 export function PartnerRegister() {
   const navigate = useNavigate();
   const { toast } = useToast();
-  const { refreshUser } = useAuth();
+  const { user: activeUser, switchToPartnerSession } = useAuth();
 
   const [step, setStep] = useState<1 | 2>(1);
   const [isLoading, setIsLoading] = useState(false);
@@ -110,7 +110,7 @@ export function PartnerRegister() {
         website: formData.website.trim() || undefined,
         description: formData.description.trim() || undefined,
       });
-      await refreshUser();
+      await switchToPartnerSession(result.user, result.tokens);
       toast({
         title: "Page Impact Partner créée !",
         description: `Bienvenue ${result.partner.name}. Vous pouvez dès maintenant publier et personnaliser votre page.`,
@@ -177,6 +177,15 @@ export function PartnerRegister() {
               Lancez votre page publique immédiatement pour partager vos offres, événements et Sphères.
             </p>
           </div>
+
+          {activeUser &&
+            !activeUser.isPartner &&
+            !activeUser.is_partner &&
+            (activeUser.role || "").toLowerCase() !== "impact_partner" && (
+              <div className="mb-5 rounded-xl border border-amber-500/30 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-900 leading-relaxed">
+                Session étudiante active (<strong>@{activeUser.username}</strong>). Cette page Impact Partner est indépendante : sa création basculera votre session vers cet espace organisation.
+              </div>
+            )}
 
           {/* Stepper Indicator */}
           <div className="mb-6 space-y-2">

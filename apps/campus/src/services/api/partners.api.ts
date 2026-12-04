@@ -4,11 +4,13 @@ import {
   getAccessToken,
   normalizePosts,
   normalizeSpheres,
+  normalizeUser,
+  setAccountType,
   setTokens,
   unwrapItem,
   unwrapList,
 } from "./client";
-import type { ImpactPartner, PartnerOrganizationType, PartnerSocialLink } from "@/types";
+import type { ImpactPartner, PartnerOrganizationType, PartnerSocialLink, UserProfile } from "@/types";
 
 export interface RegisterPartnerInput {
   name: string;
@@ -68,36 +70,44 @@ function normalizePartner(raw: any): ImpactPartner {
 
 export async function registerPartner(
   data: RegisterPartnerInput,
-): Promise<{ partner: ImpactPartner; user: any; tokens: { accessToken: string; refreshToken: string } }> {
+): Promise<{ partner: ImpactPartner; user: UserProfile | null; tokens: { accessToken: string; refreshToken: string } }> {
   const res = await apiFetch<any>("api/partners/auth/register/", {
     method: "POST",
     body: data,
+    skipAuth: true,
   });
   const payload = unwrapItem<any>(res);
   const access = payload?.tokens?.accessToken;
   const refresh = payload?.tokens?.refreshToken;
-  if (access) setTokens(access, refresh);
+  if (access) {
+    setAccountType("partner");
+    setTokens(access, refresh);
+  }
   return {
     partner: normalizePartner(payload?.partner),
-    user: payload?.user,
+    user: normalizeUser(payload?.user),
     tokens: payload?.tokens,
   };
 }
 
 export async function loginPartner(
   data: LoginPartnerInput,
-): Promise<{ partner: ImpactPartner; user: any; tokens: { accessToken: string; refreshToken: string } }> {
+): Promise<{ partner: ImpactPartner; user: UserProfile | null; tokens: { accessToken: string; refreshToken: string } }> {
   const res = await apiFetch<any>("api/partners/auth/login/", {
     method: "POST",
     body: data,
+    skipAuth: true,
   });
   const payload = unwrapItem<any>(res);
   const access = payload?.tokens?.accessToken;
   const refresh = payload?.tokens?.refreshToken;
-  if (access) setTokens(access, refresh);
+  if (access) {
+    setAccountType("partner");
+    setTokens(access, refresh);
+  }
   return {
     partner: normalizePartner(payload?.partner),
-    user: payload?.user,
+    user: normalizeUser(payload?.user),
     tokens: payload?.tokens,
   };
 }
