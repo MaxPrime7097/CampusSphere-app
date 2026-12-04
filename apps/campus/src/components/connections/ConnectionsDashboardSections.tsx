@@ -8,16 +8,18 @@ import { SuggestionCard } from "./SuggestionCard";
 import { PendingRequestCard } from "./PendingRequestCard";
 import { PartnerCard } from "./PartnerCard";
 import type { ConnectionUser } from "./types";
-import type { UserProfile } from "@/types";
+import type { ImpactPartner } from "@/types";
 
 interface ConnectionsDashboardSectionsProps {
   loading: boolean;
   pendingRequests: ConnectionUser[];
   connections: ConnectionUser[];
   suggestions: ConnectionUser[];
-  impactPartners?: UserProfile[];
+  impactPartners?: ImpactPartner[];
   onViewAll: (section: string) => void;
   onNavigateProfile: (username: string) => void;
+  onNavigatePartner?: (slug: string) => void;
+  onBrowsePartners?: () => void;
   onNavigateMessage: (id: string) => void;
   onAcceptRequest: (request: ConnectionUser) => void;
   onRejectRequest: (request: ConnectionUser) => void;
@@ -32,6 +34,8 @@ export function ConnectionsDashboardSections({
   impactPartners = [],
   onViewAll,
   onNavigateProfile,
+  onNavigatePartner,
+  onBrowsePartners,
   onNavigateMessage,
   onAcceptRequest,
   onRejectRequest,
@@ -173,16 +177,25 @@ export function ConnectionsDashboardSections({
               <Buildings className="h-4 w-4 text-primary" />
               Impact Partners ({impactPartners.length})
             </h2>
-            <span className="text-xs text-muted-foreground font-normal hidden sm:inline">
-              Organisations, clubs & entreprises partenaires
-            </span>
+            {onBrowsePartners && (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="text-xs text-muted-foreground hover:text-foreground font-medium h-7 px-2"
+                onClick={onBrowsePartners}
+              >
+                Voir tout
+              </Button>
+            )}
           </div>
           <div className="flex flex-col">
-            {impactPartners.map((partner) => (
+            {impactPartners.slice(0, 5).map((partner) => (
               <PartnerCard
                 key={partner.id}
                 partner={partner}
-                onNavigateProfile={(uname) => onNavigateProfile("partner/" + uname)}
+                onNavigateProfile={(slug) =>
+                  onNavigatePartner ? onNavigatePartner(slug) : onNavigateProfile("partner/" + slug)
+                }
               />
             ))}
           </div>

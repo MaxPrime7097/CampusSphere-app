@@ -112,7 +112,17 @@ export function EventFeedCard({ event }: EventFeedCardProps) {
 
   const handleOrganizerClick = (e: React.MouseEvent) => {
     e.stopPropagation();
-    const username = event.organizer?.username;
+    const org: any = event.organizer;
+    const username = org?.username;
+    const isOrgPartner = Boolean(
+      org?.isPartner ||
+        org?.is_partner ||
+        (org?.role || "").toLowerCase() === "impact_partner"
+    );
+    if (isOrgPartner && (org?.slug || username)) {
+      navigate(`/partners/${org?.slug || username}`);
+      return;
+    }
     if (username) {
       navigate(`/profile/${username}`);
     }

@@ -461,7 +461,13 @@ export function EventDetail() {
 
               <div className="flex items-center justify-between gap-2 pt-2 border-t border-border/20">
                 <Link
-                  to={`/profile/${event.organizer.username}`}
+                  to={
+                    (event.organizer as any)?.isPartner ||
+                    (event.organizer as any)?.is_partner ||
+                    ((event.organizer as any)?.role || "").toLowerCase() === "impact_partner"
+                      ? `/partners/${(event.organizer as any)?.slug || event.organizer.username}`
+                      : `/profile/${event.organizer.username}`
+                  }
                   className="flex items-center gap-2 hover:opacity-85 transition-opacity min-w-0"
                 >
                   <Avatar className="h-6 w-6 border border-border/60 shrink-0">
@@ -486,7 +492,13 @@ export function EventDetail() {
           ) : (
             <div className="flex items-center justify-between pb-6 border-b border-border/30">
               <Link
-                to={`/profile/${event.organizer.username}`}
+                to={
+                  (event.organizer as any)?.isPartner ||
+                  (event.organizer as any)?.is_partner ||
+                  ((event.organizer as any)?.role || "").toLowerCase() === "impact_partner"
+                    ? `/partners/${(event.organizer as any)?.slug || event.organizer.username}`
+                    : `/profile/${event.organizer.username}`
+                }
                 className="flex items-center gap-3 hover:opacity-85 transition-opacity min-w-0"
               >
                 <Avatar className="h-11 w-11 border border-border/60 shrink-0">
@@ -516,7 +528,19 @@ export function EventDetail() {
               <Button
                 size="sm"
                 variant="outline"
-                onClick={() => navigate(`/profile/${event.organizer.username}`)}
+                onClick={() => {
+                  const org: any = event.organizer;
+                  const isPartner = Boolean(
+                    org?.isPartner ||
+                      org?.is_partner ||
+                      (org?.role || "").toLowerCase() === "impact_partner"
+                  );
+                  navigate(
+                    isPartner
+                      ? `/partners/${org?.slug || org?.username}`
+                      : `/profile/${event.organizer.username}`
+                  );
+                }}
                 className="rounded-lg text-xs font-medium shrink-0"
               >
                 {t("detail.viewProfile")}

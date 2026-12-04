@@ -373,6 +373,8 @@ export function Connections() {
             impactPartners={impactPartners}
             onViewAll={setViewAllSection}
             onNavigateProfile={(username) => navigate("/profile/" + username)}
+            onNavigatePartner={(slug) => navigate("/partners/" + slug)}
+            onBrowsePartners={() => navigate("/partners")}
             onNavigateMessage={handleNavigateMessage}
             onAcceptRequest={handleAcceptRequest}
             onRejectRequest={handleRejectRequest}

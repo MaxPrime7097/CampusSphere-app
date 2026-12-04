@@ -77,6 +77,10 @@ const AdminContactMessagesPage = lazy(() => import("./admin/pages/AdminContactMe
 const AdminSpheraPage = lazy(() => import("./admin/pages/AdminSpheraPage").then(m => ({ default: m.AdminSpheraPage })));
 const AdminPartnerApplicationsPage = lazy(() => import("./admin/pages/AdminPartnerApplicationsPage").then(m => ({ default: m.AdminPartnerApplicationsPage })));
 const BecomePartner = lazy(() => import("./pages/public/BecomePartner").then(m => ({ default: m.BecomePartner })));
+const PartnerRegister = lazy(() => import("./pages/public/PartnerRegister").then(m => ({ default: m.PartnerRegister })));
+const PartnerLogin = lazy(() => import("./pages/public/PartnerLogin").then(m => ({ default: m.PartnerLogin })));
+const PartnersDirectory = lazy(() => import("./pages/PartnersDirectory").then(m => ({ default: m.PartnersDirectory })));
+const PartnerProfile = lazy(() => import("./pages/PartnerProfile").then(m => ({ default: m.PartnerProfile })));
 
 const PageLoader = () => (
   <div className="min-h-screen w-full flex items-center justify-center bg-background">
@@ -133,7 +137,11 @@ const Protected = ({ children, requireCompleteProfile = true }: { children: Reac
 
   if (!isAuthenticated) return <Navigate to="/login" replace />;
 
-  const isPartner = (user?.role || "").toLowerCase() === "impact_partner";
+  const isPartner = Boolean(
+    user?.isPartner ||
+      user?.is_partner ||
+      (user?.role || "").toLowerCase() === "impact_partner"
+  );
 
   if (!isPartner && requireCompleteProfile && user && (!user.is_profile_complete || !user.university)) {
     return <Navigate to="/onboarding" replace />;
@@ -249,7 +257,7 @@ const ScrollToTop = (): null => {
   const { isAuthenticated } = useAuth();
   useEffect(() => {
     window.scrollTo({ top: 0, left: 0, behavior: "instant" });
-    const isPublic = pathname === '/cs' || pathname.startsWith('/cs/') || pathname === '/login' || pathname === '/register' || pathname === '/forgot-password' || pathname === '/reset-password' || pathname === '/onboarding' || pathname === '/campus-unlock' || (!isAuthenticated && pathname === '/');
+    const isPublic = pathname === '/cs' || pathname.startsWith('/cs/') || pathname === '/login' || pathname === '/register' || pathname === '/partners/login' || pathname === '/partners/register' || pathname === '/become-partner' || pathname === '/forgot-password' || pathname === '/reset-password' || pathname === '/onboarding' || pathname === '/campus-unlock' || (!isAuthenticated && pathname === '/');
     if (isPublic) {
       document.documentElement.classList.remove("dark");
     } else {
@@ -328,26 +336,32 @@ const App = (): React.ReactElement => (
                 </AppLayout>
               </Protected>
             } />
-            <Route path="/profile/partner/:username" element={
-              <Protected>
-                <AppLayout>
-                  <Profile />
-                </AppLayout>
-              </Protected>
+            <Route path="/partners/register" element={<PartnerRegister />} />
+            <Route path="/partners/login" element={<PartnerLogin />} />
+            <Route path="/partners" element={
+              <AppLayout>
+                <PartnersDirectory />
+              </AppLayout>
             } />
-            <Route path="/profile/impact-partner/:username" element={
-              <Protected>
-                <AppLayout>
-                  <Profile />
-                </AppLayout>
-              </Protected>
+            <Route path="/partners/:slug" element={
+              <AppLayout>
+                <PartnerProfile />
+              </AppLayout>
             } />
-            <Route path="/partner/:username" element={
-              <Protected>
-                <AppLayout>
-                  <Profile />
-                </AppLayout>
-              </Protected>
+            <Route path="/profile/partner/:slug" element={
+              <AppLayout>
+                <PartnerProfile />
+              </AppLayout>
+            } />
+            <Route path="/profile/impact-partner/:slug" element={
+              <AppLayout>
+                <PartnerProfile />
+              </AppLayout>
+            } />
+            <Route path="/partner/:slug" element={
+              <AppLayout>
+                <PartnerProfile />
+              </AppLayout>
             } />
             <Route path="/messages" element={
               <Protected>

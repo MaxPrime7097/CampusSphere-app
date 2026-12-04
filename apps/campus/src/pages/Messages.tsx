@@ -361,7 +361,20 @@ export function Messages() {
       });
       return;
     }
-    navigate(`/profile/${username}`);
+    const candidatePool: any[] = [
+      ...(selectedConv?.participants || []),
+      ...participants,
+    ];
+    const matched = candidatePool.find(
+      (p: any) => p?.username === username || p?.slug === username
+    );
+    const isPartner = Boolean(
+      matched?.isPartner ||
+        matched?.is_partner ||
+        (matched?.role || "").toLowerCase() === "impact_partner" ||
+        String(matched?.id || "").startsWith("partner:")
+    );
+    navigate(isPartner ? `/partners/${matched?.slug || username}` : `/profile/${username}`);
   };
 
   // Instantly handle conversation switch so previous conversation messages NEVER linger!

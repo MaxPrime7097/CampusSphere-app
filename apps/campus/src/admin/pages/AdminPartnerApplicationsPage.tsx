@@ -1,23 +1,27 @@
-import React, { useState } from "react";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMemo, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  ArrowClockwise,
+  ArrowSquareOut,
   Buildings,
   CheckCircle,
-  XCircle,
   Clock,
   Envelope,
-  Spinner as Loader2,
-  ArrowClockwise as RefreshCw,
+  Globe,
+  MagnifyingGlass,
+  MapPin,
+  PauseCircle,
+  PlayCircle,
   ShieldCheck,
-  Check,
-  X,
-  Copy,
-  CheckFat,
-  Key,
+  ShieldSlash,
+  Spinner,
+  Trash,
+  UsersThree,
 } from "@phosphor-icons/react";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   Dialog,
   DialogContent,
@@ -26,435 +30,422 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
 import {
-  getPartnerApplications,
-  approvePartnerApplication,
-  rejectPartnerApplication,
+  adminDeletePartner,
+  adminListPartners,
+  adminTogglePartnerStatus,
+  adminVerifyPartner,
 } from "@/services/api";
-import type { PartnerApplication } from "@/types";
+import type { ImpactPartner } from "@/types";
 
-interface ApprovedCredentials {
-  organizationName: string;
-  email: string;
-  username: string;
-  tempPassword: string;
-  credentialsSentByEmail?: boolean;
-}
+type StatusFilter = "all" | "verified" | "unverified" | "inactive";
+
+const ORG_TYPE_LABELS: Record<string, string> = {
+  entreprise: "Entreprise",
+  club: "Club",
+  association: "Association",
+  institution: "Institution",
+};
 
 export function AdminPartnerApplicationsPage(): JSX.Element {
   const { toast } = useToast();
   const queryClient = useQueryClient();
-  const [selectedApp, setSelectedApp] = useState<PartnerApplication | null>(null);
-  const [actionType, setActionType] = useState<"approve" | "reject" | null>(null);
-  const [filterStatus, setFilterStatus] = useState<string>("ALL");
-  const [approvedCredentials, setApprovedCredentials] = useState<ApprovedCredentials | null>(null);
-  const [copiedField, setCopiedField] = useState<string | null>(null);
 
-  const copyToClipboard = (text: string, label: string) => {
-    navigator.clipboard.writeText(text);
-    setCopiedField(label);
-    toast({ title: "Copié !", description: `${label} copié dans le presse-papier.` });
-    setTimeout(() => setCopiedField(null), 2500);
-  };
+  const [filterStatus, setFilterStatus] = useState<StatusFilter>("all");
+  const [search, setSearch] = useState("");
+  const [partnerToDelete, setPartnerToDelete] = useState<ImpactPartner | null>(null);
+  const [busyId, setBusyId] = useState<number | null>(null);
 
-  const { data: applications = [], isLoading, isFetching, refetch } = useQuery({
-    queryKey: ["admin-partner-applications"],
-    queryFn: () => getPartnerApplications(),
+  const { data: partners = [], isLoading, isFetching, refetch } = useQuery({
+    queryKey: ["admin-partners"],
+    queryFn: () => adminListPartners(),
   });
 
-  const approveMutation = useMutation({
-    mutationFn: (id: number) => approvePartnerApplication(id),
-    onSuccess: (res) => {
-      queryClient.invalidateQueries({ queryKey: ["admin-partner-applications"] });
-      const creds: ApprovedCredentials = {
-        organizationName: selectedApp?.organizationName || res?.data?.user?.firstName || "Organisation",
-        email: res?.data?.email || selectedApp?.contactEmail || res?.data?.user?.email || "",
-        username: res?.data?.username || res?.data?.user?.username || "",
-        tempPassword: res?.data?.tempPassword || "",
-        credentialsSentByEmail: res?.data?.credentialsSentByEmail,
-      };
-      setSelectedApp(null);
-      setActionType(null);
-      setApprovedCredentials(creds);
+  const verifyMutation = useMutation({
+    mutationFn: ({ id, isVerified }: { id: number; isVerified: boolean }) =>
+      adminVerifyPartner(id, isVerified),
+    onMutate: ({ id }) => setBusyId(id),
+    onSettled: () => setBusyId(null),
+    onSuccess: (updated) => {
+      queryClient.invalidateQueries({ queryKey: ["admin-partners"] });
       toast({
-        title: "Candidature approuvée !",
-        description: "Compte Impact Partner activé.",
+        title: updated.isVerified ? "Partenaire certifié" : "Certification retirée",
+        description: `${updated.name} a bien été mis à jour.`,
       });
     },
     onError: (err: any) => {
       toast({
         variant: "destructive",
         title: "Erreur",
-        description: err?.message || "Échec de l'approbation de la candidature.",
+        description: err?.message || "Impossible de modifier la certification.",
       });
     },
   });
 
-  const rejectMutation = useMutation({
-    mutationFn: (id: number) => rejectPartnerApplication(id),
+  const statusMutation = useMutation({
+    mutationFn: ({ id, isActive }: { id: number; isActive: boolean }) =>
+      adminTogglePartnerStatus(id, isActive),
+    onMutate: ({ id }) => setBusyId(id),
+    onSettled: () => setBusyId(null),
+    onSuccess: (updated) => {
+      queryClient.invalidateQueries({ queryKey: ["admin-partners"] });
+      toast({
+        title: updated.isActive ? "Page réactivée" : "Page suspendue",
+        description: `${updated.name} est désormais ${updated.isActive ? "active" : "suspendue"}.`,
+      });
+    },
+    onError: (err: any) => {
+      toast({
+        variant: "destructive",
+        title: "Erreur",
+        description: err?.message || "Impossible de modifier le statut du partenaire.",
+      });
+    },
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: (id: number) => adminDeletePartner(id),
     onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["admin-partners"] });
       toast({
-        title: "Candidature rejetée",
-        description: "Le statut de la candidature a été mis à jour.",
+        title: "Partenaire supprimé",
+        description: "La page organisation et ses données associées ont été supprimées.",
       });
-      queryClient.invalidateQueries({ queryKey: ["admin-partner-applications"] });
-      setSelectedApp(null);
-      setActionType(null);
+      setPartnerToDelete(null);
     },
     onError: (err: any) => {
       toast({
         variant: "destructive",
         title: "Erreur",
-        description: err?.message || "Échec du rejet.",
+        description: err?.message || "Impossible de supprimer cette page partenaire.",
       });
     },
   });
 
-  const filteredApplications = applications.filter((app) => {
-    if (filterStatus === "ALL") return true;
-    return String(app.status).toUpperCase() === filterStatus;
-  });
+  const metrics = useMemo(() => {
+    const total = partners.length;
+    const verified = partners.filter((p) => p.isVerified && p.isActive !== false).length;
+    const unverified = partners.filter((p) => !p.isVerified && p.isActive !== false).length;
+    const suspended = partners.filter((p) => p.isActive === false).length;
+    return { total, verified, unverified, suspended };
+  }, [partners]);
 
-  const pendingCount = applications.filter((a) => String(a.status).toUpperCase() === "PENDING").length;
+  const filteredPartners = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return partners.filter((p) => {
+      const active = p.isActive !== false;
+      if (filterStatus === "verified" && !(p.isVerified && active)) return false;
+      if (filterStatus === "unverified" && !(!p.isVerified && active)) return false;
+      if (filterStatus === "inactive" && active) return false;
 
-  const getStatusBadge = (status: string) => {
-    switch (String(status).toUpperCase()) {
-      case "APPROVED":
-        return (
-          <Badge className="bg-emerald-500/10 text-emerald-600 hover:bg-emerald-500/20 border-emerald-500/30">
-            <CheckCircle className="h-3 w-3 mr-1" />
-            Approuvée
-          </Badge>
-        );
-      case "REJECTED":
-        return (
-          <Badge className="bg-destructive/10 text-destructive hover:bg-destructive/20 border-destructive/30">
-            <XCircle className="h-3 w-3 mr-1" />
-            Rejetée
-          </Badge>
-        );
-      default:
-        return (
-          <Badge className="bg-amber-500/10 text-amber-600 hover:bg-amber-500/20 border-amber-500/30">
-            <Clock className="h-3 w-3 mr-1" />
-            En attente
-          </Badge>
-        );
-    }
-  };
-
-  const getOrgTypeLabel = (type: string) => {
-    switch (String(type).toLowerCase()) {
-      case "entreprise":
-        return "Entreprise";
-      case "club":
-        return "Club étudiant";
-      case "association":
-        return "Association";
-      case "institution":
-        return "Institution";
-      default:
-        return type;
-    }
-  };
+      if (!q) return true;
+      return (
+        p.name.toLowerCase().includes(q) ||
+        p.slug.toLowerCase().includes(q) ||
+        (p.email || "").toLowerCase().includes(q) ||
+        (p.sector || "").toLowerCase().includes(q) ||
+        (p.city || "").toLowerCase().includes(q)
+      );
+    });
+  }, [partners, filterStatus, search]);
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold font-automata flex items-center gap-2">
-            <Buildings className="h-6 w-6 text-primary" />
-            Candidatures Impact Partners
+          <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2">
+            <Buildings size={26} weight="duotone" className="text-primary" />
+            Gestion des Impact Partners
           </h1>
           <p className="text-sm text-muted-foreground mt-1">
-            Examinez et validez les organisations candidates (entreprises, clubs, associations, institutions).
+            Certifiez les pages officielles d'organisations, modérez leur visibilité ou suspendez les pages non conformes.
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() => refetch()}
-            disabled={isFetching}
-          >
-            <RefreshCw className={`h-4 w-4 mr-2 ${isFetching ? "animate-spin" : ""}`} />
-            Actualiser
-          </Button>
-        </div>
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => refetch()}
+          disabled={isFetching}
+          className="gap-2 self-start sm:self-auto"
+        >
+          <ArrowClockwise size={16} className={isFetching ? "animate-spin" : ""} />
+          Actualiser
+        </Button>
       </div>
 
-      {/* Cartes métriques */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+      {/* Metrics */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <Card>
           <CardHeader className="pb-2">
-            <CardDescription className="text-xs">En attente de validation</CardDescription>
-            <CardTitle className="text-2xl font-bold text-amber-600">{pendingCount}</CardTitle>
+            <CardDescription>Total pages</CardDescription>
+            <CardTitle className="text-2xl">{metrics.total}</CardTitle>
           </CardHeader>
         </Card>
         <Card>
           <CardHeader className="pb-2">
-            <CardDescription className="text-xs">Partenaires validés</CardDescription>
-            <CardTitle className="text-2xl font-bold text-emerald-600">
-              {applications.filter((a) => String(a.status).toUpperCase() === "APPROVED").length}
-            </CardTitle>
+            <CardDescription className="flex items-center gap-1.5 text-emerald-600 dark:text-emerald-400">
+              <CheckCircle size={15} weight="fill" />
+              Certifiées
+            </CardDescription>
+            <CardTitle className="text-2xl">{metrics.verified}</CardTitle>
           </CardHeader>
         </Card>
         <Card>
           <CardHeader className="pb-2">
-            <CardDescription className="text-xs">Total des candidatures</CardDescription>
-            <CardTitle className="text-2xl font-bold">{applications.length}</CardTitle>
+            <CardDescription className="flex items-center gap-1.5 text-amber-600 dark:text-amber-400">
+              <Clock size={15} weight="duotone" />
+              En attente de certification
+            </CardDescription>
+            <CardTitle className="text-2xl">{metrics.unverified}</CardTitle>
+          </CardHeader>
+        </Card>
+        <Card>
+          <CardHeader className="pb-2">
+            <CardDescription className="flex items-center gap-1.5 text-destructive">
+              <PauseCircle size={15} weight="duotone" />
+              Suspendues
+            </CardDescription>
+            <CardTitle className="text-2xl">{metrics.suspended}</CardTitle>
           </CardHeader>
         </Card>
       </div>
 
-      {/* Filtres de statut */}
-      <div className="flex gap-2">
-        {["ALL", "PENDING", "APPROVED", "REJECTED"].map((st) => (
-          <Button
-            key={st}
-            size="sm"
-            variant={filterStatus === st ? "default" : "outline"}
-            onClick={() => setFilterStatus(st)}
-          >
-            {st === "ALL" && "Toutes"}
-            {st === "PENDING" && `En attente (${pendingCount})`}
-            {st === "APPROVED" && "Approuvées"}
-            {st === "REJECTED" && "Rejetées"}
-          </Button>
-        ))}
-      </div>
-
-      {/* Liste des candidatures */}
+      {/* Filters & Search */}
       <Card>
-        <CardHeader>
-          <CardTitle className="text-base font-bold">Liste des demandes</CardTitle>
-          <CardDescription className="text-xs">
-            {filteredApplications.length} candidature(s) affichée(s)
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          {isLoading ? (
-            <div className="py-12 flex justify-center items-center">
-              <Loader2 className="h-8 w-8 animate-spin text-primary" />
-            </div>
-          ) : filteredApplications.length === 0 ? (
-            <div className="py-12 text-center text-muted-foreground text-sm">
-              Aucune candidature trouvée pour ce filtre.
-            </div>
-          ) : (
-            <div className="divide-y divide-border/40">
-              {filteredApplications.map((app) => (
-                <div key={app.id} className="py-4 flex flex-col md:flex-row md:items-center justify-between gap-4">
-                  <div className="space-y-1.5 max-w-2xl">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <span className="font-bold text-foreground text-base">{app.organizationName}</span>
-                      <Badge variant="outline" className="text-xs">
-                        {getOrgTypeLabel(app.organizationType)}
-                      </Badge>
-                      {getStatusBadge(app.status)}
-                    </div>
+        <CardContent className="p-4 flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div className="flex flex-wrap items-center gap-2">
+            {(
+              [
+                { id: "all", label: `Toutes (${metrics.total})` },
+                { id: "unverified", label: `Non certifiées (${metrics.unverified})` },
+                { id: "verified", label: `Certifiées (${metrics.verified})` },
+                { id: "inactive", label: `Suspendues (${metrics.suspended})` },
+              ] as const
+            ).map((tab) => (
+              <Button
+                key={tab.id}
+                size="sm"
+                variant={filterStatus === tab.id ? "default" : "outline"}
+                onClick={() => setFilterStatus(tab.id)}
+              >
+                {tab.label}
+              </Button>
+            ))}
+          </div>
 
-                    <div className="flex items-center gap-3 text-xs text-muted-foreground flex-wrap">
-                      <span className="flex items-center gap-1">
-                        <Envelope className="h-3.5 w-3.5" />
-                        {app.contactEmail}
-                      </span>
-                      <span>•</span>
-                      <span>
-                        Reçu le {new Date(app.createdAt).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" })}
-                      </span>
-                    </div>
-
-                    {app.description && (
-                      <p className="text-sm text-foreground/80 bg-muted/30 p-2.5 rounded-lg border border-border/30 mt-2">
-                        {app.description}
-                      </p>
-                    )}
-                  </div>
-
-                  <div className="flex items-center gap-2 self-end md:self-center shrink-0">
-                    {String(app.status).toUpperCase() === "PENDING" && (
-                      <>
-                        <Button
-                          size="sm"
-                          className="bg-emerald-600 hover:bg-emerald-700 text-white"
-                          onClick={() => {
-                            setSelectedApp(app);
-                            setActionType("approve");
-                          }}
-                        >
-                          <Check className="h-4 w-4 mr-1" />
-                          Approuver
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="destructive"
-                          onClick={() => {
-                            setSelectedApp(app);
-                            setActionType("reject");
-                          }}
-                        >
-                          <X className="h-4 w-4 mr-1" />
-                          Rejeter
-                        </Button>
-                      </>
-                    )}
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
+          <div className="relative w-full md:w-72">
+            <MagnifyingGlass
+              size={16}
+              className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground"
+            />
+            <Input
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Rechercher nom, email, secteur..."
+              className="pl-9 h-9"
+            />
+          </div>
         </CardContent>
       </Card>
 
-      {/* Dialogue de confirmation */}
-      <Dialog open={selectedApp !== null} onOpenChange={(open) => !open && setSelectedApp(null)}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>
-              {actionType === "approve" ? "Confirmer l'approbation" : "Confirmer le rejet"}
-            </DialogTitle>
-            <DialogDescription>
-              {actionType === "approve"
-                ? `Voulez-vous valider ${selectedApp?.organizationName} comme Impact Partner ? Un compte officiel sera créé et les identifiants d'accès lui seront transmis.`
-                : `Voulez-vous rejeter la candidature de ${selectedApp?.organizationName} ?`}
-            </DialogDescription>
-          </DialogHeader>
+      {/* Partners List */}
+      {isLoading ? (
+        <div className="flex items-center justify-center py-12 text-muted-foreground gap-2">
+          <Spinner size={20} className="animate-spin" />
+          Chargement des Impact Partners...
+        </div>
+      ) : filteredPartners.length === 0 ? (
+        <Card className="p-10 text-center">
+          <Buildings size={36} weight="duotone" className="mx-auto text-muted-foreground mb-2" />
+          <p className="font-medium text-foreground">Aucune page partenaire correspondante</p>
+          <p className="text-sm text-muted-foreground mt-1">
+            Modifiez vos critères de recherche ou de filtre pour afficher d'autres résultats.
+          </p>
+        </Card>
+      ) : (
+        <div className="space-y-3">
+          {filteredPartners.map((partner) => {
+            const isBusy = busyId === partner.id;
+            const isActive = partner.isActive !== false;
+            const typeLabel =
+              ORG_TYPE_LABELS[(partner.organizationType || "").toLowerCase()] ||
+              partner.organizationType;
 
-          <DialogFooter className="gap-2 sm:gap-0">
-            <Button variant="outline" onClick={() => setSelectedApp(null)}>
-              Annuler
-            </Button>
-            {actionType === "approve" && (
-              <Button
-                className="bg-emerald-600 hover:bg-emerald-700 text-white"
-                disabled={approveMutation.isPending}
-                onClick={() => selectedApp && approveMutation.mutate(selectedApp.id)}
-              >
-                {approveMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : null}
-                Valider et Activer
-              </Button>
-            )}
-            {actionType === "reject" && (
-              <Button
-                variant="destructive"
-                disabled={rejectMutation.isPending}
-                onClick={() => selectedApp && rejectMutation.mutate(selectedApp.id)}
-              >
-                {rejectMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : null}
-                Rejeter la demande
-              </Button>
-            )}
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+            return (
+              <Card key={partner.id} className="overflow-hidden">
+                <CardContent className="p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                  <div className="flex items-start gap-3.5 min-w-0 flex-1">
+                    <Avatar className="h-12 w-12 shrink-0 border border-border">
+                      <AvatarImage src={partner.logo || undefined} alt={partner.name} />
+                      <AvatarFallback className="bg-primary/10 text-primary font-bold">
+                        {partner.name.slice(0, 2).toUpperCase()}
+                      </AvatarFallback>
+                    </Avatar>
 
-      {/* Dialogue des identifiants générés */}
-      <Dialog open={approvedCredentials !== null} onOpenChange={(open) => !open && setApprovedCredentials(null)}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2 text-emerald-600 font-automata">
-              <CheckCircle className="h-6 w-6 text-emerald-600" />
-              Compte Impact Partner activé !
-            </DialogTitle>
-            <DialogDescription>
-              Voici les identifiants d'accès créés pour <strong>{approvedCredentials?.organizationName}</strong>. Copiez-les pour les lui transmettre.
-            </DialogDescription>
-          </DialogHeader>
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h3 className="font-semibold text-base text-foreground truncate">
+                          {partner.name}
+                        </h3>
+                        <Badge variant="secondary" className="text-[11px]">
+                          {typeLabel}
+                        </Badge>
+                        {partner.isVerified ? (
+                          <Badge className="bg-emerald-600/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 gap-1 text-[11px]">
+                            <ShieldCheck size={12} weight="fill" />
+                            Certifié
+                          </Badge>
+                        ) : (
+                          <Badge variant="outline" className="text-amber-600 border-amber-500/40 text-[11px]">
+                            Non certifié
+                          </Badge>
+                        )}
+                        {!isActive && (
+                          <Badge variant="destructive" className="text-[11px]">
+                            Suspendu
+                          </Badge>
+                        )}
+                      </div>
 
-          {approvedCredentials && (
-            <div className="space-y-3.5 my-2">
-              <div className="p-3 bg-muted/40 rounded-xl border border-border/60 space-y-3">
-                <div className="flex items-center justify-between text-xs">
-                  <span className="text-muted-foreground font-medium">Email de connexion :</span>
-                  <div className="flex items-center gap-2">
-                    <span className="font-semibold text-foreground select-all">{approvedCredentials.email}</span>
-                    <Button
-                      size="icon"
-                      variant="ghost"
-                      className="h-6 w-6"
-                      onClick={() => copyToClipboard(approvedCredentials.email, "Email")}
-                    >
-                      {copiedField === "Email" ? <CheckFat className="h-3.5 w-3.5 text-emerald-600" /> : <Copy className="h-3.5 w-3.5" />}
-                    </Button>
-                  </div>
-                </div>
+                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
+                        {partner.email && (
+                          <span className="inline-flex items-center gap-1">
+                            <Envelope size={13} />
+                            {partner.email}
+                          </span>
+                        )}
+                        {partner.sector && <span>{partner.sector}</span>}
+                        {partner.city && (
+                          <span className="inline-flex items-center gap-1">
+                            <MapPin size={13} />
+                            {partner.city}
+                          </span>
+                        )}
+                        {partner.website && (
+                          <a
+                            href={partner.website.startsWith("http") ? partner.website : `https://${partner.website}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 text-primary hover:underline"
+                          >
+                            <Globe size={13} />
+                            Site
+                          </a>
+                        )}
+                      </div>
 
-                <div className="flex items-center justify-between text-xs">
-                  <span className="text-muted-foreground font-medium">Nom d'utilisateur :</span>
-                  <div className="flex items-center gap-2">
-                    <span className="font-mono text-foreground select-all">@{approvedCredentials.username}</span>
-                    <Button
-                      size="icon"
-                      variant="ghost"
-                      className="h-6 w-6"
-                      onClick={() => copyToClipboard(approvedCredentials.username, "Nom d'utilisateur")}
-                    >
-                      {copiedField === "Nom d'utilisateur" ? <CheckFat className="h-3.5 w-3.5 text-emerald-600" /> : <Copy className="h-3.5 w-3.5" />}
-                    </Button>
-                  </div>
-                </div>
-
-                {approvedCredentials.tempPassword ? (
-                  <div className="pt-2 border-t border-border/40 flex items-center justify-between">
-                    <div className="flex flex-col">
-                      <span className="text-xs text-muted-foreground font-medium flex items-center gap-1">
-                        <Key className="h-3.5 w-3.5 text-primary" /> Mot de passe provisoire :
-                      </span>
-                      <span className="font-mono font-bold text-sm tracking-wide text-primary select-all mt-0.5">
-                        {approvedCredentials.tempPassword}
-                      </span>
+                      <div className="flex flex-wrap items-center gap-4 text-xs text-muted-foreground pt-1">
+                        <span className="inline-flex items-center gap-1">
+                          <UsersThree size={13} />
+                          {partner.followersCount} abonnés
+                        </span>
+                        <span>{partner.postsCount ?? 0} posts</span>
+                        <span>{partner.eventsCount ?? 0} évts</span>
+                        <span>{partner.spheresCount ?? 0} sphères</span>
+                      </div>
                     </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      asChild
+                      className="gap-1 text-xs"
+                    >
+                      <a href={`/partners/${partner.slug}`} target="_blank" rel="noopener noreferrer">
+                        Voir
+                        <ArrowSquareOut size={14} />
+                      </a>
+                    </Button>
+
+                    <Button
+                      size="sm"
+                      variant={partner.isVerified ? "outline" : "default"}
+                      disabled={isBusy}
+                      onClick={() =>
+                        verifyMutation.mutate({ id: partner.id, isVerified: !partner.isVerified })
+                      }
+                      className="gap-1.5"
+                    >
+                      {partner.isVerified ? (
+                        <>
+                          <ShieldSlash size={15} />
+                          Retirer badge
+                        </>
+                      ) : (
+                        <>
+                          <ShieldCheck size={15} weight="fill" />
+                          Certifier
+                        </>
+                      )}
+                    </Button>
+
                     <Button
                       size="sm"
                       variant="outline"
-                      className="h-8 text-xs gap-1 border-primary/30 hover:bg-primary/10 text-primary"
-                      onClick={() => copyToClipboard(approvedCredentials.tempPassword, "Mot de passe")}
+                      disabled={isBusy}
+                      onClick={() =>
+                        statusMutation.mutate({ id: partner.id, isActive: !isActive })
+                      }
+                      className="gap-1.5"
                     >
-                      {copiedField === "Mot de passe" ? <CheckFat className="h-3.5 w-3.5 text-emerald-600" /> : <Copy className="h-3.5 w-3.5" />}
-                      Copier
+                      {isActive ? (
+                        <>
+                          <PauseCircle size={15} />
+                          Suspendre
+                        </>
+                      ) : (
+                        <>
+                          <PlayCircle size={15} />
+                          Réactiver
+                        </>
+                      )}
+                    </Button>
+
+                    <Button
+                      size="sm"
+                      variant="destructive"
+                      disabled={isBusy}
+                      onClick={() => setPartnerToDelete(partner)}
+                      className="gap-1"
+                    >
+                      <Trash size={15} />
                     </Button>
                   </div>
-                ) : (
-                  <div className="pt-2 border-t border-border/40 text-xs text-muted-foreground flex items-start gap-2">
-                    <ShieldCheck className="h-4 w-4 text-emerald-600 shrink-0 mt-0.5" />
-                    <span>
-                      {approvedCredentials.credentialsSentByEmail === false
-                        ? "Ce partenaire disposait déjà d'un compte CampusSphere : ses identifiants existants ont été conservés."
-                        : "Mot de passe provisoire envoyé directement par email au partenaire (ou identifiants CampusSphere existants conservés)."}
-                    </span>
-                  </div>
-                )}
-              </div>
+                </CardContent>
+              </Card>
+            );
+          })}
+        </div>
+      )}
 
-              <Button
-                variant="secondary"
-                className="w-full text-xs font-medium gap-2"
-                onClick={() => {
-                  const lines = [
-                    "CampusSphere - Vos accès Impact Partner",
-                    `Organisation : ${approvedCredentials.organizationName}`,
-                    `Email : ${approvedCredentials.email}`,
-                    `Identifiant : @${approvedCredentials.username}`,
-                    ...(approvedCredentials.tempPassword
-                      ? [`Mot de passe temporaire : ${approvedCredentials.tempPassword}`]
-                      : []),
-                    "Lien de connexion : https://campussphere.app/login",
-                  ];
-                  copyToClipboard(lines.join("\n"), "Pack d'identifiants complet");
-                }}
-              >
-                {copiedField === "Pack d'identifiants complet" ? <CheckFat className="h-4 w-4 text-emerald-600" /> : <Copy className="h-4 w-4" />}
-                Copier le récapitulatif d'accès (pour message/email)
-              </Button>
-            </div>
-          )}
-
+      {/* Delete Confirmation Dialog */}
+      <Dialog open={Boolean(partnerToDelete)} onOpenChange={(o) => !o && setPartnerToDelete(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Supprimer cette page Impact Partner ?</DialogTitle>
+            <DialogDescription>
+              Cette action supprimera définitivement la page <strong>{partnerToDelete?.name}</strong>{" "}
+              ainsi que ses publications, événements, sphères et messages associés.
+            </DialogDescription>
+          </DialogHeader>
           <DialogFooter>
-            <Button className="w-full" onClick={() => setApprovedCredentials(null)}>
-              Terminer
+            <Button variant="outline" onClick={() => setPartnerToDelete(null)}>
+              Annuler
+            </Button>
+            <Button
+              variant="destructive"
+              disabled={deleteMutation.isPending}
+              onClick={() => partnerToDelete && deleteMutation.mutate(partnerToDelete.id)}
+              className="gap-1.5"
+            >
+              {deleteMutation.isPending && <Spinner size={15} className="animate-spin" />}
+              Supprimer définitivement
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -462,4 +453,5 @@ export function AdminPartnerApplicationsPage(): JSX.Element {
     </div>
   );
 }
+
 export default AdminPartnerApplicationsPage;
