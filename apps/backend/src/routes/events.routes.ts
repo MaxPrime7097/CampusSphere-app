@@ -247,9 +247,12 @@ eventsRouter.get("/", httpCache({ namespace: "events", ttlSeconds: 60 }), async 
   const user = req.user ?? null;
   const { category, upcoming, sphereId, sphere_id, search, timeframe, mode, limit, sort } = req.query;
 
-  const where: Prisma.EventWhereInput = {
-    isPublic: true,
-  };
+  const visibilityOr: Prisma.EventWhereInput[] = [{ isPublic: true }];
+  if (req.partner) visibilityOr.push({ partnerId: req.partner.id });
+  if (user) visibilityOr.push({ organizerId: user.id });
+
+  const andClauses: Prisma.EventWhereInput[] = [{ OR: visibilityOr }];
+  const where: Prisma.EventWhereInput = {};
 
   if (mode && typeof mode === "string" && mode !== "all") {
     if (mode.toLowerCase() === "campus") {
@@ -273,12 +276,9 @@ eventsRouter.get("/", httpCache({ namespace: "events", ttlSeconds: 60 }), async 
 
   const now = new Date();
   if (upcoming === "true") {
-    where.AND = [
-      ...(Array.isArray(where.AND) ? where.AND : where.AND ? [where.AND] : []),
-      {
-        OR: [{ startDate: { gte: now } }, { endDate: { gte: now } }],
-      },
-    ];
+    andClauses.push({
+      OR: [{ startDate: { gte: now } }, { endDate: { gte: now } }],
+    });
   }
 
   if (timeframe === "today") {
@@ -299,12 +299,16 @@ eventsRouter.get("/", httpCache({ namespace: "events", ttlSeconds: 60 }), async 
 
   if (search && typeof search === "string" && search.trim()) {
     const term = search.trim();
-    where.OR = [
-      { title: { contains: term, mode: "insensitive" } },
-      { description: { contains: term, mode: "insensitive" } },
-      { location: { contains: term, mode: "insensitive" } },
-    ];
+    andClauses.push({
+      OR: [
+        { title: { contains: term, mode: "insensitive" } },
+        { description: { contains: term, mode: "insensitive" } },
+        { location: { contains: term, mode: "insensitive" } },
+      ],
+    });
   }
+
+  where.AND = andClauses;
 
   try {
     const parsedLimit = typeof limit === "string" ? Number(limit) : NaN;

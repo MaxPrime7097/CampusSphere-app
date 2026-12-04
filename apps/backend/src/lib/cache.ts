@@ -80,6 +80,16 @@ interface HttpCacheOptions {
 }
 
 /**
+ * Resolve the actor-scoped key prefix for HTTP cache entries.
+ * Ensures partners never share the anonymous bucket (`u:anon`).
+ */
+export function buildCacheActorScope(req: Pick<Request, "user" | "partner">): string {
+  if (req.partner?.id) return `p:${req.partner.id}`;
+  if (req.user?.id) return `u:${req.user.id}`;
+  return "u:anon";
+}
+
+/**
  * Express middleware for Redis + HTTP conditional caching.
  */
 export function httpCache(options: HttpCacheOptions) {
@@ -104,7 +114,7 @@ export function httpCache(options: HttpCacheOptions) {
 
     try {
       const version = await getNamespaceVersion(options.namespace);
-      const userPart = userScoped ? `u:${req.user?.id ?? "anon"}` : "pub";
+      const userPart = userScoped ? buildCacheActorScope(req) : "pub";
       const key = redisKey("cache", options.namespace, `v${version}`, userPart, req.originalUrl);
 
       const cached = await redis.get(key);

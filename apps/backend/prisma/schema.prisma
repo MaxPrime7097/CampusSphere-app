@@ -606,15 +606,19 @@ model PostSave {
 model PostImpactRating {
   id        Int      @id @default(autoincrement())
   postId    Int      @map("post_id")
-  userId    Int      @map("user_id")
+  userId    Int?     @map("user_id")
+  partnerId Int?     @map("partner_id")
   /// 1–5, enforced at the API layer.
   value     Int
   createdAt DateTime @default(now()) @map("created_at")
 
-  post Post @relation(fields: [postId], references: [id], onDelete: Cascade)
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  post    Post           @relation(fields: [postId], references: [id], onDelete: Cascade)
+  user    User?          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  partner ImpactPartner? @relation(fields: [partnerId], references: [id], onDelete: Cascade)
 
   @@unique([postId, userId])
+  @@unique([postId, partnerId])
+  @@index([partnerId])
   @@map("post_impact_ratings")
 }
 
@@ -1509,6 +1513,7 @@ model ImpactPartner {
   verifiedBy           User?                        @relation("ImpactPartnerVerifier", fields: [verifiedById], references: [id], onDelete: SetNull)
   followers            PartnerFollow[]
   posts                Post[]
+  postImpactRatings    PostImpactRating[]
   comments             Comment[]
   events               Event[]                      @relation("PartnerEventsOrganized")
   spheres              Sphere[]                     @relation("PartnerSpheresCreated")
