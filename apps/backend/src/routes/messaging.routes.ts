@@ -62,13 +62,13 @@ async function createSystemMessage(conversationId: number, content: string, send
 }
 
 function conversationIdOf(req: Request): number {
-  const id = parseSlugId(req.params.id);
+  const id = parseSlugId(req.params.id, { context: "messaging:conversation" });
   if (!id || !Number.isInteger(id) || id <= 0) throw notFound("Conversation not found.");
   return id;
 }
 
 function messageIdOf(param: unknown): number {
-  const id = parseSlugId(param);
+  const id = parseSlugId(param, { context: "messaging:message" });
   if (!id || !Number.isInteger(id) || id <= 0) throw notFound("Message not found.");
   return id;
 }

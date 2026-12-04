@@ -139,7 +139,7 @@ export async function resourceIdOf(req: Request): Promise<number> {
   const raw = String(req.params.id ?? "").trim();
   if (!raw) throw notFound("Resource not found.");
 
-  const parsed = parseSlugId(raw);
+  const parsed = parseSlugId(raw, { context: "resources" });
   if (parsed && Number.isInteger(parsed) && parsed > 0) return parsed;
 
   const cleaned = raw.replace(/-/g, " ");

@@ -14,9 +14,9 @@ Security fixes are maintained for the active monorepo mainline (`main`) and the 
 
 ## Enforced Security Controls
 
-- **Authentication & Sessions:** Pinned `HS256` JWT signing, `Argon2` (`@node-rs/argon2`) password hashing, rotating refresh tokens, JTI + `tokensValidAfter` revocation on logout / password changes / account deletion, and strict Supabase issuer/verification checks.
+- **Authentication & Sessions:** Pinned `HS256` JWT signing, `Argon2` (`@node-rs/argon2`) password hashing, rotating refresh tokens, JTI + `tokensValidAfter` revocation on logout / password changes / account deletion, dual-mode HttpOnly auth cookies with Origin/Referer/`Sec-Fetch-Site` CSRF protection on cookie-authenticated mutations (`csrfOriginGuard`), and strict Supabase issuer/verification checks.
 - **Cross-App SSO & Realtime:** Single-use opaque SSO auth codes (`POST` exchange, zero JWTs in URL fragments or query params), strict origin and `e.source` verification in [`packages/sso`](./packages/sso/src/bridge.ts), `CSP frame-ancestors` on `/sso/bridge`, and ephemeral single-use tickets for WebSocket upgrades.
-- **API & Input Protection:** Helmet security headers + HSTS in production, strict production CORS allowlist, Redis-backed rate limiting, Zod request validation, safe HTTP/HTTPS URL allowlists (`sanitizeHref`), HTML escaping + offline KaTeX CSS/fonts for server/client PDF exports, and server-side resource visibility enforcement (`resourcesVisibleTo`).
+- **API & Input Protection:** Helmet security headers + HSTS in production, strict production CORS allowlist, Redis-backed rate limiting, Zod request validation, configurable `STRICT_HASHIDS_ONLY` URL identifier enforcement with legacy numeric deprecation telemetry, safe HTTP/HTTPS URL allowlists (`sanitizeHref`), HTML escaping + offline KaTeX CSS/fonts for server/client PDF exports, and server-side resource visibility enforcement (`resourcesVisibleTo`).
 - **Uploads & Resource Limits:** Strict MIME + magic-byte validation, `X-Content-Type-Options: nosniff` + `Content-Disposition: attachment` on uploads, bounded request/upload limits, atomic weekly AI quota reservations, and fail-fast startup checks (`assertProductionConfig` in [`apps/backend/src/config/env.ts`](./apps/backend/src/config/env.ts)).
 
 ## Reporting a Vulnerability

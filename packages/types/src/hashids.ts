@@ -71,19 +71,30 @@ export function decodeHashId(str: string | null | undefined): number | null {
   return num;
 }
 
+export type SlugIdFormat = "hashid" | "slug_hashid" | "legacy_numeric" | "legacy_slug_numeric";
+
+export interface ClassifiedSlugId {
+  id: number;
+  format: SlugIdFormat;
+}
+
+export interface ParseSlugIdOptions {
+  strictHashidsOnly?: boolean;
+}
+
 /**
- * Parses any incoming slug or ID parameter from a URL:
- * - Direct 8-char hashid ("3Pav5Jfz") -> 42
- * - Slug ending with -[8-char hashid] ("cours-algebre-l2-3Pav5Jfz") -> 42
- * - Legacy pure numeric ID ("42") -> 42
- * - Legacy slug starting with numeric ID ("42-cours-algebre") -> 42
+ * Classifies and parses an incoming slug or ID parameter from a URL:
+ * - Direct 8-char hashid ("3Pav5Jfz") -> { id: 42, format: "hashid" }
+ * - Slug ending with -[8-char hashid] ("cours-algebre-l2-3Pav5Jfz") -> { id: 42, format: "slug_hashid" }
+ * - Legacy pure numeric ID ("42") -> { id: 42, format: "legacy_numeric" }
+ * - Legacy slug starting with numeric ID ("42-cours-algebre") -> { id: 42, format: "legacy_slug_numeric" }
  */
-export function parseSlugId(param: unknown): number | null {
+export function classifySlugId(param: unknown): ClassifiedSlugId | null {
   if (param === null || param === undefined) return null;
   if (Array.isArray(param)) param = param[0];
   if (param === null || param === undefined) return null;
   if (typeof param === "number") {
-    return Number.isInteger(param) && param > 0 ? param : null;
+    return Number.isInteger(param) && param > 0 ? { id: param, format: "legacy_numeric" } : null;
   }
 
   const str = String(param).trim();
@@ -92,30 +103,48 @@ export function parseSlugId(param: unknown): number | null {
   // 1. Direct 8-character hashid
   if (str.length === 8) {
     const id = decodeHashId(str);
-    if (id !== null) return id;
+    if (id !== null) return { id, format: "hashid" };
   }
 
   // 2. Slug ending with -[8-character hashid]
   const matchHash = str.match(/-([23456789abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ]{8})$/);
   if (matchHash) {
     const id = decodeHashId(matchHash[1]);
-    if (id !== null) return id;
+    if (id !== null) return { id, format: "slug_hashid" };
   }
 
   // 3. Backward compatibility: pure numeric ID ("42")
   if (/^\d+$/.test(str)) {
     const num = Number(str);
-    if (Number.isInteger(num) && num > 0) return num;
+    if (Number.isInteger(num) && num > 0) return { id: num, format: "legacy_numeric" };
   }
 
   // 4. Backward compatibility: legacy slug starting with numeric ID ("42-titre")
   const matchLegacy = str.match(/^(\d+)(?:-.*)?$/);
   if (matchLegacy) {
     const num = Number(matchLegacy[1]);
-    if (Number.isInteger(num) && num > 0) return num;
+    if (Number.isInteger(num) && num > 0) return { id: num, format: "legacy_slug_numeric" };
   }
 
   return null;
+}
+
+/**
+ * Parses any incoming slug or ID parameter from a URL.
+ * When `options.strictHashidsOnly` is true, legacy numeric IDs and legacy numeric slugs return `null`.
+ */
+export function parseSlugId(param: unknown, options?: ParseSlugIdOptions): number | null {
+  const classified = classifySlugId(param);
+  if (!classified) return null;
+
+  if (
+    options?.strictHashidsOnly &&
+    (classified.format === "legacy_numeric" || classified.format === "legacy_slug_numeric")
+  ) {
+    return null;
+  }
+
+  return classified.id;
 }
 
 /**

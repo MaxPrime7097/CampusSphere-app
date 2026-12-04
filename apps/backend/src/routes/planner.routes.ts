@@ -111,7 +111,7 @@ function computeProgressScore(prog?: {
 }
 
 function parseIdParam(req: Request, param = "id"): number {
-  const parsed = parseSlugId(req.params[param]);
+  const parsed = parseSlugId(req.params[param], { context: `planner:${param}` });
   if (!parsed) throw badRequest("Identifiant invalide.");
   return parsed;
 }

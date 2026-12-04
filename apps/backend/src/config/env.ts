@@ -187,6 +187,10 @@ export const env = {
     sameSite: authCookieSameSite,
     secure: bool("AUTH_COOKIE_SECURE", isProduction) || authCookieSameSite === "none",
   },
+
+  /** Hashid-only enforcement & legacy numeric ID deprecation telemetry (SEC-018). */
+  strictHashidsOnly: bool("STRICT_HASHIDS_ONLY", false),
+  logLegacyNumericIds: bool("LOG_LEGACY_NUMERIC_IDS", true),
 } as const;
 
 export interface ProductionConfigInput {
