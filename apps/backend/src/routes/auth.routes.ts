@@ -14,13 +14,13 @@ import { clearAuthCookies, getRefreshTokenCookie, setAuthCookies } from "../lib/
 import { issueTokenPair, verifyToken } from "../lib/jwt.js";
 import { ok } from "../lib/envelope.js";
 import { unauthenticated } from "../lib/errors.js";
-import { createSsoCode, consumeSsoCode, createWsTicket } from "../lib/ephemeralTokens.js";
+import { createPartnerWsTicket, createSsoCode, consumeSsoCode, createWsTicket } from "../lib/ephemeralTokens.js";
 import {
   cacheRotatedRefreshPair,
   getRotatedRefreshPair,
   isTokenIssuedBeforeRevocation,
 } from "../lib/sessionRevocation.js";
-import { currentUser, requireAdmin, requireAuth } from "../middleware/auth.js";
+import { currentActor, currentUser, requireActor, requireAdmin, requireAuth } from "../middleware/auth.js";
 import { clientIp, rateLimit } from "../middleware/rateLimit.js";
 import { supabaseCompleteProfile, supabaseDebug, supabaseExchange } from "./supabaseAuth.js";
 import { getCampusStatus } from "./campusStatus.js";
@@ -48,7 +48,10 @@ authRouter.post("/refresh/", async (req, res) => {
     throw err;
   }
 
-  if (await isTokenIssuedBeforeRevocation(claims.user_id, claims.iat)) {
+  const isPartnerToken = claims.account_type === "partner";
+  const revocationKey = isPartnerToken ? `partner:${claims.user_id}` : claims.user_id;
+
+  if (await isTokenIssuedBeforeRevocation(revocationKey, claims.iat)) {
     if (fromCookie) clearAuthCookies(res);
     throw unauthenticated("Token has been revoked.");
   }
@@ -56,16 +59,33 @@ authRouter.post("/refresh/", async (req, res) => {
   // Concurrent tabs refreshing with the same refresh token within 20s share the rotated pair.
   const gracePair = await getRotatedRefreshPair(claims.jti);
   if (gracePair) {
-    const activeUser = await prisma.user.findUnique({
-      where: { id: claims.user_id },
-      select: { id: true, isActive: true },
-    });
-    if (!activeUser || !activeUser.isActive) {
+    const activeActor = isPartnerToken
+      ? await prisma.impactPartner.findUnique({ where: { id: claims.user_id }, select: { id: true, isActive: true } })
+      : await prisma.user.findUnique({ where: { id: claims.user_id }, select: { id: true, isActive: true } });
+
+    if (!activeActor || !activeActor.isActive) {
       if (fromCookie) clearAuthCookies(res);
       throw unauthenticated("Account is no longer active.");
     }
     setAuthCookies(res, gracePair);
     res.status(200).json(gracePair);
+    return;
+  }
+
+  if (isPartnerToken) {
+    const partner = await prisma.impactPartner.findUnique({
+      where: { id: claims.user_id },
+      select: { id: true, isActive: true },
+    });
+    if (!partner || !partner.isActive) {
+      if (fromCookie) clearAuthCookies(res);
+      throw unauthenticated("Account is no longer active.");
+    }
+    const { accessToken, refreshToken } = issueTokenPair(partner.id, "partner");
+    const rotatedPair = { access: accessToken, refresh: refreshToken };
+    await cacheRotatedRefreshPair(claims.jti, rotatedPair);
+    setAuthCookies(res, rotatedPair);
+    res.status(200).json(rotatedPair);
     return;
   }
 
@@ -134,7 +154,7 @@ const wsTicketRateLimit = rateLimit({
   scope: "ws-ticket",
   limit: 120,
   windowSeconds: 300,
-  key: (req) => `${clientIp(req)}:u:${req.user?.id ?? "anon"}`,
+  key: (req) => `${clientIp(req)}:u:${req.partner ? `p:${req.partner.id}` : (req.user?.id ?? "anon")}`,
 });
 
 const ssoExchangeSchema = z.object({
@@ -166,8 +186,11 @@ authRouter.post("/sso/exchange/", ssoExchangeRateLimit, async (req, res) => {
 });
 
 /** Issue a 30s single-use ticket for WebSocket upgrades without exposing JWTs in URLs. */
-authRouter.post("/ws-ticket/", requireAuth, wsTicketRateLimit, async (req, res) => {
-  const user = currentUser(req);
-  const ticket = await createWsTicket(user.id);
+authRouter.post("/ws-ticket/", requireActor, wsTicketRateLimit, async (req, res) => {
+  const actor = currentActor(req);
+  const ticket =
+    actor.type === "partner"
+      ? await createPartnerWsTicket(actor.partner.id)
+      : await createWsTicket(actor.user.id);
   ok(res, { ticket, expires_in: 30 });
 });

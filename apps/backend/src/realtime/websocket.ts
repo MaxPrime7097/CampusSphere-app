@@ -22,10 +22,10 @@ import type { IncomingMessage, Server } from "node:http";
 import type { Duplex } from "node:stream";
 import { WebSocketServer, type WebSocket } from "ws";
 import { bearerToken, verifyToken } from "../lib/jwt.js";
-import { consumeWsTicket } from "../lib/ephemeralTokens.js";
+import { consumeWsActorTicket } from "../lib/ephemeralTokens.js";
 import { prisma } from "../lib/prisma.js";
 import { parseSlugId, encodeHashId } from "../lib/hashids.js";
-import { conversationChannel, publish, subscribe, userChannel, type ChannelKey } from "./hub.js";
+import { conversationChannel, partnerChannel, publish, subscribe, userChannel, type ChannelKey } from "./hub.js";
 import { recordConnect, recordDisconnect, refreshPresence, isUserOnline, getOnlineUserIds } from "./presence.js";
 import { quizLiveWss, handleQuizLiveUpgrade } from "./quizLiveSocket.js";
 
@@ -42,7 +42,9 @@ interface LiveSocket extends WebSocket {
 
 interface Authorised {
   channel: ChannelKey;
-  userId: number;
+  actorType: "user" | "partner";
+  actorId: number;
+  actorIdKey: number | string;
   username: string;
   conversationId?: number;
   /** Sent as the handshake frame so a client can confirm what it is attached to. */
@@ -57,34 +59,53 @@ async function authorise(request: IncomingMessage): Promise<Authorised | null> {
   if (!chatMatch && !isNotifications) return null;
 
   // Prefer ephemeral single-use ticket, then Authorization header, then legacy ?token= query param.
-  let userId: number | null = null;
+  let actor: { type: "user" | "partner"; id: number } | null = null;
   const ticket = url.searchParams.get("ticket");
   if (ticket) {
-    userId = await consumeWsTicket(ticket);
-    if (!userId) return null;
+    actor = await consumeWsActorTicket(ticket);
+    if (!actor) return null;
   } else {
     const token = bearerToken(request.headers.authorization) ?? url.searchParams.get("token");
     if (!token) return null;
 
     try {
-      userId = verifyToken(token, "access").user_id;
+      const claims = verifyToken(token, "access");
+      actor = {
+        type: claims.account_type === "partner" ? "partner" : "user",
+        id: claims.user_id,
+      };
     } catch {
       return null;
     }
   }
 
-  const user = await prisma.user.findUnique({
-    where: { id: userId },
-    select: { id: true, username: true, isActive: true },
-  });
-  if (!user?.isActive) return null;
+  let username = "";
+  if (actor.type === "partner") {
+    const partner = await prisma.impactPartner.findUnique({
+      where: { id: actor.id },
+      select: { id: true, slug: true, isActive: true },
+    });
+    if (!partner?.isActive) return null;
+    username = partner.slug;
+  } else {
+    const user = await prisma.user.findUnique({
+      where: { id: actor.id },
+      select: { id: true, username: true, isActive: true },
+    });
+    if (!user?.isActive) return null;
+    username = user.username;
+  }
+
+  const actorIdKey = actor.type === "partner" ? `partner:${actor.id}` : actor.id;
 
   if (isNotifications) {
     return {
-      channel: userChannel(userId),
-      userId,
-      username: user.username,
-      hello: { user_id: userId },
+      channel: actor.type === "partner" ? partnerChannel(actor.id) : userChannel(actor.id),
+      actorType: actor.type,
+      actorId: actor.id,
+      actorIdKey,
+      username,
+      hello: actor.type === "partner" ? { partner_id: actor.id, user_id: actorIdKey } : { user_id: actor.id },
     };
   }
 
@@ -92,16 +113,26 @@ async function authorise(request: IncomingMessage): Promise<Authorised | null> {
   const conversationId = parseSlugId(rawConvId, { context: "ws:conversation" });
   if (!conversationId) return null;
 
-  const membership = await prisma.conversationMember.findUnique({
-    where: { conversationId_userId: { conversationId, userId } },
-    select: { userId: true },
-  });
-  if (!membership) return null;
+  if (actor.type === "partner") {
+    const membership = await prisma.partnerConversationMember.findUnique({
+      where: { conversationId_partnerId: { conversationId, partnerId: actor.id } },
+      select: { partnerId: true },
+    });
+    if (!membership) return null;
+  } else {
+    const membership = await prisma.conversationMember.findUnique({
+      where: { conversationId_userId: { conversationId, userId: actor.id } },
+      select: { userId: true },
+    });
+    if (!membership) return null;
+  }
 
   return {
     channel: conversationChannel(conversationId),
-    userId,
-    username: user.username,
+    actorType: actor.type,
+    actorId: actor.id,
+    actorIdKey,
+    username,
     conversationId,
     hello: { conversation_id: conversationId, conversation_hash_id: encodeHashId(conversationId) },
   };
@@ -153,20 +184,24 @@ export function attachWebSockets(server: Server): void {
     ws.isAlive = true;
     ws.on("pong", () => {
       ws.isAlive = true;
-      refreshPresence(auth.userId);
+      if (auth.actorType === "user") refreshPresence(auth.actorId);
     });
 
     // Track user socket presence
-    recordConnect(auth.userId, ws);
+    if (auth.actorType === "user") {
+      recordConnect(auth.actorId, ws);
+    }
 
     // If connected to a conversation, notify room of presence and send initial presence state
     if (auth.conversationId) {
-      publish(auth.conversationId, "user_presence", {
-        conversation_id: auth.conversationId,
-        user_id: auth.userId,
-        username: auth.username,
-        is_online: true,
-      });
+      if (auth.actorType === "user") {
+        publish(auth.conversationId, "user_presence", {
+          conversation_id: auth.conversationId,
+          user_id: auth.actorId,
+          username: auth.username,
+          is_online: true,
+        });
+      }
 
       // Send initial presence state to this newly connected client
       void (async () => {
@@ -201,7 +236,7 @@ export function attachWebSockets(server: Server): void {
         if (data.type === "typing" && auth.conversationId) {
           publish(auth.conversationId, "user_typing", {
             conversation_id: auth.conversationId,
-            user_id: auth.userId,
+            user_id: auth.actorIdKey,
             username: auth.username,
             is_typing: Boolean(data.is_typing),
           });
@@ -216,17 +251,19 @@ export function attachWebSockets(server: Server): void {
       if (cleanedUp) return;
       cleanedUp = true;
       unsubscribe();
-      recordDisconnect(auth.userId, ws);
-      if (auth.conversationId) {
-        void (async () => {
-          const stillOnline = await isUserOnline(auth.userId);
-          publish(auth.conversationId!, "user_presence", {
-            conversation_id: auth.conversationId,
-            user_id: auth.userId,
-            username: auth.username,
-            is_online: stillOnline,
-          });
-        })();
+      if (auth.actorType === "user") {
+        recordDisconnect(auth.actorId, ws);
+        if (auth.conversationId) {
+          void (async () => {
+            const stillOnline = await isUserOnline(auth.actorId);
+            publish(auth.conversationId!, "user_presence", {
+              conversation_id: auth.conversationId,
+              user_id: auth.actorId,
+              username: auth.username,
+              is_online: stillOnline,
+            });
+          })();
+        }
       }
     };
 

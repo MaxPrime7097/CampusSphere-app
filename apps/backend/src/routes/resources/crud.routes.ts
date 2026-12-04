@@ -101,7 +101,10 @@ resourceCrudRouter.get("/sphere/:sphereId/", requireAuth, async (req, res) => {
   // `sphere` column that never existed, so this route always 500'd.
   const files = await prisma.sphereFile.findMany({
     where: { sphereId },
-    include: { uploadedBy: { select: { id: true, username: true, firstName: true, lastName: true, avatar: true } } },
+    include: {
+      uploadedBy: { select: { id: true, username: true, firstName: true, lastName: true, avatar: true } },
+      partner: { select: { id: true, name: true, logo: true } },
+    },
     orderBy: { createdAt: "desc" },
   });
 
@@ -113,11 +116,15 @@ resourceCrudRouter.get("/sphere/:sphereId/", requireAuth, async (req, res) => {
       file_url: f.fileUrl,
       file_size: f.fileSize,
       file_type: f.fileType,
-      uploaded_by: {
-        id: f.uploadedBy.id,
-        name: `${f.uploadedBy.firstName} ${f.uploadedBy.lastName}`.trim() || f.uploadedBy.username,
-        avatar: f.uploadedBy.avatar,
-      },
+      uploaded_by: f.partner
+        ? { id: `partner:${f.partner.id}`, name: f.partner.name, avatar: f.partner.logo }
+        : f.uploadedBy
+          ? {
+              id: f.uploadedBy.id,
+              name: `${f.uploadedBy.firstName} ${f.uploadedBy.lastName}`.trim() || f.uploadedBy.username,
+              avatar: f.uploadedBy.avatar,
+            }
+          : { id: null, name: "Utilisateur", avatar: null },
       created_at: f.createdAt.toISOString(),
     })),
   );

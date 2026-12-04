@@ -451,13 +451,22 @@ adminRouter.get("/v1/posts/", async (req, res) => {
   const { page, pageSize, skip, ordering, search } = listParams(req);
 
   const where: Prisma.PostWhereInput = search
-    ? { OR: [{ content: contains(search) }, { author: { username: contains(search) } }] }
+    ? {
+        OR: [
+          { content: contains(search) },
+          { author: { username: contains(search) } },
+          { partner: { name: contains(search) } },
+        ],
+      }
     : {};
 
   const [posts, total] = await Promise.all([
     prisma.post.findMany({
       where,
-      include: { author: { select: actorSelect } },
+      include: {
+        author: { select: actorSelect },
+        partner: { select: { id: true, name: true, slug: true } },
+      },
       orderBy: { createdAt: direction(ordering) },
       skip,
       take: pageSize,
@@ -470,7 +479,7 @@ adminRouter.get("/v1/posts/", async (req, res) => {
     posts.map((post) => ({
       id: String(post.id),
       content: post.content,
-      author: displayName(post.author),
+      author: post.partner ? `${post.partner.name} (Impact Partner)` : displayName(post.author),
       createdAt: post.createdAt.toISOString(),
     })),
     pagination(total, page, pageSize),
@@ -728,6 +737,10 @@ adminRouter.get("/v1/stats/", async (req, res) => {
     resources30d,
     studySessions30d,
     annaleSessions30d,
+    totalPartners,
+    verifiedPartners,
+    unverifiedPartners,
+    suspendedPartners,
   ] = await Promise.all([
     prisma.user.count({ where: { dateJoined: { gte: startOfDay } } }),
     prisma.sphere.count(),
@@ -777,6 +790,10 @@ adminRouter.get("/v1/stats/", async (req, res) => {
       orderBy: { createdAt: "desc" },
       take: 25_000,
     }),
+    prisma.impactPartner.count(),
+    prisma.impactPartner.count({ where: { isVerified: true, isActive: true } }),
+    prisma.impactPartner.count({ where: { isVerified: false, isActive: true } }),
+    prisma.impactPartner.count({ where: { isActive: false } }),
   ]);
 
   const joinedDayByUserId = new Map<number, string>();
@@ -793,7 +810,8 @@ adminRouter.get("/v1/stats/", async (req, res) => {
   }
 
   const activityUsersByDay = new Map<string, Set<number>>();
-  const recordActivity = (userId: number, at: Date): void => {
+  const recordActivity = (userId: number | null, at: Date): void => {
+    if (userId === null) return;
     const dayKey = toUtcDayKey(at);
     let set = activityUsersByDay.get(dayKey);
     if (!set) {
@@ -868,6 +886,10 @@ adminRouter.get("/v1/stats/", async (req, res) => {
     dailyReturningUsers,
     retentionRate,
     dailySeries,
+    totalPartners,
+    verifiedPartners,
+    unverifiedPartners,
+    suspendedPartners,
     range: String(req.query.range ?? "24h"),
     startDate: req.query.startDate ? String(req.query.startDate) : null,
     endDate: req.query.endDate ? String(req.query.endDate) : null,

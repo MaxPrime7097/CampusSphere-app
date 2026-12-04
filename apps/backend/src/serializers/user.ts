@@ -49,16 +49,6 @@ export const userSelect = {
   isSuperuser: true,
   isVerified: true,
   role: true,
-  partnerProfile: {
-    select: {
-      organizationName: true,
-      organizationType: true,
-      sector: true,
-      website: true,
-      isVerified: true,
-      verifiedAt: true,
-    },
-  },
 } satisfies Prisma.UserSelect;
 
 export type SerializableUser = Prisma.UserGetPayload<{ select: typeof userSelect }>;
@@ -67,12 +57,10 @@ export interface UserCounts {
   joinedSpheres?: number;
   connections?: number;
   contributions?: number;
-  followers?: number;
 }
 
 /** The single source of truth for profile completeness. */
-export function isProfileComplete(user: Pick<SerializableUser, "university" | "faculty" | "studyYear"> & { role?: string }): boolean {
-  if ((user as any).role === "IMPACT_PARTNER" || (user as any).role === "impact_partner") return true;
+export function isProfileComplete(user: Pick<SerializableUser, "university" | "faculty" | "studyYear">): boolean {
   return Boolean(user.university?.trim() && user.faculty?.trim() && user.studyYear?.trim());
 }
 
@@ -95,24 +83,9 @@ function iso(value: Date | null): string | null {
 
 export function serializeUser(
   user: SerializableUser,
-  options: { viewerId?: number | null; counts?: UserCounts; isFollowing?: boolean } = {},
+  options: { viewerId?: number | null; counts?: UserCounts } = {},
 ): Record<string, unknown> {
-  const { viewerId = null, counts = {}, isFollowing = false } = options;
-
-  const partnerProfileData = user.partnerProfile
-    ? {
-        organization_name: user.partnerProfile.organizationName,
-        organizationName: user.partnerProfile.organizationName,
-        organization_type: user.partnerProfile.organizationType.toLowerCase(),
-        organizationType: user.partnerProfile.organizationType.toLowerCase(),
-        sector: user.partnerProfile.sector,
-        website: user.partnerProfile.website,
-        is_verified: user.partnerProfile.isVerified,
-        isVerified: user.partnerProfile.isVerified,
-        verified_at: iso(user.partnerProfile.verifiedAt),
-        verifiedAt: iso(user.partnerProfile.verifiedAt),
-      }
-    : null;
+  const { viewerId = null, counts = {} } = options;
 
   const payload: Record<string, unknown> = {
     id: user.id,
@@ -147,13 +120,9 @@ export function serializeUser(
     joined_spheres_count: counts.joinedSpheres ?? 0,
     connections_count: counts.connections ?? 0,
     contributions_count: counts.contributions ?? 0,
-    followers_count: counts.followers ?? 0,
-    followersCount: counts.followers ?? 0,
-    is_following: isFollowing,
-    isFollowing: isFollowing,
     role: user.role.toLowerCase(),
-    partner_profile: partnerProfileData,
-    partnerProfile: partnerProfileData,
+    is_partner: false,
+    isPartner: false,
     date_joined: iso(user.dateJoined),
     updated_at: iso(user.updatedAt),
     is_staff: user.isStaff,
@@ -185,7 +154,7 @@ export function serializeUserSummary(
   user: Pick<
     SerializableUser,
     "id" | "firstName" | "lastName" | "username" | "avatar" | "bio" | "university" | "faculty" | "studyYear" | "impactScore" | "isVerified"
-  > & { role?: UserRole; partnerProfile?: any },
+  > & { role?: UserRole },
 ): Record<string, unknown> {
   return {
     id: user.id,
@@ -201,13 +170,7 @@ export function serializeUserSummary(
     impact_score: Math.max(0, user.impactScore),
     is_verified: user.isVerified,
     role: (user.role || "student").toLowerCase(),
-    partner_profile: user.partnerProfile
-      ? {
-          organization_name: user.partnerProfile.organizationName,
-          organization_type: user.partnerProfile.organizationType.toLowerCase(),
-          sector: user.partnerProfile.sector,
-          website: user.partnerProfile.website,
-        }
-      : null,
+    is_partner: false,
+    isPartner: false,
   };
 }

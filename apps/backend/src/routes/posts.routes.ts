@@ -20,7 +20,7 @@ import { postInclude, commentInclude, serializeComment, serializePost } from "..
 import { ok, created, list, paginate, paginationParams } from "../lib/envelope.js";
 import { badRequest, forbidden, notFound } from "../lib/errors.js";
 import { resolveSphereId } from "../lib/sphereLookup.js";
-import { currentUser, requireAuth } from "../middleware/auth.js";
+import { currentActor, currentUser, requireActor, requireAuth } from "../middleware/auth.js";
 import { applyImpactDelta, applyImpactEvent, recomputePostImpact } from "../services/impact.js";
 import { createNotification } from "../services/notifications.js";
 import { resolveMentionedUsers } from "../lib/mentions.js";
@@ -47,24 +47,36 @@ const TYPES = ["text", "cours", "td_tp", "exam", "project", "resource", "other"]
 const visibleToUser = postsVisibleTo;
 
 /** Per-viewer flags for a page of posts, fetched in bulk to avoid N+1. */
-async function decorate(posts: Array<{ id: number; sphereId: number | null; authorId: number }>, viewerId: number) {
+async function decorate(
+  posts: Array<{ id: number; sphereId: number | null; authorId: number | null; partnerId: number | null }>,
+  viewerId: number | null,
+  viewerPartnerId: number | null = null,
+) {
   const ids = posts.map((p) => p.id);
   const [likes, saves, ratings, comments, modSpheres] = await Promise.all([
-    prisma.postLike.findMany({ where: { postId: { in: ids }, userId: viewerId }, select: { postId: true } }),
-    prisma.postSave.findMany({ where: { postId: { in: ids }, userId: viewerId }, select: { postId: true } }),
-    prisma.postImpactRating.findMany({
-      where: { postId: { in: ids }, userId: viewerId },
-      select: { postId: true, value: true },
-    }),
+    viewerId
+      ? prisma.postLike.findMany({ where: { postId: { in: ids }, userId: viewerId }, select: { postId: true } })
+      : Promise.resolve([]),
+    viewerId
+      ? prisma.postSave.findMany({ where: { postId: { in: ids }, userId: viewerId }, select: { postId: true } })
+      : Promise.resolve([]),
+    viewerId
+      ? prisma.postImpactRating.findMany({
+          where: { postId: { in: ids }, userId: viewerId },
+          select: { postId: true, value: true },
+        })
+      : Promise.resolve([]),
     prisma.comment.findMany({
       where: { postId: { in: ids }, parentId: null },
       include: commentInclude,
       orderBy: { createdAt: "asc" },
     }),
-    prisma.sphereMember.findMany({
-      where: { userId: viewerId, status: "ACTIVE", role: { in: ["ADMIN", "MODERATOR"] } },
-      select: { sphereId: true },
-    }),
+    viewerId
+      ? prisma.sphereMember.findMany({
+          where: { userId: viewerId, status: "ACTIVE", role: { in: ["ADMIN", "MODERATOR"] } },
+          select: { sphereId: true },
+        })
+      : Promise.resolve([]),
   ]);
 
   const moderated = new Set(modSpheres.map((m) => m.sphereId));
@@ -80,8 +92,10 @@ async function decorate(posts: Array<{ id: number; sphereId: number | null; auth
     saved: new Set(saves.map((s) => s.postId)),
     rating: new Map(ratings.map((r) => [r.postId, r.value])),
     recent: byPost,
-    canDelete: (p: { sphereId: number | null; authorId: number }) =>
-      p.authorId === viewerId || (p.sphereId !== null && moderated.has(p.sphereId)),
+    canDelete: (p: { sphereId: number | null; authorId: number | null; partnerId: number | null }) =>
+      (viewerId !== null && p.authorId === viewerId) ||
+      (viewerPartnerId !== null && p.partnerId === viewerPartnerId) ||
+      (p.sphereId !== null && moderated.has(p.sphereId)),
   };
 }
 
@@ -129,6 +143,7 @@ const createSchema = z.object({
 postsRouter.get("/", httpCache({ namespace: "posts", ttlSeconds: 60 }), async (req, res) => {
   // Anonymous is allowed here and sees public posts only.
   const viewerId = req.user?.id ?? null;
+  const viewerPartnerId = req.partner?.id ?? null;
   const { page, pageSize, skip } = paginationParams(req.query as Record<string, unknown>);
   const search = String(req.query.search ?? "").trim();
 
@@ -152,12 +167,13 @@ postsRouter.get("/", httpCache({ namespace: "posts", ttlSeconds: 60 }), async (r
 
   // Per-viewer flags are meaningless without a viewer, so the bulk lookups are
   // skipped entirely for anonymous callers rather than queried with a null id.
-  const d = viewerId !== null ? await decorate(posts, viewerId) : null;
+  const d = viewerId !== null || viewerPartnerId !== null ? await decorate(posts, viewerId, viewerPartnerId) : null;
   list(
     res,
     posts.map((p) =>
       serializePost(p, {
         viewerId,
+        viewerPartnerId,
         isLiked: d?.liked.has(p.id) ?? false,
         isSaved: d?.saved.has(p.id) ?? false,
         userImpactRating: d?.rating.get(p.id) ?? null,
@@ -169,21 +185,30 @@ postsRouter.get("/", httpCache({ namespace: "posts", ttlSeconds: 60 }), async (r
   );
 });
 
-postsRouter.post("/", requireAuth, async (req, res) => {
+postsRouter.post("/", requireActor, async (req, res) => {
   const input = createSchema.parse(req.body ?? {});
-  const me = currentUser(req);
+  const actor = currentActor(req);
 
   if (input.sphere) {
-    const membership = await prisma.sphereMember.findFirst({
-      where: { sphereId: input.sphere, userId: me.id, status: "ACTIVE" },
-    });
-    if (!membership) throw badRequest("You must be a member of this sphere to post.", { sphere: ["Not a member."] });
+    if (actor.type === "partner") {
+      const owned = await prisma.sphere.findFirst({
+        where: { id: input.sphere, partnerId: actor.partner.id },
+        select: { id: true },
+      });
+      if (!owned) throw badRequest("You must own this sphere to post as a partner.", { sphere: ["Not owner."] });
+    } else {
+      const membership = await prisma.sphereMember.findFirst({
+        where: { sphereId: input.sphere, userId: actor.user.id, status: "ACTIVE" },
+      });
+      if (!membership) throw badRequest("You must be a member of this sphere to post.", { sphere: ["Not a member."] });
+    }
   }
 
   const post = await prisma.post.create({
     data: {
       content: input.content,
-      authorId: me.id,
+      authorId: actor.type === "user" ? actor.user.id : null,
+      partnerId: actor.type === "partner" ? actor.partner.id : null,
       sphereId: input.sphere ?? null,
       category: input.category.toUpperCase() as PostCategory,
       visibility: input.visibility.toUpperCase() as PostVisibility,
@@ -198,29 +223,62 @@ postsRouter.post("/", requireAuth, async (req, res) => {
     include: postInclude,
   });
 
-  // [CHANGE] Post creation awards nothing. Django awarded +1, contradicting
-  // IMPACT_POLICY.md, which states the rule was removed so the score reflects
-  // usefulness rather than volume.
-  await applyImpactEvent(me.id, "POST_CREATED");
-
-  for (const mentioned of await resolveMentionedUsers(post.content, me.id)) {
-    await createNotification({
-      type: NotificationType.MENTION_POST,
-      title: "Vous avez été mentionné dans un post",
-      message: `${post.author.firstName} ${post.author.lastName}`.trim() + " vous a mentionné dans un post",
-      recipientId: mentioned.id,
-      sender: { id: me.id, username: me.username, firstName: post.author.firstName, lastName: post.author.lastName, avatar: post.author.avatar },
-      data: { post_id: String(post.id) },
-    });
+  if (actor.type === "user") {
+    await applyImpactEvent(actor.user.id, "POST_CREATED");
+    const senderName = post.author ? `${post.author.firstName} ${post.author.lastName}`.trim() : actor.user.username;
+    for (const mentioned of await resolveMentionedUsers(post.content, actor.user.id)) {
+      await createNotification({
+        type: NotificationType.MENTION_POST,
+        title: "Vous avez été mentionné dans un post",
+        message: `${senderName} vous a mentionné dans un post`,
+        recipientId: mentioned.id,
+        sender: {
+          id: actor.user.id,
+          username: actor.user.username,
+          firstName: post.author?.firstName ?? actor.user.username,
+          lastName: post.author?.lastName ?? "",
+          avatar: post.author?.avatar ?? null,
+        },
+        data: { post_id: String(post.id) },
+      });
+    }
+  } else {
+    for (const mentioned of await resolveMentionedUsers(post.content, -1)) {
+      await createNotification({
+        type: NotificationType.MENTION_POST,
+        title: "Vous avez été mentionné dans un post",
+        message: `${actor.partner.name} vous a mentionné dans un post`,
+        recipientId: mentioned.id,
+        sender: {
+          id: actor.partner.id,
+          username: actor.partner.slug,
+          firstName: actor.partner.name,
+          lastName: "",
+          avatar: post.partner?.logo ?? null,
+        },
+        data: { post_id: String(post.id) },
+      });
+    }
   }
 
-  created(res, serializePost(post, { viewerId: me.id }));
+  created(
+    res,
+    serializePost(post, {
+      viewerId: actor.type === "user" ? actor.user.id : null,
+      viewerPartnerId: actor.type === "partner" ? actor.partner.id : null,
+    }),
+  );
 });
 
 // ── Filtered listings (before /:id/) ────────────────────────────────────────
 
-postsRouter.get("/saved/", requireAuth, httpCache({ namespace: "posts", ttlSeconds: 60 }), async (req, res) => {
-  const me = currentUser(req);
+postsRouter.get("/saved/", requireActor, httpCache({ namespace: "posts", ttlSeconds: 60 }), async (req, res) => {
+  const actor = currentActor(req);
+  if (actor.type === "partner") {
+    list(res, [], paginate(0, 1, 20));
+    return;
+  }
+  const me = actor.user;
   const { page, pageSize, skip } = paginationParams(req.query as Record<string, unknown>);
 
   const [total, saves] = await Promise.all([
@@ -252,14 +310,21 @@ postsRouter.get("/saved/", requireAuth, httpCache({ namespace: "posts", ttlSecon
   );
 });
 
-postsRouter.get("/sphere/:sphereId/", requireAuth, async (req, res) => {
-  const me = currentUser(req);
+postsRouter.get("/sphere/:sphereId/", requireActor, async (req, res) => {
+  const actor = currentActor(req);
   const sphereId = await resolveSphereId(req.params.sphereId);
 
-  const membership = await prisma.sphereMember.findFirst({
-    where: { sphereId, userId: me.id, status: "ACTIVE" },
-  });
-  if (!membership) throw forbidden("You must be a member of this sphere to view posts.");
+  if (actor.type === "partner") {
+    const sphere = await prisma.sphere.findUnique({ where: { id: sphereId }, select: { isPrivate: true, partnerId: true } });
+    if (!sphere || (sphere.isPrivate && sphere.partnerId !== actor.partner.id)) {
+      throw forbidden("You must own this sphere to view posts.");
+    }
+  } else {
+    const membership = await prisma.sphereMember.findFirst({
+      where: { sphereId, userId: actor.user.id, status: "ACTIVE" },
+    });
+    if (!membership) throw forbidden("You must be a member of this sphere to view posts.");
+  }
 
   const { page, pageSize, skip } = paginationParams(req.query as Record<string, unknown>);
   const [total, posts] = await Promise.all([
@@ -273,12 +338,15 @@ postsRouter.get("/sphere/:sphereId/", requireAuth, async (req, res) => {
     }),
   ]);
 
-  const d = await decorate(posts, me.id);
+  const viewerId = actor.type === "user" ? actor.user.id : null;
+  const viewerPartnerId = actor.type === "partner" ? actor.partner.id : null;
+  const d = await decorate(posts, viewerId, viewerPartnerId);
   list(
     res,
     posts.map((p) =>
       serializePost(p, {
-        viewerId: me.id,
+        viewerId,
+        viewerPartnerId,
         isLiked: d.liked.has(p.id),
         isSaved: d.saved.has(p.id),
         userImpactRating: d.rating.get(p.id) ?? null,
@@ -342,10 +410,14 @@ postsRouter.get("/comments/:commentId/", requireAuth, async (req, res) => {
 const commentUpdateSchema = z.object({ content: z.string().trim().min(1).max(5000) });
 
 async function updateComment(req: Request, res: import("express").Response) {
-  const me = currentUser(req);
+  const actor = currentActor(req);
   const comment = await prisma.comment.findUnique({ where: { id: commentIdOf(req) } });
   if (!comment) throw notFound("Comment not found.");
-  if (comment.authorId !== me.id) throw forbidden("You can only edit your own comments.");
+
+  const isOwner =
+    (actor.type === "user" && comment.authorId === actor.user.id) ||
+    (actor.type === "partner" && comment.partnerId === actor.partner.id);
+  if (!isOwner) throw forbidden("You can only edit your own comments.");
 
   const { content } = commentUpdateSchema.parse(req.body ?? {});
   const updated = await prisma.comment.update({
@@ -353,17 +425,27 @@ async function updateComment(req: Request, res: import("express").Response) {
     data: { content },
     include: commentInclude,
   });
-  ok(res, serializeComment(updated, { viewerId: me.id }));
+  ok(
+    res,
+    serializeComment(updated, {
+      viewerId: actor.type === "user" ? actor.user.id : null,
+      viewerPartnerId: actor.type === "partner" ? actor.partner.id : null,
+    }),
+  );
 }
 
-postsRouter.put("/comments/:commentId/", requireAuth, updateComment);
-postsRouter.patch("/comments/:commentId/", requireAuth, updateComment);
+postsRouter.put("/comments/:commentId/", requireActor, updateComment);
+postsRouter.patch("/comments/:commentId/", requireActor, updateComment);
 
-postsRouter.delete("/comments/:commentId/", requireAuth, async (req, res) => {
-  const me = currentUser(req);
+postsRouter.delete("/comments/:commentId/", requireActor, async (req, res) => {
+  const actor = currentActor(req);
   const comment = await prisma.comment.findUnique({ where: { id: commentIdOf(req) } });
   if (!comment) throw notFound("Comment not found.");
-  if (comment.authorId !== me.id) throw forbidden("You can only delete your own comments.");
+
+  const isOwner =
+    (actor.type === "user" && comment.authorId === actor.user.id) ||
+    (actor.type === "partner" && comment.partnerId === actor.partner.id);
+  if (!isOwner) throw forbidden("You can only delete your own comments.");
 
   await prisma.$transaction([
     prisma.comment.delete({ where: { id: comment.id } }),
@@ -422,13 +504,15 @@ const updateSchema = createSchema.partial().omit({ sphere: true });
 
 postsRouter.get("/:id/", httpCache({ namespace: "posts", ttlSeconds: 60 }), async (req, res) => {
   const viewerId = req.user?.id ?? null;
+  const viewerPartnerId = req.partner?.id ?? null;
   const post = await loadVisiblePost(postIdOf(req), viewerId);
-  const d = viewerId !== null ? await decorate([post], viewerId) : null;
+  const d = viewerId !== null || viewerPartnerId !== null ? await decorate([post], viewerId, viewerPartnerId) : null;
 
   ok(
     res,
     serializePost(post, {
       viewerId,
+      viewerPartnerId,
       isLiked: d?.liked.has(post.id) ?? false,
       isSaved: d?.saved.has(post.id) ?? false,
       userImpactRating: d?.rating.get(post.id) ?? null,
@@ -439,9 +523,15 @@ postsRouter.get("/:id/", httpCache({ namespace: "posts", ttlSeconds: 60 }), asyn
 });
 
 async function updatePost(req: Request, res: import("express").Response) {
-  const me = currentUser(req);
-  const post = await loadVisiblePost(postIdOf(req), me.id);
-  if (post.authorId !== me.id) throw forbidden("You can only edit your own posts.");
+  const actor = currentActor(req);
+  const viewerId = actor.type === "user" ? actor.user.id : null;
+  const viewerPartnerId = actor.type === "partner" ? actor.partner.id : null;
+  const post = await loadVisiblePost(postIdOf(req), viewerId);
+
+  const isOwner =
+    (actor.type === "user" && post.authorId === actor.user.id) ||
+    (actor.type === "partner" && post.partnerId === actor.partner.id);
+  if (!isOwner) throw forbidden("You can only edit your own posts.");
 
   const input = updateSchema.parse(req.body ?? {});
   const data: Prisma.PostUpdateInput = {};
@@ -457,20 +547,23 @@ async function updatePost(req: Request, res: import("express").Response) {
   if (input.allow_comments !== undefined) data.allowComments = input.allow_comments;
 
   const updated = await prisma.post.update({ where: { id: post.id }, data, include: postInclude });
-  ok(res, serializePost(updated, { viewerId: me.id }));
+  ok(res, serializePost(updated, { viewerId, viewerPartnerId }));
 }
 
-postsRouter.put("/:id/", requireAuth, updatePost);
-postsRouter.patch("/:id/", requireAuth, updatePost);
+postsRouter.put("/:id/", requireActor, updatePost);
+postsRouter.patch("/:id/", requireActor, updatePost);
 
-postsRouter.delete("/:id/", requireAuth, async (req, res) => {
-  const me = currentUser(req);
-  const post = await loadVisiblePost(postIdOf(req), me.id);
+postsRouter.delete("/:id/", requireActor, async (req, res) => {
+  const actor = currentActor(req);
+  const viewerId = actor.type === "user" ? actor.user.id : null;
+  const post = await loadVisiblePost(postIdOf(req), viewerId);
 
-  let allowed = post.authorId === me.id;
-  if (!allowed && post.sphereId) {
+  let allowed =
+    (actor.type === "user" && post.authorId === actor.user.id) ||
+    (actor.type === "partner" && post.partnerId === actor.partner.id);
+  if (!allowed && post.sphereId && actor.type === "user") {
     const mod = await prisma.sphereMember.findFirst({
-      where: { sphereId: post.sphereId, userId: me.id, status: "ACTIVE", role: { in: ["ADMIN", "MODERATOR"] } },
+      where: { sphereId: post.sphereId, userId: actor.user.id, status: "ACTIVE", role: { in: ["ADMIN", "MODERATOR"] } },
     });
     allowed = Boolean(mod);
   }
@@ -510,18 +603,20 @@ postsRouter.post("/:id/like/", requireAuth, async (req, res) => {
       ]);
       liked = true;
 
-      const liker = await prisma.user.findUniqueOrThrow({
-        where: { id: me.id },
-        select: { id: true, username: true, firstName: true, lastName: true, avatar: true },
-      });
-      await createNotification({
-        type: NotificationType.POST_LIKE,
-        title: "Nouveau like sur votre post",
-        message: `${liker.firstName} ${liker.lastName}`.trim() + " a aimé votre post",
-        recipientId: post.authorId,
-        sender: liker,
-        data: { post_id: String(post.id) },
-      });
+      if (post.authorId !== null) {
+        const liker = await prisma.user.findUniqueOrThrow({
+          where: { id: me.id },
+          select: { id: true, username: true, firstName: true, lastName: true, avatar: true },
+        });
+        await createNotification({
+          type: NotificationType.POST_LIKE,
+          title: "Nouveau like sur votre post",
+          message: `${liker.firstName} ${liker.lastName}`.trim() + " a aimé votre post",
+          recipientId: post.authorId,
+          sender: liker,
+          data: { post_id: String(post.id) },
+        });
+      }
     } catch (error: any) {
       if (error?.code === "P2002") liked = true;
       else throw error;
@@ -620,7 +715,7 @@ postsRouter.post("/:id/impact-rate/", requireAuth, async (req, res) => {
         });
       }
 
-      if (delta !== 0) {
+      if (delta !== 0 && post.authorId !== null) {
         await applyImpactDelta(post.authorId, delta, tx);
       }
       return recomputePostImpact(post.id, tx);
@@ -655,9 +750,11 @@ postsRouter.post("/:id/pin/", requireAuth, async (req, res) => {
 
 // ── Comments on a post ──────────────────────────────────────────────────────
 
-postsRouter.get("/:id/comments/", requireAuth, async (req, res) => {
-  const me = currentUser(req);
-  const post = await loadVisiblePost(postIdOf(req), me.id);
+postsRouter.get("/:id/comments/", requireActor, async (req, res) => {
+  const actor = currentActor(req);
+  const viewerId = actor.type === "user" ? actor.user.id : null;
+  const viewerPartnerId = actor.type === "partner" ? actor.partner.id : null;
+  const post = await loadVisiblePost(postIdOf(req), viewerId);
   const { page, pageSize, skip } = paginationParams(req.query as Record<string, unknown>);
 
   const where: Prisma.CommentWhereInput = { postId: post.id, parentId: null };
@@ -672,16 +769,18 @@ postsRouter.get("/:id/comments/", requireAuth, async (req, res) => {
     }),
   ]);
 
-  const likedRows = await prisma.commentLike.findMany({
-    where: { userId: me.id, comment: { postId: post.id } },
-    select: { commentId: true },
-  });
+  const likedRows = viewerId
+    ? await prisma.commentLike.findMany({
+        where: { userId: viewerId, comment: { postId: post.id } },
+        select: { commentId: true },
+      })
+    : [];
   const liked = new Set(likedRows.map((l) => l.commentId));
 
   list(
     res,
     comments.map((c) =>
-      serializeComment(c, { viewerId: me.id, isLiked: liked.has(c.id), replies: c.replies, replyLikes: liked }),
+      serializeComment(c, { viewerId, viewerPartnerId, isLiked: liked.has(c.id), replies: c.replies, replyLikes: liked }),
     ),
     paginate(total, page, pageSize),
   );
@@ -692,9 +791,11 @@ const commentCreateSchema = z.object({
   parent: z.number().int().positive().nullable().optional(),
 });
 
-postsRouter.post("/:id/comments/", requireAuth, async (req, res) => {
-  const me = currentUser(req);
-  const post = await loadVisiblePost(postIdOf(req), me.id);
+postsRouter.post("/:id/comments/", requireActor, async (req, res) => {
+  const actor = currentActor(req);
+  const viewerId = actor.type === "user" ? actor.user.id : null;
+  const viewerPartnerId = actor.type === "partner" ? actor.partner.id : null;
+  const post = await loadVisiblePost(postIdOf(req), viewerId);
   if (!post.allowComments) throw badRequest("Comments are not allowed on this post.");
 
   const input = commentCreateSchema.parse(req.body ?? {});
@@ -706,42 +807,82 @@ postsRouter.post("/:id/comments/", requireAuth, async (req, res) => {
   }
 
   const comment = await prisma.comment.create({
-    data: { content: input.content, postId: post.id, authorId: me.id, parentId: input.parent ?? null },
+    data: {
+      content: input.content,
+      postId: post.id,
+      authorId: actor.type === "user" ? actor.user.id : null,
+      partnerId: actor.type === "partner" ? actor.partner.id : null,
+      parentId: input.parent ?? null,
+    },
     include: commentInclude,
   });
   await prisma.post.update({ where: { id: post.id }, data: { commentsCount: { increment: 1 } } });
 
-  // Comment creation is worth 0 impact points — unchanged from Django, and
-  // consistent with IMPACT_POLICY.md.
-  await applyImpactEvent(me.id, "COMMENT_CREATED");
+  if (actor.type === "user") {
+    const me = actor.user;
+    await applyImpactEvent(me.id, "COMMENT_CREATED");
 
-  const sender = {
-    id: me.id,
-    username: me.username,
-    firstName: comment.author.firstName,
-    lastName: comment.author.lastName,
-    avatar: comment.author.avatar,
-  };
+    const sender = {
+      id: me.id,
+      username: me.username,
+      firstName: comment.author?.firstName ?? me.username,
+      lastName: comment.author?.lastName ?? "",
+      avatar: comment.author?.avatar ?? null,
+    };
 
-  await createNotification({
-    type: input.parent ? NotificationType.COMMENT_REPLY : NotificationType.POST_COMMENT,
-    title: input.parent ? "Nouvelle réponse à votre commentaire" : "Nouveau commentaire sur votre post",
-    message: `${sender.firstName} ${sender.lastName}`.trim() + (input.parent ? " a répondu à votre commentaire" : " a commenté votre post"),
-    recipientId: post.authorId,
-    sender,
-    data: { post_id: String(post.id), comment_id: String(comment.id) },
-  });
+    if (post.authorId !== null) {
+      await createNotification({
+        type: input.parent ? NotificationType.COMMENT_REPLY : NotificationType.POST_COMMENT,
+        title: input.parent ? "Nouvelle réponse à votre commentaire" : "Nouveau commentaire sur votre post",
+        message: `${sender.firstName} ${sender.lastName}`.trim() + (input.parent ? " a répondu à votre commentaire" : " a commenté votre post"),
+        recipientId: post.authorId,
+        sender,
+        data: { post_id: String(post.id), comment_id: String(comment.id) },
+      });
+    }
 
-  for (const mentioned of await resolveMentionedUsers(comment.content, me.id)) {
-    await createNotification({
-      type: NotificationType.MENTION_COMMENT,
-      title: "Vous avez été mentionné dans un commentaire",
-      message: `${sender.firstName} ${sender.lastName}`.trim() + " vous a mentionné dans un commentaire",
-      recipientId: mentioned.id,
-      sender,
-      data: { post_id: String(post.id), comment_id: String(comment.id) },
-    });
+    for (const mentioned of await resolveMentionedUsers(comment.content, me.id)) {
+      await createNotification({
+        type: NotificationType.MENTION_COMMENT,
+        title: "Vous avez été mentionné dans un commentaire",
+        message: `${sender.firstName} ${sender.lastName}`.trim() + " vous a mentionné dans un commentaire",
+        recipientId: mentioned.id,
+        sender,
+        data: { post_id: String(post.id), comment_id: String(comment.id) },
+      });
+    }
+  } else {
+    const partner = actor.partner;
+    const sender = {
+      id: partner.id,
+      username: partner.slug,
+      firstName: partner.name,
+      lastName: "",
+      avatar: comment.partner?.logo ?? null,
+    };
+
+    if (post.authorId !== null) {
+      await createNotification({
+        type: input.parent ? NotificationType.COMMENT_REPLY : NotificationType.POST_COMMENT,
+        title: input.parent ? "Nouvelle réponse à votre commentaire" : "Nouveau commentaire sur votre post",
+        message: `${partner.name}` + (input.parent ? " a répondu à votre commentaire" : " a commenté votre post"),
+        recipientId: post.authorId,
+        sender,
+        data: { post_id: String(post.id), comment_id: String(comment.id) },
+      });
+    }
+
+    for (const mentioned of await resolveMentionedUsers(comment.content, -1)) {
+      await createNotification({
+        type: NotificationType.MENTION_COMMENT,
+        title: "Vous avez été mentionné dans un commentaire",
+        message: `${partner.name} vous a mentionné dans un commentaire`,
+        recipientId: mentioned.id,
+        sender,
+        data: { post_id: String(post.id), comment_id: String(comment.id) },
+      });
+    }
   }
 
-  created(res, serializeComment(comment, { viewerId: me.id }));
+  created(res, serializeComment(comment, { viewerId, viewerPartnerId }));
 });

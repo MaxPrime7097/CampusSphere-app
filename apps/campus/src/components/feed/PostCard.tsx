@@ -478,6 +478,18 @@ export function PostCard({ post, onToggleSave }: PostCardProps) {
   };
 
   const handleProfileClick = () => {
+    const author = post.author as
+      | { username?: string; slug?: string; isPartner?: boolean; is_partner?: boolean; role?: string }
+      | undefined;
+    const isAuthorPartner = Boolean(
+      author?.isPartner ||
+        author?.is_partner ||
+        (author?.role || "").toLowerCase() === "impact_partner"
+    );
+    if (isAuthorPartner) {
+      navigate(`/partners/${author?.slug || author?.username}`);
+      return;
+    }
     navigate(`/profile/${post.author.username}`);
   };
 

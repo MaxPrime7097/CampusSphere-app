@@ -4,15 +4,21 @@
 
 import type { Prisma, Sphere, SphereMember, SphereMemberStatus, SphereRole } from "@prisma/client";
 import { serializeUser, userSelect, type SerializableUser } from "./user.js";
+import { partnerSelect, serializePartnerAsActor, type SerializablePartner } from "./partner.js";
 
 export const sphereInclude = {
   createdBy: { select: userSelect },
+  partner: { select: partnerSelect },
 } satisfies Prisma.SphereInclude;
 
-export type SerializableSphere = Sphere & { createdBy: SerializableUser };
+export type SerializableSphere = Sphere & {
+  createdBy: SerializableUser | null;
+  partner: SerializablePartner | null;
+};
 
 export interface SphereViewerContext {
   viewerId: number | null;
+  viewerPartnerId?: number | null;
   /** The viewer's membership row, if any. Null means not a member. */
   membership?: { role: SphereRole; status: SphereMemberStatus } | null;
   /** Completed / total tasks, for the progression percentage. */
@@ -20,10 +26,17 @@ export interface SphereViewerContext {
 }
 
 export function serializeSphere(sphere: SerializableSphere, ctx: SphereViewerContext): Record<string, unknown> {
-  const { viewerId, membership = null, taskCounts } = ctx;
+  const { viewerId, viewerPartnerId = null, membership = null, taskCounts } = ctx;
+  const isOwnerPartner = Boolean(viewerPartnerId && sphere.partnerId && sphere.partnerId === viewerPartnerId);
 
   const progression =
     taskCounts && taskCounts.total > 0 ? Math.round((taskCounts.completed / taskCounts.total) * 100) : 0;
+
+  const createdByInfo = sphere.partner
+    ? serializePartnerAsActor(sphere.partner)
+    : sphere.createdBy
+      ? serializeUser(sphere.createdBy, { viewerId })
+      : null;
 
   return {
     id: sphere.id,
@@ -46,11 +59,12 @@ export function serializeSphere(sphere: SerializableSphere, ctx: SphereViewerCon
     member_count: sphere.memberCount,
     impact_score: sphere.impactScore,
     progression,
-    created_by: sphere.createdById,
-    created_by_info: serializeUser(sphere.createdBy, { viewerId }),
-    is_member: membership?.status === "ACTIVE",
-    membership_status: membership ? membership.status.toLowerCase() : null,
-    user_role: membership?.status === "ACTIVE" ? membership.role.toLowerCase() : null,
+    created_by: sphere.partner ? `partner:${sphere.partner.id}` : sphere.createdById,
+    created_by_info: createdByInfo,
+    partner_id: sphere.partnerId,
+    is_member: isOwnerPartner || membership?.status === "ACTIVE",
+    membership_status: isOwnerPartner ? "active" : (membership ? membership.status.toLowerCase() : null),
+    user_role: isOwnerPartner ? "admin" : (membership?.status === "ACTIVE" ? membership.role.toLowerCase() : null),
     is_expired: Boolean(sphere.expiresAt && sphere.expiresAt <= new Date()),
     created_at: sphere.createdAt.toISOString(),
     updated_at: sphere.updatedAt.toISOString(),

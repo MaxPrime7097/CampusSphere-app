@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, useMemo } from "react";
-import { UsersThree as Users, ShieldCheck, ShieldWarning as ShieldAlert, Globe, FileText, Envelope as Mail, TrendUp as TrendingUp, ArrowRight, ArrowClockwise as RefreshCw, Spinner as Loader2, Clock, Pulse as Activity, CheckCircle as CheckCircle2, Warning as AlertTriangle, Repeat, Lightning as Zap, UserCheck as UserCheck2 } from "@phosphor-icons/react";
+import { Buildings, UsersThree as Users, ShieldCheck, ShieldWarning as ShieldAlert, Globe, FileText, Envelope as Mail, TrendUp as TrendingUp, ArrowRight, ArrowClockwise as RefreshCw, Spinner as Loader2, Clock, Pulse as Activity, CheckCircle as CheckCircle2, Warning as AlertTriangle, Repeat, Lightning as Zap, UserCheck as UserCheck2 } from "@phosphor-icons/react";
 import { Link } from "react-router-dom";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -122,6 +122,7 @@ export function AdminDashboardPage() {
   const contentDistributionData = useMemo(() => {
     return [
       { name: "Utilisateurs", count: summary?.totalUsers || 0, fill: "hsl(var(--primary))" },
+      { name: "Partenaires", count: stats?.totalPartners || 0, fill: "#ff9800" },
       { name: "Sphères", count: stats?.activeSpheres || summary?.activeGroups || 0, fill: "#8b5cf6" },
       { name: "Ressources", count: summary?.totalResources || 0, fill: "#06b6d4" },
       { name: "Signalements", count: stats?.pendingReports || summary?.reportedContent || 0, fill: "#ef4444" },
@@ -516,6 +517,21 @@ export function AdminDashboardPage() {
               </div>
             )}
 
+            {(stats?.unverifiedPartners || 0) > 0 && (
+              <div className="flex items-center justify-between p-3 rounded-xl border border-amber-500/30 bg-amber-500/5">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <Buildings className="h-4 w-4 text-amber-500 flex-shrink-0" />
+                  <div className="min-w-0">
+                    <p className="text-xs font-semibold truncate">Certification Impact Partners</p>
+                    <p className="text-[11px] text-muted-foreground">{stats?.unverifiedPartners} page(s) en attente de certification</p>
+                  </div>
+                </div>
+                <Button asChild size="sm" variant="outline" className="h-7 text-xs rounded-lg px-2.5">
+                  <Link to="/admin/partners">Examiner</Link>
+                </Button>
+              </div>
+            )}
+
             {(stats?.pendingReports || 0) > 0 && (
               <div className="flex items-center justify-between p-3 rounded-xl border border-destructive/30 bg-destructive/5">
                 <div className="flex items-center gap-2.5 min-w-0">
@@ -546,7 +562,7 @@ export function AdminDashboardPage() {
               </div>
             )}
 
-            {pendingVerificationCount === 0 && (stats?.pendingReports || 0) === 0 && unreadContactCount === 0 && (
+            {pendingVerificationCount === 0 && (stats?.unverifiedPartners || 0) === 0 && (stats?.pendingReports || 0) === 0 && unreadContactCount === 0 && (
               <div className="p-4 rounded-xl border border-dashed text-center">
                 <CheckCircle2 className="h-8 w-8 text-green-500 mx-auto mb-2 opacity-60" />
                 <p className="text-xs font-semibold text-foreground">Toutes les files sont à jour</p>

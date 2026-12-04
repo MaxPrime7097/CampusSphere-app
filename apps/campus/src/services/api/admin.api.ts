@@ -81,6 +81,10 @@ export interface AdminKpiStats {
   dailyReturningUsers?: number;
   retentionRate?: number;
   dailySeries?: AdminDailySeriesEntry[];
+  totalPartners?: number;
+  verifiedPartners?: number;
+  unverifiedPartners?: number;
+  suspendedPartners?: number;
   range: AdminStatsRange;
   startDate: string | null;
   endDate: string | null;

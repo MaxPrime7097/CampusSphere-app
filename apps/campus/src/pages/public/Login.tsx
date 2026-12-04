@@ -101,18 +101,6 @@ export function Login() {
 
       toast({ title: t("login.success", { defaultValue: "Connexion réussie !" }), duration: 2000 });
 
-      // Les comptes Impact Partner ne passent pas par l'onboarding étudiant ni par CampusGate
-      const isPartner =
-        (userData?.role || "").toLowerCase() === "impact_partner" ||
-        Boolean(userData?.partnerProfile || userData?.partner_profile);
-
-      if (isPartner) {
-        navigate(userData?.username ? `/profile/partner/${userData.username}` : nextUrl, {
-          replace: true,
-        });
-        return;
-      }
-
       const university = (userData?.university || "").toLowerCase().trim();
       const isComplete =
         !exchangeRes?.data?.needs_profile_completion &&
@@ -370,6 +358,15 @@ export function Login() {
                 {t("login.registerLink", { defaultValue: "S’inscrire" })}
               </Link>
             </p>
+
+            <div className="pt-3 border-t border-black/10 text-center">
+              <p className="font-nunito text-xs text-zinc-500">
+                Vous représentez une entreprise, un club ou une association ?{" "}
+                <Link to="/partners/login" className="font-poppins font-semibold text-[#18181b] hover:text-[#e65100] underline">
+                  Espace Impact Partner
+                </Link>
+              </p>
+            </div>
           </div>
         </div>
 

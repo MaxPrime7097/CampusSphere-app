@@ -22,9 +22,10 @@ export const ADMIN_NAVIGATION: AdminNavigationItem[] = [
     key: "partners",
     label: "Impact Partners",
     to: "/admin/partners",
-    description: "Candidatures & validation",
+    description: "Pages organisations & certification",
     icon: Buildings,
     group: "Communauté & Contenu",
+    badgeKey: "unverifiedPartners",
   },
   {
     key: "verification",

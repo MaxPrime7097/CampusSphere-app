@@ -53,6 +53,23 @@ function getUserInitial(user: any, fallback = "U"): string {
   return name.slice(0, 1).toUpperCase();
 }
 
+function getOrganizerProfilePath(
+  organizer:
+    | { username?: string; slug?: string; isPartner?: boolean; is_partner?: boolean; role?: string }
+    | null
+    | undefined
+): string {
+  const isPartner = Boolean(
+    organizer?.isPartner ||
+      organizer?.is_partner ||
+      (organizer?.role || "").toLowerCase() === "impact_partner"
+  );
+  if (isPartner) {
+    return `/partners/${organizer?.slug || organizer?.username || ""}`;
+  }
+  return `/profile/${organizer?.username || ""}`;
+}
+
 export function EventDetail() {
   const { t, i18n } = useTranslation("events");
   const dateLocale = i18n.language === "en" ? "en-US" : "fr-FR";
@@ -461,7 +478,7 @@ export function EventDetail() {
 
               <div className="flex items-center justify-between gap-2 pt-2 border-t border-border/20">
                 <Link
-                  to={`/profile/${event.organizer.username}`}
+                  to={getOrganizerProfilePath(event.organizer)}
                   className="flex items-center gap-2 hover:opacity-85 transition-opacity min-w-0"
                 >
                   <Avatar className="h-6 w-6 border border-border/60 shrink-0">
@@ -486,7 +503,7 @@ export function EventDetail() {
           ) : (
             <div className="flex items-center justify-between pb-6 border-b border-border/30">
               <Link
-                to={`/profile/${event.organizer.username}`}
+                to={getOrganizerProfilePath(event.organizer)}
                 className="flex items-center gap-3 hover:opacity-85 transition-opacity min-w-0"
               >
                 <Avatar className="h-11 w-11 border border-border/60 shrink-0">
@@ -516,7 +533,7 @@ export function EventDetail() {
               <Button
                 size="sm"
                 variant="outline"
-                onClick={() => navigate(`/profile/${event.organizer.username}`)}
+                onClick={() => navigate(getOrganizerProfilePath(event.organizer))}
                 className="rounded-lg text-xs font-medium shrink-0"
               >
                 {t("detail.viewProfile")}

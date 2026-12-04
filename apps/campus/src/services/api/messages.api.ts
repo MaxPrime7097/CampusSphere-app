@@ -178,9 +178,22 @@ export async function deleteMessage(conversationId: number | string, messageId: 
 }
 
 export async function createPrivateConversation(userId: number | string, token?: string) {
+  const raw = String(userId);
+  const body = raw.startsWith("partner:")
+    ? { recipient_partner_id: Number(raw.slice(8)) }
+    : { recipient_id: typeof userId === "string" ? parseInt(userId, 10) : userId };
   const response = await apiFetch<any>("api/conversations/private/create/", {
     method: "POST",
-    body: { recipient_id: typeof userId === 'string' ? parseInt(userId, 10) : userId },
+    body,
+    token: token || getAccessToken(),
+  });
+  return unwrapItem<any>(response);
+}
+
+export async function createPrivateConversationWithPartner(partnerId: number, token?: string) {
+  const response = await apiFetch<any>("api/conversations/private/create/", {
+    method: "POST",
+    body: { recipient_partner_id: partnerId },
     token: token || getAccessToken(),
   });
   return unwrapItem<any>(response);
@@ -189,7 +202,13 @@ export async function createPrivateConversation(userId: number | string, token?:
 export async function createGroupConversation(name: string, participantIds: (number | string)[], token?: string) {
   const response = await apiFetch<any>("api/conversations/group/create/", {
     method: "POST",
-    body: { name, participant_ids: participantIds.map(id => typeof id === 'string' ? parseInt(id, 10) : id) },
+    body: {
+      name,
+      participant_ids: participantIds.map((id) => {
+        const s = String(id);
+        return s.startsWith("partner:") ? s : parseInt(s, 10);
+      }),
+    },
     token: token || getAccessToken(),
   });
   return unwrapItem<any>(response);

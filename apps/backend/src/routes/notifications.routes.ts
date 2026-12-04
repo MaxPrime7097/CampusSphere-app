@@ -20,12 +20,12 @@ import { NotificationType, Prisma, type Notification } from "@prisma/client";
 import { prisma } from "../lib/prisma.js";
 import { list, noContent, ok, paginate, paginationParams } from "../lib/envelope.js";
 import { badRequest, notFound } from "../lib/errors.js";
-import { currentUser, requireAuth } from "../middleware/auth.js";
+import { currentActor, currentUser, requireActor } from "../middleware/auth.js";
 
 export const notificationsRouter: Router = Router();
 
 // Every notification route is caller-scoped; there is no anonymous view.
-notificationsRouter.use(requireAuth);
+notificationsRouter.use(requireActor);
 
 /**
  * A notification is "recent" for 24 hours. Django computed this in the serialiser
@@ -113,7 +113,12 @@ const ORDERINGS: Record<string, Prisma.NotificationOrderByWithRelationInput> = {
 };
 
 notificationsRouter.get("/", async (req, res) => {
-  const me = currentUser(req);
+  const actor = currentActor(req);
+  if (actor.type === "partner") {
+    list(res, [], paginate(0, 1, 20));
+    return;
+  }
+  const me = actor.user;
   const { page, pageSize, skip } = paginationParams(req.query as Record<string, unknown>);
 
   const where: Prisma.NotificationWhereInput = { recipientId: me.id };
@@ -223,7 +228,12 @@ notificationsRouter.patch("/settings/", async (req, res) => updateSettings(req, 
 // ── Bulk read ───────────────────────────────────────────────────────────────
 
 notificationsRouter.put("/read-all/", async (req, res) => {
-  const me = currentUser(req);
+  const actor = currentActor(req);
+  if (actor.type === "partner") {
+    ok(res, { marked_count: 0 }, "0 notification(s) marquée(s) comme lue(s).");
+    return;
+  }
+  const me = actor.user;
   const { count } = await prisma.notification.updateMany({
     where: { recipientId: me.id, isRead: false },
     data: { isRead: true, readAt: new Date() },
@@ -233,7 +243,12 @@ notificationsRouter.put("/read-all/", async (req, res) => {
 
 /** @status UNUSED — implemented, no client caller. */
 notificationsRouter.get("/stats/", async (req, res) => {
-  const me = currentUser(req);
+  const actor = currentActor(req);
+  if (actor.type === "partner") {
+    ok(res, { total: 0, unread: 0, read: 0, recent: 0, by_type: {} });
+    return;
+  }
+  const me = actor.user;
 
   const [total, unread, byType, recent] = await Promise.all([
     prisma.notification.count({ where: { recipientId: me.id } }),

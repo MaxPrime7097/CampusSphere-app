@@ -1,13 +1,16 @@
 import type { Icon as LucideIcon } from "@phosphor-icons/react";
-import { Scales as Scale, BookmarkSimple, FolderOpen, House as Home, Info, Lifebuoy as LifeBuoy, ChatCircle as MessageSquare, Scroll as ScrollText, Gear as Settings, Shield, User, Sphere, Bell, Plus, Link, Calendar, MagnifyingGlass as Search, Lightning as Zap } from "@phosphor-icons/react";
+import { Buildings, Scales as Scale, BookmarkSimple, FolderOpen, House as Home, Info, Lifebuoy as LifeBuoy, ChatCircle as MessageSquare, Scroll as ScrollText, Gear as Settings, Shield, User, Sphere, Bell, Plus, Link, Calendar, MagnifyingGlass as Search, Lightning as Zap } from "@phosphor-icons/react";
 import { SpheraIcon } from "@/components/ui/sphera-icon";
 import { getAccessToken } from "@/services/api/client";
 
 export interface NavigationUser {
   username?: string | null;
+  slug?: string | null;
   name?: string | null;
   avatar?: string | null;
   isVerified?: boolean;
+  isPartner?: boolean;
+  is_partner?: boolean;
   role?: string | null;
   user_type?: string | null;
   is_staff?: boolean;
@@ -42,8 +45,15 @@ export function getNavigationSections(
   t?: (key: string, options?: { defaultValue?: string }) => string
 ): NavigationSections {
   const tr = (key: string, fallback: string) => (t ? t(key, { defaultValue: fallback }) : fallback);
-  const isAuthenticated = Boolean(user?.username) || Boolean(getAccessToken());
-  const profileUrl = `/profile/${user?.username || "current"}`;
+  const isAuthenticated = Boolean(user?.username || user?.slug) || Boolean(getAccessToken());
+  const isPartner = Boolean(
+    user?.isPartner ||
+      user?.is_partner ||
+      `${user?.role ?? ""}`.toLowerCase() === "impact_partner"
+  );
+  const profileUrl = isPartner
+    ? `/partners/${user?.slug || user?.username || ""}`
+    : `/profile/${user?.username || "current"}`;
   const newPost = "#create-post";
   const adminEntry = isAdminUser(user) ? [{ title: tr("admin", "Admin"), url: "/admin/dashboard", icon: Shield }] : [];
 
@@ -54,7 +64,11 @@ export function getNavigationSections(
 
   // Add protected items only if authenticated
   if (isAuthenticated) {
-    navigationItems.push({ title: tr("profile", "Profil"), url: profileUrl, icon: User });
+    navigationItems.push({
+      title: isPartner ? tr("myPartnerPage", "Ma page") : tr("profile", "Profil"),
+      url: profileUrl,
+      icon: isPartner ? Buildings : User,
+    });
   }
   
   // Resources is now public-read
@@ -67,18 +81,25 @@ export function getNavigationSections(
 
   const quickActions: NavigationItem[] = [];
   if (isAuthenticated) {
+    if (!isPartner) {
+      quickActions.push({ title: tr("connections", "Connexions"), url: "/connections", icon: Link });
+    }
     quickActions.push(
-      { title: tr("connections", "Connexions"), url:"/connections", icon: Link },
+      { title: tr("partners", "Impact Partners"), url: "/partners", icon: Buildings },
       { title: tr("messages", "Messages"), url: "/messages", icon: MessageSquare },
       { title: tr("saved", "Enregistrements"), url: "/saved", icon: BookmarkSimple },
       { title: tr("settings", "Paramètres"), url: "/settings", icon: Settings }
     );
+  } else {
+    quickActions.push({ title: tr("partners", "Impact Partners"), url: "/partners", icon: Buildings });
   }
 
   const utilities: NavigationItem[] = [
-    { title: tr("openSphera", "Ouvrir Sphera"), url: "/sphera/sso", icon: SpheraIcon, external: true },
+    ...(!isPartner
+      ? [{ title: tr("openSphera", "Ouvrir Sphera"), url: "/sphera/sso", icon: SpheraIcon, external: true }]
+      : []),
     ...adminEntry,
-    { title: tr("impactScore", "Impact Score"), url: "/cs/impact-score", icon: Zap },
+    ...(!isPartner ? [{ title: tr("impactScore", "Impact Score"), url: "/cs/impact-score", icon: Zap }] : []),
     { title: tr("about", "À propos"), url: "/cs/about", icon: Info },
     { title: tr("policies", "Politiques"), url: "/cs/policies", icon: Scale },
     { title: tr("help", "Aide"), url: "/cs/contact", icon: LifeBuoy },
