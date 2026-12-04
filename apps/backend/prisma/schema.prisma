@@ -35,7 +35,6 @@ datasource db {
 enum UserRole {
   STUDENT
   TEACHER
-  IMPACT_PARTNER
   ADMIN
 }
 
@@ -44,12 +43,6 @@ enum PartnerOrgType {
   CLUB
   ASSOCIATION
   INSTITUTION
-}
-
-enum PartnerApplicationStatus {
-  PENDING
-  APPROVED
-  REJECTED
 }
 
 enum ProfileVisibility {
@@ -313,11 +306,8 @@ model User {
 
   dataExportRequestedAt DateTime? @map("data_export_requested_at")
 
-  partnerProfile      PartnerProfile?
-  followsGiven        Follow[]                  @relation("FollowerRelation")
-  followsReceived     Follow[]                  @relation("PartnerRelation")
-  partnerApplicationsReviewed PartnerApplication[] @relation("ApplicationReviewer")
-  partnersVerified    PartnerProfile[]          @relation("PartnerVerifier")
+  partnerFollows      PartnerFollow[]
+  partnersVerified    ImpactPartner[]           @relation("ImpactPartnerVerifier")
 
   sentConnections     Connection[]              @relation("ConnectionRequester")
   receivedConnections Connection[]              @relation("ConnectionRecipient")
@@ -479,11 +469,13 @@ model Sphere {
   memberCount Int @default(0) @map("member_count")
   impactScore Int @default(0) @map("impact_score")
 
-  createdById Int      @map("created_by_id")
+  createdById Int?     @map("created_by_id")
+  partnerId   Int?     @map("partner_id")
   createdAt   DateTime @default(now()) @map("created_at")
   updatedAt   DateTime @updatedAt @map("updated_at")
 
-  createdBy      User            @relation(fields: [createdById], references: [id], onDelete: Cascade)
+  createdBy      User?           @relation(fields: [createdById], references: [id], onDelete: Cascade)
+  partner        ImpactPartner?  @relation("PartnerSpheresCreated", fields: [partnerId], references: [id], onDelete: Cascade)
   members        SphereMember[]
   files          SphereFile[]
   posts          Post[]
@@ -493,6 +485,7 @@ model Sphere {
   events         Event[]         @relation("SphereEvents")
 
   @@index([isPrivate, expiresAt])
+  @@index([partnerId])
   @@map("spheres")
 }
 
@@ -519,7 +512,8 @@ model SphereMember {
 model SphereFile {
   id           Int      @id @default(autoincrement())
   sphereId     Int      @map("sphere_id")
-  uploadedById Int      @map("uploaded_by_id")
+  uploadedById Int?     @map("uploaded_by_id")
+  partnerId    Int?     @map("partner_id")
   title        String
   fileUrl      String   @map("file_url")
   storageKey   String?  @map("storage_key")
@@ -528,7 +522,8 @@ model SphereFile {
   createdAt    DateTime @default(now()) @map("created_at")
 
   sphere        Sphere         @relation(fields: [sphereId], references: [id], onDelete: Cascade)
-  uploadedBy    User           @relation(fields: [uploadedById], references: [id], onDelete: Cascade)
+  uploadedBy    User?          @relation(fields: [uploadedById], references: [id], onDelete: Cascade)
+  partner       ImpactPartner? @relation(fields: [partnerId], references: [id], onDelete: Cascade)
   studySessions StudySession[]
 
   @@index([sphereId])
@@ -541,10 +536,11 @@ model SphereFile {
 // ─────────────────────────────────────────────────────────────
 
 model Post {
-  id       Int    @id @default(autoincrement())
-  content  String
-  authorId Int    @map("author_id")
-  sphereId Int?   @map("sphere_id")
+  id        Int  @id @default(autoincrement())
+  content   String
+  authorId  Int? @map("author_id")
+  partnerId Int? @map("partner_id")
+  sphereId  Int? @map("sphere_id")
 
   category      PostCategory   @default(GENERAL)
   visibility    PostVisibility @default(PUBLIC)
@@ -565,7 +561,8 @@ model Post {
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 
-  author        User               @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  author        User?              @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  partner       ImpactPartner?     @relation(fields: [partnerId], references: [id], onDelete: Cascade)
   sphere        Sphere?            @relation(fields: [sphereId], references: [id], onDelete: Cascade)
   likes         PostLike[]
   saves         PostSave[]
@@ -575,6 +572,7 @@ model Post {
 
   @@index([visibility, createdAt])
   @@index([authorId])
+  @@index([partnerId])
   @@index([sphereId])
   @@map("posts")
 }
@@ -624,19 +622,22 @@ model Comment {
   id         Int      @id @default(autoincrement())
   content    String
   postId     Int      @map("post_id")
-  authorId   Int      @map("author_id")
+  authorId   Int?     @map("author_id")
+  partnerId  Int?     @map("partner_id")
   parentId   Int?     @map("parent_id")
   likesCount Int      @default(0) @map("likes_count")
   createdAt  DateTime @default(now()) @map("created_at")
   updatedAt  DateTime @updatedAt @map("updated_at")
 
-  post    Post          @relation(fields: [postId], references: [id], onDelete: Cascade)
-  author  User          @relation(fields: [authorId], references: [id], onDelete: Cascade)
-  parent  Comment?      @relation("CommentReplies", fields: [parentId], references: [id], onDelete: Cascade)
-  replies Comment[]     @relation("CommentReplies")
+  post    Post           @relation(fields: [postId], references: [id], onDelete: Cascade)
+  author  User?          @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  partner ImpactPartner? @relation(fields: [partnerId], references: [id], onDelete: Cascade)
+  parent  Comment?       @relation("CommentReplies", fields: [parentId], references: [id], onDelete: Cascade)
+  replies Comment[]      @relation("CommentReplies")
   likes   CommentLike[]
 
   @@index([postId, parentId])
+  @@index([partnerId])
   @@map("comments")
 }
 
@@ -867,16 +868,20 @@ model Task {
 model Conversation {
   id          Int              @id @default(autoincrement())
   type        ConversationType @default(PRIVATE)
-  name        String           @default("")
-  avatarUrl   String?          @map("avatar_url")
-  createdById Int?             @map("created_by_id")
-  createdAt   DateTime         @default(now()) @map("created_at")
-  updatedAt   DateTime         @updatedAt @map("updated_at")
+  name               String           @default("")
+  avatarUrl          String?          @map("avatar_url")
+  createdById        Int?             @map("created_by_id")
+  createdByPartnerId Int?             @map("created_by_partner_id")
+  createdAt          DateTime         @default(now()) @map("created_at")
+  updatedAt          DateTime         @updatedAt @map("updated_at")
 
-  createdBy    User?                     @relation("ConversationCreator", fields: [createdById], references: [id], onDelete: SetNull)
-  participants ConversationMember[]
-  messages     Message[]
-  readReceipts ConversationReadReceipt[]
+  createdBy           User?                        @relation("ConversationCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  createdByPartner    ImpactPartner?               @relation("PartnerConversationCreator", fields: [createdByPartnerId], references: [id], onDelete: SetNull)
+  participants        ConversationMember[]
+  partnerParticipants PartnerConversationMember[]
+  messages            Message[]
+  readReceipts        ConversationReadReceipt[]
+  partnerReadReceipts PartnerConversationReceipt[]
 
   @@index([updatedAt])
   @@map("conversations")
@@ -904,7 +909,8 @@ model Message {
   status         MessageStatus @default(SENT)
   content        String
   conversationId Int           @map("conversation_id")
-  authorId       Int           @map("author_id")
+  authorId       Int?          @map("author_id")
+  partnerId      Int?          @map("partner_id")
 
   // Media attachments
   mediaUrl       String?       @map("media_url")
@@ -929,12 +935,14 @@ model Message {
   updatedAt      DateTime      @updatedAt @map("updated_at")
 
   conversation   Conversation      @relation(fields: [conversationId], references: [id], onDelete: Cascade)
-  author         User              @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  author         User?             @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  partner        ImpactPartner?    @relation(fields: [partnerId], references: [id], onDelete: Cascade)
   readBy         MessageRead[]
   reactions      MessageReaction[]
 
   @@index([conversationId, createdAt])
   @@index([replyToId])
+  @@index([partnerId])
   @@map("messages")
 }
 
@@ -1185,14 +1193,17 @@ model UploadedFile {
   fileType     String     @map("file_type")
   fileSize     Int        @map("file_size")
   uploadType   UploadType @map("upload_type")
-  uploadedById Int        @map("uploaded_by_id")
+  uploadedById Int?       @map("uploaded_by_id")
+  partnerId    Int?       @map("partner_id")
   isProcessed  Boolean    @default(false) @map("is_processed")
   isPublic     Boolean    @default(false) @map("is_public")
   uploadedAt   DateTime   @default(now()) @map("uploaded_at")
 
-  uploadedBy User @relation(fields: [uploadedById], references: [id], onDelete: Cascade)
+  uploadedBy User?          @relation(fields: [uploadedById], references: [id], onDelete: Cascade)
+  partner    ImpactPartner? @relation(fields: [partnerId], references: [id], onDelete: Cascade)
 
   @@index([uploadedById, uploadedAt])
+  @@index([partnerId, uploadedAt])
   @@map("uploaded_files")
 }
 
@@ -1206,7 +1217,8 @@ model Event {
   description  String        @default("")
   category     EventCategory @default(OTHER)
 
-  organizerId  Int           @map("organizer_id")
+  organizerId  Int?          @map("organizer_id")
+  partnerId    Int?          @map("partner_id")
   sphereId     Int?          @map("sphere_id")
 
   startDate    DateTime      @map("start_date")
@@ -1227,8 +1239,9 @@ model Event {
   createdAt    DateTime      @default(now()) @map("created_at")
   updatedAt    DateTime      @updatedAt @map("updated_at")
 
-  organizer    User          @relation("EventsOrganized", fields: [organizerId], references: [id], onDelete: Cascade)
-  sphere       Sphere?       @relation("SphereEvents", fields: [sphereId], references: [id], onDelete: SetNull)
+  organizer    User?          @relation("EventsOrganized", fields: [organizerId], references: [id], onDelete: Cascade)
+  partner      ImpactPartner? @relation("PartnerEventsOrganized", fields: [partnerId], references: [id], onDelete: Cascade)
+  sphere       Sphere?        @relation("SphereEvents", fields: [sphereId], references: [id], onDelete: SetNull)
   attendees    EventAttendee[]
 
   @@index([startDate])
@@ -1236,6 +1249,7 @@ model Event {
   @@index([eventMode])
   @@index([sphereId])
   @@index([organizerId])
+  @@index([partnerId])
   @@map("events")
 }
 
@@ -1466,55 +1480,89 @@ model StudyProgress {
 }
 
 // ─────────────────────────────────────────────────────────────
-// Impact Partners & Follows
+// Impact Partners (standalone organization entities) & Follows
 // ─────────────────────────────────────────────────────────────
 
-model PartnerProfile {
+model ImpactPartner {
   id               Int            @id @default(autoincrement())
-  userId           Int            @unique @map("user_id")
-  organizationName String         @map("organization_name")
+  slug             String         @unique
+  name             String
+  email            String         @unique
+  passwordHash     String         @map("password_hash")
   organizationType PartnerOrgType @map("organization_type")
   sector           String         @default("")
+  description      String         @default("")
   website          String         @default("")
-  isVerified       Boolean        @default(true) @map("is_verified")
-  verifiedAt       DateTime?      @map("verified_at")
-  verifiedById     Int?           @map("verified_by_id")
+  city             String         @default("")
+  logo             String?
+  coverPhoto       String?        @map("cover_photo")
+  socialLinks      Json           @default("[]") @map("social_links")
 
-  user       User  @relation(fields: [userId], references: [id], onDelete: Cascade)
-  verifiedBy User? @relation("PartnerVerifier", fields: [verifiedById], references: [id], onDelete: SetNull)
+  isVerified   Boolean   @default(false) @map("is_verified")
+  verifiedAt   DateTime? @map("verified_at")
+  verifiedById Int?      @map("verified_by_id")
+  isActive     Boolean   @default(true) @map("is_active")
 
-  @@map("partner_profiles")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  verifiedBy           User?                        @relation("ImpactPartnerVerifier", fields: [verifiedById], references: [id], onDelete: SetNull)
+  followers            PartnerFollow[]
+  posts                Post[]
+  comments             Comment[]
+  events               Event[]                      @relation("PartnerEventsOrganized")
+  spheres              Sphere[]                     @relation("PartnerSpheresCreated")
+  sphereFiles          SphereFile[]
+  uploadedFiles        UploadedFile[]
+  conversationsCreated Conversation[]               @relation("PartnerConversationCreator")
+  conversationMembers  PartnerConversationMember[]
+  messages             Message[]
+  conversationReceipts PartnerConversationReceipt[]
+
+  @@index([organizationType])
+  @@index([isActive, isVerified])
+  @@map("impact_partners")
 }
 
-model Follow {
-  id         Int      @id @default(autoincrement())
-  followerId Int      @map("follower_id")
-  partnerId  Int      @map("partner_id")
-  createdAt  DateTime @default(now()) @map("created_at")
+model PartnerFollow {
+  id        Int      @id @default(autoincrement())
+  userId    Int      @map("user_id")
+  partnerId Int      @map("partner_id")
+  createdAt DateTime @default(now()) @map("created_at")
 
-  follower User @relation("FollowerRelation", fields: [followerId], references: [id], onDelete: Cascade)
-  partner  User @relation("PartnerRelation", fields: [partnerId], references: [id], onDelete: Cascade)
+  user    User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  partner ImpactPartner @relation(fields: [partnerId], references: [id], onDelete: Cascade)
 
-  @@unique([followerId, partnerId])
+  @@unique([userId, partnerId])
   @@index([partnerId])
-  @@index([followerId])
-  @@map("follows")
+  @@index([userId])
+  @@map("partner_follows")
 }
 
-model PartnerApplication {
-  id               Int                      @id @default(autoincrement())
-  organizationName String                   @map("organization_name")
-  organizationType PartnerOrgType           @map("organization_type")
-  contactEmail     String                   @map("contact_email")
-  description      String                   @default("")
-  status           PartnerApplicationStatus @default(PENDING)
-  reviewedById     Int?                     @map("reviewed_by_id")
-  reviewedAt       DateTime?                @map("reviewed_at")
-  createdAt        DateTime                 @default(now()) @map("created_at")
+model PartnerConversationMember {
+  conversationId Int                    @map("conversation_id")
+  partnerId      Int                    @map("partner_id")
+  role           ConversationMemberRole @default(MEMBER)
+  joinedAt       DateTime               @default(now()) @map("joined_at")
 
-  reviewedBy User? @relation("ApplicationReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+  conversation Conversation  @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  partner      ImpactPartner @relation(fields: [partnerId], references: [id], onDelete: Cascade)
 
-  @@index([status])
-  @@map("partner_applications")
+  @@id([conversationId, partnerId])
+  @@index([partnerId])
+  @@map("partner_conversation_members")
+}
+
+model PartnerConversationReceipt {
+  id             Int      @id @default(autoincrement())
+  conversationId Int      @map("conversation_id")
+  partnerId      Int      @map("partner_id")
+  lastReadAt     DateTime @default(now()) @map("last_read_at")
+
+  conversation Conversation  @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  partner      ImpactPartner @relation(fields: [partnerId], references: [id], onDelete: Cascade)
+
+  @@unique([conversationId, partnerId])
+  @@map("partner_conversation_receipts")
 }
 
