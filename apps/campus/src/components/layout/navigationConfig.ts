@@ -44,6 +44,10 @@ export interface NavigationSections {
   mobileItems: NavigationItem[];
 }
 
+function isAdminUser(user?: NavigationUser | null): boolean {
+  return getAccountCapabilities(user).modules.admin;
+}
+
 export function getNavigationSections(
   user?: NavigationUser | null,
   t?: (key: string, options?: { defaultValue?: string }) => string,
@@ -55,6 +59,9 @@ export function getNavigationSections(
   const isPartner = capabilities.kind === "partner";
   const profileUrl = getProfilePath(user);
   const newPost = "#create-post";
+  const adminEntry: NavigationItem[] = isAdminUser(user)
+    ? [{ title: tr("admin", "Admin"), url: "/admin/dashboard", icon: Shield }]
+    : [];
 
   const navigationItems: NavigationItem[] = [
     { title: tr("home", "Accueil"), url: "/", icon: Home },
@@ -101,9 +108,7 @@ export function getNavigationSections(
     ...(modules.spheraSso
       ? [{ title: tr("openSphera", "Ouvrir Sphera"), url: "/sphera/sso", icon: SpheraIcon, external: true }]
       : []),
-    ...(modules.admin
-      ? [{ title: tr("admin", "Admin"), url: "/admin/dashboard", icon: Shield }]
-      : []),
+    ...adminEntry,
     ...(modules.impactScore
       ? [{ title: tr("impactScore", "Impact Score"), url: "/cs/impact-score", icon: Zap }]
       : []),
