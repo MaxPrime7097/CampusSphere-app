@@ -13,19 +13,27 @@ import { env } from "../config/env.js";
 import { unauthenticated } from "./errors.js";
 
 export type TokenType = "access" | "refresh";
+export type AccountType = "user" | "partner";
 
 export interface TokenClaims {
   sub: string;
   user_id: number;
+  account_type?: AccountType;
   token_type: TokenType;
   jti: string;
   iat: number;
   exp: number;
 }
 
-function sign(userId: number, type: TokenType, ttlSeconds: number): string {
+function sign(actorId: number, type: TokenType, ttlSeconds: number, accountType: AccountType = "user"): string {
   return jwt.sign(
-    { sub: String(userId), user_id: userId, token_type: type, jti: randomUUID() },
+    {
+      sub: accountType === "partner" ? `partner:${actorId}` : String(actorId),
+      user_id: actorId,
+      account_type: accountType,
+      token_type: type,
+      jti: randomUUID(),
+    },
     env.secretKey,
     { algorithm: "HS256", expiresIn: ttlSeconds },
   );
@@ -36,15 +44,15 @@ export interface TokenPair {
   refreshToken: string;
 }
 
-export function issueTokenPair(userId: number): TokenPair {
+export function issueTokenPair(actorId: number, accountType: AccountType = "user"): TokenPair {
   return {
-    accessToken: sign(userId, "access", env.jwt.accessTtlSeconds),
-    refreshToken: sign(userId, "refresh", env.jwt.refreshTtlSeconds),
+    accessToken: sign(actorId, "access", env.jwt.accessTtlSeconds, accountType),
+    refreshToken: sign(actorId, "refresh", env.jwt.refreshTtlSeconds, accountType),
   };
 }
 
-export function issueAccessToken(userId: number): string {
-  return sign(userId, "access", env.jwt.accessTtlSeconds);
+export function issueAccessToken(actorId: number, accountType: AccountType = "user"): string {
+  return sign(actorId, "access", env.jwt.accessTtlSeconds, accountType);
 }
 
 /** Verify and return claims, or throw a 401. Never returns a partially-trusted token. */

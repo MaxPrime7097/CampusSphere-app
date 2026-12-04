@@ -38,7 +38,8 @@ export async function memberSphereIds(userId: number): Promise<number[]> {
  */
 export async function postsVisibleTo(userId: number | null): Promise<Prisma.PostWhereInput> {
   const partnerCondition: Prisma.PostWhereInput = {
-    author: { role: "IMPACT_PARTNER" },
+    partnerId: { not: null },
+    partner: { isActive: true },
   };
 
   if (userId === null) {

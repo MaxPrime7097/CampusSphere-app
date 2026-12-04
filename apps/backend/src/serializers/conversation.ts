@@ -2,15 +2,25 @@
  * Conversation and message serialisation — API_CONTRACT §2.
  */
 
-import type { Conversation, ConversationMember, Message, MessageReaction, Prisma } from "@prisma/client";
+import type {
+  Conversation,
+  ConversationMember,
+  Message,
+  MessageReaction,
+  PartnerConversationMember,
+  Prisma,
+} from "@prisma/client";
 import { serializeUser, userSelect, type SerializableUser } from "./user.js";
+import { partnerSelect, serializePartnerAsActor, type SerializablePartner } from "./partner.js";
 import { encodeHashId } from "../lib/hashids.js";
 
 export const messageInclude = {
   author: { select: userSelect },
+  partner: { select: partnerSelect },
   replyTo: {
     include: {
       author: { select: userSelect },
+      partner: { select: partnerSelect },
     },
   },
   reactions: {
@@ -21,24 +31,29 @@ export const messageInclude = {
 } satisfies Prisma.MessageInclude;
 
 export type SerializableMessage = Message & {
-  author: SerializableUser;
-  replyTo?: (Message & { author: SerializableUser }) | null;
+  author: SerializableUser | null;
+  partner: SerializablePartner | null;
+  replyTo?: (Message & { author: SerializableUser | null; partner: SerializablePartner | null }) | null;
   reactions?: Array<MessageReaction & { user: SerializableUser }>;
 };
 
 export const conversationInclude = {
   participants: { include: { user: { select: userSelect } } },
+  partnerParticipants: { include: { partner: { select: partnerSelect } } },
   createdBy: { select: userSelect },
+  createdByPartner: { select: partnerSelect },
 } satisfies Prisma.ConversationInclude;
 
 export type SerializableConversation = Conversation & {
   participants: Array<ConversationMember & { user: SerializableUser }>;
+  partnerParticipants?: Array<PartnerConversationMember & { partner: SerializablePartner }>;
   createdBy: SerializableUser | null;
+  createdByPartner?: SerializablePartner | null;
 };
 
 export function serializeMessage(
   message: SerializableMessage,
-  ctx: { viewerId: number | null; isReadByViewer?: boolean },
+  ctx: { viewerId: number | null; viewerPartnerId?: number | null; isReadByViewer?: boolean },
 ): Record<string, unknown> {
   const reactionsSummary: Record<string, string[]> = {};
   if (message.reactions) {
@@ -51,6 +66,19 @@ export function serializeMessage(
   }
 
   const isDeleted = Boolean(message.isDeleted);
+  const authorActor = message.partner
+    ? serializePartnerAsActor(message.partner)
+    : message.author
+      ? serializeUser(message.author, { viewerId: ctx.viewerId })
+      : null;
+
+  const replyAuthorActor = message.replyTo
+    ? message.replyTo.partner
+      ? serializePartnerAsActor(message.replyTo.partner)
+      : message.replyTo.author
+        ? serializeUser(message.replyTo.author, { viewerId: ctx.viewerId })
+        : null
+    : null;
 
   return {
     id: message.id,
@@ -58,8 +86,9 @@ export function serializeMessage(
     type: (message.type || "TEXT").toLowerCase(),
     status: (message.status || "SENT").toLowerCase(),
     content: isDeleted ? "Ce message a été supprimé" : message.content,
-    author: message.authorId,
-    author_info: serializeUser(message.author, { viewerId: ctx.viewerId }),
+    author: message.partner ? `partner:${message.partner.id}` : message.authorId,
+    author_info: authorActor,
+    partner_id: message.partnerId,
     conversation: message.conversationId,
     conversation_hash_id: encodeHashId(message.conversationId),
     media_url: isDeleted ? null : message.mediaUrl,
@@ -74,8 +103,8 @@ export function serializeMessage(
           hash_id: encodeHashId(message.replyTo.id),
           content: message.replyTo.isDeleted ? "Ce message a été supprimé" : message.replyTo.content,
           type: (message.replyTo.type || "TEXT").toLowerCase(),
-          author: message.replyTo.authorId,
-          author_info: serializeUser(message.replyTo.author, { viewerId: ctx.viewerId }),
+          author: message.replyTo.partner ? `partner:${message.replyTo.partner.id}` : message.replyTo.authorId,
+          author_info: replyAuthorActor,
           created_at: message.replyTo.createdAt.toISOString(),
         }
       : null,
@@ -102,7 +131,8 @@ export function serializeMessage(
 }
 
 export interface ConversationViewerContext {
-  viewerId: number;
+  viewerId: number | null;
+  viewerPartnerId?: number | null;
   unreadCount?: number;
   lastMessage?: SerializableMessage | null;
 }
@@ -112,6 +142,34 @@ export function serializeConversation(
   ctx: ConversationViewerContext,
 ): Record<string, unknown> {
   const hashId = encodeHashId(conversation.id);
+  const partnerMembers = conversation.partnerParticipants ?? [];
+
+  const userParticipantsInfo = conversation.participants.map((p) =>
+    serializeUser(p.user, { viewerId: ctx.viewerId }),
+  );
+  const partnerParticipantsInfo = partnerMembers.map((p) => serializePartnerAsActor(p.partner));
+
+  const userMembersList = conversation.participants.map((p) => ({
+    user_id: p.userId,
+    role: (p.role || "MEMBER").toLowerCase(),
+    joined_at: p.joinedAt ? p.joinedAt.toISOString() : undefined,
+    user: serializeUser(p.user, { viewerId: ctx.viewerId }),
+  }));
+  const partnerMembersList = partnerMembers.map((p) => ({
+    user_id: `partner:${p.partnerId}`,
+    partner_id: p.partnerId,
+    is_partner: true,
+    role: (p.role || "MEMBER").toLowerCase(),
+    joined_at: p.joinedAt ? p.joinedAt.toISOString() : undefined,
+    user: serializePartnerAsActor(p.partner),
+  }));
+
+  const createdByInfo = conversation.createdByPartner
+    ? serializePartnerAsActor(conversation.createdByPartner)
+    : conversation.createdBy
+      ? serializeUser(conversation.createdBy, { viewerId: ctx.viewerId })
+      : null;
+
   return {
     id: conversation.id,
     hash_id: hashId,
@@ -120,17 +178,19 @@ export function serializeConversation(
     name: conversation.name,
     avatar: conversation.avatarUrl,
     avatar_url: conversation.avatarUrl,
-    participants: conversation.participants.map((p) => p.userId),
-    participants_info: conversation.participants.map((p) => serializeUser(p.user, { viewerId: ctx.viewerId })),
-    members: conversation.participants.map((p) => ({
-      user_id: p.userId,
-      role: (p.role || "MEMBER").toLowerCase(),
-      joined_at: p.joinedAt ? p.joinedAt.toISOString() : undefined,
-      user: serializeUser(p.user, { viewerId: ctx.viewerId }),
-    })),
-    created_by: conversation.createdById,
-    created_by_info: conversation.createdBy ? serializeUser(conversation.createdBy, { viewerId: ctx.viewerId }) : null,
-    last_message: ctx.lastMessage ? serializeMessage(ctx.lastMessage, { viewerId: ctx.viewerId }) : null,
+    participants: [
+      ...conversation.participants.map((p) => p.userId),
+      ...partnerMembers.map((p) => `partner:${p.partnerId}`),
+    ],
+    participants_info: [...userParticipantsInfo, ...partnerParticipantsInfo],
+    members: [...userMembersList, ...partnerMembersList],
+    created_by: conversation.createdByPartner
+      ? `partner:${conversation.createdByPartner.id}`
+      : conversation.createdById,
+    created_by_info: createdByInfo,
+    last_message: ctx.lastMessage
+      ? serializeMessage(ctx.lastMessage, { viewerId: ctx.viewerId, viewerPartnerId: ctx.viewerPartnerId })
+      : null,
     unread_count: ctx.unreadCount ?? 0,
     created_at: conversation.createdAt.toISOString(),
     updated_at: conversation.updatedAt.toISOString(),

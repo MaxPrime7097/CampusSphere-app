@@ -9,29 +9,28 @@ import { prisma } from "./prisma.js";
 import type { UserCounts } from "../serializers/user.js";
 
 export async function loadUserCounts(userId: number): Promise<UserCounts> {
-  const [joinedSpheres, connections, posts, resources, followers] = await Promise.all([
+  const [joinedSpheres, connections, posts, resources] = await Promise.all([
     prisma.sphereMember.count({ where: { userId, status: "ACTIVE" } }),
     prisma.connection.count({
       where: { status: "ACCEPTED", OR: [{ requesterId: userId }, { recipientId: userId }] },
     }),
     prisma.post.count({ where: { authorId: userId } }),
     prisma.resource.count({ where: { authorId: userId, audience: { not: "sphera_internal" } } }),
-    prisma.follow.count({ where: { partnerId: userId } }),
   ]);
 
-  return { joinedSpheres, connections, contributions: posts + resources, followers };
+  return { joinedSpheres, connections, contributions: posts + resources };
 }
 
-/** Batch-load profile counts for many users in 6 groupBy queries instead of 5N counts. */
+/** Batch-load profile counts for many users in 5 groupBy queries instead of 4N counts. */
 export async function loadUserCountsMany(userIds: number[]): Promise<Map<number, Required<UserCounts>>> {
   const uniqueIds = Array.from(new Set(userIds.filter((id) => Number.isInteger(id) && id > 0)));
   const result = new Map<number, Required<UserCounts>>();
   for (const id of uniqueIds) {
-    result.set(id, { joinedSpheres: 0, connections: 0, contributions: 0, followers: 0 });
+    result.set(id, { joinedSpheres: 0, connections: 0, contributions: 0 });
   }
   if (uniqueIds.length === 0) return result;
 
-  const [spheres, connRequester, connRecipient, posts, resources, followers] = await Promise.all([
+  const [spheres, connRequester, connRecipient, posts, resources] = await Promise.all([
     prisma.sphereMember.groupBy({
       by: ["userId"],
       where: { userId: { in: uniqueIds }, status: "ACTIVE" },
@@ -57,11 +56,6 @@ export async function loadUserCountsMany(userIds: number[]): Promise<Map<number,
       where: { authorId: { in: uniqueIds }, audience: { not: "sphera_internal" } },
       _count: { _all: true },
     }),
-    prisma.follow.groupBy({
-      by: ["partnerId"],
-      where: { partnerId: { in: uniqueIds } },
-      _count: { _all: true },
-    }),
   ]);
 
   for (const row of spheres) {
@@ -77,16 +71,14 @@ export async function loadUserCountsMany(userIds: number[]): Promise<Map<number,
     if (entry) entry.connections += row._count._all;
   }
   for (const row of posts) {
-    const entry = result.get(row.authorId);
-    if (entry) entry.contributions += row._count._all;
+    if (row.authorId !== null) {
+      const entry = result.get(row.authorId);
+      if (entry) entry.contributions += row._count._all;
+    }
   }
   for (const row of resources) {
     const entry = result.get(row.authorId);
     if (entry) entry.contributions += row._count._all;
-  }
-  for (const row of followers) {
-    const entry = result.get(row.partnerId);
-    if (entry) entry.followers = row._count._all;
   }
 
   return result;

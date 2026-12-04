@@ -26,7 +26,7 @@ interface LocalPairEntry {
   expiresAt: number;
 }
 
-const validAfterLocal = new Map<number, LocalNumberEntry>();
+const validAfterLocal = new Map<string, LocalNumberEntry>();
 const revokedAccessLocal = new Map<string, number>();
 const refreshGraceLocal = new Map<string, LocalPairEntry>();
 
@@ -46,12 +46,13 @@ function pruneExpiringMap<K, V>(
 }
 
 export async function markUserTokensRevokedBefore(
-  userId: number,
+  actorKey: number | string,
   epochSeconds = Math.floor(Date.now() / 1000),
 ): Promise<void> {
+  const keyStr = String(actorKey);
   const now = Date.now();
   pruneExpiringMap(validAfterLocal, (e) => e.expiresAt, now);
-  validAfterLocal.set(userId, {
+  validAfterLocal.set(keyStr, {
     value: epochSeconds,
     expiresAt: now + VALID_AFTER_TTL_SECONDS * 1000,
   });
@@ -61,7 +62,7 @@ export async function markUserTokensRevokedBefore(
     if (redis) {
       try {
         await redis.set(
-          redisKey("auth:valid_after", userId),
+          redisKey("auth:valid_after", keyStr),
           String(epochSeconds),
           "EX",
           VALID_AFTER_TTL_SECONDS,
@@ -74,16 +75,17 @@ export async function markUserTokensRevokedBefore(
 }
 
 export async function isTokenIssuedBeforeRevocation(
-  userId: number,
+  actorKey: number | string,
   iatSeconds: number,
 ): Promise<boolean> {
   if (!Number.isFinite(iatSeconds)) return true;
+  const keyStr = String(actorKey);
 
   if (redisAvailable()) {
     const redis = redisCommands();
     if (redis) {
       try {
-        const raw = await redis.get(redisKey("auth:valid_after", userId));
+        const raw = await redis.get(redisKey("auth:valid_after", keyStr));
         if (raw !== null) {
           const validAfter = Number(raw);
           if (Number.isFinite(validAfter)) {
@@ -96,10 +98,10 @@ export async function isTokenIssuedBeforeRevocation(
     }
   }
 
-  const local = validAfterLocal.get(userId);
+  const local = validAfterLocal.get(keyStr);
   if (!local) return false;
   if (local.expiresAt <= Date.now()) {
-    validAfterLocal.delete(userId);
+    validAfterLocal.delete(keyStr);
     return false;
   }
   return iatSeconds < local.value;

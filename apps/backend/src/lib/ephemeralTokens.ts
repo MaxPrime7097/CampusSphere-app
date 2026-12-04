@@ -11,7 +11,7 @@ const WS_TICKET_TTL_SECONDS = 30;
 const MAX_LOCAL_ENTRIES = 5_000;
 
 interface LocalEntry {
-  userId: number;
+  value: string;
   expiresAt: number;
 }
 
@@ -42,15 +42,16 @@ function pruneLocalStore(now: number): void {
   }
 }
 
-async function issueToken(namespace: "sso:code" | "ws:ticket", userId: number, ttlSeconds: number): Promise<string> {
+async function issueToken(namespace: "sso:code" | "ws:ticket", value: number | string, ttlSeconds: number): Promise<string> {
   const token = randomBytes(32).toString("base64url");
   const key = redisKey(namespace, hashToken(token));
+  const rawValue = String(value);
 
   if (redisAvailable()) {
     const redis = redisCommands();
     if (redis) {
       try {
-        await redis.set(key, String(userId), "EX", ttlSeconds);
+        await redis.set(key, rawValue, "EX", ttlSeconds);
         return token;
       } catch (error) {
         reportRedisFailure(`ephemeral:${namespace}:set`, error);
@@ -60,11 +61,11 @@ async function issueToken(namespace: "sso:code" | "ws:ticket", userId: number, t
 
   const now = Date.now();
   pruneLocalStore(now);
-  localStore.set(key, { userId, expiresAt: now + ttlSeconds * 1000 });
+  localStore.set(key, { value: rawValue, expiresAt: now + ttlSeconds * 1000 });
   return token;
 }
 
-async function consumeToken(namespace: "sso:code" | "ws:ticket", token: string): Promise<number | null> {
+async function consumeRawToken(namespace: "sso:code" | "ws:ticket", token: string): Promise<string | null> {
   const trimmed = token.trim();
   if (!trimmed || trimmed.length > 256) return null;
   const key = redisKey(namespace, hashToken(trimmed));
@@ -75,11 +76,7 @@ async function consumeToken(namespace: "sso:code" | "ws:ticket", token: string):
       try {
         const raw = await redis.eval(GETDEL_LUA, 1, key);
         if (typeof raw === "string") {
-          const parsed = Number(raw);
-          return Number.isInteger(parsed) && parsed > 0 ? parsed : null;
-        }
-        if (raw === null) {
-          // Not found in Redis; also check localStore in case issued during a brief breaker trip.
+          return raw;
         }
       } catch (error) {
         reportRedisFailure(`ephemeral:${namespace}:consume`, error);
@@ -91,7 +88,14 @@ async function consumeToken(namespace: "sso:code" | "ws:ticket", token: string):
   if (!entry) return null;
   localStore.delete(key);
   if (entry.expiresAt <= Date.now()) return null;
-  return entry.userId;
+  return entry.value;
+}
+
+async function consumeToken(namespace: "sso:code" | "ws:ticket", token: string): Promise<number | null> {
+  const raw = await consumeRawToken(namespace, token);
+  if (!raw) return null;
+  const parsed = Number(raw);
+  return Number.isInteger(parsed) && parsed > 0 ? parsed : null;
 }
 
 export function createSsoCode(userId: number): Promise<string> {
@@ -103,9 +107,28 @@ export function consumeSsoCode(code: string): Promise<number | null> {
 }
 
 export function createWsTicket(userId: number): Promise<string> {
-  return issueToken("ws:ticket", userId, WS_TICKET_TTL_SECONDS);
+  return issueToken("ws:ticket", `u:${userId}`, WS_TICKET_TTL_SECONDS);
 }
 
-export function consumeWsTicket(ticket: string): Promise<number | null> {
-  return consumeToken("ws:ticket", ticket);
+export function createPartnerWsTicket(partnerId: number): Promise<string> {
+  return issueToken("ws:ticket", `p:${partnerId}`, WS_TICKET_TTL_SECONDS);
+}
+
+export async function consumeWsTicket(ticket: string): Promise<number | null> {
+  const actor = await consumeWsActorTicket(ticket);
+  return actor?.type === "user" ? actor.id : null;
+}
+
+export async function consumeWsActorTicket(
+  ticket: string,
+): Promise<{ type: "user" | "partner"; id: number } | null> {
+  const raw = await consumeRawToken("ws:ticket", ticket);
+  if (!raw) return null;
+  if (raw.startsWith("p:")) {
+    const id = Number(raw.slice(2));
+    return Number.isInteger(id) && id > 0 ? { type: "partner", id } : null;
+  }
+  const numStr = raw.startsWith("u:") ? raw.slice(2) : raw;
+  const id = Number(numStr);
+  return Number.isInteger(id) && id > 0 ? { type: "user", id } : null;
 }

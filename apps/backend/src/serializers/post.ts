@@ -4,23 +4,30 @@
 
 import type { Comment, Post, Prisma } from "@prisma/client";
 import { serializeUser, userSelect, type SerializableUser } from "./user.js";
+import { partnerSelect, serializePartnerAsActor, type SerializablePartner } from "./partner.js";
 import { serializeSphere, sphereInclude, type SerializableSphere } from "./sphere.js";
 
 export const postInclude = {
   author: { select: userSelect },
+  partner: { select: partnerSelect },
   sphere: { include: sphereInclude },
 } satisfies Prisma.PostInclude;
 
 export type SerializablePost = Post & {
-  author: SerializableUser;
+  author: SerializableUser | null;
+  partner: SerializablePartner | null;
   sphere: SerializableSphere | null;
 };
 
 export const commentInclude = {
   author: { select: userSelect },
+  partner: { select: partnerSelect },
 } satisfies Prisma.CommentInclude;
 
-export type SerializableComment = Comment & { author: SerializableUser };
+export type SerializableComment = Comment & {
+  author: SerializableUser | null;
+  partner: SerializablePartner | null;
+};
 
 /** Normalise a heterogeneous stored file entry into the `<File>` shape. */
 export function normalizeFileEntry(entry: unknown): Record<string, unknown> {
@@ -42,6 +49,7 @@ export function normalizeFileEntry(entry: unknown): Record<string, unknown> {
 
 export interface PostViewerContext {
   viewerId: number | null;
+  viewerPartnerId?: number | null;
   isLiked?: boolean;
   isSaved?: boolean;
   userImpactRating?: number | null;
@@ -51,15 +59,25 @@ export interface PostViewerContext {
 }
 
 export function serializePost(post: SerializablePost, ctx: PostViewerContext): Record<string, unknown> {
-  const { viewerId } = ctx;
+  const { viewerId, viewerPartnerId = null } = ctx;
+  const isOwner =
+    (viewerId !== null && post.authorId !== null && post.authorId === viewerId) ||
+    (viewerPartnerId !== null && post.partnerId !== null && post.partnerId === viewerPartnerId);
+
+  const authorInfo = post.partner
+    ? serializePartnerAsActor(post.partner)
+    : post.author
+      ? serializeUser(post.author, { viewerId })
+      : null;
 
   return {
     id: post.id,
     content: post.content,
-    author: post.authorId,
-    author_info: serializeUser(post.author, { viewerId }),
+    author: post.partner ? `partner:${post.partner.id}` : post.authorId,
+    author_info: authorInfo,
+    partner_id: post.partnerId,
     sphere: post.sphereId,
-    sphere_info: post.sphere ? serializeSphere(post.sphere, { viewerId }) : null,
+    sphere_info: post.sphere ? serializeSphere(post.sphere, { viewerId, viewerPartnerId }) : null,
     category: post.category.toLowerCase(),
     visibility: post.visibility.toLowerCase(),
     subject: post.subject,
@@ -75,12 +93,12 @@ export function serializePost(post: SerializablePost, ctx: PostViewerContext): R
     impact_score: Math.max(0, post.impactScore),
     is_liked: ctx.isLiked ?? false,
     is_saved: ctx.isSaved ?? false,
-    can_edit: viewerId !== null && post.authorId === viewerId,
+    can_edit: isOwner,
     // Author, or a moderator/admin of the sphere the post belongs to.
-    can_delete: ctx.canDelete ?? (viewerId !== null && post.authorId === viewerId),
+    can_delete: ctx.canDelete ?? isOwner,
     user_impact_rating: ctx.userImpactRating ?? null,
     recent_comments: (ctx.recentComments ?? []).map((c) =>
-      serializeComment(c, { viewerId, isLiked: ctx.commentLikes?.has(c.id) ?? false }),
+      serializeComment(c, { viewerId, viewerPartnerId, isLiked: ctx.commentLikes?.has(c.id) ?? false }),
     ),
     created_at: post.createdAt.toISOString(),
     updated_at: post.updatedAt.toISOString(),
@@ -89,26 +107,36 @@ export function serializePost(post: SerializablePost, ctx: PostViewerContext): R
 
 export interface CommentViewerContext {
   viewerId: number | null;
+  viewerPartnerId?: number | null;
   isLiked?: boolean;
   replies?: SerializableComment[];
   replyLikes?: Set<number>;
 }
 
 export function serializeComment(comment: SerializableComment, ctx: CommentViewerContext): Record<string, unknown> {
-  const { viewerId } = ctx;
-  const mine = viewerId !== null && comment.authorId === viewerId;
+  const { viewerId, viewerPartnerId = null } = ctx;
+  const mine =
+    (viewerId !== null && comment.authorId !== null && comment.authorId === viewerId) ||
+    (viewerPartnerId !== null && comment.partnerId !== null && comment.partnerId === viewerPartnerId);
+
+  const authorInfo = comment.partner
+    ? serializePartnerAsActor(comment.partner)
+    : comment.author
+      ? serializeUser(comment.author, { viewerId })
+      : null;
 
   return {
     id: comment.id,
     content: comment.content,
-    author: comment.authorId,
-    author_info: serializeUser(comment.author, { viewerId }),
+    author: comment.partner ? `partner:${comment.partner.id}` : comment.authorId,
+    author_info: authorInfo,
+    partner_id: comment.partnerId,
     parent: comment.parentId,
     likes_count: comment.likesCount,
     is_liked: ctx.isLiked ?? false,
     // Populated only for top-level comments; nested replies return [].
     replies: (ctx.replies ?? []).map((r) =>
-      serializeComment(r, { viewerId, isLiked: ctx.replyLikes?.has(r.id) ?? false }),
+      serializeComment(r, { viewerId, viewerPartnerId, isLiked: ctx.replyLikes?.has(r.id) ?? false }),
     ),
     can_edit: mine,
     can_delete: mine,

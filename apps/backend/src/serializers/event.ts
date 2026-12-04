@@ -4,9 +4,11 @@
 
 import { EventAttendeeStatus, type Prisma, type Event, type EventAttendee } from "@prisma/client";
 import { serializeUser, userSelect, type SerializableUser } from "./user.js";
+import { partnerSelect, serializePartnerAsActor, type SerializablePartner } from "./partner.js";
 
 export const eventInclude = {
   organizer: { select: userSelect },
+  partner: { select: partnerSelect },
   sphere: {
     select: {
       id: true,
@@ -20,7 +22,8 @@ export const eventInclude = {
 } satisfies Prisma.EventInclude;
 
 export type SerializableEvent = Event & {
-  organizer: SerializableUser;
+  organizer: SerializableUser | null;
+  partner: SerializablePartner | null;
   sphere?: {
     id: number;
     name: string;
@@ -52,14 +55,21 @@ export function serializeEvent(
   const endDate = event.endDate ? event.endDate.toISOString() : null;
   const isPast = event.startDate <= new Date();
 
+  const organizerData = event.partner
+    ? serializePartnerAsActor(event.partner)
+    : event.organizer
+      ? serializeUser(event.organizer, { viewerId })
+      : null;
+
   return {
     id: event.id,
     title: event.title,
     description: event.description,
     category: event.category.toLowerCase(),
 
-    organizer: serializeUser(event.organizer, { viewerId }),
-    organizer_id: event.organizerId,
+    organizer: organizerData,
+    organizer_id: event.partner ? `partner:${event.partner.id}` : event.organizerId,
+    partner_id: event.partnerId,
 
     sphere: event.sphere
       ? {
