@@ -63,7 +63,7 @@ export function Events() {
     isRefetching,
     refetch,
   } = useQuery({
-    queryKey: ["events", queryFilters],
+    queryKey: ["events", currentUser?.id ?? "anon", queryFilters],
     queryFn: () => getEvents(queryFilters),
     staleTime: 5 * 60 * 1000,
     gcTime: 15 * 60 * 1000,
@@ -88,8 +88,8 @@ export function Events() {
         return (
           event.userStatus === "going" ||
           event.userStatus === "interested" ||
-          event.organizer.id === currentUser?.id ||
-          event.organizer.id === "current-user"
+          Boolean(currentUser?.id && event.organizer?.id && String(event.organizer.id) === String(currentUser.id)) ||
+          event.organizer?.id === "current-user"
         );
       }
       return true; // 'all'

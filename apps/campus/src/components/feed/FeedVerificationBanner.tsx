@@ -14,8 +14,8 @@ export function FeedVerificationBanner({ onOpenVerificationModal }: FeedVerifica
   const { user } = useAuth();
   const status = getVerificationAccessStatus(user);
 
-  // Si le compte est déjà officiellement vérifié, aucune bannière n'est nécessaire
-  if (status.isVerified) {
+  // Aucune bannière si certifié ou si la politique du compte ne repose pas sur la carte étudiante
+  if (!status.requiresStudentCard || status.isVerified) {
     return null;
   }
 

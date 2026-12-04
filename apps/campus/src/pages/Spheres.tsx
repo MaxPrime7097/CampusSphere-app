@@ -18,6 +18,7 @@ import { SphereSkeleton } from "@/components/ui/skeletons";
 import ModalLoadingFallback from "@/components/shared/ModalLoadingFallback";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/contexts/AuthContext";
+import { useAccountCapabilities } from "@/hooks/useAccountCapabilities";
 import { getVerificationAccessStatus } from "@/utils/verification";
 import { normalizeSphereType } from "@/config/sphereFeatures";
 import type { Sphere } from "@/types";
@@ -34,6 +35,9 @@ export function Spheres() {
   const { toast } = useToast();
   const isMobile = useIsMobile();
   const { user: currentUser, isLoading: isAuthLoading } = useAuth();
+  const capabilities = useAccountCapabilities();
+  const actorScopeKey = currentUser?.id ?? "anon";
+  const canJoinSpheres = capabilities.interactions.canJoinSpheres;
   const { canPerformAction } = getVerificationAccessStatus(currentUser);
   const queryClient = useQueryClient();
 
@@ -45,15 +49,15 @@ export function Spheres() {
   const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
 
   const [allSpheres, setAllSpheres] = useState<Sphere[]>(() => {
-    const cached = queryClient.getQueryData<Sphere[]>(["spheres"]);
+    const cached = queryClient.getQueryData<Sphere[]>(["spheres", actorScopeKey]);
     return Array.isArray(cached) ? cached : [];
   });
   const [userSpheres, setUserSpheres] = useState<Sphere[]>(() => {
-    const cached = queryClient.getQueryData<Sphere[]>(["user-spheres"]);
+    const cached = queryClient.getQueryData<Sphere[]>(["user-spheres", actorScopeKey]);
     return Array.isArray(cached) ? cached : [];
   });
   const [userJoinedSpheres, setUserJoinedSpheres] = useState<string[]>(() => {
-    const cached = queryClient.getQueryData<Sphere[]>(["user-spheres"]);
+    const cached = queryClient.getQueryData<Sphere[]>(["user-spheres", actorScopeKey]);
     return Array.isArray(cached) ? cached.map((s: any) => String(s.id)) : [];
   });
   const [pendingJoinRequests, setPendingJoinRequests] = useState<string[]>([]);
@@ -64,7 +68,7 @@ export function Spheres() {
   const [isLoading, setIsLoading] = useState(false);
 
   const spheresQuery = useQuery({
-    queryKey: ["spheres"],
+    queryKey: ["spheres", actorScopeKey],
     queryFn: () => listSpheres(),
     staleTime: 60 * 1000,
     gcTime: 15 * 60 * 1000,
@@ -73,7 +77,7 @@ export function Spheres() {
   });
 
   const userSpheresQuery = useQuery({
-    queryKey: ["user-spheres"],
+    queryKey: ["user-spheres", actorScopeKey],
     queryFn: () => getUserSpheres(),
     enabled: Boolean(currentUser?.id),
     staleTime: 60 * 1000,
@@ -157,9 +161,14 @@ export function Spheres() {
       sphere?.membership_status ?? sphere?.membershipStatus ?? ""
     ).toLowerCase();
     const isCreator =
-      currentUser?.id &&
-      (String(sphere?.created_by) === String(currentUser.id) ||
-        String(sphere?.createdBy) === String(currentUser.id));
+      Boolean(currentUser?.id) &&
+      (String(sphere?.created_by) === String(currentUser?.id) ||
+        String(sphere?.createdBy) === String(currentUser?.id) ||
+        String(sphere?.created_by_info?.id) === String(currentUser?.id) ||
+        (sphere?.partner_id != null &&
+          `partner:${sphere.partner_id}` === String(currentUser?.id)) ||
+        (sphere?.partnerId != null &&
+          `partner:${sphere.partnerId}` === String(currentUser?.id)));
 
     const isMemberFromApi =
       sphere?.is_member === true ||
@@ -246,11 +255,11 @@ export function Spheres() {
 
   const handleSphereCreated = (sphere: any) => {
     if (!sphere) return;
-    queryClient.setQueryData(["spheres"], (old: any) => [
+    queryClient.setQueryData(["spheres", actorScopeKey], (old: any) => [
       sphere,
       ...(Array.isArray(old) ? old.filter((item: any) => String(item.id) !== String(sphere.id)) : []),
     ]);
-    queryClient.setQueryData(["user-spheres"], (old: any) => [
+    queryClient.setQueryData(["user-spheres", actorScopeKey], (old: any) => [
       sphere,
       ...(Array.isArray(old) ? old.filter((item: any) => String(item.id) !== String(sphere.id)) : []),
     ]);
@@ -548,8 +557,9 @@ export function Spheres() {
                     sphere={sphere}
                     layout="grid"
                     membership={getUnifiedMembershipState(sphere)}
+                    canJoin={canJoinSpheres}
                     isJoining={isJoining === String(sphere.id)}
-                    onJoin={() => handleJoinSphere(String(sphere.id), sphere.name)}
+                    onJoin={canJoinSpheres ? () => handleJoinSphere(String(sphere.id), sphere.name) : undefined}
                   />
                 ))}
               </div>
@@ -561,8 +571,9 @@ export function Spheres() {
                     sphere={sphere}
                     layout="list"
                     membership={getUnifiedMembershipState(sphere)}
+                    canJoin={canJoinSpheres}
                     isJoining={isJoining === String(sphere.id)}
-                    onJoin={() => handleJoinSphere(String(sphere.id), sphere.name)}
+                    onJoin={canJoinSpheres ? () => handleJoinSphere(String(sphere.id), sphere.name) : undefined}
                   />
                 ))}
               </div>
@@ -575,7 +586,9 @@ export function Spheres() {
               const mySpheres = allSpheres.filter(
                 (sphere) => getUnifiedMembershipState(sphere) === "active"
               );
-              if (mySpheres.length === 0 && !isSpheresLoading) return null;
+              const showEmptyPartnerCallout =
+                mySpheres.length === 0 && !isSpheresLoading && capabilities.spheres.defaultTab === "mine";
+              if (mySpheres.length === 0 && !isSpheresLoading && !showEmptyPartnerCallout) return null;
               return (
                 <section className="space-y-3">
                   <div className="flex justify-between items-center pb-2 border-b border-border/40 px-1">
@@ -583,7 +596,26 @@ export function Spheres() {
                       {t("page.sections.mySpheres", { count: mySpheres.length })}
                     </h2>
                   </div>
-                  {viewMode === "grid" ? (
+                  {showEmptyPartnerCallout ? (
+                    <div className="rounded-xl border border-dashed border-border/70 bg-muted/20 p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+                      <div className="space-y-1">
+                        <p className="text-sm font-medium text-foreground">
+                          Aucune sphère créée pour le moment
+                        </p>
+                        <p className="text-xs text-muted-foreground">
+                          Créez votre première Sphère officielle pour animer une communauté autour de vos initiatives, tout en parcourant les sphères publiques ci-dessous.
+                        </p>
+                      </div>
+                      <Button
+                        size="sm"
+                        onClick={() => setIsCreateSphereOpen(true)}
+                        className="shrink-0 gap-1.5"
+                      >
+                        <Plus className="h-4 w-4" />
+                        <span>{t("page.create")}</span>
+                      </Button>
+                    </div>
+                  ) : viewMode === "grid" ? (
                     <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6 pt-2">
                       {isSpheresLoading ? (
                         Array.from({ length: 4 }).map((_, i) => (
@@ -596,8 +628,9 @@ export function Spheres() {
                             sphere={sphere}
                             layout="grid"
                             membership={getUnifiedMembershipState(sphere)}
+                            canJoin={canJoinSpheres}
                             isJoining={isJoining === String(sphere.id)}
-                            onJoin={() => handleJoinSphere(String(sphere.id), sphere.name)}
+                            onJoin={canJoinSpheres ? () => handleJoinSphere(String(sphere.id), sphere.name) : undefined}
                           />
                         ))
                       )}
@@ -615,8 +648,9 @@ export function Spheres() {
                             sphere={sphere}
                             layout="list"
                             membership={getUnifiedMembershipState(sphere)}
+                            canJoin={canJoinSpheres}
                             isJoining={isJoining === String(sphere.id)}
-                            onJoin={() => handleJoinSphere(String(sphere.id), sphere.name)}
+                            onJoin={canJoinSpheres ? () => handleJoinSphere(String(sphere.id), sphere.name) : undefined}
                           />
                         ))
                       )}
@@ -659,8 +693,9 @@ export function Spheres() {
                             sphere={sphere}
                             layout="grid"
                             membership={getUnifiedMembershipState(sphere)}
+                            canJoin={canJoinSpheres}
                             isJoining={isJoining === String(sphere.id)}
-                            onJoin={() => handleJoinSphere(String(sphere.id), sphere.name)}
+                            onJoin={canJoinSpheres ? () => handleJoinSphere(String(sphere.id), sphere.name) : undefined}
                           />
                         ))
                       )}
@@ -678,8 +713,9 @@ export function Spheres() {
                             sphere={sphere}
                             layout="list"
                             membership={getUnifiedMembershipState(sphere)}
+                            canJoin={canJoinSpheres}
                             isJoining={isJoining === String(sphere.id)}
-                            onJoin={() => handleJoinSphere(String(sphere.id), sphere.name)}
+                            onJoin={canJoinSpheres ? () => handleJoinSphere(String(sphere.id), sphere.name) : undefined}
                           />
                         ))
                       )}
@@ -734,8 +770,9 @@ export function Spheres() {
                             sphere={sphere}
                             layout="grid"
                             membership={getUnifiedMembershipState(sphere)}
+                            canJoin={canJoinSpheres}
                             isJoining={isJoining === String(sphere.id)}
-                            onJoin={() => handleJoinSphere(String(sphere.id), sphere.name)}
+                            onJoin={canJoinSpheres ? () => handleJoinSphere(String(sphere.id), sphere.name) : undefined}
                           />
                         ))
                       )}
@@ -753,8 +790,9 @@ export function Spheres() {
                             sphere={sphere}
                             layout="list"
                             membership={getUnifiedMembershipState(sphere)}
+                            canJoin={canJoinSpheres}
                             isJoining={isJoining === String(sphere.id)}
-                            onJoin={() => handleJoinSphere(String(sphere.id), sphere.name)}
+                            onJoin={canJoinSpheres ? () => handleJoinSphere(String(sphere.id), sphere.name) : undefined}
                           />
                         ))
                       )}

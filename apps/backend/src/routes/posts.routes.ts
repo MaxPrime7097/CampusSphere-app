@@ -65,7 +65,12 @@ async function decorate(
           where: { postId: { in: ids }, userId: viewerId },
           select: { postId: true, value: true },
         })
-      : Promise.resolve([]),
+      : viewerPartnerId
+        ? prisma.postImpactRating.findMany({
+            where: { postId: { in: ids }, partnerId: viewerPartnerId },
+            select: { postId: true, value: true },
+          })
+        : Promise.resolve([]),
     prisma.comment.findMany({
       where: { postId: { in: ids }, parentId: null },
       include: commentInclude,
@@ -106,9 +111,25 @@ function postIdOf(req: Request): number {
 }
 
 /** Load a post the caller is allowed to see, or 404. */
-async function loadVisiblePost(postId: number, viewerId: number | null) {
+async function loadVisiblePost(
+  postId: number,
+  viewerId: number | null,
+  viewerPartnerId: number | null = null,
+) {
+  const baseVisibility = await visibleToUser(viewerId);
+  const visibilityWhere: Prisma.PostWhereInput =
+    viewerPartnerId !== null
+      ? {
+          OR: [
+            baseVisibility,
+            { partnerId: viewerPartnerId },
+            { sphere: { partnerId: viewerPartnerId } },
+          ],
+        }
+      : baseVisibility;
+
   const post = await prisma.post.findFirst({
-    where: { AND: [{ id: postId }, await visibleToUser(viewerId)] },
+    where: { AND: [{ id: postId }, visibilityWhere] },
     include: postInclude,
   });
   if (!post) throw notFound("Post not found.");
@@ -505,7 +526,7 @@ const updateSchema = createSchema.partial().omit({ sphere: true });
 postsRouter.get("/:id/", httpCache({ namespace: "posts", ttlSeconds: 60 }), async (req, res) => {
   const viewerId = req.user?.id ?? null;
   const viewerPartnerId = req.partner?.id ?? null;
-  const post = await loadVisiblePost(postIdOf(req), viewerId);
+  const post = await loadVisiblePost(postIdOf(req), viewerId, viewerPartnerId);
   const d = viewerId !== null || viewerPartnerId !== null ? await decorate([post], viewerId, viewerPartnerId) : null;
 
   ok(
@@ -526,7 +547,7 @@ async function updatePost(req: Request, res: import("express").Response) {
   const actor = currentActor(req);
   const viewerId = actor.type === "user" ? actor.user.id : null;
   const viewerPartnerId = actor.type === "partner" ? actor.partner.id : null;
-  const post = await loadVisiblePost(postIdOf(req), viewerId);
+  const post = await loadVisiblePost(postIdOf(req), viewerId, viewerPartnerId);
 
   const isOwner =
     (actor.type === "user" && post.authorId === actor.user.id) ||
@@ -556,7 +577,8 @@ postsRouter.patch("/:id/", requireActor, updatePost);
 postsRouter.delete("/:id/", requireActor, async (req, res) => {
   const actor = currentActor(req);
   const viewerId = actor.type === "user" ? actor.user.id : null;
-  const post = await loadVisiblePost(postIdOf(req), viewerId);
+  const viewerPartnerId = actor.type === "partner" ? actor.partner.id : null;
+  const post = await loadVisiblePost(postIdOf(req), viewerId, viewerPartnerId);
 
   let allowed =
     (actor.type === "user" && post.authorId === actor.user.id) ||
@@ -684,10 +706,16 @@ postsRouter.post("/:id/report/", requireAuth, async (req, res) => {
 
 const impactRateSchema = z.object({ value: z.number().int().min(1).max(5).nullable() });
 
-postsRouter.post("/:id/impact-rate/", requireAuth, async (req, res) => {
-  const me = currentUser(req);
-  const post = await loadVisiblePost(postIdOf(req), me.id);
-  if (post.authorId === me.id) {
+postsRouter.post("/:id/impact-rate/", requireActor, async (req, res) => {
+  const actor = currentActor(req);
+  const viewerId = actor.type === "user" ? actor.user.id : null;
+  const viewerPartnerId = actor.type === "partner" ? actor.partner.id : null;
+  const post = await loadVisiblePost(postIdOf(req), viewerId, viewerPartnerId);
+
+  const isOwnPost =
+    (actor.type === "user" && post.authorId === actor.user.id) ||
+    (actor.type === "partner" && post.partnerId === actor.partner.id);
+  if (isOwnPost) {
     throw badRequest("Vous ne pouvez pas noter votre propre publication.");
   }
   const { value } = impactRateSchema.parse(req.body ?? {});
@@ -699,18 +727,29 @@ postsRouter.post("/:id/impact-rate/", requireAuth, async (req, res) => {
     async (tx) => {
       await tx.$executeRaw`SELECT id FROM "posts" WHERE "id" = ${post.id} FOR UPDATE`;
 
-      const existing = await tx.postImpactRating.findUnique({
-        where: { postId_userId: { postId: post.id, userId: me.id } },
-      });
+      const existing =
+        actor.type === "partner"
+          ? await tx.postImpactRating.findUnique({
+              where: { postId_partnerId: { postId: post.id, partnerId: actor.partner.id } },
+            })
+          : await tx.postImpactRating.findUnique({
+              where: { postId_userId: { postId: post.id, userId: actor.user.id } },
+            });
       const previous = existing?.value ?? 0;
       const delta = (value ?? 0) - previous;
 
       if (value === null) {
         if (existing) await tx.postImpactRating.delete({ where: { id: existing.id } });
+      } else if (actor.type === "partner") {
+        await tx.postImpactRating.upsert({
+          where: { postId_partnerId: { postId: post.id, partnerId: actor.partner.id } },
+          create: { postId: post.id, partnerId: actor.partner.id, value },
+          update: { value },
+        });
       } else {
         await tx.postImpactRating.upsert({
-          where: { postId_userId: { postId: post.id, userId: me.id } },
-          create: { postId: post.id, userId: me.id, value },
+          where: { postId_userId: { postId: post.id, userId: actor.user.id } },
+          create: { postId: post.id, userId: actor.user.id, value },
           update: { value },
         });
       }
@@ -754,7 +793,7 @@ postsRouter.get("/:id/comments/", requireActor, async (req, res) => {
   const actor = currentActor(req);
   const viewerId = actor.type === "user" ? actor.user.id : null;
   const viewerPartnerId = actor.type === "partner" ? actor.partner.id : null;
-  const post = await loadVisiblePost(postIdOf(req), viewerId);
+  const post = await loadVisiblePost(postIdOf(req), viewerId, viewerPartnerId);
   const { page, pageSize, skip } = paginationParams(req.query as Record<string, unknown>);
 
   const where: Prisma.CommentWhereInput = { postId: post.id, parentId: null };
@@ -795,7 +834,7 @@ postsRouter.post("/:id/comments/", requireActor, async (req, res) => {
   const actor = currentActor(req);
   const viewerId = actor.type === "user" ? actor.user.id : null;
   const viewerPartnerId = actor.type === "partner" ? actor.partner.id : null;
-  const post = await loadVisiblePost(postIdOf(req), viewerId);
+  const post = await loadVisiblePost(postIdOf(req), viewerId, viewerPartnerId);
   if (!post.allowComments) throw badRequest("Comments are not allowed on this post.");
 
   const input = commentCreateSchema.parse(req.body ?? {});

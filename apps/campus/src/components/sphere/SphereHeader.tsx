@@ -37,6 +37,7 @@ interface SphereHeaderProps {
   sphereMemberCount: number;
   filesCount: number;
   isMember: boolean;
+  canJoin?: boolean;
   isPendingRequest: boolean;
   isJoining: boolean;
   isCancellingRequest: boolean;
@@ -62,6 +63,7 @@ export function SphereHeader({
   sphereMemberCount,
   filesCount,
   isMember,
+  canJoin = true,
   isPendingRequest,
   isJoining,
   isCancellingRequest,
@@ -263,7 +265,7 @@ export function SphereHeader({
                   </>
                 )}
               </>
-            ) : (
+            ) : canJoin ? (
               <>
                 <Button
                   onClick={onJoinSphere}
@@ -294,7 +296,7 @@ export function SphereHeader({
                   </Button>
                 )}
               </>
-            )}
+            ) : null}
 
             <Button
               variant="ghost"

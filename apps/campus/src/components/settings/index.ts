@@ -4,6 +4,7 @@ export { SettingsAccountCard } from "./SettingsAccountCard";
 export { SettingsPrivacyCard } from "./SettingsPrivacyCard";
 export { SettingsDangerZoneCard } from "./SettingsDangerZoneCard";
 export { SettingsAboutCard } from "./SettingsAboutCard";
+export { PartnerSettingsView } from "./PartnerSettingsView";
 export { PasswordModal } from "./modals/PasswordModal";
 export { EmailModal } from "./modals/EmailModal";
 export { ProfileVisibilityModal } from "./modals/ProfileVisibilityModal";

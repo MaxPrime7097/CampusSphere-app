@@ -25,6 +25,7 @@ import { getSphereFeatures, normalizeSphereType } from "@/config/sphereFeatures"
 import { useToast } from "@/hooks/use-toast";
 import { openVerificationModal } from "@/lib/events";
 import { useAuth } from "@/contexts/AuthContext";
+import { useAccountCapabilities } from "@/hooks/useAccountCapabilities";
 import { getVerificationAccessStatus } from "@/utils/verification";
 import { EmptyState } from "@/components/ui/empty-state";
 import { MiniChat } from "@/components/chat/MiniChat";
@@ -55,6 +56,8 @@ export function SphereDetail() {
   const navigate = useNavigate();
   const { toast } = useToast();
   const { user: currentUser } = useAuth();
+  const capabilities = useAccountCapabilities();
+  const canJoinSpheres = capabilities.interactions.canJoinSpheres;
   const { canPerformAction } = getVerificationAccessStatus(currentUser);
   const queryClient = useQueryClient();
 
@@ -403,7 +406,7 @@ export function SphereDetail() {
         { id: "annonces", label: t("detail.tabs.announcements") },
         { id: "files", label: `${t("detail.tabs.files")} (${resources.length})` },
         { id: "chat", label: t("detail.tabs.chat") },
-        { id: "sphera", label: t("detail.tabs.sphera") },
+        ...(capabilities.modules.spheraSso ? [{ id: "sphera", label: t("detail.tabs.sphera") }] : []),
         ...(canModerateMembers ? [{ id: "pending", label: `${t("detail.tabs.pending")} (${pendingMembers.length})` }] : []),
       ];
     }
@@ -413,7 +416,7 @@ export function SphereDetail() {
         { id: "tasks", label: `${t("detail.tabs.tasks")} (${tasks.length})` },
         { id: "files", label: `${t("detail.tabs.files")} (${resources.length})` },
         { id: "chat", label: t("detail.tabs.chat") },
-        { id: "sphera", label: t("detail.tabs.sphera") },
+        ...(capabilities.modules.spheraSso ? [{ id: "sphera", label: t("detail.tabs.sphera") }] : []),
         ...(canModerateMembers ? [{ id: "pending", label: `${t("detail.tabs.pending")} (${pendingMembers.length})` }] : []),
       ];
     }
@@ -431,6 +434,7 @@ export function SphereDetail() {
     tasks.length,
     pendingMembers.length,
     canModerateMembers,
+    capabilities.modules.spheraSso,
     t,
   ]);
 
@@ -713,6 +717,7 @@ export function SphereDetail() {
             sphereMemberCount={sphereMemberCount}
             filesCount={resources.length}
             isMember={isMember}
+            canJoin={canJoinSpheres}
             isPendingRequest={isPendingRequest}
             isJoining={isJoining}
             isCancellingRequest={isCancellingRequest}
@@ -830,7 +835,7 @@ export function SphereDetail() {
                   </TabsContent>
                 )}
 
-                {sphereFeatures.has_sphera && (
+                {sphereFeatures.has_sphera && capabilities.modules.spheraSso && (
                   <TabsContent value="sphera" forceMount className="mt-4 data-[state=inactive]:hidden">
                     <SphereSpheraTab
                       sphereId={String(id)}
@@ -855,12 +860,14 @@ export function SphereDetail() {
               icon={Shield}
               title={t("detail.protectedTitle")}
               description={
-                isPendingRequest
-                  ? t("detail.protectedPendingDesc")
-                  : t("detail.protectedNonMemberDesc")
+                !canJoinSpheres
+                  ? "Les comptes Impact Partner peuvent consulter les informations publiques de cette sphère en lecture seule."
+                  : isPendingRequest
+                    ? t("detail.protectedPendingDesc")
+                    : t("detail.protectedNonMemberDesc")
               }
-              actionLabel={!isPendingRequest ? t("detail.joinSphere") : undefined}
-              onAction={!isPendingRequest ? handleJoinSphere : undefined}
+              actionLabel={canJoinSpheres && !isPendingRequest ? t("detail.joinSphere") : undefined}
+              onAction={canJoinSpheres && !isPendingRequest ? handleJoinSphere : undefined}
               className="mx-4 md:mx-0"
             />
           )}
