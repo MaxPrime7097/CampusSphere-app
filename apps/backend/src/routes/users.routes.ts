@@ -20,9 +20,10 @@ import { bearerToken, issueTokenPair, verifyToken } from "../lib/jwt.js";
 import { markUserTokensRevokedBefore, revokeAccessJti } from "../lib/sessionRevocation.js";
 import { loadUserCounts } from "../lib/userCounts.js";
 import { serializeUser, serializeUserSummary, userSelect, type SerializableUser } from "../serializers/user.js";
+import { partnerSelect, serializePartnerAsActor } from "../serializers/partner.js";
 import { ok, created, list, paginate, paginationParams } from "../lib/envelope.js";
 import { badRequest, conflict, forbidden, notFound, unauthenticated } from "../lib/errors.js";
-import { currentUser, requireAdmin, requireAuth } from "../middleware/auth.js";
+import { currentActor, currentUser, requireActor, requireAdmin, requireAuth } from "../middleware/auth.js";
 import { clientIp, rateLimit, RATE_LIMITS } from "../middleware/rateLimit.js";
 import { reset as resetRateLimit } from "../lib/rateLimit.js";
 import { singleUpload } from "../middleware/upload.js";
@@ -317,10 +318,31 @@ async function revokeRequestAccessToken(req: Request, userId: number): Promise<v
 
 const logoutSchema = z.object({ refresh: z.string().optional() });
 
-usersRouter.post("/auth/logout/", requireAuth, async (req, res) => {
+usersRouter.post("/auth/logout/", requireActor, async (req, res) => {
   const body = logoutSchema.parse(req.body ?? {});
   const refresh = body.refresh ?? getRefreshTokenCookie(req);
-  const me = currentUser(req);
+  const actor = currentActor(req);
+
+  if (actor.type === "partner") {
+    const accessRaw = req.accessTokenRaw ?? bearerToken(req.header("authorization")) ?? getAccessTokenCookie(req);
+    if (accessRaw) {
+      try {
+        const accessClaims = verifyToken(accessRaw, "access");
+        if (accessClaims.account_type === "partner" && accessClaims.user_id === actor.partner.id) {
+          const remainingTtl = accessClaims.exp - Math.floor(Date.now() / 1000);
+          await revokeAccessJti(accessClaims.jti, remainingTtl);
+        }
+      } catch {
+        // Ignore invalid/expired token
+      }
+    }
+    await markUserTokensRevokedBefore(`partner:${actor.partner.id}`);
+    clearAuthCookies(res);
+    ok(res, null, "Logout successful.");
+    return;
+  }
+
+  const me = actor.user;
 
   await revokeRequestAccessToken(req, me.id);
 
@@ -361,6 +383,26 @@ usersRouter.post("/auth/password-reset/", registrationRateLimit, passwordReset);
 // ── Current user ────────────────────────────────────────────────────────────
 
 usersRouter.get("/auth/me/", async (req, res) => {
+  if (req.partner) {
+    const partner = await prisma.impactPartner.findUnique({
+      where: { id: req.partner.id },
+      select: partnerSelect,
+    });
+    if (!partner) throw unauthenticated("Partner account no longer exists.");
+    const [followers, posts, events, spheres] = await Promise.all([
+      prisma.partnerFollow.count({ where: { partnerId: partner.id } }),
+      prisma.post.count({ where: { partnerId: partner.id } }),
+      prisma.event.count({ where: { partnerId: partner.id } }),
+      prisma.sphere.count({ where: { partnerId: partner.id } }),
+    ]);
+    res.status(200).json({
+      success: true,
+      authenticated: true,
+      data: serializePartnerAsActor(partner, { counts: { followers, posts, events, spheres } }),
+    });
+    return;
+  }
+
   // Dual-mode by contract: anonymous callers get authenticated:false, not a 401.
   if (!req.user) {
     res.status(200).json({ success: true, authenticated: false, data: null });
@@ -671,14 +713,14 @@ function parseDate(value: string | null | undefined): Date | null {
 
 // ── Lookup ──────────────────────────────────────────────────────────────────
 
-usersRouter.get("/search/", requireAuth, async (req, res) => {
-  const me = currentUser(req);
+usersRouter.get("/search/", requireActor, async (req, res) => {
+  const actor = currentActor(req);
   const q = String(req.query.q ?? "").trim();
   const { page, pageSize, skip } = paginationParams(req.query as Record<string, unknown>);
 
   const where: Prisma.UserWhereInput = {
     isActive: true,
-    id: { not: me.id },
+    ...(actor.type === "user" ? { id: { not: actor.user.id } } : {}),
     ...(q
       ? {
           OR: [
@@ -706,11 +748,7 @@ usersRouter.get("/by-username/:username/", async (req, res) => {
   if (!user) throw notFound("User not found.");
 
   const viewerId = req.user?.id ?? null;
-  const isFollowing = viewerId
-    ? Boolean(await prisma.follow.findUnique({ where: { followerId_partnerId: { followerId: viewerId, partnerId: user.id } } }))
-    : false;
-
-  ok(res, serializeUser(user, { viewerId, counts: await loadUserCounts(user.id), isFollowing }));
+  ok(res, serializeUser(user, { viewerId, counts: await loadUserCounts(user.id) }));
 });
 
 // ── Privacy ─────────────────────────────────────────────────────────────────
@@ -1130,9 +1168,5 @@ usersRouter.get("/:id/", async (req, res) => {
   if (!user) throw notFound("User not found.");
 
   const viewerId = req.user?.id ?? null;
-  const isFollowing = viewerId
-    ? Boolean(await prisma.follow.findUnique({ where: { followerId_partnerId: { followerId: viewerId, partnerId: user.id } } }))
-    : false;
-
-  ok(res, serializeUser(user, { viewerId, counts: await loadUserCounts(user.id), isFollowing }));
+  ok(res, serializeUser(user, { viewerId, counts: await loadUserCounts(user.id) }));
 });

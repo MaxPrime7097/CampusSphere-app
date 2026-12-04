@@ -131,6 +131,14 @@ export async function sendEventReminders(): Promise<number> {
             avatar: true,
           },
         },
+        partner: {
+          select: {
+            id: true,
+            slug: true,
+            name: true,
+            logo: true,
+          },
+        },
         attendees: {
           where: {
             status: "GOING",
@@ -151,14 +159,25 @@ export async function sendEventReminders(): Promise<number> {
       });
 
       for (const attendee of event.attendees) {
-        if (attendee.userId === event.organizer.id) continue;
+        if (event.organizer && attendee.userId === event.organizer.id) continue;
         if (!(await claimEventReminderSlot(event.id, attendee.userId, now))) continue;
+        const senderInfo = event.organizer
+          ? event.organizer
+          : event.partner
+            ? {
+                id: event.partner.id,
+                username: event.partner.slug,
+                firstName: event.partner.name,
+                lastName: "",
+                avatar: event.partner.logo,
+              }
+            : { id: 0, username: "campussphere", firstName: "CampusSphere", lastName: "", avatar: null };
         await createNotification({
           type: NotificationType.EVENT_REMINDER,
           title: `Demain : ${event.title}`,
           message: `Rappel pour votre événement de demain à ${formattedTime} (${event.location || "en ligne"}).`,
           recipientId: attendee.userId,
-          sender: event.organizer,
+          sender: senderInfo,
           data: {
             event_id: String(event.id),
             link: `/events/${event.id}`,

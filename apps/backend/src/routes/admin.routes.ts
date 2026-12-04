@@ -793,7 +793,8 @@ adminRouter.get("/v1/stats/", async (req, res) => {
   }
 
   const activityUsersByDay = new Map<string, Set<number>>();
-  const recordActivity = (userId: number, at: Date): void => {
+  const recordActivity = (userId: number | null, at: Date): void => {
+    if (userId === null) return;
     const dayKey = toUtcDayKey(at);
     let set = activityUsersByDay.get(dayKey);
     if (!set) {

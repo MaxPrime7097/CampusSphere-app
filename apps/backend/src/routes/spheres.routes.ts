@@ -20,14 +20,15 @@ import { conversationInclude, serializeConversation } from "../serializers/conve
 import { userSelect } from "../serializers/user.js";
 import { ok, created, list, paginate, paginationParams } from "../lib/envelope.js";
 import { badRequest, conflict, forbidden, notFound } from "../lib/errors.js";
-import { currentUser, requireAuth } from "../middleware/auth.js";
+import { currentActor, currentUser, requireActor } from "../middleware/auth.js";
+import { partnerSelect } from "../serializers/partner.js";
 import { singleUpload } from "../middleware/upload.js";
 import { keyFromUrl, storage } from "../services/storage.js";
 import { httpCache, autoInvalidate } from "../lib/cache.js";
 import { logger } from "../lib/logger.js";
 
 export const spheresRouter: Router = Router();
-spheresRouter.use(requireAuth);
+spheresRouter.use(requireActor);
 spheresRouter.use(autoInvalidate("spheres"));
 
 const CATEGORIES = ["academic", "professional", "social", "sports", "arts", "technology", "other"] as const;
@@ -85,16 +86,19 @@ const createSchema = z.object({
 });
 
 spheresRouter.get("/", httpCache({ namespace: "spheres", ttlSeconds: 60 }), async (req, res) => {
-  const me = currentUser(req);
+  const actor = currentActor(req);
   const { page, pageSize, skip } = paginationParams(req.query as Record<string, unknown>);
   const search = String(req.query.search ?? "").trim();
   const mineOnly = String(req.query.my_spheres ?? "").toLowerCase() === "true";
 
-  // [CHANGE] Django ignored unknown query params, so the three client call sites
-  // passing my_spheres=true were listing every sphere on the platform.
-  const visibility: Prisma.SphereWhereInput = mineOnly
-    ? { members: { some: { userId: me.id, status: "ACTIVE" } } }
-    : { OR: [{ isPrivate: false }, { members: { some: { userId: me.id, status: "ACTIVE" } } }] };
+  const visibility: Prisma.SphereWhereInput =
+    actor.type === "partner"
+      ? mineOnly
+        ? { partnerId: actor.partner.id }
+        : { OR: [{ isPrivate: false }, { partnerId: actor.partner.id }] }
+      : mineOnly
+        ? { members: { some: { userId: actor.user.id, status: "ACTIVE" } } }
+        : { OR: [{ isPrivate: false }, { members: { some: { userId: actor.user.id, status: "ACTIVE" } } }] };
 
   const where: Prisma.SphereWhereInput = {
     AND: [
@@ -111,22 +115,65 @@ spheresRouter.get("/", httpCache({ namespace: "spheres", ttlSeconds: 60 }), asyn
     prisma.sphere.findMany({ where, include: sphereInclude, skip, take: pageSize, orderBy: { createdAt: "desc" } }),
   ]);
 
-  const memberships = await prisma.sphereMember.findMany({
-    where: { userId: me.id, sphereId: { in: spheres.map((s) => s.id) } },
-    select: { sphereId: true, role: true, status: true },
-  });
+  const viewerId = actor.type === "user" ? actor.user.id : null;
+  const viewerPartnerId = actor.type === "partner" ? actor.partner.id : null;
+
+  const memberships =
+    viewerId !== null
+      ? await prisma.sphereMember.findMany({
+          where: { userId: viewerId, sphereId: { in: spheres.map((s) => s.id) } },
+          select: { sphereId: true, role: true, status: true },
+        })
+      : [];
   const byId = new Map(memberships.map((m) => [m.sphereId, m]));
 
   list(
     res,
-    spheres.map((s) => serializeSphere(s, { viewerId: me.id, membership: byId.get(s.id) ?? null })),
+    spheres.map((s) => serializeSphere(s, { viewerId, viewerPartnerId, membership: byId.get(s.id) ?? null })),
     paginate(total, page, pageSize),
   );
 });
 
 spheresRouter.post("/", async (req, res) => {
   const input = createSchema.parse(req.body ?? {});
-  const me = currentUser(req);
+  const actor = currentActor(req);
+
+  if (actor.type === "partner") {
+    const sphere = await prisma.sphere.create({
+      data: {
+        name: input.name,
+        description: input.description,
+        category: toCategory(input.category),
+        sphereType: toType(input.sphere_type),
+        ...(input.color ? { color: input.color } : {}),
+        ...(input.icon ? { icon: input.icon } : {}),
+        isPrivate: input.is_private,
+        requireApproval: input.require_approval,
+        objective: input.objective,
+        targetAudience: input.target_audience,
+        duration: input.duration,
+        expiresAt: computeExpiry(input.duration),
+        autoDeleteOnExpiry: input.auto_delete_on_expiry,
+        collaborationTypes: input.collaboration_types,
+        createdById: null,
+        partnerId: actor.partner.id,
+        memberCount: 0,
+      },
+      include: sphereInclude,
+    });
+
+    created(
+      res,
+      serializeSphere(sphere, {
+        viewerId: null,
+        viewerPartnerId: actor.partner.id,
+        membership: null,
+      }),
+    );
+    return;
+  }
+
+  const me = actor.user;
 
   const sphere = await prisma.sphere.create({
     data: {
@@ -145,9 +192,6 @@ spheresRouter.post("/", async (req, res) => {
       autoDeleteOnExpiry: input.auto_delete_on_expiry,
       collaborationTypes: input.collaboration_types,
       createdById: me.id,
-      // The creator is an active admin from the outset, and memberCount reflects it
-      // immediately — both written in one transaction so a sphere is never briefly
-      // memberless.
       memberCount: 1,
       members: { create: { userId: me.id, role: "ADMIN", status: "ACTIVE" } },
     },
@@ -160,7 +204,23 @@ spheresRouter.post("/", async (req, res) => {
 // ── Convenience listings (before /:id/ so they are not shadowed) ─────────────
 
 spheresRouter.get("/user/spheres/", httpCache({ namespace: "spheres", ttlSeconds: 60 }), async (req, res) => {
-  const me = currentUser(req);
+  const actor = currentActor(req);
+  if (actor.type === "partner") {
+    const owned = await prisma.sphere.findMany({
+      where: { partnerId: actor.partner.id, AND: notExpired },
+      include: sphereInclude,
+      orderBy: { createdAt: "desc" },
+    });
+    list(
+      res,
+      owned.map((s) =>
+        serializeSphere(s, { viewerId: null, viewerPartnerId: actor.partner.id, membership: null }),
+      ),
+    );
+    return;
+  }
+
+  const me = actor.user;
   const memberships = await prisma.sphereMember.findMany({
     where: { userId: me.id, status: "ACTIVE", sphere: notExpired },
     include: { sphere: { include: sphereInclude } },
@@ -179,32 +239,56 @@ spheresRouter.get("/user/spheres/", httpCache({ namespace: "spheres", ttlSeconds
 
 const updateSchema = createSchema.partial();
 
+function isSphereCreator(
+  sphere: { createdById: number | null; partnerId: number | null },
+  actor: ReturnType<typeof currentActor>,
+): boolean {
+  return (
+    (actor.type === "user" && sphere.createdById === actor.user.id) ||
+    (actor.type === "partner" && sphere.partnerId === actor.partner.id)
+  );
+}
+
 async function loadVisibleSphere(req: Request) {
   const id = await sphereIdOf(req);
-  const me = currentUser(req);
+  const actor = currentActor(req);
 
   const sphere = await prisma.sphere.findUnique({ where: { id }, include: sphereInclude });
   if (!sphere) throw notFound("Sphere not found.");
 
-  const membership = await membershipOf(id, me.id);
+  const membership = actor.type === "user" ? await membershipOf(id, actor.user.id) : null;
 
   // A private sphere is invisible to non-members. 404 rather than 403 so its
   // existence is not disclosed — API_CONTRACT §1.4.
-  if (sphere.isPrivate && sphere.createdById !== me.id && membership?.status !== "ACTIVE") {
+  if (sphere.isPrivate && !isSphereCreator(sphere, actor) && membership?.status !== "ACTIVE") {
     throw notFound("Sphere not found.");
   }
 
-  return { sphere, membership, me };
+  return {
+    sphere,
+    membership,
+    actor,
+    viewerId: actor.type === "user" ? actor.user.id : null,
+    viewerPartnerId: actor.type === "partner" ? actor.partner.id : null,
+  };
 }
 
 spheresRouter.get("/:id/", httpCache({ namespace: "spheres", ttlSeconds: 60 }), async (req, res) => {
-  const { sphere, membership, me } = await loadVisibleSphere(req);
-  ok(res, serializeSphere(sphere, { viewerId: me.id, membership, taskCounts: await taskCountsFor(sphere.id) }));
+  const { sphere, membership, viewerId, viewerPartnerId } = await loadVisibleSphere(req);
+  ok(
+    res,
+    serializeSphere(sphere, {
+      viewerId,
+      viewerPartnerId,
+      membership,
+      taskCounts: await taskCountsFor(sphere.id),
+    }),
+  );
 });
 
 async function applyUpdate(req: Request, res: import("express").Response) {
-  const { sphere, me } = await loadVisibleSphere(req);
-  if (sphere.createdById !== me.id) throw forbidden("Only the sphere creator can modify or delete this sphere.");
+  const { sphere, actor, viewerId, viewerPartnerId } = await loadVisibleSphere(req);
+  if (!isSphereCreator(sphere, actor)) throw forbidden("Only the sphere creator can modify or delete this sphere.");
 
   const input = updateSchema.parse(req.body ?? {});
   const data: Prisma.SphereUpdateInput = {};
@@ -226,15 +310,22 @@ async function applyUpdate(req: Request, res: import("express").Response) {
   }
 
   const updated = await prisma.sphere.update({ where: { id: sphere.id }, data, include: sphereInclude });
-  ok(res, serializeSphere(updated, { viewerId: me.id, membership: { role: "ADMIN", status: "ACTIVE" } }));
+  ok(
+    res,
+    serializeSphere(updated, {
+      viewerId,
+      viewerPartnerId,
+      membership: actor.type === "user" ? { role: "ADMIN", status: "ACTIVE" } : null,
+    }),
+  );
 }
 
 spheresRouter.put("/:id/", applyUpdate);
 spheresRouter.patch("/:id/", applyUpdate);
 
 spheresRouter.delete("/:id/", async (req, res) => {
-  const { sphere, me } = await loadVisibleSphere(req);
-  if (sphere.createdById !== me.id) throw forbidden("Only the sphere creator can modify or delete this sphere.");
+  const { sphere, actor } = await loadVisibleSphere(req);
+  if (!isSphereCreator(sphere, actor)) throw forbidden("Only the sphere creator can modify or delete this sphere.");
 
   await prisma.sphere.delete({ where: { id: sphere.id } });
   res.status(204).send();
@@ -318,8 +409,8 @@ spheresRouter.delete("/:id/cancel-request/", async (req, res) => {
 const extendSchema = z.object({ duration: z.string().min(1) });
 
 spheresRouter.post("/:id/extend-duration/", async (req, res) => {
-  const { sphere, me } = await loadVisibleSphere(req);
-  if (sphere.createdById !== me.id) throw forbidden("Only the sphere creator can extend the duration.");
+  const { sphere, actor, viewerId, viewerPartnerId } = await loadVisibleSphere(req);
+  if (!isSphereCreator(sphere, actor)) throw forbidden("Only the sphere creator can extend the duration.");
 
   const { duration } = extendSchema.parse(req.body ?? {});
   // Extend from the current expiry when it is still in the future, so extending
@@ -333,14 +424,21 @@ spheresRouter.post("/:id/extend-duration/", async (req, res) => {
     data: { duration, expiresAt },
     include: sphereInclude,
   });
-  ok(res, serializeSphere(updated, { viewerId: me.id, membership: { role: "ADMIN", status: "ACTIVE" } }));
+  ok(
+    res,
+    serializeSphere(updated, {
+      viewerId,
+      viewerPartnerId,
+      membership: actor.type === "user" ? { role: "ADMIN", status: "ACTIVE" } : null,
+    }),
+  );
 });
 
 // ── Members ─────────────────────────────────────────────────────────────────
 
 spheresRouter.get("/:id/members/", httpCache({ namespace: "spheres", ttlSeconds: 60 }), async (req, res) => {
-  const { sphere, membership, me } = await loadVisibleSphere(req);
-  if (membership?.status !== "ACTIVE" && sphere.createdById !== me.id) {
+  const { sphere, membership, actor, viewerId } = await loadVisibleSphere(req);
+  if (membership?.status !== "ACTIVE" && !isSphereCreator(sphere, actor)) {
     throw forbidden("You must be a member of this sphere.");
   }
 
@@ -350,7 +448,7 @@ spheresRouter.get("/:id/members/", httpCache({ namespace: "spheres", ttlSeconds:
     orderBy: { joinedAt: "desc" },
   });
 
-  list(res, members.map((m) => serializeSphereMember(m, me.id)));
+  list(res, members.map((m) => serializeSphereMember(m, viewerId)));
 });
 
 const addMemberSchema = z.object({
@@ -359,8 +457,11 @@ const addMemberSchema = z.object({
 });
 
 spheresRouter.post("/:id/members/", async (req, res) => {
-  const { sphere, membership, me } = await loadVisibleSphere(req);
-  if (!membership || membership.status !== "ACTIVE" || !["ADMIN", "MODERATOR"].includes(membership.role)) {
+  const { sphere, membership, actor, viewerId } = await loadVisibleSphere(req);
+  const canAdd =
+    isSphereCreator(sphere, actor) ||
+    (membership?.status === "ACTIVE" && ["ADMIN", "MODERATOR"].includes(membership.role));
+  if (!canAdd) {
     throw forbidden("Only sphere admins or moderators can add members.");
   }
 
@@ -376,7 +477,7 @@ spheresRouter.post("/:id/members/", async (req, res) => {
   });
   await syncMemberCount(sphere.id);
 
-  created(res, serializeSphereMember(member, me.id));
+  created(res, serializeSphereMember(member, viewerId));
 });
 
 const updateMemberSchema = z.object({
@@ -385,9 +486,9 @@ const updateMemberSchema = z.object({
 });
 
 spheresRouter.patch("/:id/members/:memberId/", async (req, res) => {
-  const { sphere, membership, me } = await loadVisibleSphere(req);
-  const actorIsAdmin = membership?.status === "ACTIVE" && membership.role === "ADMIN";
-  const actorIsMod = membership?.status === "ACTIVE" && ["ADMIN", "MODERATOR"].includes(membership.role);
+  const { sphere, membership, actor, viewerId } = await loadVisibleSphere(req);
+  const actorIsAdmin = isSphereCreator(sphere, actor) || (membership?.status === "ACTIVE" && membership.role === "ADMIN");
+  const actorIsMod = actorIsAdmin || (membership?.status === "ACTIVE" && membership.role === "MODERATOR");
 
   if (!actorIsMod) throw forbidden("Only sphere admins or moderators can update members.");
 
@@ -407,8 +508,8 @@ spheresRouter.patch("/:id/members/:memberId/", async (req, res) => {
   const nextStatus = (input.status?.toUpperCase() as SphereMemberStatus | undefined) ?? target.status;
 
   // The last active admin cannot be demoted or deactivated, or the sphere becomes
-  // unmanageable.
-  if (target.role === "ADMIN" && (nextRole !== "ADMIN" || nextStatus !== "ACTIVE")) {
+  // unmanageable (unless owned by an ImpactPartner).
+  if (!sphere.partnerId && target.role === "ADMIN" && (nextRole !== "ADMIN" || nextStatus !== "ACTIVE")) {
     const others = await prisma.sphereMember.count({
       where: { sphereId: sphere.id, role: "ADMIN", status: "ACTIVE", id: { not: target.id } },
     });
@@ -422,12 +523,15 @@ spheresRouter.patch("/:id/members/:memberId/", async (req, res) => {
   });
   await syncMemberCount(sphere.id);
 
-  ok(res, serializeSphereMember(updated, me.id), "Member updated successfully.");
+  ok(res, serializeSphereMember(updated, viewerId), "Member updated successfully.");
 });
 
 spheresRouter.delete("/:id/members/:memberId/", async (req, res) => {
-  const { sphere, membership } = await loadVisibleSphere(req);
-  if (!membership || membership.status !== "ACTIVE" || !["ADMIN", "MODERATOR"].includes(membership.role)) {
+  const { sphere, membership, actor } = await loadVisibleSphere(req);
+  const canRemove =
+    isSphereCreator(sphere, actor) ||
+    (membership?.status === "ACTIVE" && ["ADMIN", "MODERATOR"].includes(membership.role));
+  if (!canRemove) {
     throw forbidden("Only sphere moderators or admins can remove members.");
   }
 
@@ -439,7 +543,7 @@ spheresRouter.delete("/:id/members/:memberId/", async (req, res) => {
   });
   if (!target) throw notFound("Member not found.");
 
-  if (target.role === "ADMIN") {
+  if (!sphere.partnerId && target.role === "ADMIN") {
     const others = await prisma.sphereMember.count({
       where: { sphereId: sphere.id, role: "ADMIN", status: "ACTIVE", id: { not: target.id } },
     });
@@ -454,8 +558,10 @@ spheresRouter.delete("/:id/members/:memberId/", async (req, res) => {
 // ── Overview ────────────────────────────────────────────────────────────────
 
 spheresRouter.get("/:id/overview/", httpCache({ namespace: "spheres", ttlSeconds: 60 }), async (req, res) => {
-  const { sphere, membership, me } = await loadVisibleSphere(req);
-  if (membership?.status !== "ACTIVE") throw forbidden("You must be a member of this sphere.");
+  const { sphere, membership, actor, viewerId } = await loadVisibleSphere(req);
+  if (membership?.status !== "ACTIVE" && !isSphereCreator(sphere, actor)) {
+    throw forbidden("You must be a member of this sphere.");
+  }
 
   const now = new Date();
   const [counts, overdue, mine, recentFiles, memberCount] = await Promise.all([
@@ -466,15 +572,14 @@ spheresRouter.get("/:id/overview/", httpCache({ namespace: "spheres", ttlSeconds
       orderBy: { dueDate: "asc" },
       take: 5,
     }),
-    prisma.task.findMany({
-      where: { sphereId: sphere.id, assignedToId: me.id, isCompleted: false },
-      select: { id: true, title: true, dueDate: true, priority: true, kanbanStatus: true },
-      orderBy: { dueDate: "asc" },
-      take: 5,
-    }),
-    // [CHANGE] Django queried Resource.filter(sphere=…) against a column that never
-    // existed, inside a bare `except`, so this was always []. Sphere attachments are
-    // SphereFile.
+    viewerId
+      ? prisma.task.findMany({
+          where: { sphereId: sphere.id, assignedToId: viewerId, isCompleted: false },
+          select: { id: true, title: true, dueDate: true, priority: true, kanbanStatus: true },
+          orderBy: { dueDate: "asc" },
+          take: 5,
+        })
+      : Promise.resolve([]),
     prisma.sphereFile.findMany({
       where: { sphereId: sphere.id },
       select: { id: true, title: true, fileType: true, createdAt: true },
@@ -518,10 +623,10 @@ spheresRouter.get("/:id/overview/", httpCache({ namespace: "spheres", ttlSeconds
  * ordinary member replacing it would be defacement.
  */
 spheresRouter.post("/:id/banner/", singleUpload("banner", "banner"), async (req, res) => {
-  const { sphere, membership, me } = await loadVisibleSphere(req);
+  const { sphere, membership, actor, viewerId, viewerPartnerId } = await loadVisibleSphere(req);
 
   const isMod = membership?.status === "ACTIVE" && ["ADMIN", "MODERATOR"].includes(membership.role);
-  if (sphere.createdById !== me.id && !isMod) throw forbidden("Permission denied.");
+  if (!isSphereCreator(sphere, actor) && !isMod) throw forbidden("Permission denied.");
 
   const file = req.file;
   if (!file) throw badRequest("No file provided.");
@@ -546,21 +651,16 @@ spheresRouter.post("/:id/banner/", singleUpload("banner", "banner"), async (req,
     if (key) await storage.delete(key).catch(() => undefined);
   }
 
-  ok(res, serializeSphere(updated, { viewerId: me.id, membership }), "Banner updated.");
+  ok(res, serializeSphere(updated, { viewerId, viewerPartnerId, membership }), "Banner updated.");
 });
 
 // ── Files ───────────────────────────────────────────────────────────────────
 
-/**
- * POST /:id/files/ — multipart, active members only.
- *
- * Deliberately a SphereFile rather than a Resource: sphere attachments have no
- * folders, no visibility rules and no impact scoring, and access is simply
- * membership. Conflating the two id spaces is what broke SphereSpheraTab (FE-02).
- */
 spheresRouter.post("/:id/files/", singleUpload("file", "sphereFile"), async (req, res) => {
-  const { sphere, membership, me } = await loadVisibleSphere(req);
-  if (membership?.status !== "ACTIVE") throw forbidden("You must be a member of this sphere.");
+  const { sphere, membership, actor } = await loadVisibleSphere(req);
+  if (membership?.status !== "ACTIVE" && !isSphereCreator(sphere, actor)) {
+    throw forbidden("You must be a member of this sphere.");
+  }
 
   const file = req.file;
   if (!file) throw badRequest("No file provided.");
@@ -577,15 +677,33 @@ spheresRouter.post("/:id/files/", singleUpload("file", "sphereFile"), async (req
   const record = await prisma.sphereFile.create({
     data: {
       sphereId: sphere.id,
-      uploadedById: me.id,
+      uploadedById: actor.type === "user" ? actor.user.id : null,
+      partnerId: actor.type === "partner" ? actor.partner.id : null,
       title,
       fileUrl: stored.url,
       storageKey: stored.key,
       fileSize: file.size,
       fileType: file.mimetype || "application/octet-stream",
     },
-    include: { uploadedBy: { select: { id: true, username: true, firstName: true, lastName: true, avatar: true } } },
+    include: {
+      uploadedBy: { select: { id: true, username: true, firstName: true, lastName: true, avatar: true } },
+      partner: { select: partnerSelect },
+    },
   });
+
+  const uploaderInfo = record.partner
+    ? {
+        id: `partner:${record.partner.id}`,
+        name: record.partner.name,
+        avatar: record.partner.logo,
+      }
+    : record.uploadedBy
+      ? {
+          id: record.uploadedBy.id,
+          name: `${record.uploadedBy.firstName} ${record.uploadedBy.lastName}`.trim() || record.uploadedBy.username,
+          avatar: record.uploadedBy.avatar,
+        }
+      : { id: null, name: "Utilisateur", avatar: null };
 
   created(res, {
     id: record.id,
@@ -593,22 +711,23 @@ spheresRouter.post("/:id/files/", singleUpload("file", "sphereFile"), async (req
     file_url: record.fileUrl,
     file_size: record.fileSize,
     file_type: record.fileType,
-    uploaded_by: {
-      id: record.uploadedBy.id,
-      name: `${record.uploadedBy.firstName} ${record.uploadedBy.lastName}`.trim() || record.uploadedBy.username,
-      avatar: record.uploadedBy.avatar,
-    },
+    uploaded_by: uploaderInfo,
     created_at: record.createdAt.toISOString(),
   });
 });
 
 spheresRouter.get("/:id/files/", httpCache({ namespace: "spheres", ttlSeconds: 60 }), async (req, res) => {
-  const { sphere, membership } = await loadVisibleSphere(req);
-  if (membership?.status !== "ACTIVE") throw forbidden("You must be a member of this sphere.");
+  const { sphere, membership, actor } = await loadVisibleSphere(req);
+  if (membership?.status !== "ACTIVE" && !isSphereCreator(sphere, actor)) {
+    throw forbidden("You must be a member of this sphere.");
+  }
 
   const files = await prisma.sphereFile.findMany({
     where: { sphereId: sphere.id },
-    include: { uploadedBy: { select: { id: true, username: true, firstName: true, lastName: true, avatar: true } } },
+    include: {
+      uploadedBy: { select: { id: true, username: true, firstName: true, lastName: true, avatar: true } },
+      partner: { select: partnerSelect },
+    },
     orderBy: { createdAt: "desc" },
   });
 
@@ -620,18 +739,22 @@ spheresRouter.get("/:id/files/", httpCache({ namespace: "spheres", ttlSeconds: 6
       file_url: f.fileUrl,
       file_size: f.fileSize,
       file_type: f.fileType,
-      uploaded_by: {
-        id: f.uploadedBy.id,
-        name: `${f.uploadedBy.firstName} ${f.uploadedBy.lastName}`.trim() || f.uploadedBy.username,
-        avatar: f.uploadedBy.avatar,
-      },
+      uploaded_by: f.partner
+        ? { id: `partner:${f.partner.id}`, name: f.partner.name, avatar: f.partner.logo }
+        : f.uploadedBy
+          ? {
+              id: f.uploadedBy.id,
+              name: `${f.uploadedBy.firstName} ${f.uploadedBy.lastName}`.trim() || f.uploadedBy.username,
+              avatar: f.uploadedBy.avatar,
+            }
+          : { id: null, name: "Utilisateur", avatar: null },
       created_at: f.createdAt.toISOString(),
     })),
   );
 });
 
 spheresRouter.delete("/:id/files/:fileId/", async (req, res) => {
-  const { sphere, membership, me } = await loadVisibleSphere(req);
+  const { sphere, membership, actor } = await loadVisibleSphere(req);
 
   const fileId = Number(req.params.fileId);
   if (!Number.isInteger(fileId) || fileId <= 0) throw notFound("File not found.");
@@ -642,7 +765,10 @@ spheresRouter.delete("/:id/files/:fileId/", async (req, res) => {
   if (!file) throw notFound("File not found.");
 
   const isMod = membership?.status === "ACTIVE" && ["ADMIN", "MODERATOR"].includes(membership.role);
-  if (file.uploadedById !== me.id && !isMod) throw forbidden("Permission denied.");
+  const isFileOwner =
+    (actor.type === "user" && file.uploadedById === actor.user.id) ||
+    (actor.type === "partner" && file.partnerId === actor.partner.id);
+  if (!isFileOwner && !isSphereCreator(sphere, actor) && !isMod) throw forbidden("Permission denied.");
 
   await prisma.sphereFile.delete({ where: { id: file.id } });
   const key = file.storageKey || keyFromUrl(file.fileUrl);
@@ -659,8 +785,8 @@ spheresRouter.delete("/:id/files/:fileId/", async (req, res) => {
 });
 
 spheresRouter.get("/:id/conversation/", async (req, res) => {
-  const { sphere, membership, me } = await loadVisibleSphere(req);
-  if (membership?.status !== "ACTIVE" && sphere.createdById !== me.id) {
+  const { sphere, membership, actor, viewerId, viewerPartnerId } = await loadVisibleSphere(req);
+  if (membership?.status !== "ACTIVE" && !isSphereCreator(sphere, actor)) {
     throw forbidden("You must be an active member of this sphere to access its chat.");
   }
 
@@ -681,46 +807,80 @@ spheresRouter.get("/:id/conversation/", async (req, res) => {
       where: { sphereId: sphere.id, status: "ACTIVE" },
       select: { userId: true },
     });
-    const participantIds = Array.from(new Set([me.id, sphere.createdById, ...activeMembers.map((m) => m.userId)]));
+    const participantIds = Array.from(
+      new Set(
+        [
+          actor.type === "user" ? actor.user.id : null,
+          sphere.createdById,
+          ...activeMembers.map((m) => m.userId),
+        ].filter((x): x is number => typeof x === "number"),
+      ),
+    );
+    const partnerIds = Array.from(
+      new Set([actor.type === "partner" ? actor.partner.id : null, sphere.partnerId].filter((x): x is number => typeof x === "number")),
+    );
 
     conv = await prisma.conversation.create({
       data: {
         type: "GROUP",
         name: `${sphere.name} ${tag}`,
         avatarUrl: sphere.bannerImage || null,
-        createdById: sphere.createdById || me.id,
+        createdById: sphere.createdById ?? (actor.type === "user" ? actor.user.id : null),
+        createdByPartnerId: sphere.partnerId ?? (actor.type === "partner" ? actor.partner.id : null),
         participants: {
           create: participantIds.map((userId) => ({ userId })),
         },
+        ...(partnerIds.length > 0
+          ? {
+              partnerParticipants: {
+                create: partnerIds.map((partnerId) => ({ partnerId })),
+              },
+            }
+          : {}),
       },
       include: conversationInclude,
     });
   } else {
-    // Ensure all active sphere members and current user are in conversation participants
     const activeMembers = await prisma.sphereMember.findMany({
       where: { sphereId: sphere.id, status: "ACTIVE" },
       select: { userId: true },
     });
     const existingMemberUserIds = new Set(conv.participants.map((p) => p.userId));
     const toAdd = activeMembers.filter((m) => !existingMemberUserIds.has(m.userId)).map((m) => m.userId);
-    if (!existingMemberUserIds.has(me.id)) {
-      toAdd.push(me.id);
+    if (actor.type === "user" && !existingMemberUserIds.has(actor.user.id)) {
+      toAdd.push(actor.user.id);
     }
     const uniqueToAdd = Array.from(new Set(toAdd));
 
-    if (uniqueToAdd.length > 0 && conv) {
-      const activeConvId = conv.id;
+    const existingPartnerIds = new Set((conv.partnerParticipants ?? []).map((p) => p.partnerId));
+    const partnersToAdd: number[] = [];
+    if (sphere.partnerId && !existingPartnerIds.has(sphere.partnerId)) partnersToAdd.push(sphere.partnerId);
+    if (actor.type === "partner" && !existingPartnerIds.has(actor.partner.id)) partnersToAdd.push(actor.partner.id);
+    const uniquePartnersToAdd = Array.from(new Set(partnersToAdd));
+
+    if (uniqueToAdd.length > 0) {
       await prisma.conversationMember.createMany({
         data: uniqueToAdd.map((userId) => ({
-          conversationId: activeConvId,
+          conversationId: conv!.id,
           userId,
         })),
         skipDuplicates: true,
       });
+    }
+    if (uniquePartnersToAdd.length > 0) {
+      await prisma.partnerConversationMember.createMany({
+        data: uniquePartnersToAdd.map((partnerId) => ({
+          conversationId: conv!.id,
+          partnerId,
+        })),
+        skipDuplicates: true,
+      });
+    }
 
+    if (uniqueToAdd.length > 0 || uniquePartnersToAdd.length > 0) {
       conv =
         (await prisma.conversation.findUnique({
-          where: { id: activeConvId },
+          where: { id: conv.id },
           include: conversationInclude,
         })) ?? conv;
     }
@@ -729,7 +889,8 @@ spheresRouter.get("/:id/conversation/", async (req, res) => {
   ok(
     res,
     serializeConversation(conv, {
-      viewerId: me.id,
+      viewerId,
+      viewerPartnerId,
       unreadCount: 0,
     }),
   );
