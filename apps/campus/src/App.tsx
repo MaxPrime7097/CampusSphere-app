@@ -9,6 +9,8 @@ import { AppLayout } from "./components/layout/AppLayout";
 import { RequireAdminRole } from "./components/auth/RequireAdminRole";
 import { AdminLayout } from "./admin/components/AdminLayout";
 import { AuthProvider, useAuth } from "./contexts/AuthContext";
+import { getProfilePath, type AccountCapabilities } from "./config/accountCapabilities";
+import { useAccountCapabilities } from "./hooks/useAccountCapabilities";
 import { Spinner as Loader2 } from "@phosphor-icons/react";
 import { SpeedInsights } from "@vercel/speed-insights/react";
 import { GlobalErrorBoundary } from "./components/errors/GlobalErrorBoundary";
@@ -129,6 +131,7 @@ const CampusGate = ({ children, university }: { children: React.ReactNode; unive
 
 const Protected = ({ children, requireCompleteProfile = true }: { children: React.ReactNode, requireCompleteProfile?: boolean }) => {
   const { user, isAuthenticated, isLoading } = useAuth();
+  const capabilities = useAccountCapabilities();
   const location = useLocation();
 
   if (isLoading) {
@@ -137,11 +140,7 @@ const Protected = ({ children, requireCompleteProfile = true }: { children: Reac
 
   if (!isAuthenticated) return <Navigate to="/login" replace />;
 
-  const isPartner = Boolean(
-    user?.isPartner ||
-      user?.is_partner ||
-      (user?.role || "").toLowerCase() === "impact_partner"
-  );
+  const isPartner = capabilities.kind === "partner";
 
   if (!isPartner && requireCompleteProfile && user && (!user.is_profile_complete || !user.university)) {
     return <Navigate to="/onboarding" replace />;
@@ -160,6 +159,28 @@ const Protected = ({ children, requireCompleteProfile = true }: { children: Reac
   }
 
   return children;
+};
+
+interface RequireCapabilityProps {
+  check: (capabilities: AccountCapabilities) => boolean;
+  fallback?: string | ((capabilities: AccountCapabilities, user: ReturnType<typeof useAuth>["user"]) => string);
+  children: React.ReactNode;
+}
+
+const RequireCapability = ({ check, fallback = "/", children }: RequireCapabilityProps) => {
+  const { user, isLoading } = useAuth();
+  const capabilities = useAccountCapabilities();
+
+  if (isLoading) {
+    return <PageLoader />;
+  }
+
+  if (!check(capabilities)) {
+    const target = typeof fallback === "function" ? fallback(capabilities, user) : fallback;
+    return <Navigate to={target} replace />;
+  }
+
+  return <>{children}</>;
 };
 
 const HomeOrLanding = () => {
@@ -324,9 +345,14 @@ const App = (): React.ReactElement => (
             } />
             <Route path="/profile/edit" element={
               <Protected>
-                <AppLayout>
-                  <EditProfile />
-                </AppLayout>
+                <RequireCapability
+                  check={(c) => c.modules.profileEdit}
+                  fallback={(_c, user) => getProfilePath(user)}
+                >
+                  <AppLayout>
+                    <EditProfile />
+                  </AppLayout>
+                </RequireCapability>
               </Protected>
             } />
             <Route path="/profile/:username" element={
@@ -386,9 +412,11 @@ const App = (): React.ReactElement => (
             } />
             <Route path="/notifications" element={
               <Protected>
-                <AppLayout>
-                  <Notifications />
-                </AppLayout>
+                <RequireCapability check={(c) => c.modules.notifications}>
+                  <AppLayout>
+                    <Notifications />
+                  </AppLayout>
+                </RequireCapability>
               </Protected>
             } />
             <Route path="/search" element={
@@ -400,22 +428,28 @@ const App = (): React.ReactElement => (
             } />
             <Route path="/saved" element={
               <Protected>
-                <AppLayout>
-                  <SavedItems />
-                </AppLayout>
+                <RequireCapability check={(c) => c.modules.savedItems}>
+                  <AppLayout>
+                    <SavedItems />
+                  </AppLayout>
+                </RequireCapability>
               </Protected>
             } />
             <Route path="/resources" element={
               <Protected>
-                <AppLayout>
-                  <Resources />
-                </AppLayout>
+                <RequireCapability check={(c) => c.modules.resources}>
+                  <AppLayout>
+                    <Resources />
+                  </AppLayout>
+                </RequireCapability>
               </Protected>
             } />
             <Route path="/resources/:id" element={
-              <AppLayout>
-                <ResourceDetailRoute />
-              </AppLayout>
+              <RequireCapability check={(c) => c.modules.resources}>
+                <AppLayout>
+                  <ResourceDetailRoute />
+                </AppLayout>
+              </RequireCapability>
             } />
             <Route path="/posts/:id" element={
               <AppLayout>
@@ -466,9 +500,11 @@ const App = (): React.ReactElement => (
             } />
             <Route path="/connections" element={
               <Protected>
-                <AppLayout>
-                  <Connections />
-                </AppLayout>
+                <RequireCapability check={(c) => c.modules.connections}>
+                  <AppLayout>
+                    <Connections />
+                  </AppLayout>
+                </RequireCapability>
               </Protected>
             } />
             {/* ─── Mobile Menu ─── */}
@@ -479,13 +515,13 @@ const App = (): React.ReactElement => (
             } />
 
             {/* ─── Sphera SSO Direct Redirect ─── */}
-            <Route path="/sphera" element={<Protected><SpheraSSORedirect /></Protected>} />
-            <Route path="/sphera/sso" element={<Protected><SpheraSSORedirect /></Protected>} />
-            <Route path="/sphera/*" element={<Protected><SpheraSSORedirect /></Protected>} />
+            <Route path="/sphera" element={<Protected><RequireCapability check={(c) => c.modules.spheraSso}><SpheraSSORedirect /></RequireCapability></Protected>} />
+            <Route path="/sphera/sso" element={<Protected><RequireCapability check={(c) => c.modules.spheraSso}><SpheraSSORedirect /></RequireCapability></Protected>} />
+            <Route path="/sphera/*" element={<Protected><RequireCapability check={(c) => c.modules.spheraSso}><SpheraSSORedirect /></RequireCapability></Protected>} />
 
             {/* Rétrocompatibilité : anciennes URLs → nouvelles */}
-            <Route path="/study-sessions" element={<Protected><SpheraSSORedirect /></Protected>} />
-            <Route path="/study-sessions/:id" element={<Protected><SpheraSSORedirect /></Protected>} />
+            <Route path="/study-sessions" element={<Protected><RequireCapability check={(c) => c.modules.spheraSso}><SpheraSSORedirect /></RequireCapability></Protected>} />
+            <Route path="/study-sessions/:id" element={<Protected><RequireCapability check={(c) => c.modules.spheraSso}><SpheraSSORedirect /></RequireCapability></Protected>} />
 
             {/* Admin routes - v2 panel */}
             <Route path="/admin" element={

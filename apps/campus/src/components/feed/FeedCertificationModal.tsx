@@ -27,8 +27,8 @@ export function FeedCertificationModal({ onOpenVerificationModal }: FeedCertific
     if (!user) return;
 
     const status = getVerificationAccessStatus(user);
-    // Ne pas afficher si déjà certifié ou si demande déjà soumise
-    if (status.isVerified || status.hasPendingVerification) {
+    // Ne pas afficher si non éligible à la carte étudiante, déjà certifié ou demande soumise
+    if (!status.requiresStudentCard || status.isVerified || status.hasPendingVerification) {
       return;
     }
 
