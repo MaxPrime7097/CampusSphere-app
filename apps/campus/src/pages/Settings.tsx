@@ -23,6 +23,7 @@ import {
   SettingsPrivacyCard,
   SettingsDangerZoneCard,
   SettingsAboutCard,
+  PartnerSettingsView,
   PasswordModal,
   EmailModal,
   ProfileVisibilityModal,
@@ -31,9 +32,18 @@ import {
   BlockListModal,
   DeleteAccountModal,
 } from "@/components/settings";
+import { useAccountCapabilities } from "@/hooks/useAccountCapabilities";
 import { useLanguage, useTranslation } from "@cs/i18n";
 
 export function Settings() {
+  const capabilities = useAccountCapabilities();
+  if (capabilities.settingsProfile === "partner") {
+    return <PartnerSettingsView />;
+  }
+  return <StudentSettingsView />;
+}
+
+function StudentSettingsView() {
   const { currentLanguage, changeLanguage } = useLanguage();
   const { t } = useTranslation('settings');
   const navigate = useNavigate();

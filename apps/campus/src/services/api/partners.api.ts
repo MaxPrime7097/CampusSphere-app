@@ -138,6 +138,29 @@ export async function uploadPartnerLogo(file: File, token?: string): Promise<Imp
   return normalizePartner(payload?.partner ?? payload);
 }
 
+export async function changePartnerPassword(
+  currentPassword: string,
+  newPassword: string,
+  token?: string,
+): Promise<{ message?: string }> {
+  const res = await apiFetch<any>("api/partners/me/change-password/", {
+    method: "POST",
+    body: {
+      current_password: currentPassword,
+      new_password: newPassword,
+    },
+    token: token || getAccessToken(),
+  });
+  const payload = unwrapItem<any>(res);
+  const access = payload?.tokens?.accessToken;
+  const refresh = payload?.tokens?.refreshToken;
+  if (access) {
+    setAccountType("partner");
+    setTokens(access, refresh);
+  }
+  return { message: res?.message };
+}
+
 export async function uploadPartnerCover(file: File, token?: string): Promise<ImpactPartner> {
   const formData = new FormData();
   formData.append("file", file);
