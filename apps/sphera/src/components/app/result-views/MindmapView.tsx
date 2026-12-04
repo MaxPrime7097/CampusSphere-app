@@ -5,7 +5,8 @@ import { List, CheckCircle as CheckCircle2, CaretDown as ChevronDown, CaretRight
 import ReactFlow, { Background, Controls, Handle, Position, type Node, type Edge, type NodeProps, type ReactFlowInstance } from 'reactflow'
 import 'reactflow/dist/style.css'
 import type { WorkspaceSlots } from '../workspaceSlots'
-import { useInlineSpheraAsk, InlineSpheraAnswerCard } from '../InlineSpheraExplanation'
+import { InlineSpheraAnswerCard } from '../InlineSpheraExplanation'
+import { useInlineSpheraAsk } from '../useInlineSpheraAsk'
 import { isTextEnglish } from '../../../utils/detectLanguage'
 import { saveSessionStudyProgress } from '../../../services/spheraApi'
 import { useSessionStudyProgressQuery, invalidateSessionStudyProgress } from '../../../hooks/useSpheraQueries'
@@ -59,6 +60,7 @@ interface SubNodeData {
 }
 
 const MindmapCentralNode = memo(function MindmapCentralNode({ data }: NodeProps<CentralNodeData>) {
+  const { t } = useTranslation('study');
   return (
     <>
       <Handle type="source" position={Position.Right} className="!bg-transparent !border-0 !w-1 !h-1" />
@@ -69,13 +71,13 @@ const MindmapCentralNode = memo(function MindmapCentralNode({ data }: NodeProps<
       ) : (
         <div className="flex flex-col items-start p-3 select-none cursor-pointer">
           <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-400 mb-0.5">
-            Sujet central
+            {t('mindmap.centralTopicBadge')}
           </span>
           <span className="font-bold text-sm text-white leading-snug">
             {data.centralNode}
           </span>
           <span className="text-[10px] text-sphera-text-muted mt-1 font-mono">
-            {data.branchCount} branches · {data.masteryPct}% maîtrisé
+            {t('mindmap.branchSummaryStats', { count: data.branchCount, pct: data.masteryPct })}
           </span>
         </div>
       )}
@@ -84,6 +86,7 @@ const MindmapCentralNode = memo(function MindmapCentralNode({ data }: NodeProps<
 });
 
 const MindmapBranchNode = memo(function MindmapBranchNode({ data }: NodeProps<BranchNodeData>) {
+  const { t } = useTranslation('study');
   return (
     <>
       <Handle type="target" position={Position.Left} className="!bg-transparent !border-0 !w-1 !h-1" />
@@ -114,8 +117,12 @@ const MindmapBranchNode = memo(function MindmapBranchNode({ data }: NodeProps<Br
                 ? 'bg-sphera-surface-2 text-sphera-text-muted border-sphera-border hover:text-white'
                 : 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
             }`}
-            title={data.isCollapsed ? "Déplier les sous-branches" : "Replier les sous-branches"}
-            aria-label={data.isCollapsed ? `Déplier ${data.label}` : `Replier ${data.label}`}
+            title={data.isCollapsed ? t('mindmap.expandSubBranches') : t('mindmap.collapseSubBranches')}
+            aria-label={
+              data.isCollapsed
+                ? t('mindmap.expandBranchAria', { label: data.label })
+                : t('mindmap.collapseBranchAria', { label: data.label })
+            }
             aria-expanded={!data.isCollapsed}
           >
             <span>{data.isCollapsed ? `+ ${data.subCount}` : `- ${data.subCount}`}</span>
@@ -169,7 +176,7 @@ export function MindmapView({
 }) {
   const { t } = useTranslation('study')
   const mapData = content?.mindmap || content || {};
-  const centralNode = mapData?.noeud_central || mapData?.titre || "Concept Central";
+  const centralNode = mapData?.noeud_central || mapData?.titre || t('mindmap.defaultCentralConcept');
   const branches: any[] = useMemo(
     () => (Array.isArray(mapData?.branches) ? mapData.branches : []),
     [mapData?.branches]
@@ -603,8 +610,12 @@ export function MindmapView({
                         toggleMastered(subId);
                       }}
                       className="mt-0.5 shrink-0 cursor-pointer"
-                      title={isMastered ? 'Marquer à revoir' : 'Marquer comme maîtrisé'}
-                      aria-label={isMastered ? `Marquer ${label} à revoir` : `Marquer ${label} comme maîtrisé`}
+                      title={isMastered ? t('mindmap.markToReview') : t('mindmap.markAsMastered')}
+                      aria-label={
+                        isMastered
+                          ? t('mindmap.markConceptToReviewAria', { label })
+                          : t('mindmap.markConceptMasteredAria', { label })
+                      }
                     >
                       <CheckCircle2
                         weight={isMastered ? 'fill' : 'regular'}
@@ -637,8 +648,8 @@ export function MindmapView({
                       triggerExplainConcept(concept);
                     }}
                     className="p-1 rounded-md text-sphera-text-muted hover:text-sphera-green hover:bg-sphera-surface-2 transition-colors shrink-0 cursor-pointer"
-                    title="Expliquer ce concept avec Sphera"
-                    aria-label={`Expliquer ${label} avec Sphera`}
+                    title={t('mindmap.explainConceptTooltip')}
+                    aria-label={t('mindmap.explainConceptAria', { label })}
                   >
                     <Sparkles weight="fill" className="w-3.5 h-3.5" />
                   </button>
@@ -696,7 +707,7 @@ export function MindmapView({
             </p>
             {selectedConcept.isSubConcept && (
               <p className="text-[11px] text-sphera-text-muted truncate">
-                Branche : {selectedConcept.branchLabel}
+                {t('mindmap.branchPrefix', { label: selectedConcept.branchLabel })}
               </p>
             )}
           </div>
@@ -713,7 +724,7 @@ export function MindmapView({
             }`}
           >
             <CheckCircle2 weight={isSelectedMastered ? 'fill' : 'regular'} className="w-3.5 h-3.5" />
-            <span>{isSelectedMastered ? 'Maîtrisé' : 'Marquer maîtrisé'}</span>
+            <span>{isSelectedMastered ? t('mindmap.mastered') : t('mindmap.markMastered')}</span>
           </button>
 
           {sessionId && (
@@ -724,7 +735,7 @@ export function MindmapView({
               className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-sphera-green text-black hover:bg-green-400 transition-colors cursor-pointer disabled:opacity-60"
             >
               <Sparkles weight="fill" className="w-3.5 h-3.5" />
-              <span>Expliquer</span>
+              <span>{t('mindmap.explain')}</span>
             </button>
           )}
 
@@ -735,11 +746,11 @@ export function MindmapView({
                 onGenerateBranchQuiz(selectedConcept.branchLabel, selectedConcept.branchSummary)
               }
               className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-rose-500/15 border border-rose-500/30 text-rose-300 hover:bg-rose-500/25 transition-colors cursor-pointer"
-              title="Générer un quiz ciblé sur cette branche (0.5 gén)"
+              title={t('mindmap.branchQuizTooltip')}
             >
               <Zap weight="fill" className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Quiz branche</span>
-              <span className="sm:hidden">Quiz</span>
+              <span className="hidden sm:inline">{t('mindmap.branchQuizLabel')}</span>
+              <span className="sm:hidden">{t('mindmap.quizLabel')}</span>
             </button>
           )}
 
@@ -747,7 +758,7 @@ export function MindmapView({
             type="button"
             onClick={() => setSelectedConcept(null)}
             className="p-1.5 rounded-lg text-sphera-text-muted hover:text-white hover:bg-sphera-surface transition-colors cursor-pointer"
-            title="Fermer l'inspecteur"
+            title={t('mindmap.closeInspectorTooltip')}
           >
             <X className="w-3.5 h-3.5" />
           </button>
@@ -766,12 +777,12 @@ export function MindmapView({
       <div className="flex items-center gap-2 min-w-0">
         <GitFork className="w-4 h-4 text-emerald-400 shrink-0 hidden sm:block" />
         <span className="text-xs sm:text-sm font-semibold text-white truncate hidden md:inline">
-          {mapData?.titre || 'Carte Mentale'}
+          {mapData?.titre || t('mindmap.defaultTitle')}
         </span>
         {totalConcepts > 0 && (
           <span
             className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-sphera-green/15 text-sphera-green border border-sphera-green/30 shrink-0"
-            title="Concepts marqués comme maîtrisés"
+            title={t('mindmap.masteredConceptsTooltip')}
           >
             <CheckCircle2 weight="fill" className="w-3 h-3" />
             <span>{masteredCount}/{totalConcepts}</span>
@@ -789,10 +800,12 @@ export function MindmapView({
               ? 'bg-amber-500/20 border-amber-500/40 text-amber-300'
               : 'bg-sphera-surface border-sphera-border text-sphera-text-muted hover:text-white'
           }`}
-          title="Mode Test visuel : replie les sous-branches pour tester ta mémoire avant de cliquer"
+          title={t('mindmap.testModeTooltip')}
         >
           <Eye className="w-3.5 h-3.5" />
-          <span className="hidden sm:inline">{testMode ? 'Mode Test' : 'Tester'}</span>
+          <span className="hidden sm:inline">
+            {testMode ? t('mindmap.testModeActiveShort') : t('mindmap.testModeShort')}
+          </span>
         </button>
 
         {/* 1. Mode Switcher (Canvas / Arbre) */}
@@ -805,10 +818,10 @@ export function MindmapView({
                 ? 'bg-sphera-surface-2 text-emerald-300 shadow-xs'
                 : 'text-sphera-text-muted hover:text-white'
             }`}
-            title="Vue Canvas"
+            title={t('mindmap.canvasViewTooltip')}
           >
             <GitFork className="w-3.5 h-3.5 text-emerald-400" />
-            <span className="hidden sm:inline">Canvas</span>
+            <span className="hidden sm:inline">{t('mindmap.canvasLabel')}</span>
           </button>
           <button
             type="button"
@@ -818,10 +831,10 @@ export function MindmapView({
                 ? 'bg-sphera-surface-2 text-emerald-300 shadow-xs'
                 : 'text-sphera-text-muted hover:text-white'
             }`}
-            title="Vue Arbre"
+            title={t('mindmap.treeViewTooltip')}
           >
             <List className="w-3.5 h-3.5 text-emerald-400" />
-            <span className="hidden sm:inline">Arbre</span>
+            <span className="hidden sm:inline">{t('mindmap.treeLabel')}</span>
           </button>
         </div>
 
@@ -832,7 +845,7 @@ export function MindmapView({
               type="button"
               onClick={handleRecenter}
               className="p-1 rounded-md text-sphera-text-muted hover:text-emerald-400 hover:bg-sphera-surface-2 transition-colors cursor-pointer"
-              title="Recentrer la carte mentale"
+              title={t('mindmap.recenterTooltip')}
             >
               <LocateFixed className="w-3.5 h-3.5" />
             </button>
@@ -840,7 +853,7 @@ export function MindmapView({
               type="button"
               onClick={() => setIsFullscreen((prev) => !prev)}
               className="p-1 rounded-md text-sphera-text-muted hover:text-white hover:bg-sphera-surface-2 transition-colors cursor-pointer"
-              title={isFullscreen ? 'Quitter le plein écran' : 'Plein écran'}
+              title={isFullscreen ? t('mindmap.exitFullscreen') : t('mindmap.fullscreen')}
             >
               {isFullscreen ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
             </button>
@@ -863,7 +876,7 @@ export function MindmapView({
           <div className="min-w-0 flex items-center gap-2.5">
             <GitFork className="w-4 h-4 text-emerald-400 shrink-0" />
             <h2 className="text-base sm:text-lg font-semibold text-white truncate">
-              {mapData?.titre || 'Carte Mentale'}
+              {mapData?.titre || t('mindmap.defaultTitle')}
             </h2>
             {totalConcepts > 0 && (
               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-sphera-green/15 text-sphera-green border border-sphera-green/30 shrink-0">
@@ -884,7 +897,7 @@ export function MindmapView({
               }`}
             >
               <Eye className="w-3.5 h-3.5" />
-              <span>{testMode ? 'Quitter Mode Test' : 'Mode Test'}</span>
+              <span>{testMode ? t('mindmap.exitTestMode') : t('mindmap.enterTestMode')}</span>
             </button>
 
             <div className="inline-flex p-0.5 rounded-xl bg-sphera-surface-2 border border-sphera-border shadow-xs">
@@ -898,7 +911,7 @@ export function MindmapView({
                 }`}
               >
                 <GitFork className="w-3.5 h-3.5 text-emerald-400" />
-                <span>Canvas</span>
+                <span>{t('mindmap.canvasLabel')}</span>
               </button>
               <button
                 type="button"
@@ -910,7 +923,7 @@ export function MindmapView({
                 }`}
               >
                 <List className="w-3.5 h-3.5 text-emerald-400" />
-                <span>Arbre</span>
+                <span>{t('mindmap.treeLabel')}</span>
               </button>
             </div>
 
@@ -920,7 +933,7 @@ export function MindmapView({
                   type="button"
                   onClick={handleRecenter}
                   className="p-1.5 rounded-lg text-sphera-text-muted hover:text-emerald-400 hover:bg-sphera-surface transition-colors"
-                  title="Recentrer la carte mentale"
+                  title={t('mindmap.recenterTooltip')}
                 >
                   <LocateFixed className="w-4 h-4" />
                 </button>
@@ -928,7 +941,7 @@ export function MindmapView({
                   type="button"
                   onClick={() => setIsFullscreen((prev) => !prev)}
                   className="p-1.5 rounded-lg text-sphera-text-muted hover:text-white hover:bg-sphera-surface transition-colors"
-                  title={isFullscreen ? 'Quitter le plein écran' : 'Plein écran'}
+                  title={isFullscreen ? t('mindmap.exitFullscreen') : t('mindmap.fullscreen')}
                 >
                   {isFullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
                 </button>
@@ -943,14 +956,14 @@ export function MindmapView({
         <div className="flex items-center justify-between gap-2 px-3.5 py-2 rounded-xl bg-amber-500/10 border border-amber-500/30 text-xs text-amber-200 shrink-0 animate-in fade-in">
           <span className="flex items-center gap-2">
             <Eye className="w-4 h-4 text-amber-400 shrink-0" />
-            <span>Mode Test actif : récite mentalement les sous-concepts d'une branche, puis clique dessus pour vérifier.</span>
+            <span>{t('mindmap.testModeBanner')}</span>
           </span>
           <button
             type="button"
             onClick={expandAll}
             className="text-amber-300 hover:text-white font-semibold underline shrink-0 cursor-pointer"
           >
-            Tout révéler
+            {t('mindmap.revealAll')}
           </button>
         </div>
       )}
@@ -959,9 +972,9 @@ export function MindmapView({
       {branches.length === 0 ? (
         <div className="p-12 text-center bg-sphera-surface-2 rounded-2xl border border-sphera-border opacity-60">
           <GitFork className="w-12 h-12 text-sphera-text-muted mx-auto mb-4" />
-          <h3 className="text-lg font-medium text-white mb-1">Schéma du cours en cours de génération</h3>
+          <h3 className="text-lg font-medium text-white mb-1">{t('mindmap.emptyTitle')}</h3>
           <p className="text-sm text-sphera-text-muted max-w-md mx-auto">
-            Les branches de la carte mentale n'ont pas pu être extraites pour ce document.
+            {t('mindmap.emptyDesc')}
           </p>
         </div>
       ) : viewMode === 'canvas' ? (
@@ -990,14 +1003,16 @@ export function MindmapView({
 
           <div className="absolute bottom-3 left-3 z-10 pointer-events-none text-[11px] text-white/65 bg-black/75 backdrop-blur-sm px-3 py-1.5 rounded-lg border border-white/10 flex items-center gap-2">
             <span className="w-2 h-2 rounded-full bg-emerald-400" />
-            <span>Clique sur un concept pour l'expliquer, le cocher maîtrisé ou lancer un quiz</span>
+            <span>{t('mindmap.canvasHint')}</span>
           </div>
         </div>
       ) : (
         /* Hierarchical Outline / Tree View */
         <div className="space-y-3 pb-4">
           <div className="p-4 rounded-2xl bg-sphera-surface-2 border border-sphera-border text-center">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-400 mb-0.5 block">Sujet central</span>
+            <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-400 mb-0.5 block">
+              {t('mindmap.centralTopicBadge')}
+            </span>
             <h3 className="text-base sm:text-lg font-bold text-white tracking-tight">
               {centralNode}
             </h3>
@@ -1044,8 +1059,12 @@ export function MindmapView({
                         toggleMastered(branchId);
                       }}
                       className="shrink-0 cursor-pointer"
-                      title={isMastered ? 'Marquer à revoir' : 'Marquer cette branche maîtrisée'}
-                      aria-label={isMastered ? `Marquer ${b.label} à revoir` : `Marquer ${b.label} maîtrisée`}
+                      title={isMastered ? t('mindmap.markToReview') : t('mindmap.markBranchAsMastered')}
+                      aria-label={
+                        isMastered
+                          ? t('mindmap.markConceptToReviewAria', { label: b.label })
+                          : t('mindmap.markBranchMasteredAria', { label: b.label })
+                      }
                     >
                       <CheckCircle2
                         weight={isMastered ? 'fill' : 'regular'}
@@ -1062,7 +1081,7 @@ export function MindmapView({
                   </div>
                   <div className="flex items-center gap-2.5 shrink-0 ml-2">
                     <span className="text-xs text-sphera-text-muted">
-                      {subCount} point{subCount > 1 ? 's' : ''}
+                      {t('mindmap.pointsCount', { count: subCount })}
                     </span>
                     {isExpanded ? (
                       <ChevronDown className="w-4 h-4 text-sphera-text-muted" />
@@ -1077,7 +1096,7 @@ export function MindmapView({
                     {subCount > 0 ? (
                       renderSubBranches(b.sous_branches, i)
                     ) : (
-                      <p className="text-xs text-sphera-text-muted italic">Aucun sous-concept détaillé</p>
+                      <p className="text-xs text-sphera-text-muted italic">{t('mindmap.noSubConcepts')}</p>
                     )}
                   </div>
                 )}

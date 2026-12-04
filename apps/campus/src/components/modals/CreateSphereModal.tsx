@@ -117,7 +117,7 @@ export function CreateSphereModal({ children, onSphereCreated, open: controlledO
         collaboration_types: sphereType === 'cours' ? ["Partage de ressources"] : (collaborationType.length > 0 ? collaborationType : ["Discussion et échanges"]),
       });
 
-      if (onSphereCreated) {
+      if (onSphereCreated && sphereData) {
         onSphereCreated(sphereData);
       }
 

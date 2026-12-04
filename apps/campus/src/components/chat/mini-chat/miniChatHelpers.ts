@@ -11,7 +11,7 @@ export interface MiniChatProps {
 
 export const QUICK_REACTIONS = ["👍", "❤️", "😂", "🔥", "🎉", "👏"];
 
-export function mapRawMessage(msg: any, currentUserId: string): Message {
+export function mapRawMessage(msg: any, currentUserId: string, fallbackSender = "Utilisateur"): Message {
   const author = msg?.author_info || msg?.author || {};
   const senderId = String(author?.id || msg?.author || "");
   const rawType = (msg.type || "").toLowerCase();
@@ -49,7 +49,7 @@ export function mapRawMessage(msg: any, currentUserId: string): Message {
     id: String(msg.id),
     type: finalType,
     status: msg.status || "sent",
-    sender: author.name || author.full_name || author.username || "Utilisateur",
+    sender: author.name || author.full_name || author.username || fallbackSender,
     senderUsername: author.username || "",
     senderId,
     content: msg.content || "",
@@ -82,16 +82,22 @@ export function mapRawMessage(msg: any, currentUserId: string): Message {
   };
 }
 
-export function getDateSeparatorLabel(timestamp?: string | null): string {
-  if (!timestamp) return "Aujourd'hui";
+export function getDateSeparatorLabel(
+  timestamp?: string | null,
+  opts?: { today?: string; yesterday?: string; locale?: string }
+): string {
+  const todayLabel = opts?.today ?? "Aujourd'hui";
+  const yesterdayLabel = opts?.yesterday ?? "Hier";
+  const locale = opts?.locale ?? "fr-FR";
+  if (!timestamp) return todayLabel;
   const d = new Date(timestamp);
-  if (isNaN(d.getTime())) return "Aujourd'hui";
+  if (isNaN(d.getTime())) return todayLabel;
   const now = new Date();
-  if (d.toDateString() === now.toDateString()) return "Aujourd'hui";
+  if (d.toDateString() === now.toDateString()) return todayLabel;
   const yesterday = new Date(now);
   yesterday.setDate(now.getDate() - 1);
-  if (d.toDateString() === yesterday.toDateString()) return "Hier";
-  return d.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" });
+  if (d.toDateString() === yesterday.toDateString()) return yesterdayLabel;
+  return d.toLocaleDateString(locale, { weekday: "long", day: "numeric", month: "long" });
 }
 
 export interface CachedSphereChat {

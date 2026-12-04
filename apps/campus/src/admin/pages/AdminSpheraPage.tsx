@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Sparkle as Sparkles, Robot as Bot, Lightning as Zap, Warning as AlertTriangle, CheckCircle as CheckCircle2, CurrencyDollar as DollarSign, Stack as Layers, TrendDown as TrendingDown, Users, GraduationCap, Building, Clock, ArrowClockwise as RefreshCw, FileText, Question as HelpCircle, Brain as BrainCircuit, Cpu, ShieldCheck, ShieldWarning as ShieldAlert } from "@phosphor-icons/react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -34,7 +34,7 @@ export function AdminSpheraPage() {
   const [loading, setLoading] = useState(true);
   const { toast } = useToast();
 
-  const loadData = async () => {
+  const loadData = useCallback(async () => {
     setLoading(true);
     try {
       const stats = await getAdminSpheraStats();
@@ -48,11 +48,11 @@ export function AdminSpheraPage() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [toast]);
 
   useEffect(() => {
     void loadData();
-  }, []);
+  }, [loadData]);
 
   if (loading && !data) {
     return (

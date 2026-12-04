@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from "react";
+import { useCallback, useState, useEffect, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   searchUsers,
@@ -159,7 +159,7 @@ export function Connections() {
     } else {
       setLoading(false);
     }
-  }, [connectionsQuery.data, connectionsQuery.isLoading, currentUser, toast]);
+  }, [connectionsQuery.data, connectionsQuery.isLoading, currentUser, toast, t]);
 
   // Load suggestions
   useEffect(() => {
@@ -199,7 +199,7 @@ export function Connections() {
     return () => {
       isMounted = false;
     };
-  }, [currentUser, connections, suggestionsQuery.data]);
+  }, [currentUser, connections, suggestionsQuery.data, t]);
 
   const [searchQuery, setSearchQuery] = useState("");
   const [activeFilter, setActiveFilter] = useState<ConnectionFilter>("all");
@@ -207,14 +207,14 @@ export function Connections() {
 
   const normalizedQuery = searchQuery.trim().toLowerCase();
 
-  const matchesSearch = (entry: ConnectionUser) => {
+  const matchesSearch = useCallback((entry: ConnectionUser) => {
     if (!normalizedQuery) return true;
     return [entry.name, entry.username, entry.university, entry.faculty, entry.field]
       .filter(Boolean)
       .some((value) => String(value).toLowerCase().includes(normalizedQuery));
-  };
+  }, [normalizedQuery]);
 
-  const matchesFilter = (entry: ConnectionUser) => {
+  const matchesFilter = useCallback((entry: ConnectionUser) => {
     switch (activeFilter) {
       case "university":
         return Boolean(
@@ -235,16 +235,16 @@ export function Connections() {
       default:
         return true;
     }
-  };
+  }, [activeFilter, currentUser?.university, currentUser?.faculty]);
 
   const filteredConnections = useMemo(
     () => connections.filter((entry) => matchesSearch(entry) && matchesFilter(entry)),
-    [connections, normalizedQuery, activeFilter, currentUser]
+    [connections, matchesSearch, matchesFilter]
   );
 
   const filteredSuggestions = useMemo(
     () => suggestions.filter((entry) => matchesSearch(entry) && matchesFilter(entry)),
-    [suggestions, normalizedQuery, activeFilter, currentUser]
+    [suggestions, matchesSearch, matchesFilter]
   );
 
   const hasActiveFilters = normalizedQuery.length > 0 || activeFilter !== "all";

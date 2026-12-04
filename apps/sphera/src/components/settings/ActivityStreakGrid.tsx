@@ -2,6 +2,7 @@ import React, { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Flame, Trophy, Sparkle as Sparkles, BookOpen, Stack as Layers, Info } from "@phosphor-icons/react";
 import type { SpheraStatsData } from '../../services/spheraApi'
+import { buildActivityStreakGrid } from './activityStreakHelpers'
 
 interface ActivityStreakGridProps {
   stats: SpheraStatsData | null
@@ -30,46 +31,10 @@ export const ActivityStreakGrid: React.FC<ActivityStreakGridProps> = ({ stats, i
   }
 
   // Generate 14 weeks of days ending today
-  const { weeks, monthLabels } = useMemo(() => {
-    const totalDays = 14 * 7
-    const today = new Date()
-    today.setHours(0, 0, 0, 0)
-
-    const days: { dateStr: string; date: Date; count: number }[] = []
-
-    for (let i = totalDays - 1; i >= 0; i--) {
-      const d = new Date(today)
-      d.setDate(d.getDate() - i)
-      const yyyy = d.getFullYear()
-      const mm = String(d.getMonth() + 1).padStart(2, '0')
-      const dd = String(d.getDate()).padStart(2, '0')
-      const dateStr = `${yyyy}-${mm}-${dd}`
-      const count = stats?.activity_grid?.[dateStr] || 0
-      days.push({ dateStr, date: d, count })
-    }
-
-    // Split into weeks of 7 days
-    const weekChunks: { dateStr: string; date: Date; count: number }[][] = []
-    for (let i = 0; i < days.length; i += 7) {
-      weekChunks.push(days.slice(i, i + 7))
-    }
-
-    // Month labels for header
-    const months: { label: string; colIndex: number }[] = []
-    let lastMonth = -1
-    weekChunks.forEach((week, wIdx) => {
-      const firstDay = week[0]?.date
-      if (firstDay && firstDay.getMonth() !== lastMonth) {
-        lastMonth = firstDay.getMonth()
-        months.push({
-          label: firstDay.toLocaleDateString(localeCode, { month: 'short' }),
-          colIndex: wIdx,
-        })
-      }
-    })
-
-    return { weeks: weekChunks, monthLabels: months }
-  }, [stats, localeCode])
+  const { weeks, monthLabels } = useMemo(
+    () => buildActivityStreakGrid(stats?.activity_grid, localeCode),
+    [stats, localeCode],
+  )
 
   if (isLoading) {
     return (

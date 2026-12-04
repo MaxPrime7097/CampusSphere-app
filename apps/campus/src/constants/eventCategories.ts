@@ -88,5 +88,5 @@ export function getEventCategoryMeta(category: string | undefined | null) {
 export function getEventCategoryLabel(category: string | undefined | null): string {
   if (!category) return "Événement";
   const meta = getEventCategoryMeta(category);
-  return meta.shortLabel || meta.label || category;
+  return meta.shortLabel || category;
 }

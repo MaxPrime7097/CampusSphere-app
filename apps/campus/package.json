@@ -13,7 +13,7 @@
     "build:dev": "vite build --mode development",
     "map:stackframes": "node scripts/map-stackframes.mjs",
     "typecheck": "tsc --noEmit -p tsconfig.app.json",
-    "lint": "eslint .",
+    "lint": "eslint . --max-warnings 696",
     "preview": "vite preview",
     "test": "vitest run",
     "test:mobile-nav": "node scripts/mobile-navigation-check.mjs"

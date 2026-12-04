@@ -10,15 +10,17 @@ import { prisma } from "./prisma.js";
 import { notFound } from "./errors.js";
 
 export async function resolveSphereId(raw: unknown): Promise<number> {
-  if (typeof raw === "number" && Number.isInteger(raw) && raw > 0) {
-    return raw;
+  if (raw === null || raw === undefined) throw notFound("Sphere not found.");
+
+  const parsed = parseSlugId(raw, { context: "sphere" });
+  if (parsed && Number.isInteger(parsed) && parsed > 0) return parsed;
+
+  if (typeof raw === "number") {
+    throw notFound("Sphere not found.");
   }
 
-  const str = String(raw ?? "").trim();
-  if (!str) throw notFound("Sphere not found.");
-
-  const parsed = parseSlugId(str);
-  if (parsed && Number.isInteger(parsed) && parsed > 0) return parsed;
+  const str = String(raw).trim();
+  if (!str || /^\d+$/.test(str)) throw notFound("Sphere not found.");
 
   // Fallback: search sphere by name
   const cleaned = str.replace(/-/g, " ");

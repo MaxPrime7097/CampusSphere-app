@@ -1,4 +1,4 @@
-import { useEffect, useState, useMemo } from "react";
+import { useCallback, useEffect, useRef, useState, useMemo } from "react";
 import { Pulse as Activity, MagnifyingGlass as Search, Spinner as Loader2, ArrowClockwise as RefreshCw, User, Shield, FileText, Prohibit as Ban, CheckCircle as CheckCircle2, Trash as Trash2, Eye, Calendar } from "@phosphor-icons/react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -35,8 +35,10 @@ export function AdminLogsPage() {
   const [selectedLog, setSelectedLog] = useState<any | null>(null);
   const [isDetailOpen, setIsDetailOpen] = useState(false);
   const { toast } = useToast();
+  const searchRef = useRef(search);
+  searchRef.current = search;
 
-  const load = async (p = 1, s = search) => {
+  const load = useCallback(async (p = 1, s = searchRef.current) => {
     setLoading(true);
     try {
       const res = await getAdminLogs({ page: p, search: s });
@@ -47,11 +49,11 @@ export function AdminLogsPage() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [toast]);
 
   useEffect(() => {
     void load();
-  }, []);
+  }, [load]);
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();

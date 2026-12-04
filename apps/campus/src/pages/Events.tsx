@@ -47,7 +47,12 @@ export function Events() {
   }, [filters.search]);
 
   const queryFilters = useMemo<EventFilters>(
-    () => ({ ...filters, search: debouncedSearch }),
+    () => ({
+      category: filters.category,
+      mode: filters.mode,
+      timeframe: filters.timeframe,
+      search: debouncedSearch,
+    }),
     [filters.category, filters.mode, filters.timeframe, debouncedSearch],
   );
 

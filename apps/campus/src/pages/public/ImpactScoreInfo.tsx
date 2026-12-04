@@ -49,7 +49,7 @@ const SCORE_FAQ_KEYS = ["q1", "q2", "q3", "q4", "q5"] as const;
 export function ImpactScoreInfo(): JSX.Element {
   const navigate = useNavigate();
   const { isAuthenticated } = useAuth();
-  const { t, i18n } = useTranslation("public");
+  const { t } = useTranslation("public");
 
   const scoreFaqs = useMemo(
     () =>
@@ -58,7 +58,7 @@ export function ImpactScoreInfo(): JSX.Element {
         q: t(`impactScore.faq.items.${key}.q`),
         a: t(`impactScore.faq.items.${key}.a`),
       })),
-    [t, i18n.language]
+    [t]
   );
 
   const faqSchema = useMemo(

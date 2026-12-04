@@ -34,6 +34,22 @@ export default function QuizLiveHost() {
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const [isStopConfirmOpen, setIsStopConfirmOpen] = useState(false);
 
+  const {
+    participants,
+    setParticipants,
+    currentQuestion,
+    questionResults,
+    leaderboard,
+    status,
+    countdownActive,
+    reconnect,
+    startCountdown,
+    startQuiz,
+    stopQuiz,
+    nextQuestion,
+    joinRoom
+  } = useQuizSocket(session?.roomCode || null);
+
   useEffect(() => {
     const code = searchParams.get('code');
     const reset = searchParams.get('reset');
@@ -84,23 +100,7 @@ export default function QuizLiveHost() {
       
       prepareSession();
     }
-  }, [searchParams, setSearchParams, navigate, t]);
-
-  const {
-    participants,
-    setParticipants,
-    currentQuestion,
-    questionResults,
-    leaderboard,
-    status,
-    countdownActive,
-    reconnect,
-    startCountdown,
-    startQuiz,
-    stopQuiz,
-    nextQuestion,
-    joinRoom
-  } = useQuizSocket(session?.roomCode || null);
+  }, [searchParams, setSearchParams, navigate, t, setParticipants]);
 
   const prevParticipantsCount = React.useRef(0);
   const lastJoinedKeyRef = React.useRef<string | null>(null);

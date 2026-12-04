@@ -1,4 +1,4 @@
-import { useEffect, useState, useMemo } from "react";
+import { useCallback, useEffect, useState, useMemo } from "react";
 import { Envelope as Mail, Spinner as Loader2, ArrowClockwise as RefreshCw, Trash as Trash2, CheckCircle, MagnifyingGlass as Search, Eye, ArrowUUpLeft as Reply, Tray as Inbox, User, Calendar, Sparkle as Sparkles } from "@phosphor-icons/react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -25,7 +25,7 @@ export function AdminContactMessagesPage() {
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const { toast } = useToast();
 
-  const load = async () => {
+  const load = useCallback(async () => {
     setLoading(true);
     try {
       const res: any = await getContactMessages();
@@ -39,11 +39,11 @@ export function AdminContactMessagesPage() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [toast]);
 
   useEffect(() => {
     void load();
-  }, []);
+  }, [load]);
 
   const handleRead = async (id: number) => {
     try {

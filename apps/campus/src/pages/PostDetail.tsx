@@ -139,7 +139,7 @@ export function PostDetail() {
               <meta property="og:title" content={`Discussion sur CampusSphere - ${post.author?.name || "Étudiant"}`} />
               <meta property="og:description" content={post.content ? post.content.substring(0, 160) : "Rejoignez la discussion sur CampusSphere."} />
               <meta property="og:url" content={`https://campussphere.app${canonicalUrl}`} />
-              <meta property="og:image" content={post.images?.[0] || "https://campussphere-storage-bucket.s3.us-east-1.amazonaws.com/CampusSphere-banner.png"} />
+              <meta property="og:image" content={post.images?.[0] || "https://campussphere.app/landing/hero-campus.webp"} />
             </Helmet>
 
             <PostCard post={post} />

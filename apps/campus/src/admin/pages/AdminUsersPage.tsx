@@ -1,4 +1,4 @@
-import { useEffect, useState, useMemo } from "react";
+import { useCallback, useEffect, useRef, useState, useMemo } from "react";
 import { UsersThree as Users, MagnifyingGlass as Search, Prohibit as Ban, Spinner as Loader2, ArrowClockwise as RefreshCw, ShieldCheck, ShieldWarning as ShieldAlert, UserCheck, UserMinus as UserX, Envelope as Mail, Calendar, ArrowSquareOut as ExternalLink, Eye, CheckCircle as CheckCircle2, XCircle, Funnel as Filter } from "@phosphor-icons/react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -29,8 +29,10 @@ export function AdminUsersPage() {
   const [selectedUser, setSelectedUser] = useState<any | null>(null);
   const [isDetailOpen, setIsDetailOpen] = useState(false);
   const { toast } = useToast();
+  const searchRef = useRef(search);
+  searchRef.current = search;
 
-  const load = async (p = 1, s = search) => {
+  const load = useCallback(async (p = 1, s = searchRef.current) => {
     setLoading(true);
     try {
       const res = await getAdminUsers({ page: p, search: s });
@@ -41,11 +43,11 @@ export function AdminUsersPage() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [toast]);
 
   useEffect(() => {
     void load();
-  }, []);
+  }, [load]);
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();

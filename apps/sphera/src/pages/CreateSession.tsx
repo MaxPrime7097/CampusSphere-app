@@ -57,7 +57,8 @@ import {
 import { SubjectPickerPill } from '../components/planner/SubjectPickerPill'
 import { QuestionSuggestions } from '../components/app/QuestionSuggestions'
 import { normalizeAiResponse } from '../utils/normalizeAiResponse'
-import { CommandMenu, COMMANDS, type Command } from '../components/app/CommandMenu'
+import { CommandMenu } from '../components/app/CommandMenu'
+import { COMMANDS, type Command } from '../components/app/commandMenuData'
 import { isTextEnglish } from '../utils/detectLanguage'
 import { QuotaIndicator } from '../components/app/QuotaIndicator'
 import { CourseTextReader } from '../components/app/CourseTextReader'
@@ -676,6 +677,10 @@ export default function CreateSession() {
         return;
       }
     }
+    if (!activeSessionId) {
+      setIsChatting(false);
+      return;
+    }
 
     const controller = new AbortController();
     abortControllerRef.current = controller;
@@ -764,6 +769,10 @@ export default function CreateSession() {
         setIsChatting(false);
         return;
       }
+    }
+    if (!activeSessionId) {
+      setIsChatting(false);
+      return;
     }
 
     const controller = new AbortController();
@@ -902,6 +911,10 @@ export default function CreateSession() {
     } else {
       setChatHistory(prev => [...prev, { question: displayQuestion, answer: '...' }]);
     }
+    if (!activeSessionId) {
+      setIsChatting(false);
+      return;
+    }
 
     const controller = new AbortController();
     abortControllerRef.current = controller;
@@ -979,6 +992,9 @@ export default function CreateSession() {
           const payload = result?.data ?? result;
           activeSessionId = payload.id;
           setSessionId(payload.id);
+        }
+        if (!activeSessionId) {
+          throw new Error('Session introuvable');
         }
 
         const res = await createFromSelection(activeSessionId, action, selectedText);
@@ -1059,6 +1075,10 @@ export default function CreateSession() {
       }
     } else {
       setChatHistory(prev => [...prev, { question: display, answer: '...' }])
+    }
+    if (!activeSessionId) {
+      setIsChatting(false)
+      return
     }
 
     const controller = new AbortController()

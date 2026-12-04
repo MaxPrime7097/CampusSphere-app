@@ -31,8 +31,8 @@ import { resourceAccessibleForStudy } from "../../lib/visibility.js";
 
 export function idParam(req: Request, name = "id"): number {
   const raw = req.params[name];
-  const id = parseSlugId(raw) ?? Number(raw);
-  if (!Number.isInteger(id) || id < 1) throw notFound("Session introuvable.");
+  const id = parseSlugId(raw, { context: `sphera:${name}` });
+  if (!id || !Number.isInteger(id) || id < 1) throw notFound("Session introuvable.");
   return id;
 }
 

@@ -10,6 +10,7 @@
 import { Router } from "express";
 import { z } from "zod";
 import { prisma } from "../lib/prisma.js";
+import { clearAuthCookies, getRefreshTokenCookie, setAuthCookies } from "../lib/authCookies.js";
 import { issueTokenPair, verifyToken } from "../lib/jwt.js";
 import { ok } from "../lib/envelope.js";
 import { unauthenticated } from "../lib/errors.js";
@@ -29,13 +30,26 @@ export const authRouter: Router = Router();
 /** @status ACTIVE — web & waitlist */
 authRouter.get("/campus-status/", getCampusStatus);
 
-const refreshSchema = z.object({ refresh: z.string().min(1) });
+const refreshSchema = z.object({ refresh: z.string().min(1).optional() });
 
 authRouter.post("/refresh/", async (req, res) => {
-  const { refresh } = refreshSchema.parse(req.body);
-  const claims = verifyToken(refresh, "refresh");
+  const parsed = refreshSchema.parse(req.body ?? {});
+  const fromCookie = !parsed.refresh;
+  const refresh = parsed.refresh ?? getRefreshTokenCookie(req);
+  if (!refresh) {
+    throw unauthenticated("Refresh token is required.");
+  }
+
+  let claims: ReturnType<typeof verifyToken>;
+  try {
+    claims = verifyToken(refresh, "refresh");
+  } catch (err) {
+    if (fromCookie) clearAuthCookies(res);
+    throw err;
+  }
 
   if (await isTokenIssuedBeforeRevocation(claims.user_id, claims.iat)) {
+    if (fromCookie) clearAuthCookies(res);
     throw unauthenticated("Token has been revoked.");
   }
 
@@ -46,7 +60,11 @@ authRouter.post("/refresh/", async (req, res) => {
       where: { id: claims.user_id },
       select: { id: true, isActive: true },
     });
-    if (!activeUser || !activeUser.isActive) throw unauthenticated("Account is no longer active.");
+    if (!activeUser || !activeUser.isActive) {
+      if (fromCookie) clearAuthCookies(res);
+      throw unauthenticated("Account is no longer active.");
+    }
+    setAuthCookies(res, gracePair);
     res.status(200).json(gracePair);
     return;
   }
@@ -54,13 +72,19 @@ authRouter.post("/refresh/", async (req, res) => {
   // Django configured BLACKLIST_AFTER_ROTATION but never installed the
   // token_blacklist app, so revocation silently did nothing. Checked properly here.
   const revoked = await prisma.revokedToken.findUnique({ where: { jti: claims.jti } });
-  if (revoked) throw unauthenticated("Token has been revoked.");
+  if (revoked) {
+    if (fromCookie) clearAuthCookies(res);
+    throw unauthenticated("Token has been revoked.");
+  }
 
   const user = await prisma.user.findUnique({
     where: { id: claims.user_id },
     select: { id: true, isActive: true },
   });
-  if (!user || !user.isActive) throw unauthenticated("Account is no longer active.");
+  if (!user || !user.isActive) {
+    if (fromCookie) clearAuthCookies(res);
+    throw unauthenticated("Account is no longer active.");
+  }
 
   // Sliding 90-day rotating refresh pair; client stores both `access` and `refresh`.
   const { accessToken, refreshToken } = issueTokenPair(user.id);
@@ -73,6 +97,7 @@ authRouter.post("/refresh/", async (req, res) => {
 
   const rotatedPair = { access: accessToken, refresh: refreshToken };
   await cacheRotatedRefreshPair(claims.jti, rotatedPair);
+  setAuthCookies(res, rotatedPair);
 
   res.status(200).json(rotatedPair);
 });
@@ -136,6 +161,7 @@ authRouter.post("/sso/exchange/", ssoExchangeRateLimit, async (req, res) => {
   if (!user || !user.isActive) throw unauthenticated("Account is no longer active.");
 
   const { accessToken, refreshToken } = issueTokenPair(user.id);
+  setAuthCookies(res, { accessToken, refreshToken });
   ok(res, { access: accessToken, refresh: refreshToken });
 });
 

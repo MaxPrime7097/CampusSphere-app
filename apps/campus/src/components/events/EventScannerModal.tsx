@@ -205,7 +205,7 @@ export function EventScannerModal({
           stopCamera();
         });
     }
-  }, [cameraActive, scanFrame, stopCamera]);
+  }, [cameraActive, scanFrame, stopCamera, t]);
 
   useEffect(() => {
     if (!open) {

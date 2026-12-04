@@ -83,11 +83,10 @@ export function ResourceFeedCard({ resource }: ResourceFeedCardProps) {
   const { user } = useAuth();
   const downloadQueue = useDownloadQueue();
   const isDownloading = downloadQueue.isDownloadingResource(resource.id);
+  const serverImpactRating = resource.userImpactRating ?? (resource as any).user_impact_rating ?? null;
   const [isSaved, setIsSaved] = useState(Boolean(resource.isSaved));
   const [impactScore, setImpactScore] = useState(Math.max(0, Number(resource.impactScore || 0)));
-  const [userImpactRating, setUserImpactRating] = useState<number | null>(
-    resource.userImpactRating ?? (resource as any).user_impact_rating ?? null
-  );
+  const [userImpactRating, setUserImpactRating] = useState<number | null>(serverImpactRating);
   const [isRating, setIsRating] = useState(false);
   const isRatingRef = useRef(false);
   const [studyOpen, setStudyOpen] = useState(false);
@@ -108,8 +107,8 @@ export function ResourceFeedCard({ resource }: ResourceFeedCardProps) {
   // Sync impact score & user rating from server props and cross-component custom events
   useEffect(() => {
     setImpactScore(Math.max(0, Number(resource.impactScore || 0)));
-    setUserImpactRating(resource.userImpactRating ?? (resource as any).user_impact_rating ?? null);
-  }, [resource.id, resource.impactScore, resource.userImpactRating, (resource as any).user_impact_rating]);
+    setUserImpactRating(serverImpactRating);
+  }, [resource.id, resource.impactScore, serverImpactRating]);
 
   useEffect(() => {
     const handler = (e: any) => {

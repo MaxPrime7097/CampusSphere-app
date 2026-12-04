@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import {
   createWsTicket,
   deleteMessage,
@@ -33,6 +34,7 @@ export function MiniChat({
   onToggleExpanded,
   className = "",
 }: MiniChatProps) {
+  const { t } = useTranslation("messages");
   const { toast } = useToast();
   const { user: currentUser } = useAuth();
 
@@ -85,8 +87,8 @@ export function MiniChat({
       onSendAudio: (file, duration) => handleSend("", file, duration),
       onPermissionError: () =>
         toast({
-          title: "Microphone inaccessible",
-          description: "Veuillez autoriser l'accès au microphone pour enregistrer un message vocal.",
+          title: t("miniChat.micUnavailable"),
+          description: t("miniChat.micPermissionDesc"),
           variant: "destructive",
         }),
     });
@@ -118,11 +120,11 @@ export function MiniChat({
   }, [previewUrl]);
 
   // Fetch messages helper
-  const fetchMessages = async (convId: string, myId: string) => {
+  const fetchMessages = useCallback(async (convId: string, myId: string) => {
     try {
       const data = await getConversationMessages(convId);
       const list = Array.isArray(data) ? data : (data as any)?.results || [];
-      const mapped = list.map((m: any) => mapRawMessage(m, myId));
+      const mapped = list.map((m: any) => mapRawMessage(m, myId, t("miniChat.fallbackUser")));
       setMessages((prev) => {
         const messageMap = new Map<string, Message>();
         for (const m of mapped) {
@@ -169,9 +171,9 @@ export function MiniChat({
     } catch {
       /* ignore */
     }
-  };
+  }, [sphereId, t]);
 
-  const stopRealtime = () => {
+  const stopRealtime = useCallback(() => {
     if (socketRef.current) {
       socketRef.current.onopen = null;
       socketRef.current.onclose = null;
@@ -185,17 +187,17 @@ export function MiniChat({
       pollingRef.current = null;
     }
     setTransportMode("idle");
-  };
+  }, []);
 
-  const startPolling = (convId: string, myId: string) => {
+  const startPolling = useCallback((convId: string, myId: string) => {
     if (pollingRef.current) return;
     pollingRef.current = window.setInterval(() => {
       void fetchMessages(convId, myId).catch((): void => {});
     }, 5000);
     setTransportMode("polling");
-  };
+  }, [fetchMessages]);
 
-  const connectWS = async (convId: string, myId: string, isMounted: () => boolean) => {
+  const connectWS = useCallback(async (convId: string, myId: string, isMounted: () => boolean) => {
     stopRealtime();
     const proto = window.location.protocol === "https:" ? "wss" : "ws";
     const apiUrl = (import.meta.env.VITE_API_URL as string | undefined) || "";
@@ -233,7 +235,7 @@ export function MiniChat({
 
         if (eventType === "message_created") {
           const rawMsg = data.message;
-          const next = mapRawMessage(rawMsg, myId);
+          const next = mapRawMessage(rawMsg, myId, t("miniChat.fallbackUser"));
           setMessages((prev) => {
             if (prev.some((x) => x.id === next.id)) return prev;
             let updatedList: Message[];
@@ -263,7 +265,7 @@ export function MiniChat({
             return updatedList;
           });
         } else if (eventType === "message_updated") {
-          const next = mapRawMessage(data.message, myId);
+          const next = mapRawMessage(data.message, myId, t("miniChat.fallbackUser"));
           setMessages((prev) => {
             const updated = prev.map((item) => (item.id === next.id ? { ...item, ...next } : item));
             sphereChatCache.set(sphereId, {
@@ -278,7 +280,7 @@ export function MiniChat({
           setMessages((prev) => {
             let updated: Message[];
             if (data?.message) {
-              const next = mapRawMessage(data.message, myId);
+              const next = mapRawMessage(data.message, myId, t("miniChat.fallbackUser"));
               updated = prev.map((item) => (item.id === deletedId ? { ...item, ...next } : item));
             } else {
               updated = prev.filter((item) => item.id !== deletedId);
@@ -314,7 +316,7 @@ export function MiniChat({
 
     ws.onerror = () => startPolling(convId, myId);
     ws.onclose = () => startPolling(convId, myId);
-  };
+  }, [sphereId, startPolling, stopRealtime, t]);
 
   // Bootstrap conversation from dedicated endpoint
   useEffect(() => {
@@ -336,11 +338,11 @@ export function MiniChat({
           if (!mounted) return;
           void connectWS(convId, myId, () => mounted);
         } else {
-          throw new Error("Impossible d'obtenir la conversation de cette sphère.");
+          throw new Error(t("miniChat.conversationUnavailable"));
         }
       } catch (err: any) {
         if (mounted && !sphereChatCache.has(sphereId)) {
-          setLoadError(err?.message || "Impossible de charger le salon de discussion.");
+          setLoadError(err?.message || t("miniChat.loadRoomError"));
         }
       } finally {
         if (mounted) setIsBootstrapping(false);
@@ -352,7 +354,7 @@ export function MiniChat({
       mounted = false;
       stopRealtime();
     };
-  }, [sphereId, currentUser?.id, retryNonce]);
+  }, [sphereId, currentUser?.id, retryNonce, fetchMessages, connectWS, stopRealtime, t]);
 
   // Scroll detection & Smooth scroll
   const handleScroll = () => {
@@ -423,8 +425,8 @@ export function MiniChat({
 
     if (file.size > 50 * 1024 * 1024) {
       toast({
-        title: "Fichier trop volumineux",
-        description: "La taille maximale autorisée est de 50 Mo.",
+        title: t("miniChat.fileTooLarge"),
+        description: t("miniChat.fileTooLargeDesc"),
         variant: "destructive",
       });
       return;
@@ -456,15 +458,15 @@ export function MiniChat({
     try {
       await uploadSphereFile(sphereId, file, file.name);
       toast({
-        title: "Ressource ajoutée !",
-        description: `"${file.name}" a été partagé dans les ressources de la sphère.`,
+        title: t("miniChat.resourceAdded"),
+        description: t("miniChat.resourceAddedDesc", { name: file.name }),
       });
-      const announcement = `📎 J'ai partagé un nouveau fichier : **${file.name}**`;
+      const announcement = t("miniChat.resourceAnnouncement", { name: file.name });
       await handleSend(announcement, file);
     } catch (err: any) {
       toast({
-        title: "Erreur de téléversement",
-        description: err?.message || "Impossible de partager le fichier.",
+        title: t("miniChat.uploadError"),
+        description: err?.message || t("miniChat.uploadErrorDesc"),
         variant: "destructive",
       });
     } finally {
@@ -500,7 +502,7 @@ export function MiniChat({
       id: tempId,
       type: isImg ? "image" : isAud ? "audio" : isVid ? "video" : file ? "file" : "text",
       status: "sending",
-      sender: currentUser?.name || currentUser?.username || "Moi",
+      sender: currentUser?.name || currentUser?.username || t("miniChat.me"),
       senderUsername: currentUser?.username || "",
       senderId: String(currentUser?.id || ""),
       content,
@@ -549,7 +551,7 @@ export function MiniChat({
         duration,
       });
 
-      const serverMsg = mapRawMessage(res, String(currentUser?.id || ""));
+      const serverMsg = mapRawMessage(res, String(currentUser?.id || ""), t("miniChat.fallbackUser"));
 
       if (file && serverMsg.mediaUrl) {
         void storeMediaInCache(serverMsg.mediaUrl, file, localMediaUrl || undefined);
@@ -571,8 +573,8 @@ export function MiniChat({
       setMessages((prev) => prev.filter((m) => m.id !== tempId));
       setInputContent(content);
       toast({
-        title: "Erreur d'envoi",
-        description: err?.message || "Impossible d'envoyer le message.",
+        title: t("miniChat.sendError"),
+        description: err?.message || t("miniChat.sendErrorDesc"),
         variant: "destructive",
       });
     } finally {
@@ -601,8 +603,8 @@ export function MiniChat({
       await updateMessage(conversationId, targetId, nextContent);
     } catch (err: any) {
       toast({
-        title: "Erreur de modification",
-        description: err?.message || "Impossible de modifier le message.",
+        title: t("miniChat.editError"),
+        description: err?.message || t("miniChat.editErrorDesc"),
         variant: "destructive",
       });
       void fetchMessages(conversationId, String(currentUser?.id || ""));
@@ -615,17 +617,17 @@ export function MiniChat({
 
     setMessages((prev) =>
       prev.map((m) =>
-        m.id === msgId ? { ...m, isDeleted: true, content: "Ce message a été supprimé" } : m
+        m.id === msgId ? { ...m, isDeleted: true, content: t("miniChat.deletedPlaceholder") } : m
       )
     );
 
     try {
       await deleteMessage(conversationId, msgId);
-      toast({ title: "Message supprimé" });
+      toast({ title: t("miniChat.messageDeleted") });
     } catch (err: any) {
       toast({
-        title: "Erreur",
-        description: err?.message || "Impossible de supprimer le message.",
+        title: t("miniChat.error"),
+        description: err?.message || t("miniChat.deleteErrorDesc"),
         variant: "destructive",
       });
       void fetchMessages(conversationId, String(currentUser?.id || ""));
@@ -733,9 +735,9 @@ export function MiniChat({
           <div className="h-16 w-16 rounded-full bg-primary/10 flex items-center justify-center text-primary mb-3 animate-bounce">
             <UploadSimple className="h-8 w-8" />
           </div>
-          <p className="text-base font-bold text-foreground">Déposez votre fichier ici</p>
+          <p className="text-base font-bold text-foreground">{t("miniChat.dropFileTitle")}</p>
           <p className="text-xs text-muted-foreground mt-1 text-center max-w-xs">
-            Il sera prêt à être envoyé dans le salon de la sphère
+            {t("miniChat.dropFileDesc")}
           </p>
         </div>
       )}
@@ -744,7 +746,7 @@ export function MiniChat({
       {isUploadingFile && (
         <div className="px-4 py-2 bg-primary/10 border-b border-primary/20 flex items-center justify-center gap-2 text-xs text-primary font-medium flex-shrink-0 animate-pulse">
           <Loader2 className="h-4 w-4 animate-spin shrink-0" />
-          <span>Partage de la ressource dans la sphère...</span>
+          <span>{t("miniChat.sharingResource")}</span>
         </div>
       )}
 
@@ -787,7 +789,7 @@ export function MiniChat({
         onOpenLightbox={setLightboxMedia}
         onCopyText={(content) => {
           void navigator.clipboard.writeText(content);
-          toast({ title: "Copié dans le presse-papier" });
+          toast({ title: t("miniChat.copiedToClipboard") });
         }}
       />
 

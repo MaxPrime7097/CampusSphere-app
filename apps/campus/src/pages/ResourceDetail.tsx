@@ -274,10 +274,13 @@ export function ResourceDetail() {
     return () => {
       isMounted = false;
     };
-  }, [id, resourceQuery.data, resourceQuery.error, toast]);
+  }, [id, resourceQuery.data, resourceQuery.error, toast, t]);
+
+  const hasResource = Boolean(resource);
+  const resourceFileUrl = resource?.fileUrl;
 
   useEffect(() => {
-    if (!id || !resource) return;
+    if (!id || !hasResource) return;
 
     if (!isPreviewable) {
       setPreviewSrc(null);
@@ -290,8 +293,8 @@ export function ResourceDetail() {
     setIsPreviewLoading(true);
     setPreviewError(null);
 
-    if (resource.fileUrl) {
-      setPreviewSrc(resource.fileUrl);
+    if (resourceFileUrl) {
+      setPreviewSrc(resourceFileUrl);
       setIsPreviewLoading(false);
       return;
     }
@@ -316,7 +319,7 @@ export function ResourceDetail() {
     return () => {
       isMounted = false;
     };
-  }, [id, resource?.fileUrl, isPreviewable]);
+  }, [id, hasResource, resourceFileUrl, isPreviewable]);
 
   const requireAuth = (action: () => void) => {
     if (isAuthenticated) {

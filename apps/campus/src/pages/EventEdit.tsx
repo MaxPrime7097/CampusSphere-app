@@ -262,7 +262,7 @@ export function EventEdit() {
                   }`}
                 >
                   <span className="text-xs font-bold text-foreground block">
-                    {t(`categories.${cat.value}Short`, { defaultValue: cat.shortLabel || cat.label })}
+                    {t(`categories.${cat.value}Short`, { defaultValue: cat.shortLabel })}
                   </span>
                 </button>
               );

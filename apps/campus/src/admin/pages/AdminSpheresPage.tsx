@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Sphere, MagnifyingGlass as Search, Spinner as Loader2, ArrowClockwise as RefreshCw, ArrowSquareOut as ExternalLink, UsersThree as Users, Calendar, Eye, Sparkle as Sparkles } from "@phosphor-icons/react";
 import { Link } from "react-router-dom";
 import { getSphereUrl } from "@/lib/utils";
@@ -16,8 +16,10 @@ export function AdminSpheresPage() {
   const [page, setPage] = useState(1);
   const [meta, setMeta] = useState<any>(null);
   const { toast } = useToast();
+  const searchRef = useRef(search);
+  searchRef.current = search;
 
-  const load = async (p = 1, s = search) => {
+  const load = useCallback(async (p = 1, s = searchRef.current) => {
     setLoading(true);
     try {
       const res = await getAdminSpheres({ page: p, search: s });
@@ -28,11 +30,11 @@ export function AdminSpheresPage() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [toast]);
 
   useEffect(() => {
     void load();
-  }, []);
+  }, [load]);
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();

@@ -25,4 +25,11 @@ export default tseslint.config(
       "no-empty": ["error", { "allowEmptyCatch": true }],
     },
   },
+  // shadcn/ui primitives co-export CVA variants/hooks and React Context modules co-export consumer hooks.
+  {
+    files: ["src/components/ui/**/*.{ts,tsx}", "src/contexts/**/*Context.tsx"],
+    rules: {
+      "react-refresh/only-export-components": "off",
+    },
+  },
 );

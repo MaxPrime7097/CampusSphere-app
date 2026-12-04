@@ -273,7 +273,11 @@ export interface AdminAiUsageSummary {
 
 export async function getAdminAiUsageSummary(token?: string): Promise<AdminAiUsageSummary> {
   const response = await apiFetch<any>('api/admin/ai-usage-summary/', { token: token || getAccessToken() });
-  return unwrapItem<AdminAiUsageSummary>(response);
+  const item = unwrapItem<AdminAiUsageSummary>(response);
+  if (!item) {
+    throw new Error("Empty admin AI usage summary payload");
+  }
+  return item;
 }
 
 export interface AdminSpheraStats {
@@ -336,7 +340,11 @@ export interface AdminSpheraStats {
 
 export async function getAdminSpheraStats(token?: string): Promise<AdminSpheraStats> {
   const response = await apiFetch<any>('api/admin/sphera-stats/', { token: token || getAccessToken() });
-  return unwrapItem<AdminSpheraStats>(response);
+  const item = unwrapItem<AdminSpheraStats>(response);
+  if (!item) {
+    throw new Error("Empty admin Sphera stats payload");
+  }
+  return item;
 }
 
 export async function getAdminPermissions(token?: string): Promise<AdminPermissionsPayload> {

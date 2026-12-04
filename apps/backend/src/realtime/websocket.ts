@@ -89,7 +89,7 @@ async function authorise(request: IncomingMessage): Promise<Authorised | null> {
   }
 
   const rawConvId = chatMatch![1];
-  const conversationId = parseSlugId(rawConvId);
+  const conversationId = parseSlugId(rawConvId, { context: "ws:conversation" });
   if (!conversationId) return null;
 
   const membership = await prisma.conversationMember.findUnique({

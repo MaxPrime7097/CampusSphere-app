@@ -3,7 +3,7 @@ import { Trans, useTranslation } from "react-i18next";
 import { PolicyLayout } from "@/components/layout/PolicyLayout";
 
 export function DataDeletion(): JSX.Element {
-  const { t, i18n } = useTranslation("policies");
+  const { t } = useTranslation("policies");
 
   const sections = useMemo(
     () => [
@@ -13,7 +13,7 @@ export function DataDeletion(): JSX.Element {
       { id: "sauvegardes", title: t("dataDeletion.toc.s4") },
       { id: "contact", title: t("dataDeletion.toc.s5") },
     ],
-    [t, i18n.language]
+    [t]
   );
 
   return (

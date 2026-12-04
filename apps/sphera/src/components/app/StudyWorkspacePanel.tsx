@@ -1,10 +1,11 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react'
+import { useTranslation } from 'react-i18next'
 import { ArrowDown, ChatCircle } from '@phosphor-icons/react'
 import { SpheraSettingsModal } from '../settings/SpheraSettingsModal'
 import { ChapterFicheView } from './ChapterFicheView'
 import { FicheView, QuizView, FlashcardsView, MindmapView, AudioSummaryView, AnnaleView } from './ResultViews'
 import { AiMessageItem } from './AiMessageItem'
-import { COMMANDS, type Command } from './CommandMenu'
+import { COMMANDS, type Command } from './commandMenuData'
 import { isTextEnglish } from '../../utils/detectLanguage'
 import {
   createArtefact,
@@ -114,6 +115,7 @@ export function StudyWorkspacePanel({
   initialTool = null,
   subjectId = null,
 }: StudyWorkspacePanelProps) {
+  const { t } = useTranslation('study')
   // Scope modal state for Quiz and Flashcards
   const [scopeModal, setScopeModal] = useState<{ isOpen: boolean; toolType: 'quiz' | 'flashcards' }>({
     isOpen: false,
@@ -163,7 +165,7 @@ export function StudyWorkspacePanel({
 
   // Active view: default to AnnaleView ONLY if there is already a direct correction, otherwise null (dashboard)
   const [activeView, setActiveView] = useState<ActiveWorkspaceView | null>(() =>
-    isAnnale && hasDirectAnnaleCorrection ? { type: 'annale', title: "Corrigé de l'annale" } : null
+    isAnnale && hasDirectAnnaleCorrection ? { type: 'annale', title: t('workspace.views.annaleDefault') } : null
   )
 
   // Auto-open requested tool when arriving from Planner (?tool=fiche|flashcards|quiz|mindmap|audio)
@@ -181,11 +183,11 @@ export function StudyWorkspacePanel({
     const matchingArtefact = artefacts.find((a) => a.type === initialTool)
 
     const titles: Record<ToolType, string> = {
-      fiche: 'Fiche de cours',
-      quiz: "Quiz d'entraînement",
-      flashcards: 'Cartes mémoire',
-      mindmap: 'Schéma du cours',
-      audio: 'Cours en audio',
+      fiche: t('workspace.toolTitles.fiche'),
+      quiz: t('workspace.toolTitles.quiz'),
+      flashcards: t('workspace.toolTitles.flashcards'),
+      mindmap: t('workspace.toolTitles.mindmap'),
+      audio: t('workspace.toolTitles.audio'),
     }
 
     if (hasToolContent) {
@@ -202,7 +204,7 @@ export function StudyWorkspacePanel({
       handledInitialToolRef.current = key
       setScopeModal({ isOpen: true, toolType: initialTool })
     }
-  }, [initialTool, sessionId, sessionContent, artefacts])
+  }, [initialTool, sessionId, sessionContent, artefacts, t])
 
   const [generatingAnnaleMode, setGeneratingAnnaleMode] = useState<'rapide' | 'complete' | null>(null)
   const [panelFeedback, setPanelFeedback] = useState<{
@@ -250,10 +252,12 @@ export function StudyWorkspacePanel({
             }
             setActiveView({
               type: 'annale',
-              title: mode === 'rapide' ? 'Correction Rapide' : 'Correction Complète',
+              title: mode === 'rapide' ? t('workspace.views.annaleRapideTitle') : t('workspace.views.annaleCompleteTitle'),
             })
             showPanelFeedback(
-              mode === 'rapide' ? '⚡ Correction Rapide disponible !' : '📘 Correction Complète disponible !',
+              mode === 'rapide'
+                ? t('workspace.feedback.annaleRapideAvailable')
+                : t('workspace.feedback.annaleCompleteAvailable'),
               'success'
             )
             return
@@ -265,8 +269,8 @@ export function StudyWorkspacePanel({
 
       const res = await createArtefact(sessionId, {
         type: artType,
-        title: mode === 'rapide' ? 'Correction Rapide' : 'Correction Complète',
-        subtitle: mode === 'rapide' ? 'Points clés & barème indicatif' : 'Résolution détaillée pas à pas',
+        title: mode === 'rapide' ? t('workspace.views.annaleRapideTitle') : t('workspace.views.annaleCompleteTitle'),
+        subtitle: mode === 'rapide' ? t('workspace.views.annaleRapideSubtitle') : t('workspace.views.annaleCompleteSubtitle'),
       })
       if (res?.data) {
         setJustCreatedArtefact(res.data)
@@ -279,21 +283,24 @@ export function StudyWorkspacePanel({
           artefactId: res.data.id,
         })
         showPanelFeedback(
-          mode === 'rapide' ? '⚡ Correction Rapide disponible !' : '📘 Correction Complète disponible !',
+          mode === 'rapide'
+            ? t('workspace.feedback.annaleRapideAvailable')
+            : t('workspace.feedback.annaleCompleteAvailable'),
           'success'
         )
       }
     } catch (err: any) {
       console.error("Erreur lors de la génération de l'annale:", err)
-      showPanelFeedback('Erreur lors de la génération du corrigé.', 'error')
+      showPanelFeedback(t('workspace.feedback.annaleError'), 'error')
     } finally {
       setGeneratingAnnaleMode(null)
     }
   }
 
   const handleCreateNoteFromAi = async (question: string, answer: string) => {
-    const cleanTitle = `Note : ${question.length > 35 ? question.slice(0, 35) + '…' : question}`
-    const noteBody = `## Question\n${question}\n\n## Réponse de Sphera\n${answer}`
+    const snippet = question.length > 35 ? question.slice(0, 35) + '…' : question
+    const cleanTitle = t('workspace.noteFromAi.titlePrefix', { title: snippet })
+    const noteBody = t('workspace.noteFromAi.body', { question, answer })
 
     if (onCreateNoteWithContent) {
       await onCreateNoteWithContent(cleanTitle, noteBody)
@@ -305,7 +312,7 @@ export function StudyWorkspacePanel({
       const res = await createArtefact(sessionId, {
         type: 'note',
         title: cleanTitle,
-        subtitle: 'Créée depuis le Q&A',
+        subtitle: t('workspace.noteFromAi.subtitle'),
         content: { text: noteBody },
       })
       if (res?.data && onArtefactCreated) {
@@ -343,9 +350,9 @@ export function StudyWorkspacePanel({
     setNoteViewMode('edit')
     setActiveView({
       type: 'note',
-      title: 'Nouvelle note',
+      title: t('workspace.views.newNote'),
     })
-    showPanelFeedback('Nouvelle note prête pour rédaction', 'success')
+    showPanelFeedback(t('workspace.feedback.newNoteReady'), 'success')
     try {
       const created = await (onNewNote() as any)
       if (created?.id) {
@@ -354,7 +361,7 @@ export function StudyWorkspacePanel({
           prev?.type === 'note' && !prev.artefactId
             ? {
                 ...prev,
-                title: created.title || 'Nouvelle note',
+                title: created.title || t('workspace.views.newNote'),
                 artefactId: created.id,
               }
             : prev
@@ -371,12 +378,16 @@ export function StudyWorkspacePanel({
     const start = textarea.selectionStart
     const end = textarea.selectionEnd
     const selected = noteText.substring(start, end)
-    const replacement = `${before}${selected || 'texte'}${after}`
+    const fallbackText = t('workspace.noteFromAi.defaultSelectedText')
+    const replacement = `${before}${selected || fallbackText}${after}`
     const updated = noteText.substring(0, start) + replacement + noteText.substring(end)
     setNoteText(updated)
     setTimeout(() => {
       textarea.focus()
-      textarea.setSelectionRange(start + before.length, start + before.length + (selected ? selected.length : 5))
+      textarea.setSelectionRange(
+        start + before.length,
+        start + before.length + (selected ? selected.length : fallbackText.length)
+      )
     }, 0)
   }
 
@@ -386,7 +397,7 @@ export function StudyWorkspacePanel({
     try {
       await onSaveNote(activeView.artefactId, noteText)
       setSaveSuccessLocal(true)
-      showPanelFeedback('Note enregistrée avec succès !', 'success')
+      showPanelFeedback(t('workspace.feedback.noteSaved'), 'success')
       setTimeout(() => setSaveSuccessLocal(false), 2000)
     } finally {
       setIsSavingNoteLocal(false)
@@ -451,11 +462,11 @@ export function StudyWorkspacePanel({
     const hasContent = sessionContent && sessionContent[tool]
     if (hasContent) {
       const titles: Record<ToolType, string> = {
-        fiche: 'Fiche de cours',
-        quiz: "Quiz d'entraînement",
-        flashcards: 'Cartes mémoire',
-        mindmap: 'Schéma du cours',
-        audio: 'Cours en audio',
+        fiche: t('workspace.toolTitles.fiche'),
+        quiz: t('workspace.toolTitles.quiz'),
+        flashcards: t('workspace.toolTitles.flashcards'),
+        mindmap: t('workspace.toolTitles.mindmap'),
+        audio: t('workspace.toolTitles.audio'),
       }
       setActiveView({ type: tool, title: titles[tool] || tool })
     } else {
@@ -496,7 +507,7 @@ export function StudyWorkspacePanel({
     onSendMessage(trimmed)
     setChatMessage('')
     setShowCommandMenu(false)
-    setActiveView({ type: 'chat', title: 'Q&A' })
+    setActiveView({ type: 'chat', title: t('workspace.views.qaShort') })
     setTimeout(() => scrollToBottom('smooth'), 100)
   }
 
@@ -625,10 +636,10 @@ export function StudyWorkspacePanel({
       await togglePlannerTask(pendingTodayTask.id, true)
       setMilestoneTaskId(null)
       invalidateSpheraPlanner()
-      showPanelFeedback('Séance du jour validée dans Mon Plan !', 'success', 3200)
+      showPanelFeedback(t('workspace.feedback.plannerValidated'), 'success', 3200)
     } catch (err) {
       console.error('[StudyWorkspacePanel] Failed to complete planner task:', err)
-      showPanelFeedback("Impossible de valider la séance pour l'instant.", 'error')
+      showPanelFeedback(t('workspace.feedback.plannerError'), 'error')
     } finally {
       setCompletingTaskId(null)
     }
@@ -657,10 +668,11 @@ export function StudyWorkspacePanel({
     if (activeView && (activeView.type === 'quiz' || activeView.type === 'flashcards')) {
       const prog = readToolProgress(activeView.type, activeView.artefactId)
       if (prog) {
+        const totalPart = prog.total ? `/${prog.total}` : ''
         const label =
           activeView.type === 'quiz'
-            ? `Progression sauvegardée (Q${prog.current + 1}${prog.total ? `/${prog.total}` : ''})`
-            : `Progression sauvegardée (Carte ${prog.current + 1}${prog.total ? `/${prog.total}` : ''})`
+            ? t('workspace.feedback.quizProgressSaved', { current: prog.current + 1, totalPart })
+            : t('workspace.feedback.flashcardsProgressSaved', { current: prog.current + 1, totalPart })
         showPanelFeedback(label, 'info', 2400)
       }
     }
@@ -670,7 +682,7 @@ export function StudyWorkspacePanel({
   const handleSaveInlineNote = async (title: string, text: string) => {
     if (onCreateNoteWithContent) {
       await onCreateNoteWithContent(title, text)
-      showPanelFeedback('Explication enregistrée en note !', 'success')
+      showPanelFeedback(t('workspace.feedback.inlineNoteSaved'), 'success')
       return
     }
     if (!sessionId) return
@@ -678,16 +690,16 @@ export function StudyWorkspacePanel({
       const res = await createArtefact(sessionId, {
         type: 'note',
         title,
-        subtitle: 'Explication Sphera',
+        subtitle: t('workspace.noteFromAi.inlineSubtitle'),
         content: { text },
       })
       if (res?.data && onArtefactCreated) {
         onArtefactCreated(res.data)
       }
-      showPanelFeedback('Explication enregistrée en note !', 'success')
+      showPanelFeedback(t('workspace.feedback.inlineNoteSaved'), 'success')
     } catch (err: any) {
       console.error('Erreur création note inline:', err)
-      showPanelFeedback("Impossible d'enregistrer la note.", 'error')
+      showPanelFeedback(t('workspace.feedback.inlineNoteError'), 'error')
     }
   }
 
@@ -701,7 +713,7 @@ export function StudyWorkspacePanel({
         sessionId={sessionId}
         subjectId={subjectId}
         chatHistoryLength={chatHistory.length}
-        onOpenChat={() => setActiveView({ type: 'chat', title: 'Discussion Q&A' })}
+        onOpenChat={() => setActiveView({ type: 'chat', title: t('workspace.views.qaTitle') })}
         onOpenShare={onOpenShare}
         onOpenDelete={onOpenDelete}
         onReturnToDashboard={handleReturnToDashboard}
@@ -821,7 +833,7 @@ export function StudyWorkspacePanel({
                 workspaceSlots={workspaceSlots}
                 onAskQuestion={(prompt) => {
                   onSendMessage(prompt)
-                  setActiveView({ type: 'chat', title: 'Discussion Q&A' })
+                  setActiveView({ type: 'chat', title: t('workspace.views.qaTitle') })
                 }}
               />
             )}
@@ -838,7 +850,7 @@ export function StudyWorkspacePanel({
                 workspaceSlots={workspaceSlots}
                 onAskQuestion={(prompt) => {
                   onSendMessage(prompt)
-                  setActiveView({ type: 'chat', title: 'Discussion Q&A' })
+                  setActiveView({ type: 'chat', title: t('workspace.views.qaTitle') })
                 }}
               />
             )}
@@ -851,7 +863,10 @@ export function StudyWorkspacePanel({
                 artefactId={activeView.artefactId}
                 onGenerateBranchQuiz={(branchTitle, branchSummary) => {
                   onGenerateChapterQuiz(branchTitle, branchSummary)
-                  showPanelFeedback(`Génération du quiz « ${branchTitle} » lancée !`, 'info')
+                  showPanelFeedback(
+                    t('workspace.feedback.branchQuizStarted', { branch: branchTitle }),
+                    'info'
+                  )
                 }}
                 onSaveNote={handleSaveInlineNote}
                 workspaceSlots={workspaceSlots}
@@ -887,7 +902,7 @@ export function StudyWorkspacePanel({
                   onSaveNote={handleSaveInlineNote}
                   workspaceSlots={workspaceSlots}
                   onAskQuestion={(prompt) => {
-                    setActiveView({ type: 'chat', title: 'Discussion Q&A' })
+                    setActiveView({ type: 'chat', title: t('workspace.views.qaTitle') })
                     onSendMessage(prompt)
                   }}
                 />
@@ -898,9 +913,9 @@ export function StudyWorkspacePanel({
                 {chatHistory.length === 0 ? (
                   <div className="text-center p-12 bg-sphera-surface-2 rounded-2xl border border-sphera-border">
                     <ChatCircle className="w-10 h-10 text-sphera-text-muted mx-auto mb-4 opacity-50" />
-                    <p className="text-white font-medium mb-1">Posez vos questions</p>
+                    <p className="text-white font-medium mb-1">{t('workspace.chat.emptyTitle')}</p>
                     <p className="text-sm text-sphera-text-muted">
-                      L'assistant IA répondra en se basant sur votre document
+                      {t('workspace.chat.emptyDesc')}
                     </p>
                   </div>
                 ) : (
@@ -928,10 +943,10 @@ export function StudyWorkspacePanel({
                       type="button"
                       onClick={() => scrollToBottom('smooth')}
                       className="pointer-events-auto flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-sphera-surface-2/95 border border-sphera-border text-white text-xs font-medium shadow-2xl hover:border-sphera-green/50 hover:bg-sphera-surface backdrop-blur-md animate-in fade-in slide-in-from-bottom-2 transition-all cursor-pointer"
-                      title="Revenir aux derniers messages"
+                      title={t('workspace.chat.scrollBottomTooltip')}
                     >
                       <ArrowDown className="w-3.5 h-3.5 text-sphera-green" />
-                      <span>Derniers messages</span>
+                      <span>{t('workspace.chat.latestMessages')}</span>
                     </button>
                   </div>
                 )}
@@ -1003,8 +1018,8 @@ export function StudyWorkspacePanel({
           onGenerateTool(scopeModal.toolType)
           showPanelFeedback(
             scopeModal.toolType === 'quiz'
-              ? 'Génération du Quiz complet lancée !'
-              : 'Génération des Cartes mémoire complètes lancée !',
+              ? t('workspace.feedback.fullQuizStarted')
+              : t('workspace.feedback.fullFlashcardsStarted'),
             'info'
           )
         }}

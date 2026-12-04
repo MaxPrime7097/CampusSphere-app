@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import {
   Hash,
@@ -31,6 +32,7 @@ export function MiniChatHeader({
   onSearchQueryChange,
   onToggleExpanded,
 }: MiniChatHeaderProps) {
+  const { t } = useTranslation("messages");
   return (
     <>
       {/* Slack Header */}
@@ -58,18 +60,18 @@ export function MiniChatHeader({
                 />
                 <span className="text-[11px]">
                   {transportMode === "ws"
-                    ? "En direct"
+                    ? t("miniChat.statusLive")
                     : transportMode === "polling"
-                    ? "Synchro"
-                    : "Hors ligne"}
+                    ? t("miniChat.statusSync")
+                    : t("miniChat.statusOffline")}
                 </span>
               </span>
               <span>•</span>
               <span className="truncate flex items-center gap-1 text-[11px]">
                 <Users className="h-3 w-3" />
                 {memberCount > 0
-                  ? `${memberCount} membre${memberCount > 1 ? "s" : ""}`
-                  : "Sanctuaire privé"}
+                  ? t("miniChat.memberCount", { count: memberCount })
+                  : t("miniChat.privateSanctuary")}
               </span>
             </div>
           </div>
@@ -82,7 +84,7 @@ export function MiniChatHeader({
             size="icon"
             onClick={onToggleSearchBar}
             className={`h-8 w-8 rounded-lg ${showSearchBar ? "bg-muted text-foreground" : "text-muted-foreground"}`}
-            title="Rechercher dans le salon"
+            title={t("miniChat.searchInRoom")}
           >
             <MagnifyingGlass className="h-4 w-4" />
           </Button>
@@ -95,9 +97,9 @@ export function MiniChatHeader({
               className="gap-1.5 text-xs font-semibold shadow-xs h-8 bg-background hover:bg-muted"
             >
               <Minimize2 className="h-3.5 w-3.5" />
-              <span>Quitter le plein écran</span>
+              <span>{t("miniChat.exitFullscreen")}</span>
               <kbd className="hidden sm:inline-block ml-1 text-[10px] px-1.5 py-0.5 rounded bg-muted font-mono text-muted-foreground border">
-                Échap
+                {t("miniChat.escKey")}
               </kbd>
             </Button>
           ) : (
@@ -106,7 +108,7 @@ export function MiniChatHeader({
               size="icon"
               onClick={onToggleExpanded}
               className="h-8 w-8 rounded-lg text-muted-foreground hover:text-foreground"
-              title="Agrandir (Plein écran)"
+              title={t("miniChat.expandFullscreen")}
             >
               <Maximize2 className="h-4 w-4" />
             </Button>
@@ -122,7 +124,7 @@ export function MiniChatHeader({
             type="text"
             value={searchQuery}
             onChange={(e) => onSearchQueryChange(e.target.value)}
-            placeholder="Rechercher par mot-clé, membre, fichier..."
+            placeholder={t("miniChat.searchPlaceholder")}
             className="flex-1 bg-transparent text-xs outline-none placeholder:text-muted-foreground"
             autoFocus
           />

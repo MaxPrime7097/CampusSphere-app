@@ -86,7 +86,7 @@ async function decorate(posts: Array<{ id: number; sphereId: number | null; auth
 }
 
 function postIdOf(req: Request): number {
-  const id = parseSlugId(req.params.id);
+  const id = parseSlugId(req.params.id, { context: "posts" });
   if (!id || !Number.isInteger(id) || id <= 0) throw notFound("Post not found.");
   return id;
 }

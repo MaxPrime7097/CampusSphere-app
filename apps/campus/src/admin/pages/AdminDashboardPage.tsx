@@ -1,4 +1,4 @@
-import { useEffect, useState, useMemo } from "react";
+import { useCallback, useEffect, useState, useMemo } from "react";
 import { UsersThree as Users, ShieldCheck, ShieldWarning as ShieldAlert, Globe, FileText, Envelope as Mail, TrendUp as TrendingUp, ArrowRight, ArrowClockwise as RefreshCw, Spinner as Loader2, Clock, Pulse as Activity, CheckCircle as CheckCircle2, Warning as AlertTriangle, Repeat, Lightning as Zap, UserCheck as UserCheck2 } from "@phosphor-icons/react";
 import { Link } from "react-router-dom";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -38,7 +38,7 @@ export function AdminDashboardPage() {
   const [chartViewMode, setChartViewMode] = useState<"growth" | "retention">("retention");
   const { toast } = useToast();
 
-  const loadData = async () => {
+  const loadData = useCallback(async () => {
     setLoading(true);
     try {
       const [statsRes, summaryRes, verifyRes, logsRes, contactRes] = await Promise.allSettled([
@@ -77,11 +77,11 @@ export function AdminDashboardPage() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [toast]);
 
   useEffect(() => {
     void loadData();
-  }, []);
+  }, [loadData]);
 
   // Calculs DAU (Daily Active Users) et Rétention journalière issus de la base de données
   const totalUsers = Number(stats?.totalUsers ?? summary?.totalUsers ?? 0);

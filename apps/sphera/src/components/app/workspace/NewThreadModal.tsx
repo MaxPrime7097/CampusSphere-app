@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next'
 import { ChatCircle } from '@phosphor-icons/react'
 import { SpheraDrawerHandle } from '../../shared/SpheraDrawerModal'
 
@@ -16,6 +17,7 @@ export function NewThreadModal({
   onClose,
   onCreateThread,
 }: NewThreadModalProps) {
+  const { t } = useTranslation('study')
   if (!isOpen) return null
 
   return (
@@ -31,7 +33,7 @@ export function NewThreadModal({
         <div className="p-5 pt-2 sm:pt-5 space-y-4">
           <div className="flex items-center gap-2">
             <ChatCircle weight="duotone" className="w-5 h-5 text-sphera-green" />
-            <h3 className="text-sm font-semibold text-white">Nouveau sujet de discussion</h3>
+            <h3 className="text-sm font-semibold text-white">{t('workspace.newThreadModal.title')}</h3>
           </div>
           <form
             onSubmit={(e) => {
@@ -48,7 +50,7 @@ export function NewThreadModal({
               type="text"
               value={newThreadTitle}
               onChange={(e) => onChangeTitle(e.target.value)}
-              placeholder="Ex: Questions Chapitre 1, Formules..."
+              placeholder={t('workspace.newThreadModal.placeholder')}
               autoFocus
               className="w-full px-3 py-2 text-xs rounded-xl border border-sphera-border bg-sphera-surface text-white placeholder:text-sphera-text-muted focus:outline-none focus:border-sphera-green"
             />
@@ -58,14 +60,14 @@ export function NewThreadModal({
                 onClick={onClose}
                 className="px-3 py-1.5 rounded-lg text-sphera-text-muted hover:text-white transition-colors"
               >
-                Annuler
+                {t('workspace.newThreadModal.cancel')}
               </button>
               <button
                 type="submit"
                 disabled={!newThreadTitle.trim()}
                 className="px-3 py-1.5 rounded-lg bg-sphera-green text-black font-semibold hover:bg-green-400 disabled:opacity-50 transition-colors"
               >
-                Créer
+                {t('workspace.newThreadModal.create')}
               </button>
             </div>
           </form>

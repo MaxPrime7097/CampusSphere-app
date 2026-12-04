@@ -115,9 +115,9 @@ export function FolderCard({
           {folder.name}
         </h3>
         <p className="text-xs text-muted-foreground mt-0.5">
-          {folder.resource_count > 1
-            ? t("folders.files_other", { count: folder.resource_count })
-            : t("folders.files_one", { count: folder.resource_count })}
+          {(folder.resource_count ?? 0) > 1
+            ? t("folders.files_other", { count: folder.resource_count ?? 0 })
+            : t("folders.files_one", { count: folder.resource_count ?? 0 })}
         </p>
       </div>
     </div>

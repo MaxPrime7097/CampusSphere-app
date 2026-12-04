@@ -250,7 +250,7 @@ export function AppLayout({ children }: AppLayoutProps) {
     <SidebarProvider>
       <div className="min-h-screen flex w-full bg-background overflow-x-clip">
         <div className="hidden md:block shrink-0">
-          <AppSidebar user={user} />
+          <AppSidebar user={user ?? undefined} />
         </div>
         
         <div className="flex-1 flex flex-col min-w-0">
@@ -335,7 +335,7 @@ export function AppLayout({ children }: AppLayoutProps) {
           </main>
           
           {/* Mobile Bottom Navigation - Fixed */}
-          {!hideNavOnMobile && !isMenuPage && <MobileNavigation user={user} />}
+          {!hideNavOnMobile && !isMenuPage && <MobileNavigation user={user ?? undefined} />}
         </div>
       </div>
       <CookieBanner />

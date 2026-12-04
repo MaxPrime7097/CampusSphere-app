@@ -101,7 +101,7 @@ export default function PlannerPage() {
   const { data: plan, isLoading: isLoadingPlan } = usePlannerPlanQuery()
   const { data: rawSessions = [] } = useSessionsQuery()
 
-  const availableSessions = useMemo(() => {
+  const availableSessions = useMemo<Array<{ id: number; title: string; subjectId: number | null }>>(() => {
     return (rawSessions || [])
       .filter(
         (s: any) =>

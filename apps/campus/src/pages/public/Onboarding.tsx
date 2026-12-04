@@ -9,10 +9,8 @@ import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
 import { completeSupabaseProfile } from "@/services/api";
 import { cn } from "@/lib/utils";
-import {
-  UniversityCombobox,
-  CAMEROON_PRIVATE_UNIVERSITIES,
-} from "@/components/forms/UniversityCombobox";
+import { UniversityCombobox } from "@/components/forms/UniversityCombobox";
+import { CAMEROON_PRIVATE_UNIVERSITIES } from "@/components/forms/universities";
 import { DomainCombobox } from "@/components/forms/DomainCombobox";
 import { FacultyCombobox } from "@/components/forms/FacultyCombobox";
 import { StudyLevelCombobox } from "@/components/forms/StudyLevelCombobox";

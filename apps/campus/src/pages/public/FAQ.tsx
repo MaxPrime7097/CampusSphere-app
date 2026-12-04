@@ -52,13 +52,13 @@ const QUICK_TAG_KEYS = ["t1", "t2", "t3", "t4", "t5"] as const;
 
 export function FAQ(): JSX.Element {
   const navigate = useNavigate();
-  const { t, i18n } = useTranslation("public");
+  const { t } = useTranslation("public");
   const [searchTerm, setSearchTerm] = useState("");
   const [activeCategory, setActiveCategory] = useState<string>("all");
 
   const quickSearchTags = useMemo(
     () => QUICK_TAG_KEYS.map((key) => t(`faq.hero.quickTags.${key}`)),
-    [t, i18n.language]
+    [t]
   );
 
   const faqCategories: FAQCategory[] = useMemo(
@@ -464,7 +464,7 @@ export function FAQ(): JSX.Element {
         ],
       },
     ],
-    [t, i18n.language]
+    [t]
   );
 
   const normalizedQuery = searchTerm.trim().toLowerCase();

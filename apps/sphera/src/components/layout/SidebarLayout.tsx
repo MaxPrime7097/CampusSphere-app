@@ -146,6 +146,20 @@ const UserProfileMenu: React.FC<UserProfileMenuProps> = ({
   )
 }
 
+interface SidebarSessionItem {
+  id: string | number
+  _type: 'session' | 'annale' | 'quiz' | 'chat'
+  title?: string
+  resource_title?: string
+  source_filename?: string
+  source_title?: string
+  roomCode?: string
+  updatedAt?: string
+  updated_at?: string
+  created_at?: string
+  createdAt?: string
+}
+
 export function SidebarLayout() {
   const { t } = useTranslation('navigation')
   const { user, logout } = useSpheraAuth()
@@ -159,16 +173,19 @@ export function SidebarLayout() {
 
   const isLoadingRecent = isLivePage ? isLoadingQuiz : (isLoadingSessions || isLoadingAnnales || isLoadingChats)
 
-  const { recentSessions, allSearchItems } = React.useMemo(() => {
-    const sess = (rawSessions || [])
+  const { recentSessions, allSearchItems } = React.useMemo<{
+    recentSessions: SidebarSessionItem[]
+    allSearchItems: SidebarSessionItem[]
+  }>(() => {
+    const sess: SidebarSessionItem[] = (rawSessions || [])
       .filter((s: any) => s.source_filename !== 'Discussion libre' && s.sourceFilename !== 'Discussion libre' && s.source_filename !== '__sphera_standalone_chat__' && s.sourceFilename !== '__sphera_standalone_chat__')
       .map((s: any) => {
         const isAnn = s.content?.isAnnaleWorkspace || s.content?.sections || s.content?.mode || (Array.isArray(s.artefacts) && s.artefacts.some((a: any) => a.type === 'annale_rapide' || a.type === 'annale_complete'))
         return { ...s, _type: isAnn ? 'annale' : 'session' }
       })
-    const ann = (rawAnnales || []).map((a: any) => ({ ...a, _type: 'annale' }))
-    const quiz = (rawQuiz || []).map((q: any) => ({ ...q, _type: 'quiz' }))
-    const chats = (rawChats || []).map((c: any) => ({ ...c, _type: 'chat' }))
+    const ann: SidebarSessionItem[] = (rawAnnales || []).map((a: any) => ({ ...a, _type: 'annale' }))
+    const quiz: SidebarSessionItem[] = (rawQuiz || []).map((q: any) => ({ ...q, _type: 'quiz' }))
+    const chats: SidebarSessionItem[] = (rawChats || []).map((c: any) => ({ ...c, _type: 'chat' }))
 
     const combined = [...sess, ...ann, ...chats, ...quiz].sort((a, b) => {
       const da = new Date(a.updatedAt || a.updated_at || a.created_at || a.createdAt || 0).getTime()
