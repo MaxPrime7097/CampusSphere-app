@@ -21,6 +21,7 @@ import {
 import { type MouseEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { getNavigationSections, type NavigationUser } from "./navigationConfig";
+import { getProfilePath, isPartnerUser } from "@/config/accountCapabilities";
 import { resolveAdminRole } from "@/lib/adminPermissions";
 import { useAuth } from "@/contexts/AuthContext";
 
@@ -38,13 +39,8 @@ export function MenuDropdown({ user: externalUser }: { user?: NavigationUser }) 
       ? "bg-accent text-foreground font-medium" 
       : "hover:bg-accent text-primary";
   const { quickActions, utilities, navigationItems } = getNavigationSections(user, t);
-  const isPartner = Boolean(
-    user?.isPartner ||
-      user?.is_partner ||
-      (user?.role || "").toLowerCase() === "impact_partner"
-  );
-  const profileUrl = isPartner
-    ? `/partners/${user?.slug || user?.username || ""}`
+  const profileUrl = isPartnerUser(user)
+    ? getProfilePath(user)
     : navigationItems.find((item) => item.title === t("profile", { defaultValue: "Profil" }))?.url || "/profile/current";
 
   const isAuthenticated = Boolean(user?.username || user?.slug);

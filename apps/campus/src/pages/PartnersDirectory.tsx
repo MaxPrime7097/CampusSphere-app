@@ -23,6 +23,7 @@ import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/contexts/AuthContext";
+import { useAccountCapabilities } from "@/hooks/useAccountCapabilities";
 import { cn } from "@/lib/utils";
 import { followPartner, getImpactPartners, unfollowPartner } from "@/services/api";
 import type { ImpactPartner } from "@/types";
@@ -46,6 +47,7 @@ export function PartnersDirectory() {
   const navigate = useNavigate();
   const { toast } = useToast();
   const { user, isAuthenticated } = useAuth();
+  const capabilities = useAccountCapabilities();
 
   const [partners, setPartners] = useState<ImpactPartner[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -143,9 +145,8 @@ export function PartnersDirectory() {
     }
   };
 
-  const isPartnerViewer = Boolean(
-    user?.isPartner || (user?.role || "").toLowerCase() === "impact_partner"
-  );
+  const isPartnerViewer = capabilities.kind === "partner";
+  const canFollowPartners = capabilities.interactions.canFollowPartners;
 
   return (
     <div className="min-h-screen bg-background">
@@ -384,7 +385,7 @@ export function PartnersDirectory() {
                   </div>
 
                   <div className="px-5 pb-5 pt-1 flex items-center gap-2">
-                    {!isPartnerViewer && !isOwnPage && (
+                    {canFollowPartners && !isOwnPage && (
                       <Button
                         size="sm"
                         variant={partner.isFollowing ? "secondary" : "default"}

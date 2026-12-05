@@ -18,6 +18,7 @@ import {
 import { EVENT_CATEGORY_OPTIONS } from "@/constants/eventCategories";
 import { getEventById, updateEvent } from "@/services/eventService";
 import { getUserSpheres } from "@/services/api";
+import { useAuth } from "@/contexts/AuthContext";
 import { useToast } from "@/hooks/use-toast";
 import { cn, getEventUrl, encodeHashId } from "@/lib/utils";
 import type { EventCategory, EventMode, UpdateEventInput } from "@/types/events.types";
@@ -27,6 +28,7 @@ export function EventEdit() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const { toast } = useToast();
+  const { user: currentUser } = useAuth();
   const queryClient = useQueryClient();
 
   const [coverFile, setCoverFile] = useState<File | null>(null);
@@ -67,7 +69,7 @@ export function EventEdit() {
   });
 
   const { data: userSpheres = [] } = useQuery({
-    queryKey: ["user-spheres"],
+    queryKey: ["user-spheres", currentUser?.id ?? "anon"],
     queryFn: () => getUserSpheres(),
   });
 

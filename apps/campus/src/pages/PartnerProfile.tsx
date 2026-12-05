@@ -53,6 +53,7 @@ import { SectorCombobox } from "@/components/forms/SectorCombobox";
 import { ProfilePostsTab } from "@/components/profile";
 import type { Event as CampusEvent } from "@/types/events.types";
 import { useAuth } from "@/contexts/AuthContext";
+import { useAccountCapabilities } from "@/hooks/useAccountCapabilities";
 import { useToast } from "@/hooks/use-toast";
 import {
   createPrivateConversationWithPartner,
@@ -88,6 +89,7 @@ export function PartnerProfile() {
   const queryClient = useQueryClient();
   const { toast } = useToast();
   const { user, isAuthenticated, refreshUser } = useAuth();
+  const capabilities = useAccountCapabilities();
 
   const [activeTab, setActiveTab] = useState<PartnerTab>("posts");
   const [followLoading, setFollowLoading] = useState(false);
@@ -115,9 +117,8 @@ export function PartnerProfile() {
 
   const partner = partnerQuery.data;
 
-  const isPartnerViewer = Boolean(
-    user?.isPartner || (user?.role || "").toLowerCase() === "impact_partner"
-  );
+  const isPartnerViewer = capabilities.kind === "partner";
+  const canFollowPartners = capabilities.interactions.canFollowPartners;
   const isOwnPartner = Boolean(
     isPartnerViewer &&
       partner &&
@@ -413,7 +414,7 @@ export function PartnerProfile() {
                 </>
               ) : (
                 <>
-                  {!isPartnerViewer && (
+                  {canFollowPartners && (
                     <Button
                       size="sm"
                       variant={partner.isFollowing ? "secondary" : "default"}
