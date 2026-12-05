@@ -849,19 +849,22 @@ model Task {
   impactPoints Int          @default(5) @map("impact_points")
 
   sphereId    Int      @map("sphere_id")
-  createdById Int      @map("created_by_id")
+  createdById Int?     @map("created_by_id")
+  partnerId   Int?     @map("partner_id")
   createdAt   DateTime @default(now()) @map("created_at")
   updatedAt   DateTime @updatedAt @map("updated_at")
 
   // NOTE: assignment takes an integer user id. Django's TaskAssignSerializer
   // declared `assigned_to_id` as a UUIDField against a 64-bit integer PK, so the
   // route rejected every valid id. Unnoticed because no client calls it.
-  assignedTo User?  @relation("TaskAssignee", fields: [assignedToId], references: [id], onDelete: SetNull)
-  sphere     Sphere @relation(fields: [sphereId], references: [id], onDelete: Cascade)
-  createdBy  User   @relation("TaskCreator", fields: [createdById], references: [id], onDelete: Cascade)
+  assignedTo User?          @relation("TaskAssignee", fields: [assignedToId], references: [id], onDelete: SetNull)
+  sphere     Sphere         @relation(fields: [sphereId], references: [id], onDelete: Cascade)
+  createdBy  User?          @relation("TaskCreator", fields: [createdById], references: [id], onDelete: Cascade)
+  partner    ImpactPartner? @relation("PartnerTasksCreated", fields: [partnerId], references: [id], onDelete: Cascade)
 
   @@index([sphereId, kanbanStatus])
   @@index([assignedToId])
+  @@index([partnerId])
   @@map("tasks")
 }
 
@@ -1517,6 +1520,7 @@ model ImpactPartner {
   comments             Comment[]
   events               Event[]                      @relation("PartnerEventsOrganized")
   spheres              Sphere[]                     @relation("PartnerSpheresCreated")
+  tasksCreated         Task[]                       @relation("PartnerTasksCreated")
   sphereFiles          SphereFile[]
   uploadedFiles        UploadedFile[]
   conversationsCreated Conversation[]               @relation("PartnerConversationCreator")

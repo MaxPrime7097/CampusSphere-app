@@ -4,22 +4,26 @@
 
 import type { Prisma, SphereMemberStatus, SphereRole, Task } from "@prisma/client";
 import { serializeUser, userSelect, type SerializableUser } from "./user.js";
+import { partnerSelect, serializePartnerAsActor, type SerializablePartner } from "./partner.js";
 import { serializeSphere, sphereInclude, type SerializableSphere } from "./sphere.js";
 
 export const taskInclude = {
   assignedTo: { select: userSelect },
   createdBy: { select: userSelect },
+  partner: { select: partnerSelect },
   sphere: { include: sphereInclude },
 } satisfies Prisma.TaskInclude;
 
 export type SerializableTask = Task & {
   assignedTo: SerializableUser | null;
-  createdBy: SerializableUser;
+  createdBy: SerializableUser | null;
+  partner: SerializablePartner | null;
   sphere: SerializableSphere;
 };
 
 export interface TaskViewerContext {
   viewerId: number | null;
+  viewerPartnerId?: number | null;
   /** The viewer's membership in the task's sphere, if any. */
   membership?: { role: SphereRole; status: SphereMemberStatus } | null;
 }
@@ -32,13 +36,22 @@ export function taskStatus(task: Pick<Task, "isCompleted" | "dueDate">): "comple
 }
 
 export function serializeTask(task: SerializableTask, ctx: TaskViewerContext): Record<string, unknown> {
-  const { viewerId, membership = null } = ctx;
+  const { viewerId, viewerPartnerId = null, membership = null } = ctx;
 
+  const isOwnerPartner = Boolean(viewerPartnerId && task.sphere.partnerId === viewerPartnerId);
   const active = membership?.status === "ACTIVE";
-  const isModerator = active && (membership.role === "ADMIN" || membership.role === "MODERATOR");
-  const isAdmin = active && membership.role === "ADMIN";
-  const isCreator = viewerId !== null && task.createdById === viewerId;
+  const isModerator = isOwnerPartner || (active && (membership.role === "ADMIN" || membership.role === "MODERATOR"));
+  const isAdmin = isOwnerPartner || (active && membership.role === "ADMIN");
+  const isCreator =
+    (viewerId !== null && task.createdById !== null && task.createdById === viewerId) ||
+    (viewerPartnerId !== null && task.partnerId !== null && task.partnerId === viewerPartnerId);
   const isAssignee = viewerId !== null && task.assignedToId === viewerId;
+
+  const createdByInfo = task.partner
+    ? serializePartnerAsActor(task.partner)
+    : task.createdBy
+      ? serializeUser(task.createdBy, { viewerId })
+      : null;
 
   return {
     id: task.id,
@@ -52,9 +65,10 @@ export function serializeTask(task: SerializableTask, ctx: TaskViewerContext): R
     kanban_status: task.kanbanStatus.toLowerCase(),
     impact_points: task.impactPoints,
     sphere: task.sphereId,
-    sphere_info: serializeSphere(task.sphere, { viewerId, membership }),
-    created_by: task.createdById,
-    created_by_info: serializeUser(task.createdBy, { viewerId }),
+    sphere_info: serializeSphere(task.sphere, { viewerId, viewerPartnerId, membership }),
+    created_by: task.partner ? `partner:${task.partner.id}` : task.createdById,
+    created_by_info: createdByInfo,
+    partner_id: task.partnerId,
     status: taskStatus(task),
     is_overdue: taskStatus(task) === "overdue",
     can_edit: isCreator || isModerator,
