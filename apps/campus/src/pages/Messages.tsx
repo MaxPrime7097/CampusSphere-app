@@ -10,6 +10,8 @@ import {
 import { useTranslation } from "react-i18next";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/contexts/AuthContext";
+import { useAccountCapabilities } from "@/hooks/useAccountCapabilities";
+import { isPartnerUser } from "@/config/accountCapabilities";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { CaretDown as ChevronDown } from "@phosphor-icons/react";
 import type { Conversation, ConversationParticipant, Message } from "@/types";
@@ -43,6 +45,7 @@ export function Messages() {
   const { conversationId } = useParams<{ conversationId: string }>();
   const { toast } = useToast();
   const { user: currentUser } = useAuth();
+  const capabilities = useAccountCapabilities();
   const queryClient = useQueryClient();
 
   // Match a conversation by id, hash_id, or numeric id — handles all URL forms
@@ -162,7 +165,7 @@ export function Messages() {
   const connectionsQuery = useQuery({
     queryKey: ["messages", "connections", currentUser?.id || "anon"],
     queryFn: () => getUserConnections(String(currentUser?.id || "")),
-    enabled: Boolean(currentUser?.id),
+    enabled: Boolean(currentUser?.id) && capabilities.modules.connections,
     staleTime: 60 * 1000,
     gcTime: 5 * 60 * 1000,
     placeholderData: (prev) => prev,
@@ -376,9 +379,7 @@ export function Messages() {
       (p) => p?.username === username || p?.slug === username
     );
     const isPartner = Boolean(
-      matched?.isPartner ||
-        matched?.is_partner ||
-        (matched?.role || "").toLowerCase() === "impact_partner" ||
+      isPartnerUser(matched) ||
         String(matched?.id || "").startsWith("partner:")
     );
     navigate(isPartner ? `/partners/${matched?.slug || username}` : `/profile/${username}`);

@@ -25,6 +25,7 @@ import { formatRelativeTime } from "@/lib/date";
 import { findInvalidMentions, getActiveMentionQuery, renderMentionText } from "@/lib/mentions";
 import { CommentSkeleton } from "@/components/ui/skeletons";
 import { useAuth } from "@/contexts/AuthContext";
+import { useAccountCapabilities } from "@/hooks/useAccountCapabilities";
 import { useQuery } from "@tanstack/react-query";
 import { cn } from "@/lib/utils";
 
@@ -129,6 +130,7 @@ export function CommentsModal({ open, onOpenChange, postId, allowComments = true
   const [isDeletingComment, setIsDeletingComment] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const { user: currentUser } = useAuth();
+  const capabilities = useAccountCapabilities();
   const normalizedMentionQuery = useMemo(() => mentionQuery.trim().toLowerCase(), [mentionQuery]);
   const commentsQuery = useQuery({
     queryKey: ["comments", postId],
@@ -306,6 +308,7 @@ export function CommentsModal({ open, onOpenChange, postId, allowComments = true
   };
 
   const handleLikeComment = async (commentId: string) => {
+    if (!capabilities.interactions.canLikeComments) return;
     try {
       await likeComment(commentId);
       setComments((prev) => toggleLikeInTree(prev, commentId));
@@ -533,15 +536,17 @@ export function CommentsModal({ open, onOpenChange, postId, allowComments = true
                 {formatRelativeTime(comment.timestamp)}
               </span>
 
-              <button
-                type="button"
-                className={`flex items-center gap-1 hover:text-primary transition-colors ${comment.isLiked ? "text-red-500 font-medium" : ""}`}
-                aria-label={t("comments.like")}
-                onClick={() => handleLikeComment(comment.id)}
-              >
-                <Heart className={`h-3 w-3 ${comment.isLiked ? "fill-current" : ""}`} />
-                <span>{comment.likes}</span>
-              </button>
+              {capabilities.interactions.canLikeComments && (
+                <button
+                  type="button"
+                  className={`flex items-center gap-1 hover:text-primary transition-colors ${comment.isLiked ? "text-red-500 font-medium" : ""}`}
+                  aria-label={t("comments.like")}
+                  onClick={() => handleLikeComment(comment.id)}
+                >
+                  <Heart className={`h-3 w-3 ${comment.isLiked ? "fill-current" : ""}`} />
+                  <span>{comment.likes}</span>
+                </button>
+              )}
 
               {canReply && (
                 <button

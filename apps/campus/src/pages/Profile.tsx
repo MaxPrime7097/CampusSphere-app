@@ -21,6 +21,8 @@ import { useIsMobile } from "@/hooks/use-mobile";
 import { cn, formatFileSize } from "@/lib/utils";
 import { ProfileSkeleton } from "@/components/ui/skeletons";
 import { useAuth } from "@/contexts/AuthContext";
+import { useAccountCapabilities } from "@/hooks/useAccountCapabilities";
+import { isPartnerUser, getProfilePath } from "@/config/accountCapabilities";
 import { useDownloadQueue } from "@/contexts/DownloadQueueContext";
 import {
   STUDY_YEAR_LABELS,
@@ -202,20 +204,17 @@ export function Profile() {
   const { toast } = useToast();
   const isMobile = useIsMobile();
   const { user: currentUser, refreshUser } = useAuth();
+  const capabilities = useAccountCapabilities();
 
   useEffect(() => {
-    const isPartnerAccount = Boolean(
-      currentUser?.isPartner ||
-        currentUser?.is_partner ||
-        (currentUser?.role || "").toLowerCase() === "impact_partner"
-    );
+    const isPartnerAccount = isPartnerUser(currentUser);
     const isTargetingOwnProfile =
       !username ||
       username === "current" ||
       username === currentUser?.slug ||
       username === currentUser?.username;
     if (currentUser && isPartnerAccount && isTargetingOwnProfile) {
-      navigate(`/partners/${currentUser.slug || currentUser.username}`, { replace: true });
+      navigate(getProfilePath(currentUser), { replace: true });
     }
   }, [username, currentUser, navigate]);
 
@@ -430,7 +429,7 @@ export function Profile() {
   const connectionsQuery = useQuery({
     queryKey: ["profile-connections", targetUser?.id],
     queryFn: () => getUserConnections(targetUser!.id),
-    enabled: Boolean(targetUser?.id),
+    enabled: Boolean(targetUser?.id) && capabilities.modules.connections,
     staleTime: 5 * 60 * 1000,
     gcTime: 15 * 60 * 1000,
     refetchOnWindowFocus: false,
@@ -450,7 +449,7 @@ export function Profile() {
   const resourcesQuery = useQuery({
     queryKey: ["profile-resources", targetUser?.id],
     queryFn: () => getUserResources(targetUser!.id),
-    enabled: Boolean(targetUser?.id),
+    enabled: Boolean(targetUser?.id) && capabilities.modules.resources,
     staleTime: 5 * 60 * 1000,
     gcTime: 15 * 60 * 1000,
     refetchOnWindowFocus: false,
@@ -471,7 +470,12 @@ export function Profile() {
   const relationQuery = useQuery({
     queryKey: ["profile-relation", targetUser?.id],
     queryFn: () => getUserConnectionRelation(targetUser!.id),
-    enabled: Boolean(targetUser?.id && currentUser?.id && !isOwnProfile),
+    enabled: Boolean(
+      targetUser?.id &&
+        currentUser?.id &&
+        !isOwnProfile &&
+        capabilities.interactions.canConnectUsers
+    ),
     staleTime: 5 * 60 * 1000,
     gcTime: 15 * 60 * 1000,
     refetchOnWindowFocus: false,
@@ -768,8 +772,12 @@ export function Profile() {
             {[
               { id: "posts", label: t("tabs.posts") },
               { id: "about", label: t("tabs.about") },
-              { id: "connections", label: t("tabs.connections") },
-              { id: "contributions", label: t("tabs.contributions") },
+              ...(capabilities.modules.connections
+                ? [{ id: "connections", label: t("tabs.connections") }]
+                : []),
+              ...(capabilities.modules.resources
+                ? [{ id: "contributions", label: t("tabs.contributions") }]
+                : []),
             ].map((tab) => (
               <li key={tab.id}>
                 <button
