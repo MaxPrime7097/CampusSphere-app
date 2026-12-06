@@ -34,9 +34,37 @@ Ce projet suit le format [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 
 ---
 
-## [2.0.0]
+## [2.0.0] - 2026-05-26 *(tag `v2.0.0` et cycle d'évolution V2 mai–octobre 2026)*
 
 ### Ajouté
-- **Plateforme CampusSphere V2** : architecture monorepo (`@cs/campus`, `@cs/sphera`, `@cs/backend`, `@cs/ui`, `@cs/i18n`, `@cs/api-client`, `@cs/sso`, `@cs/types`).
-- **Backend Node.js / Express + Prisma** : migration depuis Django vers PostgreSQL/Prisma avec cache Redis versionné et temps réel Socket.IO.
-- **Sphera IA & Sphera Live** : génération de fiches, quiz, flashcards, cartes mentales, résolution d'annales, planificateur de révisions et quiz multijoueur en temps réel.
+- **Sphera IA (application dédiée)** : lancement du module d'assistance aux révisions par IA — sessions d'étude, génération progressive de fiches, quiz, flashcards, cartes mentales, résolution d'annales avec correction structurée, OCR des PDF scannés, chat contextuel avec commandes `@`, planificateur de révisions et export PDF.
+- **Sphera Live** : module de quiz multijoueur en temps réel (Socket.IO) avec salle d'attente, QR code et synchronisation live.
+- **Architecture Monorepo V2** : structuration pnpm + Turborepo (`@cs/campus`, `@cs/sphera`, `@cs/backend`, `@cs/ui`, `@cs/i18n`, `@cs/api-client`, `@cs/sso`, `@cs/types`) et SSO fluide entre Campus et Sphera.
+- **Migration Backend Node.js / Express + Prisma** : remplacement complet du backend Django par Node/Express/TypeScript, Prisma/PostgreSQL, cache Redis versionné, infrastructure IA AWS Bedrock et déploiement Docker.
+- **Dossiers multi-ressources & Upload avancé** : dossiers de cours multi-fichiers, dock d'upload en arrière-plan, compression et téléchargement ZIP en streaming (limite portée à 250 Mo).
+- **Croissance & Campus** : Campus Unlock avec liste d'attente virale, billetterie événements, onboarding repensé, CreateHubModal et liens canoniques hashés (Hashids).
+
+### Modifié
+- **Performances & SEO** : migration vers TanStack Query, code splitting des bundles, pré-rendu statique des pages publiques et articles de blog Sphera.
+
+---
+
+## [1.1.0] - 2026-04-27 *(jalon historique reconstitué)*
+
+### Ajouté
+- **Authentification Supabase** : intégration complète de Supabase Auth avec parcours de complétion de profil et synchronisation des comptes.
+- **Panneau Admin V2** : nouvelle interface d'administration routée avec journaux d'audit.
+- **Partage de fichiers dans les sphères** et système de tâches optionnellement assignables.
+- **Optimisation médias** : composant `OptimizedImage` avec lazy loading, placeholders et conversion WebP automatique.
+- **Pages publiques & conformité** : landing page enrichie et localisation des pages légales.
+
+### Modifié
+- **Politique Impact Score** : centralisation et ajustement des règles de points d'impact côté backend et frontend.
+
+---
+
+## [1.0.0] - 2026-03-29 *(jalon historique reconstitué — CampusSphere V1)*
+
+### Ajouté
+- **Plateforme sociale étudiante V1 (API complète)** : remplacement de toutes les données mockées par des API persistées pour le fil d'actualité, les profils étudiants, les sphères collaboratives, la messagerie, les notifications et le tableau de bord admin.
+- **Interactions & Modération** : système de notation Impact Score sur les publications, commentaires et réponses imbriquées, signalements persistés et suggestions d'amis basées sur l'API de recommandations.
