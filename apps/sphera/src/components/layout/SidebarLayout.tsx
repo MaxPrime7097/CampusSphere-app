@@ -2,8 +2,16 @@ import React, { useEffect, useState } from 'react'
 import { Link, Outlet, useLocation } from 'react-router-dom'
 import { Plus, SignOut as LogOut, FileText, ArrowSquareOut as ExternalLink, Lightning as Zap, NotePencil as FilePenLine, CaretLeft as ChevronLeft, CaretRight as ChevronRight, MagnifyingGlass as Search, X, List as Menu, Sliders, Question as HelpCircle, DotsThreeVertical as MoreVertical, BookOpen, Exam, ChatCircle, CalendarCheck } from "@phosphor-icons/react";
 import { useTranslation } from 'react-i18next'
+import { HelpCenterModal } from '@cs/ui'
 import { useSpheraAuth } from '../../contexts/SpheraAuthContext'
-import { getMyQuizSessions, getSessions, getAnnales } from '../../services/spheraApi'
+import {
+  getMyQuizSessions,
+  getSessions,
+  getAnnales,
+  submitSpheraFeedback,
+  getMySpheraReview,
+  submitSpheraReview,
+} from '../../services/spheraApi'
 import { QuotaIndicator } from '../app/QuotaIndicator'
 import { SearchModal } from '../app/SearchModal'
 import { SpheraSettingsModal } from '../settings/SpheraSettingsModal'
@@ -14,6 +22,7 @@ interface UserProfileMenuProps {
   isOpen: boolean
   onClose: () => void
   onOpenSettings: () => void
+  onOpenHelp: () => void
   user: any
   logout: () => void
   className?: string
@@ -23,6 +32,7 @@ const UserProfileMenu: React.FC<UserProfileMenuProps> = ({
   isOpen,
   onClose,
   onOpenSettings,
+  onOpenHelp,
   user,
   logout,
   className = '',
@@ -110,12 +120,13 @@ const UserProfileMenu: React.FC<UserProfileMenuProps> = ({
             </div>
           </a>
 
-          <a
-            href="https://campussphere.app/contact"
-            target="_blank"
-            rel="noopener noreferrer"
-            onClick={onClose}
-            className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-xs font-medium text-white hover:bg-sphera-surface-2 transition-colors text-left group"
+          <button
+            type="button"
+            onClick={() => {
+              onClose()
+              onOpenHelp()
+            }}
+            className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-xs font-medium text-white hover:bg-sphera-surface-2 transition-colors text-left group cursor-pointer"
           >
             <div className="w-6 h-6 rounded-lg bg-blue-500/10 text-blue-400 flex items-center justify-center shrink-0">
               <HelpCircle className="w-3.5 h-3.5" />
@@ -124,7 +135,7 @@ const UserProfileMenu: React.FC<UserProfileMenuProps> = ({
               <div className="font-semibold">{t('sidebar.helpTitle')}</div>
               <div className="text-[10px] text-sphera-text-muted truncate">{t('sidebar.helpDesc')}</div>
             </div>
-          </a>
+          </button>
         </div>
 
         {/* Logout */}
@@ -161,8 +172,8 @@ interface SidebarSessionItem {
 }
 
 export function SidebarLayout() {
-  const { t } = useTranslation('navigation')
-  const { user, logout } = useSpheraAuth()
+  const { t, i18n } = useTranslation('navigation')
+  const { user, isAuthenticated, logout } = useSpheraAuth()
   const location = useLocation()
   const isLivePage = location.pathname.includes('/live')
 
@@ -208,6 +219,7 @@ export function SidebarLayout() {
   const [isSearchModalOpen, setIsSearchModalOpen] = useState(false)
   const [isUserMenuOpen, setIsUserMenuOpen] = useState(false)
   const [isSettingsModalOpen, setIsSettingsModalOpen] = useState(false)
+  const [isHelpModalOpen, setIsHelpModalOpen] = useState(false)
   const [isCollapsed, setIsCollapsed] = useState<boolean>(() => {
     return localStorage.getItem('sphera_sidebar_collapsed') === 'true'
   })
@@ -455,6 +467,7 @@ export function SidebarLayout() {
             isOpen={isUserMenuOpen}
             onClose={() => setIsUserMenuOpen(false)}
             onOpenSettings={() => setIsSettingsModalOpen(true)}
+            onOpenHelp={() => setIsHelpModalOpen(true)}
             user={user}
             logout={logout}
             className="absolute bottom-full left-3 right-3 mb-2"
@@ -792,6 +805,7 @@ export function SidebarLayout() {
             isOpen={isUserMenuOpen}
             onClose={() => setIsUserMenuOpen(false)}
             onOpenSettings={() => setIsSettingsModalOpen(true)}
+            onOpenHelp={() => setIsHelpModalOpen(true)}
             user={user}
             logout={logout}
             className={isCollapsed ? 'fixed bottom-4 left-20 w-64' : 'absolute bottom-full left-3 right-3 mb-2'}
@@ -866,6 +880,32 @@ export function SidebarLayout() {
       <SpheraSettingsModal
         isOpen={isSettingsModalOpen}
         onClose={() => setIsSettingsModalOpen(false)}
+      />
+
+      {/* Shared Help, Feedback & Rating Modal */}
+      <HelpCenterModal
+        open={isHelpModalOpen}
+        onOpenChange={setIsHelpModalOpen}
+        brand="sphera"
+        language={i18n.language}
+        isAuthenticated={isAuthenticated}
+        user={
+          user
+            ? {
+                name: `${user.first_name || ''} ${user.last_name || ''}`.trim() || user.username,
+                email: user.email,
+                username: user.username,
+              }
+            : null
+        }
+        appVersion="2.0.0"
+        onSubmitFeedback={async (payload) => {
+          await submitSpheraFeedback(payload)
+        }}
+        onLoadMyReview={(app) => getMySpheraReview(app)}
+        onSubmitReview={async (payload) => {
+          return submitSpheraReview(payload)
+        }}
       />
     </div>
   )

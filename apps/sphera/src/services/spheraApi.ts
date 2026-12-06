@@ -1492,4 +1492,45 @@ export async function saveSessionStudyProgress(
   });
 }
 
+// ─── Help Center: Feedback & Reviews ────────────────────────────
+
+export async function submitSpheraFeedback(payload: {
+  app: 'campus' | 'sphera';
+  category: 'bug' | 'idea' | 'ux' | 'support' | 'other';
+  subject?: string;
+  message: string;
+  name?: string;
+  email?: string;
+  page_url?: string;
+  app_version?: string;
+  user_agent?: string;
+}) {
+  return apiFetch<{ success: boolean; data: any }>('api/feedback/', {
+    method: 'POST',
+    body: payload,
+  });
+}
+
+export async function getMySpheraReview(app: 'campus' | 'sphera' = 'sphera') {
+  const res = await apiFetch<{ success: boolean; data: any }>(
+    `api/feedback/my-review/?app=${encodeURIComponent(app)}`,
+    { method: 'GET', requireAuth: true },
+  );
+  return res?.data ?? null;
+}
+
+export async function submitSpheraReview(payload: {
+  app: 'campus' | 'sphera';
+  rating: number;
+  comment?: string;
+  allow_public_testimonial?: boolean;
+}) {
+  const res = await apiFetch<{ success: boolean; data: any }>('api/feedback/review/', {
+    method: 'POST',
+    body: payload,
+    requireAuth: true,
+  });
+  return res?.data ?? null;
+}
+
 
