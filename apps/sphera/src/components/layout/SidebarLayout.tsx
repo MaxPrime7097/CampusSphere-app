@@ -898,7 +898,11 @@ export function SidebarLayout() {
               }
             : null
         }
-        appVersion="2.0.0"
+        appVersion={
+          typeof __APP_BUILD_ID__ !== 'undefined' && /^[0-9a-f]{7,12}$/i.test(__APP_BUILD_ID__)
+            ? `${__APP_VERSION__}+${__APP_BUILD_ID__.slice(0, 7)}`
+            : __APP_VERSION__
+        }
         onSubmitFeedback={async (payload) => {
           await submitSpheraFeedback(payload)
         }}

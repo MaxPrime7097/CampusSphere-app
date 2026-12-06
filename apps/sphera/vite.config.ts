@@ -327,12 +327,16 @@ function prerenderBlogsPlugin(): Plugin {
   };
 }
 
+const appPackageJson = JSON.parse(
+  fs.readFileSync(path.resolve(__dirname, 'package.json'), 'utf-8'),
+) as { version?: string };
+const appVersion = appPackageJson.version || '2.1.0';
 const appBuildId =
   process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 12) ||
   process.env.GITHUB_SHA?.slice(0, 12) ||
   String(Date.now());
 
-function emitVersionJsonPlugin(buildId: string): Plugin {
+function emitVersionJsonPlugin(version: string, buildId: string): Plugin {
   return {
     name: 'emit-version-json',
     closeBundle() {
@@ -340,7 +344,7 @@ function emitVersionJsonPlugin(buildId: string): Plugin {
       if (!fs.existsSync(distDir)) return;
       fs.writeFileSync(
         path.join(distDir, 'version.json'),
-        JSON.stringify({ buildId, builtAt: new Date().toISOString() }),
+        JSON.stringify({ version, buildId, builtAt: new Date().toISOString() }),
         'utf-8',
       );
     },
@@ -349,9 +353,10 @@ function emitVersionJsonPlugin(buildId: string): Plugin {
 
 export default defineConfig({
   define: {
+    __APP_VERSION__: JSON.stringify(appVersion),
     __APP_BUILD_ID__: JSON.stringify(appBuildId),
   },
-  plugins: [react(), prerenderBlogsPlugin(), emitVersionJsonPlugin(appBuildId)],
+  plugins: [react(), prerenderBlogsPlugin(), emitVersionJsonPlugin(appVersion, appBuildId)],
   resolve: {
     alias: {
       '@': path.resolve(__dirname, './src'),

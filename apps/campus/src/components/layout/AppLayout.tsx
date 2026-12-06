@@ -379,7 +379,12 @@ export function AppLayout({ children }: AppLayoutProps) {
         language={currentLanguage}
         isAuthenticated={isAuthenticated}
         user={user ? { name: user.name, email: user.email, username: user.username } : null}
-        appVersion={import.meta.env.VITE_APP_VERSION || "2.0.0"}
+        appVersion={
+          import.meta.env.VITE_APP_VERSION ||
+          (typeof __APP_BUILD_ID__ !== "undefined" && /^[0-9a-f]{7,12}$/i.test(__APP_BUILD_ID__)
+            ? `${__APP_VERSION__}+${__APP_BUILD_ID__.slice(0, 7)}`
+            : __APP_VERSION__)
+        }
         onSubmitFeedback={async (payload) => {
           await submitAppFeedback(payload);
         }}
