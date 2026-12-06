@@ -91,13 +91,18 @@ export default defineConfig(({ mode }) => ({
     !process.env.VITEST && prerenderPublicPagesPlugin(),
     !process.env.VITEST && emitVersionJsonPlugin(appBuildId),
     VitePWA({
-      registerType: "prompt",
+      registerType: "autoUpdate",
       injectRegister: null,
       workbox: {
-        maximumFileSizeToCacheInBytes: 4000000, // 4MB
-        globIgnores: ["**/*.map"],
+        // Avoid precaching 200+ hashed chunks and index.html:
+        // - Prevents HTTP/2 connection drops (ERR_HTTP2_PING_FAILED) from massive precache bursts
+        // - Prevents stale index.html / Workbox StrategyHandler white screens after deployments
+        // - Hashed /assets/* are already cached immutably by the browser via vercel.json headers
+        globPatterns: [],
         cleanupOutdatedCaches: true,
-        navigateFallbackDenylist: [/^\/version\.json$/],
+        clientsClaim: true,
+        skipWaiting: true,
+        navigateFallback: null,
       },
       includeAssets: ["favicon.ico", "apple-touch-icon.png", "favicon.svg"],
       manifest: {

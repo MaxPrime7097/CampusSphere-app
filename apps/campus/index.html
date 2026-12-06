@@ -104,6 +104,50 @@
     </noscript>
 
     <div id="root"></div>
+    <script>
+      (function () {
+        var KEY = "cs_boot_recover_at";
+        window.addEventListener(
+          "error",
+          function (e) {
+            var target = e && e.target;
+            if (!target || target.tagName !== "SCRIPT") return;
+            var src = target.getAttribute("src") || "";
+            if (src.indexOf("/assets/") === -1) return;
+            try {
+              var last = Number(sessionStorage.getItem(KEY) || "0");
+              if (Date.now() - last < 30000) return;
+              sessionStorage.setItem(KEY, String(Date.now()));
+            } catch (_) {}
+            var tasks = [];
+            if ("serviceWorker" in navigator) {
+              tasks.push(
+                navigator.serviceWorker
+                  .getRegistrations()
+                  .then(function (regs) {
+                    return Promise.all(regs.map(function (r) { return r.unregister(); }));
+                  })
+                  .catch(function () {})
+              );
+            }
+            if ("caches" in window) {
+              tasks.push(
+                caches
+                  .keys()
+                  .then(function (keys) {
+                    return Promise.all(keys.map(function (k) { return caches.delete(k); }));
+                  })
+                  .catch(function () {})
+              );
+            }
+            Promise.all(tasks).finally(function () {
+              window.location.reload();
+            });
+          },
+          true
+        );
+      })();
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

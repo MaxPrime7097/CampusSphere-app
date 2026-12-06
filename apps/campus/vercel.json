@@ -70,7 +70,7 @@
   ],
   "rewrites": [
     {
-      "source": "/(.*)",
+      "source": "/((?!assets/|sw\\.js|workbox-.*\\.js|manifest\\.webmanifest|version\\.json).*)",
       "destination": "/index.html"
     }
   ]
