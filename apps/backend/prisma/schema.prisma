@@ -956,15 +956,19 @@ model Message {
 model MessageReaction {
   id        Int      @id @default(autoincrement())
   messageId Int      @map("message_id")
-  userId    Int      @map("user_id")
+  userId    Int?     @map("user_id")
+  partnerId Int?     @map("partner_id")
   emoji     String
   createdAt DateTime @default(now()) @map("created_at")
 
-  message   Message  @relation(fields: [messageId], references: [id], onDelete: Cascade)
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  message Message        @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  user    User?          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  partner ImpactPartner? @relation(fields: [partnerId], references: [id], onDelete: Cascade)
 
   @@unique([messageId, userId])
+  @@unique([messageId, partnerId])
   @@index([messageId])
+  @@index([partnerId])
   @@map("message_reactions")
 }
 
@@ -1526,6 +1530,7 @@ model ImpactPartner {
   conversationsCreated Conversation[]               @relation("PartnerConversationCreator")
   conversationMembers  PartnerConversationMember[]
   messages             Message[]
+  messageReactions     MessageReaction[]
   conversationReceipts PartnerConversationReceipt[]
 
   @@index([organizationType])

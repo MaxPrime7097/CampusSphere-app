@@ -36,15 +36,20 @@ export async function memberSphereIds(userId: number): Promise<number[]> {
  * Every post the caller may read.
  * A null viewer is anonymous and sees public posts only.
  */
-export async function postsVisibleTo(userId: number | null): Promise<Prisma.PostWhereInput> {
+export async function postsVisibleTo(
+  userId: number | null,
+  partnerId: number | null = null,
+): Promise<Prisma.PostWhereInput> {
   const partnerCondition: Prisma.PostWhereInput = {
     partnerId: { not: null },
     partner: { isActive: true },
   };
+  const partnerViewerConditions: Prisma.PostWhereInput[] =
+    partnerId !== null ? [{ partnerId }, { sphere: { partnerId } }] : [];
 
   if (userId === null) {
     return {
-      OR: [{ visibility: "PUBLIC" }, partnerCondition],
+      OR: [{ visibility: "PUBLIC" }, partnerCondition, ...partnerViewerConditions],
     };
   }
 
@@ -53,6 +58,7 @@ export async function postsVisibleTo(userId: number | null): Promise<Prisma.Post
     OR: [
       { visibility: "PUBLIC" },
       partnerCondition,
+      ...partnerViewerConditions,
       { authorId: userId },
       { visibility: "SPHERE", sphereId: { in: spheres } },
       { visibility: "FRIENDS", authorId: { in: friends } },
@@ -116,11 +122,21 @@ export async function resourceAccessibleForStudy(userId: number): Promise<Prisma
  * private sphere must not appear in search results for a non-member — its name and
  * description are the private part.
  */
-export async function spheresVisibleTo(userId: number | null): Promise<Prisma.SphereWhereInput> {
-  if (userId === null) return { isPrivate: false };
+export async function spheresVisibleTo(
+  userId: number | null,
+  partnerId: number | null = null,
+): Promise<Prisma.SphereWhereInput> {
+  if (userId === null) {
+    return partnerId !== null ? { OR: [{ isPrivate: false }, { partnerId }] } : { isPrivate: false };
+  }
 
   const spheres = await memberSphereIds(userId);
   return {
-    OR: [{ isPrivate: false }, { id: { in: spheres } }, { createdById: userId }],
+    OR: [
+      { isPrivate: false },
+      { id: { in: spheres } },
+      { createdById: userId },
+      ...(partnerId !== null ? [{ partnerId }] : []),
+    ],
   };
 }

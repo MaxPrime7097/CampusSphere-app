@@ -105,9 +105,13 @@ async function searchPartners(q: string, limit: number) {
   return partners.map((p) => serializePartner(p));
 }
 
-async function searchSpheres(q: string, limit: number, viewerId: number | null) {
-  const visibility: Prisma.SphereWhereInput =
-    viewerId !== null ? await spheresVisibleTo(viewerId) : { isPrivate: false };
+async function searchSpheres(
+  q: string,
+  limit: number,
+  viewerId: number | null,
+  viewerPartnerId: number | null = null,
+) {
+  const visibility: Prisma.SphereWhereInput = await spheresVisibleTo(viewerId, viewerPartnerId);
   const spheres = await prisma.sphere.findMany({
     where: {
       AND: [
@@ -156,8 +160,16 @@ async function searchSpheres(q: string, limit: number, viewerId: number | null) 
   }));
 }
 
-async function searchPosts(q: string, limit: number, viewerId: number | null) {
-  const [scope, taggedIds] = await Promise.all([postsVisibleTo(viewerId), idsMatchingTags("posts", q)]);
+async function searchPosts(
+  q: string,
+  limit: number,
+  viewerId: number | null,
+  viewerPartnerId: number | null = null,
+) {
+  const [scope, taggedIds] = await Promise.all([
+    postsVisibleTo(viewerId, viewerPartnerId),
+    idsMatchingTags("posts", q),
+  ]);
 
   const posts = await prisma.post.findMany({
     where: {
@@ -262,6 +274,7 @@ async function safely<T>(
 searchRouter.get("/search/", requireActor, async (req, res) => {
   const actor = currentActor(req);
   const viewerId = actor.type === "user" ? actor.user.id : null;
+  const viewerPartnerId = actor.type === "partner" ? actor.partner.id : null;
   const q = String(req.query.q ?? "").trim();
   const entityType = String(req.query.type ?? "all") as EntityType;
   const limit = parseLimit(req.query.limit, 10);
@@ -283,8 +296,8 @@ searchRouter.get("/search/", requireActor, async (req, res) => {
     wanted.map(async (entity) => {
       if (entity === "users") results.users = await safely("users", () => searchUsers(q, limit), errors);
       if (entity === "partners") results.partners = await safely("partners", () => searchPartners(q, limit), errors);
-      if (entity === "spheres") results.spheres = await safely("spheres", () => searchSpheres(q, limit, viewerId), errors);
-      if (entity === "posts") results.posts = await safely("posts", () => searchPosts(q, limit, viewerId), errors);
+      if (entity === "spheres") results.spheres = await safely("spheres", () => searchSpheres(q, limit, viewerId, viewerPartnerId), errors);
+      if (entity === "posts") results.posts = await safely("posts", () => searchPosts(q, limit, viewerId, viewerPartnerId), errors);
       if (entity === "resources") {
         results.resources = await safely("resources", () => searchResources(q, limit, viewerId), errors);
       }
@@ -308,6 +321,7 @@ searchRouter.get("/search/", requireActor, async (req, res) => {
 searchRouter.get("/search/suggestions/", requireActor, async (req, res) => {
   const actor = currentActor(req);
   const viewerId = actor.type === "user" ? actor.user.id : null;
+  const viewerPartnerId = actor.type === "partner" ? actor.partner.id : null;
   const q = String(req.query.q ?? "").trim();
   const limit = parseLimit(req.query.limit, 5);
 
@@ -320,8 +334,8 @@ searchRouter.get("/search/suggestions/", requireActor, async (req, res) => {
   const [users, partners, spheres, posts, resources] = await Promise.all([
     safely("users", () => searchUsers(q, limit), errors),
     safely("partners", () => searchPartners(q, limit), errors),
-    safely("spheres", () => searchSpheres(q, limit, viewerId), errors),
-    safely("posts", () => searchPosts(q, limit, viewerId), errors),
+    safely("spheres", () => searchSpheres(q, limit, viewerId, viewerPartnerId), errors),
+    safely("posts", () => searchPosts(q, limit, viewerId, viewerPartnerId), errors),
     safely("resources", () => searchResources(q, limit, viewerId), errors),
   ]);
 

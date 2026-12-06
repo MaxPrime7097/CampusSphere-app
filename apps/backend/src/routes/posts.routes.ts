@@ -116,17 +116,7 @@ async function loadVisiblePost(
   viewerId: number | null,
   viewerPartnerId: number | null = null,
 ) {
-  const baseVisibility = await visibleToUser(viewerId);
-  const visibilityWhere: Prisma.PostWhereInput =
-    viewerPartnerId !== null
-      ? {
-          OR: [
-            baseVisibility,
-            { partnerId: viewerPartnerId },
-            { sphere: { partnerId: viewerPartnerId } },
-          ],
-        }
-      : baseVisibility;
+  const visibilityWhere = await visibleToUser(viewerId, viewerPartnerId);
 
   const post = await prisma.post.findFirst({
     where: { AND: [{ id: postId }, visibilityWhere] },
@@ -170,7 +160,7 @@ postsRouter.get("/", httpCache({ namespace: "posts", ttlSeconds: 60 }), async (r
 
   const where: Prisma.PostWhereInput = {
     AND: [
-      await visibleToUser(viewerId),
+      await visibleToUser(viewerId, viewerPartnerId),
       ...(search ? [{ content: { contains: search, mode: "insensitive" as const } }] : []),
     ],
   };
@@ -387,7 +377,7 @@ postsRouter.get("/user/:userId/", requireActor, async (req, res) => {
   if (!Number.isInteger(userId) || userId <= 0) throw notFound("User not found.");
   const { page, pageSize, skip } = paginationParams(req.query as Record<string, unknown>);
 
-  const where: Prisma.PostWhereInput = { AND: [{ authorId: userId }, await visibleToUser(viewerId)] };
+  const where: Prisma.PostWhereInput = { AND: [{ authorId: userId }, await visibleToUser(viewerId, viewerPartnerId)] };
   const [total, posts] = await Promise.all([
     prisma.post.count({ where }),
     prisma.post.findMany({ where, include: postInclude, skip, take: pageSize, orderBy: { createdAt: "desc" } }),

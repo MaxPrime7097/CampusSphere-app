@@ -20,6 +20,7 @@ import {
   messageInclude,
   serializeConversation,
   serializeMessage,
+  serializeMessageReactions,
   type SerializableMessage,
 } from "../serializers/conversation.js";
 import { serializeUser, userSelect } from "../serializers/user.js";
@@ -797,10 +798,33 @@ messagingRouter.delete("/:id/messages/:messageId/", async (req, res) => {
 
 // ── Reactions ───────────────────────────────────────────────────────────────
 
+async function buildAndPublishReactionUpdate(
+  conversationId: number,
+  messageId: number,
+  viewerId: number | null,
+) {
+  const updatedReactions = await prisma.messageReaction.findMany({
+    where: { messageId },
+    include: { user: { select: userSelect }, partner: { select: partnerSelect } },
+  });
+
+  const { reactions, reactionsSummary } = serializeMessageReactions(updatedReactions, viewerId);
+
+  const payload = {
+    message_id: String(messageId),
+    conversation_id: String(conversationId),
+    conversation_hash_id: encodeHashId(conversationId),
+    reactions,
+    reactions_summary: reactionsSummary,
+  };
+
+  publish(conversationId, "message_reaction_updated", payload);
+  return payload;
+}
+
 messagingRouter.post("/:id/messages/:messageId/reactions/", async (req, res) => {
   const { conversation, actor } = await loadConversation(req);
-  if (actor.type !== "user") throw badRequest("Reactions require a student account.");
-  const me = actor.user;
+  const viewerId = actor.type === "user" ? actor.user.id : null;
   const messageId = messageIdOf(req.params.messageId);
 
   const message = await prisma.message.findFirst({
@@ -810,9 +834,14 @@ messagingRouter.post("/:id/messages/:messageId/reactions/", async (req, res) => 
 
   const { emoji } = z.object({ emoji: z.string().min(1).max(10) }).parse(req.body ?? {});
 
-  const existing = await prisma.messageReaction.findUnique({
-    where: { messageId_userId: { messageId, userId: me.id } },
-  });
+  const existing =
+    actor.type === "partner"
+      ? await prisma.messageReaction.findUnique({
+          where: { messageId_partnerId: { messageId, partnerId: actor.partner.id } },
+        })
+      : await prisma.messageReaction.findUnique({
+          where: { messageId_userId: { messageId, userId: actor.user.id } },
+        });
 
   if (existing) {
     if (existing.emoji === emoji) {
@@ -822,75 +851,28 @@ messagingRouter.post("/:id/messages/:messageId/reactions/", async (req, res) => 
     }
   } else {
     await prisma.messageReaction.create({
-      data: { messageId, userId: me.id, emoji },
+      data: {
+        messageId,
+        emoji,
+        ...(actor.type === "partner" ? { partnerId: actor.partner.id } : { userId: actor.user.id }),
+      },
     });
   }
 
-  const updatedReactions = await prisma.messageReaction.findMany({
-    where: { messageId },
-    include: { user: { select: userSelect } },
-  });
-
-  const reactionsSummary: Record<string, string[]> = {};
-  for (const r of updatedReactions) {
-    if (!reactionsSummary[r.emoji]) reactionsSummary[r.emoji] = [];
-    reactionsSummary[r.emoji].push(String(r.userId));
-  }
-
-  const payload = {
-    message_id: String(messageId),
-    conversation_id: String(conversation.id),
-    conversation_hash_id: encodeHashId(conversation.id),
-    reactions: updatedReactions.map((r) => ({
-      id: r.id,
-      emoji: r.emoji,
-      user_id: r.userId,
-      user: serializeUser(r.user, { viewerId: me.id }),
-      created_at: r.createdAt.toISOString(),
-    })),
-    reactions_summary: reactionsSummary,
-  };
-
-  publish(conversation.id, "message_reaction_updated", payload);
+  const payload = await buildAndPublishReactionUpdate(conversation.id, messageId, viewerId);
   ok(res, payload);
 });
 
 messagingRouter.delete("/:id/messages/:messageId/reactions/", async (req, res) => {
   const { conversation, actor } = await loadConversation(req);
-  if (actor.type !== "user") throw badRequest("Reactions require a student account.");
-  const me = actor.user;
+  const viewerId = actor.type === "user" ? actor.user.id : null;
   const messageId = messageIdOf(req.params.messageId);
 
   await prisma.messageReaction.deleteMany({
-    where: { messageId, userId: me.id },
+    where: actor.type === "partner" ? { messageId, partnerId: actor.partner.id } : { messageId, userId: actor.user.id },
   });
 
-  const updatedReactions = await prisma.messageReaction.findMany({
-    where: { messageId },
-    include: { user: { select: userSelect } },
-  });
-
-  const reactionsSummary: Record<string, string[]> = {};
-  for (const r of updatedReactions) {
-    if (!reactionsSummary[r.emoji]) reactionsSummary[r.emoji] = [];
-    reactionsSummary[r.emoji].push(String(r.userId));
-  }
-
-  const payload = {
-    message_id: String(messageId),
-    conversation_id: String(conversation.id),
-    conversation_hash_id: encodeHashId(conversation.id),
-    reactions: updatedReactions.map((r) => ({
-      id: r.id,
-      emoji: r.emoji,
-      user_id: r.userId,
-      user: serializeUser(r.user, { viewerId: me.id }),
-      created_at: r.createdAt.toISOString(),
-    })),
-    reactions_summary: reactionsSummary,
-  };
-
-  publish(conversation.id, "message_reaction_updated", payload);
+  const payload = await buildAndPublishReactionUpdate(conversation.id, messageId, viewerId);
   ok(res, payload);
 });
 
