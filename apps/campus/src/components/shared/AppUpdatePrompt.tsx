@@ -19,6 +19,7 @@ export function AppUpdatePrompt() {
   const registrationRef = useRef<ServiceWorkerRegistration | null>(null);
   const lastCheckAtRef = useRef<number>(0);
   const reloadingRef = useRef(false);
+  const userTriggeredUpdateRef = useRef(false);
 
   const checkForUpdates = useCallback(async (force = false) => {
     if (import.meta.env.DEV) return;
@@ -78,7 +79,7 @@ export function AppUpdatePrompt() {
     };
 
     const handleControllerChange = () => {
-      if (!reloadingRef.current) {
+      if (userTriggeredUpdateRef.current && !reloadingRef.current) {
         reloadingRef.current = true;
         window.location.reload();
       }
@@ -168,14 +169,9 @@ export function AppUpdatePrompt() {
   const handleApplyUpdate = async () => {
     if (isUpdating) return;
     setIsUpdating(true);
+    userTriggeredUpdateRef.current = true;
 
     try {
-      // Clear stale CacheStorage assets only — never touches cookies or localStorage auth tokens
-      if ("caches" in window) {
-        const keys = await caches.keys();
-        await Promise.all(keys.map((key) => caches.delete(key)));
-      }
-
       const waiting = registrationRef.current?.waiting;
       if (waiting) {
         waiting.postMessage({ type: "SKIP_WAITING" });
@@ -187,6 +183,7 @@ export function AppUpdatePrompt() {
           }
         }, 1200);
       } else {
+        await registrationRef.current?.update().catch(() => {});
         reloadingRef.current = true;
         window.location.reload();
       }
