@@ -23,6 +23,7 @@ import { getVerificationAccessStatus } from "@/utils/verification";
 import ModalLoadingFallback from "@/components/shared/ModalLoadingFallback";
 import { LanguageSwitcher, useLanguage, useTranslation } from "@cs/i18n";
 import { HelpCenterModal, type HelpCenterTab } from "@cs/ui";
+import { APP_VERSION_WITH_BUILD } from "@/lib/appVersion";
 
 const CreateHubModal = lazy(() => import("@/components/modals/CreateHubModal").then((module) => ({ default: module.CreateHubModal })));
 const VerificationModal = lazy(() => import("@/components/modals/VerificationModal").then((module) => ({ default: module.VerificationModal })));
@@ -379,12 +380,7 @@ export function AppLayout({ children }: AppLayoutProps) {
         language={currentLanguage}
         isAuthenticated={isAuthenticated}
         user={user ? { name: user.name, email: user.email, username: user.username } : null}
-        appVersion={
-          import.meta.env.VITE_APP_VERSION ||
-          (typeof __APP_BUILD_ID__ !== "undefined" && /^[0-9a-f]{7,12}$/i.test(__APP_BUILD_ID__)
-            ? `${__APP_VERSION__}+${__APP_BUILD_ID__.slice(0, 7)}`
-            : __APP_VERSION__)
-        }
+        appVersion={APP_VERSION_WITH_BUILD}
         onSubmitFeedback={async (payload) => {
           await submitAppFeedback(payload);
         }}
