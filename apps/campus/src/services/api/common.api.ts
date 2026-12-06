@@ -103,10 +103,73 @@ export async function deleteContactMessage(id: number, token?: string) {
 // IN-APP FEEDBACK, BUGS & RATINGS / TESTIMONIALS
 // ============================================================================
 
+export type FeedbackAppValue = "campus" | "sphera";
+export type FeedbackCategoryType = "bug" | "idea" | "ux" | "support" | "other";
+export type FeedbackStatusType = "new" | "in_progress" | "resolved" | "archived";
+
+export interface FeedbackUserBrief {
+  id: number;
+  username: string;
+  name: string;
+  email: string;
+  avatar: string | null;
+  university: string;
+  faculty: string;
+  is_verified: boolean;
+}
+
+export interface AppFeedbackItem {
+  id: number;
+  user_id: number | null;
+  user: FeedbackUserBrief | null;
+  name: string;
+  email: string;
+  app: FeedbackAppValue;
+  category: FeedbackCategoryType;
+  subject: string;
+  message: string;
+  page_url: string;
+  app_version: string;
+  user_agent: string;
+  status: FeedbackStatusType;
+  admin_note: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface AppReviewItem {
+  id: number;
+  user_id: number;
+  user: FeedbackUserBrief | null;
+  app: FeedbackAppValue;
+  rating: number;
+  comment: string;
+  allow_public_testimonial: boolean;
+  is_featured: boolean;
+  is_read: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface AdminFeedbackSummary {
+  total_feedbacks: number;
+  new_feedbacks: number;
+  total_reviews: number;
+  unread_reviews: number;
+  public_testimonials: number;
+  featured_reviews: number;
+  average_rating: number;
+  campus_average_rating: number;
+  campus_review_count: number;
+  sphera_average_rating: number;
+  sphera_review_count: number;
+  rating_distribution: Record<number, number>;
+}
+
 export async function submitAppFeedback(
   data: {
-    app: "campus" | "sphera";
-    category: "bug" | "idea" | "ux" | "support" | "other";
+    app: FeedbackAppValue;
+    category: FeedbackCategoryType;
     subject?: string;
     message: string;
     name?: string;
@@ -117,42 +180,45 @@ export async function submitAppFeedback(
   },
   token?: string,
 ) {
-  return apiFetch<any>("api/feedback/", {
+  return apiFetch<{ success: boolean; data: AppFeedbackItem }>("api/feedback/", {
     method: "POST",
     body: data,
     token: token || getAccessToken(),
   });
 }
 
-export async function getMyAppReview(app: "campus" | "sphera" = "campus", token?: string) {
-  const response = await apiFetch<any>(`api/feedback/my-review/?app=${encodeURIComponent(app)}`, {
-    token: token || getAccessToken(),
-  });
-  return unwrapItem<any>(response) ?? null;
+export async function getMyAppReview(app: FeedbackAppValue = "campus", token?: string) {
+  const response = await apiFetch<{ success: boolean; data: AppReviewItem | null }>(
+    `api/feedback/my-review/?app=${encodeURIComponent(app)}`,
+    {
+      token: token || getAccessToken(),
+    },
+  );
+  return unwrapItem<AppReviewItem | null>(response) ?? null;
 }
 
 export async function submitAppReview(
   data: {
-    app: "campus" | "sphera";
+    app: FeedbackAppValue;
     rating: number;
     comment?: string;
     allow_public_testimonial?: boolean;
   },
   token?: string,
 ) {
-  const response = await apiFetch<any>("api/feedback/review/", {
+  const response = await apiFetch<{ success: boolean; data: AppReviewItem }>("api/feedback/review/", {
     method: "POST",
     body: data,
     token: token || getAccessToken(),
   });
-  return unwrapItem<any>(response);
+  return unwrapItem<AppReviewItem>(response);
 }
 
 export async function getAdminFeedbackSummary(token?: string) {
-  const response = await apiFetch<any>("api/feedback/admin/summary/", {
+  const response = await apiFetch<{ success: boolean; data: AdminFeedbackSummary }>("api/feedback/admin/summary/", {
     token: token || getAccessToken(),
   });
-  return unwrapItem<any>(response);
+  return unwrapItem<AdminFeedbackSummary>(response);
 }
 
 export async function getAdminFeedbacks(
@@ -167,27 +233,33 @@ export async function getAdminFeedbacks(
   if (params?.page) qs.set("page", String(params.page));
   if (params?.page_size) qs.set("page_size", String(params.page_size));
   const query = qs.toString() ? `?${qs.toString()}` : "";
-  const response = await apiFetch<any>(`api/feedback/admin/items/${query}`, {
-    token: token || getAccessToken(),
-  });
-  return unwrapItem<any[]>(response) || [];
+  const response = await apiFetch<{ success: boolean; data: AppFeedbackItem[] }>(
+    `api/feedback/admin/items/${query}`,
+    {
+      token: token || getAccessToken(),
+    },
+  );
+  return unwrapItem<AppFeedbackItem[]>(response) || [];
 }
 
 export async function updateAdminFeedback(
   id: number,
-  data: { status?: "new" | "in_progress" | "resolved" | "archived"; admin_note?: string },
+  data: { status?: FeedbackStatusType; admin_note?: string },
   token?: string,
 ) {
-  const response = await apiFetch<any>(`api/feedback/admin/items/${id}/`, {
-    method: "PATCH",
-    body: data,
-    token: token || getAccessToken(),
-  });
-  return unwrapItem<any>(response);
+  const response = await apiFetch<{ success: boolean; data: AppFeedbackItem }>(
+    `api/feedback/admin/items/${id}/`,
+    {
+      method: "PATCH",
+      body: data,
+      token: token || getAccessToken(),
+    },
+  );
+  return unwrapItem<AppFeedbackItem>(response);
 }
 
 export async function deleteAdminFeedback(id: number, token?: string) {
-  return apiFetch<any>(`api/feedback/admin/items/${id}/`, {
+  return apiFetch<{ success: boolean; message?: string }>(`api/feedback/admin/items/${id}/`, {
     method: "DELETE",
     token: token || getAccessToken(),
   });
@@ -206,10 +278,13 @@ export async function getAdminReviews(
   if (params?.page) qs.set("page", String(params.page));
   if (params?.page_size) qs.set("page_size", String(params.page_size));
   const query = qs.toString() ? `?${qs.toString()}` : "";
-  const response = await apiFetch<any>(`api/feedback/admin/reviews/${query}`, {
-    token: token || getAccessToken(),
-  });
-  return unwrapItem<any[]>(response) || [];
+  const response = await apiFetch<{ success: boolean; data: AppReviewItem[] }>(
+    `api/feedback/admin/reviews/${query}`,
+    {
+      token: token || getAccessToken(),
+    },
+  );
+  return unwrapItem<AppReviewItem[]>(response) || [];
 }
 
 export async function updateAdminReview(
@@ -217,16 +292,19 @@ export async function updateAdminReview(
   data: { is_read?: boolean; is_featured?: boolean },
   token?: string,
 ) {
-  const response = await apiFetch<any>(`api/feedback/admin/reviews/${id}/`, {
-    method: "PATCH",
-    body: data,
-    token: token || getAccessToken(),
-  });
-  return unwrapItem<any>(response);
+  const response = await apiFetch<{ success: boolean; data: AppReviewItem }>(
+    `api/feedback/admin/reviews/${id}/`,
+    {
+      method: "PATCH",
+      body: data,
+      token: token || getAccessToken(),
+    },
+  );
+  return unwrapItem<AppReviewItem>(response);
 }
 
 export async function deleteAdminReview(id: number, token?: string) {
-  return apiFetch<any>(`api/feedback/admin/reviews/${id}/`, {
+  return apiFetch<{ success: boolean; message?: string }>(`api/feedback/admin/reviews/${id}/`, {
     method: "DELETE",
     token: token || getAccessToken(),
   });

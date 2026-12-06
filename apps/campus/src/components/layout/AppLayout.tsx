@@ -385,7 +385,7 @@ export function AppLayout({ children }: AppLayoutProps) {
         }}
         onLoadMyReview={(app) => getMyAppReview(app)}
         onSubmitReview={async (payload) => {
-          return submitAppReview(payload);
+          return (await submitAppReview(payload)) ?? undefined;
         }}
         onRequireLogin={() => navigate("/login")}
       />

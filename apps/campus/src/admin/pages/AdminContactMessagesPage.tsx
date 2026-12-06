@@ -16,6 +16,7 @@ import {
   Star,
   Trash as Trash2,
   Tray as Inbox,
+  type Icon as PhosphorIcon,
 } from "@phosphor-icons/react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -32,6 +33,9 @@ import {
 } from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
 import {
+  type AdminFeedbackSummary,
+  type AppFeedbackItem,
+  type AppReviewItem,
   deleteAdminFeedback,
   deleteAdminReview,
   deleteContactMessage,
@@ -44,12 +48,33 @@ import {
   updateAdminReview,
 } from "@/services/api";
 
+interface ContactMessageItem {
+  id: number;
+  name: string;
+  email: string;
+  subject: string;
+  message: string;
+  is_read: boolean;
+  newsletter?: boolean;
+  created_at: string;
+}
+
+function getErrorMessage(err: unknown, fallback = "Une erreur est survenue"): string {
+  return err instanceof Error && err.message ? err.message : fallback;
+}
+
+function extractList<T>(value: T[] | { data?: T[] } | null | undefined): T[] {
+  if (Array.isArray(value)) return value;
+  if (value && typeof value === "object" && Array.isArray(value.data)) return value.data;
+  return [];
+}
+
 type MainTab = "feedbacks" | "reviews" | "contacts";
 type ContactFilter = "all" | "unread" | "read";
 type AppFilter = "all" | "campus" | "sphera";
 type FeedbackStatusValue = "new" | "in_progress" | "resolved" | "archived";
 
-const CATEGORY_META: Record<string, { label: string; className: string; icon: any }> = {
+const CATEGORY_META: Record<string, { label: string; className: string; icon: PhosphorIcon }> = {
   bug: { label: "Bug", className: "bg-red-500/10 text-red-600 dark:text-red-400 border-red-500/20", icon: Bug },
   idea: { label: "Idée", className: "bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20", icon: Lightbulb },
   ux: { label: "UX", className: "bg-violet-500/10 text-violet-600 dark:text-violet-400 border-violet-500/20", icon: Sparkles },
@@ -71,10 +96,10 @@ export function AdminContactMessagesPage() {
   const [loading, setLoading] = useState(true);
 
   // Data sets
-  const [summary, setSummary] = useState<any | null>(null);
-  const [feedbacks, setFeedbacks] = useState<any[]>([]);
-  const [reviews, setReviews] = useState<any[]>([]);
-  const [messages, setMessages] = useState<any[]>([]);
+  const [summary, setSummary] = useState<AdminFeedbackSummary | null>(null);
+  const [feedbacks, setFeedbacks] = useState<AppFeedbackItem[]>([]);
+  const [reviews, setReviews] = useState<AppReviewItem[]>([]);
+  const [messages, setMessages] = useState<ContactMessageItem[]>([]);
 
   // Shared search + per-tab filters
   const [search, setSearch] = useState("");
@@ -86,12 +111,12 @@ export function AdminContactMessagesPage() {
   const [contactFilter, setContactFilter] = useState<ContactFilter>("all");
 
   // Detail dialogs
-  const [selectedFeedback, setSelectedFeedback] = useState<any | null>(null);
+  const [selectedFeedback, setSelectedFeedback] = useState<AppFeedbackItem | null>(null);
   const [draftStatus, setDraftStatus] = useState<FeedbackStatusValue>("new");
   const [draftAdminNote, setDraftAdminNote] = useState("");
   const [savingFeedback, setSavingFeedback] = useState(false);
 
-  const [selectedMessage, setSelectedMessage] = useState<any | null>(null);
+  const [selectedMessage, setSelectedMessage] = useState<ContactMessageItem | null>(null);
   const [isContactDialogOpen, setIsContactDialogOpen] = useState(false);
 
   const loadAll = useCallback(async () => {
@@ -106,21 +131,18 @@ export function AdminContactMessagesPage() {
 
       if (summaryRes.status === "fulfilled") setSummary(summaryRes.value);
       if (fbRes.status === "fulfilled") {
-        const list = Array.isArray(fbRes.value) ? fbRes.value : (fbRes.value as any)?.data || [];
-        setFeedbacks(list);
+        setFeedbacks(extractList<AppFeedbackItem>(fbRes.value));
       }
       if (revRes.status === "fulfilled") {
-        const list = Array.isArray(revRes.value) ? revRes.value : (revRes.value as any)?.data || [];
-        setReviews(list);
+        setReviews(extractList<AppReviewItem>(revRes.value));
       }
       if (contactRes.status === "fulfilled") {
-        const list = Array.isArray(contactRes.value) ? contactRes.value : (contactRes.value as any)?.data || [];
-        setMessages(list);
+        setMessages(extractList<ContactMessageItem>(contactRes.value as ContactMessageItem[] | { data?: ContactMessageItem[] }));
       }
-    } catch (e: any) {
+    } catch (e: unknown) {
       toast({
         title: "Erreur",
-        description: e?.message || "Impossible de charger les données support & feedbacks",
+        description: getErrorMessage(e, "Impossible de charger les données support & feedbacks"),
         variant: "destructive",
       });
     } finally {
@@ -134,7 +156,7 @@ export function AdminContactMessagesPage() {
 
   // ── Feedback actions ──────────────────────────────────────────────────────
 
-  const openFeedbackDetail = (item: any) => {
+  const openFeedbackDetail = (item: AppFeedbackItem) => {
     setSelectedFeedback(item);
     setDraftStatus((item.status || "new") as FeedbackStatusValue);
     setDraftAdminNote(item.admin_note || "");
@@ -148,12 +170,14 @@ export function AdminContactMessagesPage() {
         status: draftStatus,
         admin_note: draftAdminNote,
       });
-      setFeedbacks((prev) => prev.map((f) => (f.id === selectedFeedback.id ? updated : f)));
-      setSelectedFeedback(updated);
+      if (updated) {
+        setFeedbacks((prev) => prev.map((f) => (f.id === selectedFeedback.id ? updated : f)));
+        setSelectedFeedback(updated);
+      }
       toast({ title: "Feedback mis à jour" });
       void getAdminFeedbackSummary().then(setSummary).catch(() => {});
-    } catch (e: any) {
-      toast({ title: "Erreur", description: e?.message, variant: "destructive" });
+    } catch (e: unknown) {
+      toast({ title: "Erreur", description: getErrorMessage(e), variant: "destructive" });
     } finally {
       setSavingFeedback(false);
     }
@@ -167,35 +191,39 @@ export function AdminContactMessagesPage() {
       if (selectedFeedback?.id === id) setSelectedFeedback(null);
       toast({ title: "Feedback supprimé" });
       void getAdminFeedbackSummary().then(setSummary).catch(() => {});
-    } catch (e: any) {
-      toast({ title: "Erreur", description: e?.message, variant: "destructive" });
+    } catch (e: unknown) {
+      toast({ title: "Erreur", description: getErrorMessage(e), variant: "destructive" });
     }
   };
 
   // ── Review actions ────────────────────────────────────────────────────────
 
-  const handleToggleFeaturedReview = async (review: any) => {
+  const handleToggleFeaturedReview = async (review: AppReviewItem) => {
     try {
       const updated = await updateAdminReview(review.id, {
         is_featured: !review.is_featured,
         is_read: true,
       });
-      setReviews((prev) => prev.map((r) => (r.id === review.id ? updated : r)));
-      toast({ title: updated.is_featured ? "Témoignage épinglé" : "Témoignage désépinglé" });
+      if (updated) {
+        setReviews((prev) => prev.map((r) => (r.id === review.id ? updated : r)));
+        toast({ title: updated.is_featured ? "Témoignage épinglé" : "Témoignage désépinglé" });
+      }
       void getAdminFeedbackSummary().then(setSummary).catch(() => {});
-    } catch (e: any) {
-      toast({ title: "Erreur", description: e?.message, variant: "destructive" });
+    } catch (e: unknown) {
+      toast({ title: "Erreur", description: getErrorMessage(e), variant: "destructive" });
     }
   };
 
-  const handleMarkReviewRead = async (review: any) => {
+  const handleMarkReviewRead = async (review: AppReviewItem) => {
     if (review.is_read) return;
     try {
       const updated = await updateAdminReview(review.id, { is_read: true });
-      setReviews((prev) => prev.map((r) => (r.id === review.id ? updated : r)));
+      if (updated) {
+        setReviews((prev) => prev.map((r) => (r.id === review.id ? updated : r)));
+      }
       void getAdminFeedbackSummary().then(setSummary).catch(() => {});
-    } catch (e: any) {
-      toast({ title: "Erreur", description: e?.message, variant: "destructive" });
+    } catch (e: unknown) {
+      toast({ title: "Erreur", description: getErrorMessage(e), variant: "destructive" });
     }
   };
 
@@ -206,8 +234,8 @@ export function AdminContactMessagesPage() {
       setReviews((prev) => prev.filter((r) => r.id !== id));
       toast({ title: "Avis supprimé" });
       void getAdminFeedbackSummary().then(setSummary).catch(() => {});
-    } catch (e: any) {
-      toast({ title: "Erreur", description: e?.message, variant: "destructive" });
+    } catch (e: unknown) {
+      toast({ title: "Erreur", description: getErrorMessage(e), variant: "destructive" });
     }
   };
 
@@ -217,8 +245,8 @@ export function AdminContactMessagesPage() {
     try {
       await markContactMessageAsRead(id);
       setMessages((prev) => prev.map((m) => (m.id === id ? { ...m, is_read: true } : m)));
-    } catch (e: any) {
-      toast({ title: "Erreur", description: e?.message, variant: "destructive" });
+    } catch (e: unknown) {
+      toast({ title: "Erreur", description: getErrorMessage(e), variant: "destructive" });
     }
   };
 
@@ -229,12 +257,12 @@ export function AdminContactMessagesPage() {
       setMessages((prev) => prev.filter((m) => m.id !== id));
       toast({ title: "Message supprimé" });
       if (selectedMessage?.id === id) setIsContactDialogOpen(false);
-    } catch (e: any) {
-      toast({ title: "Erreur", description: e?.message, variant: "destructive" });
+    } catch (e: unknown) {
+      toast({ title: "Erreur", description: getErrorMessage(e), variant: "destructive" });
     }
   };
 
-  const openContactMessage = (msg: any) => {
+  const openContactMessage = (msg: ContactMessageItem) => {
     setSelectedMessage(msg);
     setIsContactDialogOpen(true);
     if (!msg.is_read) {

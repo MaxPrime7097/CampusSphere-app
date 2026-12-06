@@ -904,7 +904,7 @@ export function SidebarLayout() {
         }}
         onLoadMyReview={(app) => getMySpheraReview(app)}
         onSubmitReview={async (payload) => {
-          return submitSpheraReview(payload)
+          return (await submitSpheraReview(payload)) ?? undefined
         }}
       />
     </div>
