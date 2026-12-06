@@ -34,6 +34,7 @@ import {
 import { useTranslation } from "react-i18next";
 import {
   ProfileHeader,
+  ProfileTabsBar,
   ProfilePostsTab,
   ProfileConnectionsTab,
   ProfileAboutTab,
@@ -767,34 +768,20 @@ export function Profile() {
         />
 
         {/* Custom Tabs Bar */}
-        <div className="mt-4 campus-animate-slide-up w-full overflow-x-auto pb-1 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-          <ul className="inline-grid grid-flow-col text-center border-b border-border/40 text-muted-foreground min-w-full">
-            {[
-              { id: "posts", label: t("tabs.posts") },
-              { id: "about", label: t("tabs.about") },
-              ...(capabilities.modules.connections
-                ? [{ id: "connections", label: t("tabs.connections") }]
-                : []),
-              ...(capabilities.modules.resources
-                ? [{ id: "contributions", label: t("tabs.contributions") }]
-                : []),
-            ].map((tab) => (
-              <li key={tab.id}>
-                <button
-                  onClick={() => setActiveTab(tab.id)}
-                  className={cn(
-                    "w-full flex justify-center px-4 whitespace-nowrap border-b-4 py-4 transition-all duration-200 text-sm font-medium",
-                    activeTab === tab.id
-                      ? "border-primary text-primary"
-                      : "border-transparent hover:text-primary hover:border-primary"
-                  )}
-                >
-                  {tab.label}
-                </button>
-              </li>
-            ))}
-          </ul>
-
+        <ProfileTabsBar
+          tabs={[
+            { id: "posts", label: t("tabs.posts") },
+            { id: "about", label: t("tabs.about") },
+            ...(capabilities.modules.connections
+              ? [{ id: "connections", label: t("tabs.connections") }]
+              : []),
+            ...(capabilities.modules.resources
+              ? [{ id: "contributions", label: t("tabs.contributions") }]
+              : []),
+          ]}
+          activeTab={activeTab}
+          onTabChange={setActiveTab}
+        >
           {activeTab === "posts" && <ProfilePostsTab isOwnProfile={isOwnProfile} posts={userPostsData} isLoading={postsQuery.isLoading} />}
 
           {activeTab === "connections" && (
@@ -815,7 +802,7 @@ export function Profile() {
               onDownloadFile={handleDownloadFile}
             />
           )}
-        </div>
+        </ProfileTabsBar>
 
         <ProfileMoodModal
           open={showMoodModal}
