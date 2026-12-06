@@ -20,6 +20,7 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { SettingsAppearanceCard } from "./SettingsAppearanceCard";
 import { SettingsAboutCard } from "./SettingsAboutCard";
 import { PasswordModal } from "./modals/PasswordModal";
+import { APP_VERSION } from "@/lib/appVersion";
 
 export function PartnerSettingsView() {
   const { currentLanguage, changeLanguage } = useLanguage();
@@ -37,7 +38,7 @@ export function PartnerSettingsView() {
     confirmPassword: "",
   });
 
-  const appVersion = import.meta.env.VITE_APP_VERSION || "2.0.0";
+  const appVersion = APP_VERSION;
 
   useEffect(() => {
     const storedTheme = localStorage.getItem("theme");

@@ -81,7 +81,6 @@ export function FeedSidebar() {
   const { user: currentUser } = useAuth();
   const capabilities = useAccountCapabilities();
   const actorScopeKey = currentUser?.id || "anon";
-  const appVersion = import.meta.env.VITE_APP_VERSION || "2.0.0";
 
   const [connectedUserIds, setConnectedUserIds] = useState<Set<string>>(new Set());
   const [connectingUserId, setConnectingUserId] = useState<string | null>(null);
@@ -511,10 +510,9 @@ export function FeedSidebar() {
       </div>
       )}
 
-      {/* ─── Footer version ─── */}
-      <div className="px-4 py-2 text-center space-y-0.5">
+      {/* ─── Brand footer ─── */}
+      <div className="px-4 py-2 text-center">
         <span className="font-automata text-xs text-muted-foreground/70 tracking-wide">CampusSphere</span>
-        <span className="block text-[10px] text-muted-foreground/40">v{appVersion}</span>
       </div>
     </div>
   );

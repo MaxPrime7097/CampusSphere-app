@@ -8,6 +8,7 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/co
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { useAuth } from "@/contexts/AuthContext";
 import { getAdminStats, getAdminVerificationQueue, getContactMessages, getAdminFeedbackSummary } from "@/services/api";
+import { APP_VERSION_WITH_BUILD } from "@/lib/appVersion";
 
 const getBreadcrumbLabel = (pathname: string): string => {
   const current = ADMIN_NAVIGATION.find((item) => pathname.startsWith(item.to));
@@ -224,6 +225,9 @@ export function AdminLayout({ children }: { children?: React.ReactNode } = {}) {
               Retour à l'application
             </Link>
           </Button>
+          <p className="text-center font-mono text-[10px] text-muted-foreground/60">
+            CampusSphere v{APP_VERSION_WITH_BUILD}
+          </p>
         </div>
       </aside>
 

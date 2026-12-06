@@ -11,6 +11,7 @@ import { useAccountCapabilities } from "@/hooks/useAccountCapabilities";
 import { getProfilePath, isPartnerUser } from "@/config/accountCapabilities";
 import { getNavigationSections } from "@/components/layout/navigationConfig";
 import { openHelpCenterModal } from "@/lib/events";
+import { APP_VERSION } from "@/lib/appVersion";
 import { LanguageSwitcher, useLanguage, useTranslation } from "@cs/i18n";
 
 export function MobileMenu() {
@@ -34,7 +35,7 @@ export function MobileMenu() {
 
   const { utilities, quickActions } = getNavigationSections(user, t);
   const capabilities = useAccountCapabilities();
-  const appVersion = import.meta.env.VITE_APP_VERSION || "2.0.0";
+  const appVersion = APP_VERSION;
   const isPartner = isPartnerUser(user);
   const profileUrl = user ? getProfilePath(user) : "/profile/current";
 

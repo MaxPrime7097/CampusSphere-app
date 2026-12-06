@@ -47,7 +47,6 @@ export function MenuDropdown({ user: externalUser }: { user?: NavigationUser }) 
   const displayName = user?.name || user?.username || "Invité";
   const displayUsername = user?.username ? `@${user.username}` : "@guest";
   const avatarUrl = user?.avatar || "/placeholder-avatar.jpg";
-  const appVersion = import.meta.env.VITE_APP_VERSION || "2.0.0";
   const closeMenu = () => setOpen(false);
   const handleContainerClickCapture = (event: MouseEvent<HTMLDivElement>) => {
     const target = event.target as HTMLElement | null;
@@ -174,7 +173,6 @@ export function MenuDropdown({ user: externalUser }: { user?: NavigationUser }) 
 
         <div className="mt-8 mb-4 text-center">
           <h3 className="font-automata text-primary/60 text-lg md:text-xl">CampusSphere</h3>
-          <p className="text-xs text-muted-foreground/60">Version {appVersion}</p>
         </div>
       </SheetContent>
     </Sheet>

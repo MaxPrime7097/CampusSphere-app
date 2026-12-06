@@ -227,7 +227,7 @@ export function HelpCenterModal({
   language = "fr",
   isAuthenticated = false,
   user = null,
-  appVersion = "2.0.0",
+  appVersion = "2.1.0",
   onSubmitFeedback,
   onLoadMyReview,
   onSubmitReview,

@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/contexts/AuthContext";
 import { useQuery } from "@tanstack/react-query";
+import { APP_VERSION } from "@/lib/appVersion";
 import {
   blockUser,
   changeUserEmail,
@@ -109,7 +110,7 @@ function StudentSettingsView() {
   const [blockedUsers, setBlockedUsers] = useState<any[]>([]);
   const [blockSearch, setBlockSearch] = useState("");
   const [isPrivacyLoading, setIsPrivacyLoading] = useState(false);
-  const appVersion = import.meta.env.VITE_APP_VERSION || "2.0.0";
+  const appVersion = APP_VERSION;
 
   const blockSearchKey = blockSearch.trim().toLowerCase();
   const blockSearchQuery = useQuery({

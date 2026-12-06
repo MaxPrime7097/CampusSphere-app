@@ -21,6 +21,7 @@ import { applyTheme, getSavedTheme, type SpheraTheme } from '../../utils/theme'
 import { formatStudyYear, formatFaculty, formatUniversity } from '../../utils/profileMetadata'
 import { ActivityStreakGrid } from './ActivityStreakGrid'
 import { SPHERA_DRAWER_MODAL_BASE, SpheraDrawerHandle } from '../shared/SpheraDrawerModal'
+import { APP_VERSION } from '../../lib/appVersion'
 
 interface SpheraSettingsModalProps {
   isOpen: boolean
@@ -247,7 +248,7 @@ export const SpheraSettingsModal: React.FC<SpheraSettingsModalProps> = ({
 
             {/* Desktop Sidebar Footer */}
             <div className="pt-3 border-t border-sphera-border/70 text-[11px] text-sphera-text-muted flex items-center justify-between px-2">
-              <span className="font-mono text-[10px]">Sphera v2.1</span>
+              <span className="font-mono text-[10px]">Sphera v{APP_VERSION}</span>
               <span className="text-[10px] px-2 py-0.5 rounded-full bg-sphera-surface border border-sphera-border text-sphera-green font-medium">
                 Connecté
               </span>

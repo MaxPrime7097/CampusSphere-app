@@ -6,9 +6,21 @@
  * @status DEPRECATED /api/info/ — no consumer; retained per migration policy.
  */
 
+import fs from "fs";
 import { Router } from "express";
 import { databaseReachable } from "../lib/prisma.js";
 import { redisPing } from "../lib/redis.js";
+
+const APP_VERSION: string = (() => {
+  try {
+    const pkg = JSON.parse(
+      fs.readFileSync(new URL("../../package.json", import.meta.url), "utf-8"),
+    ) as { version?: string };
+    return pkg.version || "2.1.0";
+  } catch {
+    return "2.1.0";
+  }
+})();
 
 export const healthRouter: Router = Router();
 
@@ -23,7 +35,7 @@ healthRouter.get("/health/", async (_req, res) => {
     database,
     redis,
     timestamp: new Date().toISOString(),
-    version: "1.0.0",
+    version: APP_VERSION,
   });
 });
 
@@ -37,14 +49,14 @@ healthRouter.get("/health/ready/", async (_req, res) => {
     database,
     redis,
     timestamp: new Date().toISOString(),
-    version: "1.0.0",
+    version: APP_VERSION,
   });
 });
 
 healthRouter.get("/info/", (_req, res) => {
   res.status(200).json({
     name: "CampusSphere API",
-    version: "1.0.0",
+    version: APP_VERSION,
     description: "API for the CampusSphere platform",
     endpoints: {
       auth: "/api/auth/",

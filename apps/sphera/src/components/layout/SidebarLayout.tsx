@@ -17,6 +17,7 @@ import { SearchModal } from '../app/SearchModal'
 import { SpheraSettingsModal } from '../settings/SpheraSettingsModal'
 import { useSessionsQuery, useAnnalesQuery, useQuizSessionsQuery, useChatThreadsQuery, invalidateSpheraSessions } from '../../hooks/useSpheraQueries'
 import { encodeHashId } from '../../lib/hashids'
+import { APP_VERSION_WITH_BUILD } from '../../lib/appVersion'
 
 interface UserProfileMenuProps {
   isOpen: boolean
@@ -898,7 +899,7 @@ export function SidebarLayout() {
               }
             : null
         }
-        appVersion="2.0.0"
+        appVersion={APP_VERSION_WITH_BUILD}
         onSubmitFeedback={async (payload) => {
           await submitSpheraFeedback(payload)
         }}
