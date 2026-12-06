@@ -8,6 +8,8 @@ export type CreatableType = "post" | "resource" | "sphere" | "event" | "message"
 
 export type SettingsProfile = "student" | "partner";
 
+export type PostVisibilityOption = "public" | "university" | "private";
+
 export interface CapabilityUser {
   id?: string | number | null;
   username?: string | null;
@@ -58,7 +60,11 @@ export interface AccountCapabilities {
     canLikePosts: boolean;
     canAttendEvents: boolean;
     canJoinSpheres: boolean;
+    canLikeComments: boolean;
+    canFollowPartners: boolean;
+    canConnectUsers: boolean;
   };
+  postVisibilities: readonly PostVisibilityOption[];
   spheres: {
     defaultTab: "discover" | "mine";
     canBrowsePublic: boolean;
@@ -101,7 +107,11 @@ const PARTNER_CAPABILITIES: AccountCapabilities = {
     canLikePosts: false,
     canAttendEvents: false,
     canJoinSpheres: false,
+    canLikeComments: false,
+    canFollowPartners: false,
+    canConnectUsers: false,
   },
+  postVisibilities: ["public"],
   spheres: {
     defaultTab: "mine",
     canBrowsePublic: true,
@@ -145,7 +155,11 @@ function buildStudentCapabilities(isAdmin: boolean): AccountCapabilities {
       canLikePosts: true,
       canAttendEvents: true,
       canJoinSpheres: true,
+      canLikeComments: true,
+      canFollowPartners: true,
+      canConnectUsers: true,
     },
+    postVisibilities: ["public", "university", "private"],
     spheres: {
       defaultTab: "discover",
       canBrowsePublic: true,
@@ -192,7 +206,11 @@ const GUEST_CAPABILITIES: AccountCapabilities = {
     canLikePosts: false,
     canAttendEvents: false,
     canJoinSpheres: false,
+    canLikeComments: false,
+    canFollowPartners: false,
+    canConnectUsers: false,
   },
+  postVisibilities: ["public"],
   spheres: {
     defaultTab: "discover",
     canBrowsePublic: true,

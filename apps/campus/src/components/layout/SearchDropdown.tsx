@@ -21,6 +21,8 @@ import { cn, getPostUrl, getEventUrl, getResourceUrl, getSphereUrl } from "@/lib
 import { formatRelativeTime } from "@/lib/date";
 import { getSphereCategoryLabel } from "@/constants/sphereCategories";
 import { normalizeResourceType } from "@/constants/resourceTypes";
+import { useAuth } from "@/contexts/AuthContext";
+import { useAccountCapabilities } from "@/hooks/useAccountCapabilities";
 import { useQuery } from "@tanstack/react-query";
 
 interface SearchDropdownProps {
@@ -65,6 +67,8 @@ function getResourceIcon(type?: string, className = "h-4 w-4") {
 export function SearchDropdown({ query, isVisible, onClose }: SearchDropdownProps) {
   const { t, i18n } = useTranslation("navigation");
   const navigate = useNavigate();
+  const { user: currentUser } = useAuth();
+  const capabilities = useAccountCapabilities();
   const dropdownRef = useRef<HTMLDivElement>(null);
   const normalizedQuery = query.trim().toLowerCase();
   const [debouncedQuery, setDebouncedQuery] = useState("");
@@ -95,7 +99,7 @@ export function SearchDropdown({ query, isVisible, onClose }: SearchDropdownProp
   });
 
   const searchQuery = useQuery({
-    queryKey: ["search-dropdown", debouncedQuery],
+    queryKey: ["search-dropdown", currentUser?.id ?? "anon", debouncedQuery],
     queryFn: async () => {
       const [searchRes, eventsRes] = await Promise.all([
         globalSearch(debouncedQuery, "all", 4),
@@ -125,11 +129,11 @@ export function SearchDropdown({ query, isVisible, onClose }: SearchDropdownProp
         users: (searchData.users || []).slice(0, 3),
         posts: (searchData.posts || []).slice(0, 2),
         events: searchQuery.data.events || [],
-        resources: (searchData.resources || []).slice(0, 3),
+        resources: capabilities.modules.resources ? (searchData.resources || []).slice(0, 3) : [],
         spheres: (searchData.spheres || []).slice(0, 3),
       });
     }
-  }, [isVisible, normalizedQuery, searchQuery.data]);
+  }, [isVisible, normalizedQuery, searchQuery.data, capabilities.modules.resources]);
 
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
@@ -284,7 +288,7 @@ export function SearchDropdown({ query, isVisible, onClose }: SearchDropdownProp
             )}
 
             {/* 4. Ressources */}
-            {results.resources.length > 0 && (
+            {capabilities.modules.resources && results.resources.length > 0 && (
               <div className="space-y-1 pt-2">
                 <div className="px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground/80">
                   {t("search.tabs.resources")}

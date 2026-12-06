@@ -116,17 +116,7 @@ async function loadVisiblePost(
   viewerId: number | null,
   viewerPartnerId: number | null = null,
 ) {
-  const baseVisibility = await visibleToUser(viewerId);
-  const visibilityWhere: Prisma.PostWhereInput =
-    viewerPartnerId !== null
-      ? {
-          OR: [
-            baseVisibility,
-            { partnerId: viewerPartnerId },
-            { sphere: { partnerId: viewerPartnerId } },
-          ],
-        }
-      : baseVisibility;
+  const visibilityWhere = await visibleToUser(viewerId, viewerPartnerId);
 
   const post = await prisma.post.findFirst({
     where: { AND: [{ id: postId }, visibilityWhere] },
@@ -170,7 +160,7 @@ postsRouter.get("/", httpCache({ namespace: "posts", ttlSeconds: 60 }), async (r
 
   const where: Prisma.PostWhereInput = {
     AND: [
-      await visibleToUser(viewerId),
+      await visibleToUser(viewerId, viewerPartnerId),
       ...(search ? [{ content: { contains: search, mode: "insensitive" as const } }] : []),
     ],
   };
@@ -379,24 +369,27 @@ postsRouter.get("/sphere/:sphereId/", requireActor, async (req, res) => {
   );
 });
 
-postsRouter.get("/user/:userId/", requireAuth, async (req, res) => {
-  const me = currentUser(req);
+postsRouter.get("/user/:userId/", requireActor, async (req, res) => {
+  const actor = currentActor(req);
+  const viewerId = actor.type === "user" ? actor.user.id : null;
+  const viewerPartnerId = actor.type === "partner" ? actor.partner.id : null;
   const userId = Number(req.params.userId);
   if (!Number.isInteger(userId) || userId <= 0) throw notFound("User not found.");
   const { page, pageSize, skip } = paginationParams(req.query as Record<string, unknown>);
 
-  const where: Prisma.PostWhereInput = { AND: [{ authorId: userId }, await visibleToUser(me.id)] };
+  const where: Prisma.PostWhereInput = { AND: [{ authorId: userId }, await visibleToUser(viewerId, viewerPartnerId)] };
   const [total, posts] = await Promise.all([
     prisma.post.count({ where }),
     prisma.post.findMany({ where, include: postInclude, skip, take: pageSize, orderBy: { createdAt: "desc" } }),
   ]);
 
-  const d = await decorate(posts, me.id);
+  const d = await decorate(posts, viewerId, viewerPartnerId);
   list(
     res,
     posts.map((p) =>
       serializePost(p, {
-        viewerId: me.id,
+        viewerId,
+        viewerPartnerId,
         isLiked: d.liked.has(p.id),
         isSaved: d.saved.has(p.id),
         userImpactRating: d.rating.get(p.id) ?? null,
@@ -769,15 +762,25 @@ postsRouter.post("/:id/impact-rate/", requireActor, async (req, res) => {
   });
 });
 
-postsRouter.post("/:id/pin/", requireAuth, async (req, res) => {
-  const me = currentUser(req);
-  const post = await loadVisiblePost(postIdOf(req), me.id);
+postsRouter.post("/:id/pin/", requireActor, async (req, res) => {
+  const actor = currentActor(req);
+  const viewerId = actor.type === "user" ? actor.user.id : null;
+  const viewerPartnerId = actor.type === "partner" ? actor.partner.id : null;
+  const post = await loadVisiblePost(postIdOf(req), viewerId, viewerPartnerId);
 
   if (!post.sphereId) throw badRequest("Only sphere posts can be pinned.");
-  const mod = await prisma.sphereMember.findFirst({
-    where: { sphereId: post.sphereId, userId: me.id, status: "ACTIVE", role: { in: ["ADMIN", "MODERATOR"] } },
-  });
-  if (!mod) throw forbidden("Only sphere moderators and admins can pin posts.");
+  if (actor.type === "partner") {
+    const owned = await prisma.sphere.findFirst({
+      where: { id: post.sphereId, partnerId: actor.partner.id },
+      select: { id: true },
+    });
+    if (!owned) throw forbidden("Only sphere moderators and admins can pin posts.");
+  } else {
+    const mod = await prisma.sphereMember.findFirst({
+      where: { sphereId: post.sphereId, userId: actor.user.id, status: "ACTIVE", role: { in: ["ADMIN", "MODERATOR"] } },
+    });
+    if (!mod) throw forbidden("Only sphere moderators and admins can pin posts.");
+  }
 
   const updated = await prisma.post.update({
     where: { id: post.id },

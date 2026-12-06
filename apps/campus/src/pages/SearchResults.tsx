@@ -39,6 +39,7 @@ import {
 } from "@/lib/resourceMetadata";
 import { getSphereCategoryLabel } from "@/constants/sphereCategories";
 import { useAuth } from "@/contexts/AuthContext";
+import { useAccountCapabilities } from "@/hooks/useAccountCapabilities";
 import { useDownloadQueue } from "@/contexts/DownloadQueueContext";
 import { useQuery } from "@tanstack/react-query";
 
@@ -164,6 +165,15 @@ export function SearchResults() {
   });
 
   const { user: currentUser } = useAuth();
+  const capabilities = useAccountCapabilities();
+  const allowResources = capabilities.modules.resources;
+  const canConnectUsers = capabilities.interactions.canConnectUsers;
+
+  useEffect(() => {
+    if (!allowResources && activeTab === "resources") {
+      setActiveTab("all");
+    }
+  }, [allowResources, activeTab]);
 
   useEffect(() => {
     if (currentUser?.id != null) {
@@ -190,7 +200,7 @@ export function SearchResults() {
 
   // Query: Global Search Results (users, spheres, posts, resources) + Events
   const searchQueryResult = useQuery({
-    queryKey: ["search", debouncedSearchTerm, sortBy],
+    queryKey: ["search", currentUser?.id ?? "anon", debouncedSearchTerm, sortBy],
     queryFn: async () => {
       const [searchRes, eventsRes] = await Promise.all([
         globalSearch(debouncedSearchTerm, "all", 30),
@@ -210,7 +220,7 @@ export function SearchResults() {
 
   // Query: Upcoming events for Discovery state
   const discoveryEventsQuery = useQuery({
-    queryKey: ["search-discovery-events"],
+    queryKey: ["search-discovery-events", currentUser?.id ?? "anon"],
     queryFn: () => getEvents({ upcoming: true }),
     enabled: !debouncedSearchTerm.trim(),
     staleTime: 5 * 60 * 1000,
@@ -219,7 +229,7 @@ export function SearchResults() {
 
   // Query: Popular spheres for Discovery state
   const discoverySpheresQuery = useQuery({
-    queryKey: ["search-discovery-spheres"],
+    queryKey: ["search-discovery-spheres", currentUser?.id ?? "anon"],
     queryFn: () => listSpheres(),
     enabled: !debouncedSearchTerm.trim(),
     staleTime: 5 * 60 * 1000,
@@ -228,9 +238,9 @@ export function SearchResults() {
 
   // Query: Recent resources for Discovery state
   const discoveryResourcesQuery = useQuery({
-    queryKey: ["search-discovery-resources"],
+    queryKey: ["search-discovery-resources", currentUser?.id ?? "anon"],
     queryFn: () => listResources({ ordering: "-created_at" }),
-    enabled: !debouncedSearchTerm.trim(),
+    enabled: !debouncedSearchTerm.trim() && allowResources,
     staleTime: 5 * 60 * 1000,
     select: (resources) => (Array.isArray(resources) ? resources : []).slice(0, 3),
   });
@@ -267,18 +277,20 @@ export function SearchResults() {
           faculty: formatSlugToLabel(u.faculty),
           isVerified: Boolean(u.is_verified ?? u.isVerified),
         })),
-        resources: (searchData.resources || []).map((r: any) => ({
-          id: String(r.id),
-          title: r.title,
-          description: r.description || "",
-          subject: normalizeSubject(r.subject),
-          type: normalizeResourceType(r.type),
-          category: normalizeCategory(r.category),
-          authorName: r.author_info?.name || r.author_name || r.author?.name || "Auteur inconnu",
-          createdAt: r.created_at || r.createdAt,
-          tags: r.tags || [],
-          downloadCount: Number(r.download_count ?? r.downloadCount ?? r.downloads_count ?? r.stats?.downloads ?? 0),
-        })),
+        resources: allowResources
+          ? (searchData.resources || []).map((r: any) => ({
+              id: String(r.id),
+              title: r.title,
+              description: r.description || "",
+              subject: normalizeSubject(r.subject),
+              type: normalizeResourceType(r.type),
+              category: normalizeCategory(r.category),
+              authorName: r.author_info?.name || r.author_name || r.author?.name || "Auteur inconnu",
+              createdAt: r.created_at || r.createdAt,
+              tags: r.tags || [],
+              downloadCount: Number(r.download_count ?? r.downloadCount ?? r.downloads_count ?? r.stats?.downloads ?? 0),
+            }))
+          : [],
         spheres: (searchData.spheres || []).map((s: any) => ({
           id: String(s.id),
           name: s.name,
@@ -338,10 +350,10 @@ export function SearchResults() {
       });
       setSearchResults({ users: [], resources: [], spheres: [], posts: [], events: [] });
     }
-  }, [debouncedSearchTerm, searchQueryResult.data, searchQueryResult.error, searchQueryResult.isLoading, toast]);
+  }, [debouncedSearchTerm, searchQueryResult.data, searchQueryResult.error, searchQueryResult.isLoading, toast, allowResources]);
 
   const handleFollowUser = async (userId: string, userName: string) => {
-    if (!currentUserId || followLoadingUserId) {
+    if (!canConnectUsers || !currentUserId || followLoadingUserId) {
       toast({
         title: "Action indisponible",
         description: "Impossible de modifier la connexion.",
@@ -566,18 +578,20 @@ export function SearchResults() {
                 {t("search.tabs.users")} {hasActiveQuery && `(${sortedResults.users.length})`}
               </button>
 
-              <button
-                type="button"
-                onClick={() => setActiveTab("resources")}
-                className={cn(
-                  "px-3.5 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-all cursor-pointer",
-                  activeTab === "resources"
-                    ? "bg-primary/15 text-primary border border-primary/30"
-                    : "bg-muted/30 hover:bg-muted text-muted-foreground border border-border/30"
-                )}
-              >
-                {t("search.tabs.resources")} {hasActiveQuery && `(${sortedResults.resources.length})`}
-              </button>
+              {allowResources && (
+                <button
+                  type="button"
+                  onClick={() => setActiveTab("resources")}
+                  className={cn(
+                    "px-3.5 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-all cursor-pointer",
+                    activeTab === "resources"
+                      ? "bg-primary/15 text-primary border border-primary/30"
+                      : "bg-muted/30 hover:bg-muted text-muted-foreground border border-border/30"
+                  )}
+                >
+                  {t("search.tabs.resources")} {hasActiveQuery && `(${sortedResults.resources.length})`}
+                </button>
+              )}
 
               <button
                 type="button"
@@ -766,7 +780,7 @@ export function SearchResults() {
             )}
 
             {/* Ressources récentes à découvrir */}
-            {discoveryResourcesQuery.data && discoveryResourcesQuery.data.length > 0 && (
+            {allowResources && discoveryResourcesQuery.data && discoveryResourcesQuery.data.length > 0 && (
               <div className="space-y-3">
                 <div className="flex items-center justify-between">
                   <h3 className="text-sm font-bold text-foreground">{t("search.discovery.resourcesTitle")}</h3>
@@ -1096,20 +1110,22 @@ export function SearchResults() {
                             </div>
                           </div>
 
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() => handleFollowUser(user.id, user.name)}
-                            disabled={followLoadingUserId === user.id || !currentUserId}
-                            className={cn(
-                              "h-8 px-3 text-xs shrink-0 rounded-xl transition-colors font-medium shadow-none",
-                              !followedUsers.has(user.id)
-                                ? "bg-primary/15 text-primary hover:bg-primary/25 border-primary/30"
-                                : "text-muted-foreground hover:text-foreground"
-                            )}
-                          >
-                            {followedUsers.has(user.id) ? "Retirer" : "Connecter"}
-                          </Button>
+                          {canConnectUsers && (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() => handleFollowUser(user.id, user.name)}
+                              disabled={followLoadingUserId === user.id || !currentUserId}
+                              className={cn(
+                                "h-8 px-3 text-xs shrink-0 rounded-xl transition-colors font-medium shadow-none",
+                                !followedUsers.has(user.id)
+                                  ? "bg-primary/15 text-primary hover:bg-primary/25 border-primary/30"
+                                  : "text-muted-foreground hover:text-foreground"
+                              )}
+                            >
+                              {followedUsers.has(user.id) ? "Retirer" : "Connecter"}
+                            </Button>
+                          )}
                         </div>
                       ))}
                     </div>
@@ -1182,7 +1198,7 @@ export function SearchResults() {
                 )}
 
                 {/* 5. RESSOURCES (Grid 3 colonnes sur PC) */}
-                {sortedResults.resources.length > 0 && (
+                {allowResources && sortedResults.resources.length > 0 && (
                   <div className="space-y-3">
                     <div className="flex items-center justify-between pb-2 border-b border-border/40">
                       <h3 className="text-sm font-bold text-foreground">
@@ -1431,27 +1447,29 @@ export function SearchResults() {
                       </div>
                     </div>
 
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() => handleFollowUser(user.id, user.name)}
-                      disabled={followLoadingUserId === user.id || !currentUserId}
-                      className={cn(
-                        "h-8 px-3 text-xs shrink-0 rounded-xl transition-colors font-medium shadow-none",
-                        !followedUsers.has(user.id)
-                          ? "bg-primary/15 text-primary hover:bg-primary/25 border-primary/30"
-                          : "text-muted-foreground hover:text-foreground"
-                      )}
-                    >
-                      {followedUsers.has(user.id) ? "Retirer" : "Connecter"}
-                    </Button>
+                    {canConnectUsers && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => handleFollowUser(user.id, user.name)}
+                        disabled={followLoadingUserId === user.id || !currentUserId}
+                        className={cn(
+                          "h-8 px-3 text-xs shrink-0 rounded-xl transition-colors font-medium shadow-none",
+                          !followedUsers.has(user.id)
+                            ? "bg-primary/15 text-primary hover:bg-primary/25 border-primary/30"
+                            : "text-muted-foreground hover:text-foreground"
+                        )}
+                      >
+                        {followedUsers.has(user.id) ? "Retirer" : "Connecter"}
+                      </Button>
+                    )}
                   </div>
                 ))}
               </div>
             )}
 
             {/* TAB: RESSOURCES */}
-            {activeTab === "resources" && !hasEmptyResults && (
+            {allowResources && activeTab === "resources" && !hasEmptyResults && (
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                 {sortedResults.resources.map((res) => (
                   <div

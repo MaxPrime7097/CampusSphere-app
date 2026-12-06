@@ -5,7 +5,7 @@
  * @status UNUSED  <id>/assign/ user/ user/<id>/ — implemented, no client caller
  *
  * Tasks are always sphere-scoped, so every route is gated on active membership of
- * the owning sphere rather than on a global permission.
+ * the owning sphere (or owning Impact Partner for partner-owned spheres).
  */
 
 import { Router, type Request, type Response } from "express";
@@ -16,12 +16,14 @@ import { serializeTask, taskInclude } from "../serializers/task.js";
 import { ok, created, list, paginate, paginationParams } from "../lib/envelope.js";
 import { badRequest, forbidden, notFound } from "../lib/errors.js";
 import { resolveSphereId } from "../lib/sphereLookup.js";
-import { currentUser, requireAuth } from "../middleware/auth.js";
+import { currentActor, requireActor } from "../middleware/auth.js";
+
+type Actor = ReturnType<typeof currentActor>;
 import { createNotification } from "../services/notifications.js";
 import { httpCache, autoInvalidate } from "../lib/cache.js";
 
 export const tasksRouter: Router = Router();
-tasksRouter.use(requireAuth);
+tasksRouter.use(requireActor);
 tasksRouter.use(autoInvalidate(["tasks", "spheres"]));
 
 const PRIORITIES = ["low", "medium", "high"] as const;
@@ -50,6 +52,58 @@ async function memberSphereIds(userId: number): Promise<number[]> {
   return rows.map((r) => r.sphereId);
 }
 
+/** Sphere ids owned by the partner actor. */
+async function ownedPartnerSphereIds(partnerId: number): Promise<number[]> {
+  const rows = await prisma.sphere.findMany({
+    where: { partnerId },
+    select: { id: true },
+  });
+  return rows.map((r) => r.id);
+}
+
+async function isPartnerSphereOwner(sphereId: number, partnerId: number): Promise<boolean> {
+  if (!Number.isInteger(sphereId) || sphereId <= 0) return false;
+  const row = await prisma.sphere.findFirst({
+    where: { id: sphereId, partnerId },
+    select: { id: true },
+  });
+  return Boolean(row);
+}
+
+function buildTaskNotificationSender(
+  actor: Actor,
+  task: {
+    partner?: { id: number; slug: string; name: string; logo: string | null } | null;
+    createdBy?: { id: number; username: string; firstName: string; lastName: string; avatar: string | null } | null;
+  },
+) {
+  if (actor.type === "partner") {
+    return {
+      senderName: task.partner?.name || actor.partner.name,
+      sender: {
+        id: actor.partner.id,
+        username: actor.partner.slug,
+        firstName: task.partner?.name || actor.partner.name,
+        lastName: "",
+        avatar: task.partner?.logo ?? null,
+      },
+    };
+  }
+  const firstName = task.createdBy?.firstName ?? actor.user.username;
+  const lastName = task.createdBy?.lastName ?? "";
+  const fullName = `${firstName} ${lastName}`.trim() || actor.user.username;
+  return {
+    senderName: fullName,
+    sender: {
+      id: actor.user.id,
+      username: actor.user.username,
+      firstName,
+      lastName,
+      avatar: task.createdBy?.avatar ?? null,
+    },
+  };
+}
+
 function taskIdOf(req: Request): number {
   const id = Number(req.params.id);
   if (!Number.isInteger(id) || id <= 0) throw notFound("Task not found.");
@@ -57,18 +111,39 @@ function taskIdOf(req: Request): number {
 }
 
 /**
- * Load a task plus the caller's membership of its sphere.
+ * Load a task plus the caller's membership/ownership of its sphere.
  * 404 rather than 403 for non-members, so sphere contents are not disclosed.
  */
 async function loadTask(req: Request) {
-  const me = currentUser(req);
+  const actor = currentActor(req);
   const task = await prisma.task.findUnique({ where: { id: taskIdOf(req) }, include: taskInclude });
   if (!task) throw notFound("Task not found.");
 
-  const membership = await membershipOf(task.sphereId, me.id);
+  if (actor.type === "partner") {
+    if (task.sphere.partnerId !== actor.partner.id) {
+      throw notFound("Task not found.");
+    }
+    return {
+      task,
+      membership: null as Membership,
+      actor,
+      viewerId: null as number | null,
+      viewerPartnerId: actor.partner.id as number | null,
+      isPartnerOwner: true,
+    };
+  }
+
+  const membership = await membershipOf(task.sphereId, actor.user.id);
   if (!isActive(membership)) throw notFound("Task not found.");
 
-  return { task, membership, me };
+  return {
+    task,
+    membership,
+    actor,
+    viewerId: actor.user.id as number | null,
+    viewerPartnerId: null as number | null,
+    isPartnerOwner: false,
+  };
 }
 
 function parseDueDate(value: string | null | undefined): Date | null {
@@ -92,47 +167,37 @@ const createSchema = z.object({
 });
 
 tasksRouter.get("/", httpCache({ namespace: "tasks", ttlSeconds: 60 }), async (req, res) => {
-  const me = currentUser(req);
+  const actor = currentActor(req);
   const { page, pageSize, skip } = paginationParams(req.query as Record<string, unknown>);
   const search = String(req.query.search ?? "").trim();
 
+  const sphereIds =
+    actor.type === "partner"
+      ? await ownedPartnerSphereIds(actor.partner.id)
+      : await memberSphereIds(actor.user.id);
+
   const where: Prisma.TaskWhereInput = {
-    sphereId: { in: await memberSphereIds(me.id) },
+    sphereId: { in: sphereIds },
     ...(search
       ? { OR: [{ title: { contains: search, mode: "insensitive" as const } }, { description: { contains: search, mode: "insensitive" as const } }] }
       : {}),
   };
 
-  const [total, tasks] = await Promise.all([
-    prisma.task.count({ where }),
-    prisma.task.findMany({
-      where,
-      include: taskInclude,
-      skip,
-      take: pageSize,
-      orderBy: [{ isCompleted: "asc" }, { dueDate: "asc" }, { createdAt: "desc" }],
-    }),
-  ]);
-
-  const memberships = await prisma.sphereMember.findMany({
-    where: { userId: me.id, sphereId: { in: tasks.map((t) => t.sphereId) } },
-    select: { sphereId: true, role: true, status: true },
-  });
-  const byId = new Map(memberships.map((m) => [m.sphereId, m]));
-
-  list(
-    res,
-    tasks.map((t) => serializeTask(t, { viewerId: me.id, membership: byId.get(t.sphereId) ?? null })),
-    paginate(total, page, pageSize),
-  );
+  await listTasksFor(req, res, where, page, pageSize, skip);
 });
 
 tasksRouter.post("/", async (req, res) => {
   const input = createSchema.parse(req.body ?? {});
-  const me = currentUser(req);
+  const actor = currentActor(req);
 
-  const membership = await membershipOf(input.sphere, me.id);
-  if (!isActive(membership)) throw badRequest("You must be a member of this sphere to create tasks.", { sphere: ["Not a member."] });
+  let membership: Membership = null;
+  if (actor.type === "partner") {
+    const owns = await isPartnerSphereOwner(input.sphere, actor.partner.id);
+    if (!owns) throw badRequest("You must own this sphere to create tasks.", { sphere: ["Not owner."] });
+  } else {
+    membership = await membershipOf(input.sphere, actor.user.id);
+    if (!isActive(membership)) throw badRequest("You must be a member of this sphere to create tasks.", { sphere: ["Not a member."] });
+  }
 
   if (input.assigned_to) {
     const assignee = await membershipOf(input.sphere, input.assigned_to);
@@ -141,12 +206,16 @@ tasksRouter.post("/", async (req, res) => {
     }
   }
 
+  const viewerId = actor.type === "user" ? actor.user.id : null;
+  const viewerPartnerId = actor.type === "partner" ? actor.partner.id : null;
+
   const task = await prisma.task.create({
     data: {
       title: input.title,
       description: input.description,
       sphereId: input.sphere,
-      createdById: me.id,
+      createdById: viewerId,
+      partnerId: viewerPartnerId,
       assignedToId: input.assigned_to ?? null,
       priority: input.priority.toUpperCase() as TaskPriority,
       dueDate: parseDueDate(input.due_date),
@@ -156,25 +225,38 @@ tasksRouter.post("/", async (req, res) => {
     include: taskInclude,
   });
 
-  if (task.assignedToId && task.assignedToId !== me.id) {
+  if (task.assignedToId && task.assignedToId !== viewerId) {
+    const { senderName, sender } = buildTaskNotificationSender(actor, task);
     await createNotification({
       type: NotificationType.TASK_ASSIGNED,
       title: "Nouvelle tâche assignée",
-      message: `${task.createdBy.firstName} ${task.createdBy.lastName}`.trim() + ` vous a assigné la tâche "${task.title}"`,
+      message: `${senderName} vous a assigné la tâche "${task.title}"`,
       recipientId: task.assignedToId,
-      sender: { id: me.id, username: me.username, firstName: task.createdBy.firstName, lastName: task.createdBy.lastName, avatar: task.createdBy.avatar },
+      sender,
       data: { task_id: String(task.id), sphere_id: String(task.sphereId) },
     });
   }
 
-  created(res, serializeTask(task, { viewerId: me.id, membership }));
+  created(res, serializeTask(task, { viewerId, viewerPartnerId, membership }));
 });
 
 // ── Filtered listings (before /:id/) ────────────────────────────────────────
 
-async function listTasksFor(req: Request, res: Response, where: Prisma.TaskWhereInput) {
-  const me = currentUser(req);
-  const { page, pageSize, skip } = paginationParams(req.query as Record<string, unknown>);
+async function listTasksFor(
+  req: Request,
+  res: Response,
+  where: Prisma.TaskWhereInput,
+  providedPage?: number,
+  providedPageSize?: number,
+  providedSkip?: number,
+) {
+  const actor = currentActor(req);
+  const viewerId = actor.type === "user" ? actor.user.id : null;
+  const viewerPartnerId = actor.type === "partner" ? actor.partner.id : null;
+  const defaults = paginationParams(req.query as Record<string, unknown>);
+  const page = providedPage ?? defaults.page;
+  const pageSize = providedPageSize ?? defaults.pageSize;
+  const skip = providedSkip ?? defaults.skip;
 
   const [total, tasks] = await Promise.all([
     prisma.task.count({ where }),
@@ -187,40 +269,57 @@ async function listTasksFor(req: Request, res: Response, where: Prisma.TaskWhere
     }),
   ]);
 
-  const memberships = await prisma.sphereMember.findMany({
-    where: { userId: me.id, sphereId: { in: tasks.map((t) => t.sphereId) } },
-    select: { sphereId: true, role: true, status: true },
-  });
+  const memberships = viewerId
+    ? await prisma.sphereMember.findMany({
+        where: { userId: viewerId, sphereId: { in: tasks.map((t) => t.sphereId) } },
+        select: { sphereId: true, role: true, status: true },
+      })
+    : [];
   const byId = new Map(memberships.map((m) => [m.sphereId, m]));
 
   list(
     res,
-    tasks.map((t) => serializeTask(t, { viewerId: me.id, membership: byId.get(t.sphereId) ?? null })),
+    tasks.map((t) => serializeTask(t, { viewerId, viewerPartnerId, membership: byId.get(t.sphereId) ?? null })),
     paginate(total, page, pageSize),
   );
 }
 
 tasksRouter.get("/user/", httpCache({ namespace: "tasks", ttlSeconds: 60 }), async (req, res) => {
-  const me = currentUser(req);
+  const actor = currentActor(req);
+  if (actor.type === "partner") {
+    list(res, [], paginate(0, 1, 20));
+    return;
+  }
+  const me = actor.user;
   await listTasksFor(req, res, { assignedToId: me.id, sphereId: { in: await memberSphereIds(me.id) } });
 });
 
 tasksRouter.get("/user/:userId/", httpCache({ namespace: "tasks", ttlSeconds: 60 }), async (req, res) => {
-  const me = currentUser(req);
-  // Still scoped to the caller's spheres: you may look at another member's tasks,
-  // but only within spheres you both belong to.
+  const actor = currentActor(req);
+  const sphereIds =
+    actor.type === "partner"
+      ? await ownedPartnerSphereIds(actor.partner.id)
+      : await memberSphereIds(actor.user.id);
+
+  // Scoped to the caller's spheres: you may look at another member's tasks,
+  // only within spheres you belong to or own.
   await listTasksFor(req, res, {
     assignedToId: Number(req.params.userId),
-    sphereId: { in: await memberSphereIds(me.id) },
+    sphereId: { in: sphereIds },
   });
 });
 
 tasksRouter.get("/sphere/:sphereId/", httpCache({ namespace: "tasks", ttlSeconds: 60 }), async (req, res) => {
-  const me = currentUser(req);
+  const actor = currentActor(req);
   const sphereId = await resolveSphereId(req.params.sphereId);
 
-  const membership = await membershipOf(sphereId, me.id);
-  if (!isActive(membership)) throw forbidden("You must be a member of this sphere.");
+  if (actor.type === "partner") {
+    const owns = await isPartnerSphereOwner(sphereId, actor.partner.id);
+    if (!owns) throw forbidden("You must own this sphere.");
+  } else {
+    const membership = await membershipOf(sphereId, actor.user.id);
+    if (!isActive(membership)) throw forbidden("You must be a member of this sphere.");
+  }
 
   await listTasksFor(req, res, { sphereId });
 });
@@ -238,13 +337,18 @@ const updateSchema = z.object({
 });
 
 tasksRouter.get("/:id/", httpCache({ namespace: "tasks", ttlSeconds: 60 }), async (req, res) => {
-  const { task, membership, me } = await loadTask(req);
-  ok(res, serializeTask(task, { viewerId: me.id, membership }));
+  const { task, membership, viewerId, viewerPartnerId } = await loadTask(req);
+  ok(res, serializeTask(task, { viewerId, viewerPartnerId, membership }));
 });
 
 async function updateTask(req: Request, res: Response) {
-  const { task, membership, me } = await loadTask(req);
-  if (task.createdById !== me.id && !isModerator(membership)) {
+  const { task, membership, actor, viewerId, viewerPartnerId, isPartnerOwner } = await loadTask(req);
+  const isCreator =
+    (actor.type === "user" && task.createdById === actor.user.id) ||
+    (actor.type === "partner" && task.partnerId === actor.partner.id);
+  const canModerate = isPartnerOwner || isModerator(membership);
+
+  if (!isCreator && !canModerate) {
     throw forbidden("Only the task creator or a sphere moderator can edit this task.");
   }
 
@@ -276,26 +380,32 @@ async function updateTask(req: Request, res: Response) {
 
   const updated = await prisma.task.update({ where: { id: task.id }, data, include: taskInclude });
 
-  if (input.assigned_to && input.assigned_to !== task.assignedToId && input.assigned_to !== me.id) {
+  if (input.assigned_to && input.assigned_to !== task.assignedToId && input.assigned_to !== viewerId) {
+    const { senderName, sender } = buildTaskNotificationSender(actor, updated);
     await createNotification({
       type: NotificationType.TASK_ASSIGNED,
       title: "Nouvelle tâche assignée",
-      message: `${updated.createdBy.firstName} ${updated.createdBy.lastName}`.trim() + ` vous a assigné la tâche "${updated.title}"`,
+      message: `${senderName} vous a assigné la tâche "${updated.title}"`,
       recipientId: input.assigned_to,
-      sender: { id: me.id, username: me.username, firstName: updated.createdBy.firstName, lastName: updated.createdBy.lastName, avatar: updated.createdBy.avatar },
+      sender,
       data: { task_id: String(updated.id), sphere_id: String(updated.sphereId) },
     });
   }
 
-  ok(res, serializeTask(updated, { viewerId: me.id, membership }));
+  ok(res, serializeTask(updated, { viewerId, viewerPartnerId, membership }));
 }
 
 tasksRouter.put("/:id/", updateTask);
 tasksRouter.patch("/:id/", updateTask);
 
 tasksRouter.delete("/:id/", async (req, res) => {
-  const { task, membership, me } = await loadTask(req);
-  if (task.createdById !== me.id && !isAdmin(membership)) {
+  const { task, membership, actor, isPartnerOwner } = await loadTask(req);
+  const isCreator =
+    (actor.type === "user" && task.createdById === actor.user.id) ||
+    (actor.type === "partner" && task.partnerId === actor.partner.id);
+  const canAdmin = isPartnerOwner || isAdmin(membership);
+
+  if (!isCreator && !canAdmin) {
     throw forbidden("Only the task creator or a sphere admin can delete this task.");
   }
 
@@ -306,13 +416,14 @@ tasksRouter.delete("/:id/", async (req, res) => {
 // ── Actions ─────────────────────────────────────────────────────────────────
 
 tasksRouter.post("/:id/complete/", async (req, res) => {
-  const { task, membership, me } = await loadTask(req);
-  if (task.assignedToId !== me.id && !isModerator(membership)) {
+  const { task, membership, actor, viewerId, viewerPartnerId, isPartnerOwner } = await loadTask(req);
+  const canModerate = isPartnerOwner || isModerator(membership);
+  if ((viewerId === null || task.assignedToId !== viewerId) && !canModerate) {
     throw forbidden("Only the assignee or a sphere moderator can complete this task.");
   }
 
   if (task.isCompleted) {
-    ok(res, serializeTask(task, { viewerId: me.id, membership }), "Task is already complete.");
+    ok(res, serializeTask(task, { viewerId, viewerPartnerId, membership }), "Task is already complete.");
     return;
   }
 
@@ -322,33 +433,31 @@ tasksRouter.post("/:id/complete/", async (req, res) => {
     include: taskInclude,
   });
 
-  // [CHANGE] Completing a task awards NO impact points. Django applied the task's
-  // own `impact_points` dynamically, but IMPACT_POLICY.md lists task completion
-  // under rules removed on purpose ("à réintégrer dans une phase future"). The
-  // document wins, consistently with post creation.
-  //
-  // `impact_points` is still stored and serialised: the Kanban board displays it,
-  // and it is the value the rule will use when it is reintroduced.
-
-  if (updated.assignedToId && updated.assignedToId !== me.id) {
+  if (updated.assignedToId && updated.assignedToId !== viewerId) {
+    const { sender } = buildTaskNotificationSender(actor, updated);
     await createNotification({
       type: NotificationType.TASK_COMPLETED,
       title: "Tâche terminée",
       message: `La tâche "${updated.title}" a été marquée comme terminée`,
       recipientId: updated.assignedToId,
-      sender: { id: me.id, username: me.username, firstName: updated.createdBy.firstName, lastName: updated.createdBy.lastName, avatar: updated.createdBy.avatar },
+      sender,
       data: { task_id: String(updated.id), sphere_id: String(updated.sphereId) },
     });
   }
 
-  ok(res, serializeTask(updated, { viewerId: me.id, membership }), "Task completed.");
+  ok(res, serializeTask(updated, { viewerId, viewerPartnerId, membership }), "Task completed.");
 });
 
 const moveSchema = z.object({ kanban_status: z.enum(KANBAN) });
 
 tasksRouter.patch("/:id/move/", async (req, res) => {
-  const { task, membership, me } = await loadTask(req);
-  if (task.assignedToId !== me.id && task.createdById !== me.id && !isModerator(membership)) {
+  const { task, membership, actor, viewerId, viewerPartnerId, isPartnerOwner } = await loadTask(req);
+  const isCreator =
+    (actor.type === "user" && task.createdById === actor.user.id) ||
+    (actor.type === "partner" && task.partnerId === actor.partner.id);
+  const canModerate = isPartnerOwner || isModerator(membership);
+
+  if ((viewerId === null || task.assignedToId !== viewerId) && !isCreator && !canModerate) {
     throw forbidden("Only the task assignee, creator, or a sphere moderator can move this task.");
   }
   const { kanban_status } = moveSchema.parse(req.body ?? {});
@@ -360,7 +469,7 @@ tasksRouter.patch("/:id/move/", async (req, res) => {
     include: taskInclude,
   });
 
-  ok(res, serializeTask(updated, { viewerId: me.id, membership }));
+  ok(res, serializeTask(updated, { viewerId, viewerPartnerId, membership }));
 });
 
 const assignSchema = z.object({
@@ -371,8 +480,9 @@ const assignSchema = z.object({
 });
 
 tasksRouter.post("/:id/assign/", async (req, res) => {
-  const { task, membership, me } = await loadTask(req);
-  if (!isModerator(membership)) throw forbidden("Only sphere moderators or admins can assign tasks.");
+  const { task, membership, actor, viewerId, viewerPartnerId, isPartnerOwner } = await loadTask(req);
+  const canModerate = isPartnerOwner || isModerator(membership);
+  if (!canModerate) throw forbidden("Only sphere moderators or admins can assign tasks.");
 
   const { assigned_to_id: assigneeId } = assignSchema.parse(req.body ?? {});
 
@@ -389,16 +499,17 @@ tasksRouter.post("/:id/assign/", async (req, res) => {
     include: taskInclude,
   });
 
-  if (assigneeId && assigneeId !== me.id) {
+  if (assigneeId && assigneeId !== viewerId) {
+    const { senderName, sender } = buildTaskNotificationSender(actor, updated);
     await createNotification({
       type: NotificationType.TASK_ASSIGNED,
       title: "Nouvelle tâche assignée",
-      message: `${updated.createdBy.firstName} ${updated.createdBy.lastName}`.trim() + ` vous a assigné la tâche "${updated.title}"`,
+      message: `${senderName} vous a assigné la tâche "${updated.title}"`,
       recipientId: assigneeId,
-      sender: { id: me.id, username: me.username, firstName: updated.createdBy.firstName, lastName: updated.createdBy.lastName, avatar: updated.createdBy.avatar },
+      sender,
       data: { task_id: String(updated.id), sphere_id: String(updated.sphereId) },
     });
   }
 
-  ok(res, serializeTask(updated, { viewerId: me.id, membership }));
+  ok(res, serializeTask(updated, { viewerId, viewerPartnerId, membership }));
 });

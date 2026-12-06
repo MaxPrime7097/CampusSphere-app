@@ -26,15 +26,21 @@ export const messageInclude = {
   reactions: {
     include: {
       user: { select: userSelect },
+      partner: { select: partnerSelect },
     },
   },
 } satisfies Prisma.MessageInclude;
+
+export type SerializableMessageReaction = MessageReaction & {
+  user: SerializableUser | null;
+  partner: SerializablePartner | null;
+};
 
 export type SerializableMessage = Message & {
   author: SerializableUser | null;
   partner: SerializablePartner | null;
   replyTo?: (Message & { author: SerializableUser | null; partner: SerializablePartner | null }) | null;
-  reactions?: Array<MessageReaction & { user: SerializableUser }>;
+  reactions?: SerializableMessageReaction[];
 };
 
 export const conversationInclude = {
@@ -51,19 +57,55 @@ export type SerializableConversation = Conversation & {
   createdByPartner?: SerializablePartner | null;
 };
 
+/**
+ * Serialize message reactions (from either students or Impact Partners) into
+ * the API contract's `reactions` list and `reactions_summary` map.
+ */
+export function serializeMessageReactions(
+  messageReactions: SerializableMessageReaction[] | undefined,
+  viewerId: number | null,
+): {
+  reactions: Array<Record<string, unknown>>;
+  reactionsSummary: Record<string, string[]>;
+} {
+  const reactionsSummary: Record<string, string[]> = {};
+  const reactions: Array<Record<string, unknown>> = [];
+
+  if (!messageReactions) {
+    return { reactions, reactionsSummary };
+  }
+
+  for (const r of messageReactions) {
+    const reactorKey = r.partnerId != null ? `partner:${r.partnerId}` : r.userId != null ? String(r.userId) : null;
+    if (reactorKey) {
+      if (!reactionsSummary[r.emoji]) {
+        reactionsSummary[r.emoji] = [];
+      }
+      reactionsSummary[r.emoji].push(reactorKey);
+    }
+
+    reactions.push({
+      id: r.id,
+      emoji: r.emoji,
+      user_id: r.partnerId != null ? `partner:${r.partnerId}` : r.userId,
+      partner_id: r.partnerId,
+      user: r.partner
+        ? serializePartnerAsActor(r.partner)
+        : r.user
+          ? serializeUser(r.user, { viewerId })
+          : null,
+      created_at: r.createdAt.toISOString(),
+    });
+  }
+
+  return { reactions, reactionsSummary };
+}
+
 export function serializeMessage(
   message: SerializableMessage,
   ctx: { viewerId: number | null; viewerPartnerId?: number | null; isReadByViewer?: boolean },
 ): Record<string, unknown> {
-  const reactionsSummary: Record<string, string[]> = {};
-  if (message.reactions) {
-    for (const r of message.reactions) {
-      if (!reactionsSummary[r.emoji]) {
-        reactionsSummary[r.emoji] = [];
-      }
-      reactionsSummary[r.emoji].push(String(r.userId));
-    }
-  }
+  const { reactions, reactionsSummary } = serializeMessageReactions(message.reactions, ctx.viewerId);
 
   const isDeleted = Boolean(message.isDeleted);
   const authorActor = message.partner
@@ -110,15 +152,7 @@ export function serializeMessage(
       : null,
     is_deleted: isDeleted,
     deleted_at: message.deletedAt ? message.deletedAt.toISOString() : null,
-    reactions: message.reactions
-      ? message.reactions.map((r) => ({
-          id: r.id,
-          emoji: r.emoji,
-          user_id: r.userId,
-          user: serializeUser(r.user, { viewerId: ctx.viewerId }),
-          created_at: r.createdAt.toISOString(),
-        }))
-      : [],
+    reactions,
     reactions_summary: reactionsSummary,
     // `is_read` is the coarse per-message flag the client renders; the precise
     // per-viewer answer is `is_read_by_user`.

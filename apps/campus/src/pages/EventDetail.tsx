@@ -25,6 +25,7 @@ import {
 } from "@/services/eventService";
 import { useAuth } from "@/contexts/AuthContext";
 import { useAccountCapabilities } from "@/hooks/useAccountCapabilities";
+import { isPartnerUser } from "@/config/accountCapabilities";
 import { useToast } from "@/hooks/use-toast";
 import { useTranslation } from "react-i18next";
 import type { AttendeeStatus, EventAttendee } from "@/types/events.types";
@@ -60,12 +61,7 @@ function getOrganizerProfilePath(
     | null
     | undefined
 ): string {
-  const isPartner = Boolean(
-    organizer?.isPartner ||
-      organizer?.is_partner ||
-      (organizer?.role || "").toLowerCase() === "impact_partner"
-  );
-  if (isPartner) {
+  if (isPartnerUser(organizer)) {
     return `/partners/${organizer?.slug || organizer?.username || ""}`;
   }
   return `/profile/${organizer?.username || ""}`;

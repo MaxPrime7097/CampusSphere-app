@@ -16,6 +16,7 @@ import { useToast } from "@/hooks/use-toast";
 import { findInvalidMentions, getActiveMentionQuery, renderMentionText } from "@/lib/mentions";
 import { cn } from "@/lib/utils";
 import { compressImageFiles } from "@/lib/imageCompression";
+import { useAccountCapabilities } from "@/hooks/useAccountCapabilities";
 import { useQuery } from "@tanstack/react-query";
 
 interface PostDraftData {
@@ -57,6 +58,7 @@ const mapPostVisibilityForApi = (uiVisibility: string): "public" | "sphere" | "f
 
 export function CreatePostModal({ children, onPostCreated, open: controlledOpen, onOpenChange: setControlledOpen }: CreatePostModalProps) {
   const { t } = useTranslation("feed");
+  const capabilities = useAccountCapabilities();
   const navigate = useNavigate();
   const [content, setContent] = useState("");
   const [tags, setTags] = useState<string[]>([]);
@@ -461,19 +463,27 @@ export function CreatePostModal({ children, onPostCreated, open: controlledOpen,
           {/* Options Section (simplifiée) */}
           {showAdvanced && (
             <div className="space-y-3.5 p-3.5 rounded-xl border border-border/50 bg-muted/20 campus-animate-slide-up">
-              <div className="space-y-1.5">
-                <Label className="text-xs font-medium">{t("createPost.visibility")}</Label>
-                <Select value={visibility} onValueChange={setVisibility}>
-                  <SelectTrigger className="h-9 bg-background border shadow-sm text-xs">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="public">{t("createPost.visibilityPublic")}</SelectItem>
-                    <SelectItem value="university">{t("createPost.visibilityUniversity")}</SelectItem>
-                    <SelectItem value="private">{t("createPost.visibilityFriends")}</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
+              {capabilities.postVisibilities.length > 1 && (
+                <div className="space-y-1.5">
+                  <Label className="text-xs font-medium">{t("createPost.visibility")}</Label>
+                  <Select value={visibility} onValueChange={setVisibility}>
+                    <SelectTrigger className="h-9 bg-background border shadow-sm text-xs">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {capabilities.postVisibilities.includes("public") && (
+                        <SelectItem value="public">{t("createPost.visibilityPublic")}</SelectItem>
+                      )}
+                      {capabilities.postVisibilities.includes("university") && (
+                        <SelectItem value="university">{t("createPost.visibilityUniversity")}</SelectItem>
+                      )}
+                      {capabilities.postVisibilities.includes("private") && (
+                        <SelectItem value="private">{t("createPost.visibilityFriends")}</SelectItem>
+                      )}
+                    </SelectContent>
+                  </Select>
+                </div>
+              )}
 
               <div className="space-y-1.5">
                 <Label className="text-xs font-medium">{t("createPost.tags")}</Label>

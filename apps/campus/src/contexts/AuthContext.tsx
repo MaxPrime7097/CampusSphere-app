@@ -11,6 +11,7 @@ import {
   setTokens,
 } from "@/services/api/client";
 import { resetUnreadCounts } from "@/hooks/useUnreadCounts";
+import { isPartnerUser } from "@/config/accountCapabilities";
 import type { UserProfile } from "@/types";
 
 interface AuthContextType {
@@ -27,15 +28,6 @@ interface AuthContextType {
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
-
-function isPartnerProfile(u: UserProfile | null | undefined): boolean {
-  if (!u) return false;
-  return Boolean(
-    u.isPartner ||
-      u.is_partner ||
-      (u.role || "").toLowerCase() === "impact_partner"
-  );
-}
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const queryClient = useQueryClient();
@@ -108,7 +100,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
 
       if (userData) {
-        setAccountType(isPartnerProfile(userData) ? "partner" : "user");
+        setAccountType(isPartnerUser(userData) ? "partner" : "user");
         setUser(userData);
       }
     } catch (error: unknown) {
@@ -173,7 +165,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             if (getAccountType() === "partner") return;
             const userData = await getCurrentUser();
             if (userData) {
-              setAccountType(isPartnerProfile(userData) ? "partner" : "user");
+              setAccountType(isPartnerUser(userData) ? "partner" : "user");
               setUser(userData);
             }
           } catch (e) {
@@ -190,10 +182,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, [refreshUser, setUser]);
 
   const login = useCallback((userData: UserProfile, tokens: { access: string; refresh: string }) => {
-    setAccountType(isPartnerProfile(userData) ? "partner" : "user");
+    setAccountType(isPartnerUser(userData) ? "partner" : "user");
     setTokens(tokens.access, tokens.refresh);
+    queryClient.clear();
+    resetUnreadCounts();
     setUser(userData);
-  }, [setUser]);
+  }, [queryClient, setUser]);
 
   const switchToPartnerSession = useCallback(
     async (

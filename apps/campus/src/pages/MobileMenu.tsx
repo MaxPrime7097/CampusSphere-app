@@ -1,12 +1,14 @@
 import { useState, useEffect } from "react";
 import { useNavigate, NavLink } from "react-router-dom";
-import { Moon, Sun, SignOut as LogOut, CaretRight as ChevronRight, ArrowSquareOut as ExternalLink, SealCheck as BadgeCheck, Link as LinkIcon, ChatCircle as MessageSquare, BookmarkSimple, Gear as Settings, Shield, Info, Scales as Scale, Lifebuoy as LifeBuoy, Globe } from "@phosphor-icons/react";
+import { Moon, Sun, SignOut as LogOut, CaretRight as ChevronRight, ArrowSquareOut as ExternalLink, SealCheck as BadgeCheck, Globe } from "@phosphor-icons/react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { SpheraIcon } from "@/components/ui/sphera-icon";
 import { formatSlugToLabel } from "@/lib/utils";
 import { useAuth } from "@/contexts/AuthContext";
+import { useAccountCapabilities } from "@/hooks/useAccountCapabilities";
+import { getProfilePath, isPartnerUser } from "@/config/accountCapabilities";
 import { getNavigationSections } from "@/components/layout/navigationConfig";
 import { LanguageSwitcher, useLanguage, useTranslation } from "@cs/i18n";
 
@@ -29,18 +31,11 @@ export function MobileMenu() {
     localStorage.setItem("theme", next ? "dark" : "light");
   };
 
-  const { utilities } = getNavigationSections(user, t);
+  const { utilities, quickActions } = getNavigationSections(user, t);
+  const capabilities = useAccountCapabilities();
   const appVersion = import.meta.env.VITE_APP_VERSION || "2.0.0";
-  const isPartner = Boolean(
-    user?.isPartner ||
-      user?.is_partner ||
-      (user?.role || "").toLowerCase() === "impact_partner"
-  );
-  const profileUrl = isPartner
-    ? `/partners/${user?.slug || user?.username || ""}`
-    : user?.username
-      ? `/profile/${user.username}`
-      : "/profile/current";
+  const isPartner = isPartnerUser(user);
+  const profileUrl = user ? getProfilePath(user) : "/profile/current";
 
   const handleLogout = async () => {
     await logout();
@@ -152,100 +147,60 @@ export function MobileMenu() {
         </div>
 
         {/* Sphera Standalone Direct Link Card */}
-        <a
-          href="/sphera/sso"
-          target="_blank"
-          rel="noopener noreferrer"
-          className="flex items-center justify-between p-3.5 rounded-2xl border border-border/50 bg-card hover:border-primary/40 hover:bg-muted/30 transition-all group shadow-none cursor-pointer"
-        >
-          <div className="flex items-center gap-3.5 min-w-0">
-            <SpheraIcon size="xl" variant="primary" className="w-9 h-9 shrink-0 group-hover:scale-105 transition-transform" />
-            <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <span className="text-xs font-bold text-foreground group-hover:text-primary transition-colors">
-                  {t('openSphera', { defaultValue: 'Ouvrir Sphera' })}
-                </span>
-                <Badge
-                  variant="secondary"
-                  className="text-[10px] px-1.5 py-0 h-4 font-semibold text-primary bg-primary/10 border border-primary/20"
-                >
-                  IA
-                </Badge>
+        {capabilities.modules.spheraSso && (
+          <a
+            href="/sphera/sso"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="flex items-center justify-between p-3.5 rounded-2xl border border-border/50 bg-card hover:border-primary/40 hover:bg-muted/30 transition-all group shadow-none cursor-pointer"
+          >
+            <div className="flex items-center gap-3.5 min-w-0">
+              <SpheraIcon size="xl" variant="primary" className="w-9 h-9 shrink-0 group-hover:scale-105 transition-transform" />
+              <div className="min-w-0">
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-bold text-foreground group-hover:text-primary transition-colors">
+                    {t('openSphera', { defaultValue: 'Ouvrir Sphera' })}
+                  </span>
+                  <Badge
+                    variant="secondary"
+                    className="text-[10px] px-1.5 py-0 h-4 font-semibold text-primary bg-primary/10 border border-primary/20"
+                  >
+                    IA
+                  </Badge>
+                </div>
+                <p className="text-[11px] text-muted-foreground truncate mt-0.5">
+                  {currentLanguage === 'en' ? 'Study sheets, quizzes, flashcards & feedback' : 'Fiches, quiz, flashcards & corrections'}
+                </p>
               </div>
-              <p className="text-[11px] text-muted-foreground truncate mt-0.5">
-                {currentLanguage === 'en' ? 'Study sheets, quizzes, flashcards & feedback' : 'Fiches, quiz, flashcards & corrections'}
-              </p>
             </div>
-          </div>
-          <ExternalLink className="h-4 w-4 text-muted-foreground group-hover:text-primary shrink-0 transition-all group-hover:translate-x-0.5" />
-        </a>
+            <ExternalLink className="h-4 w-4 text-muted-foreground group-hover:text-primary shrink-0 transition-all group-hover:translate-x-0.5" />
+          </a>
+        )}
 
         {/* Section: Fonctionnalités clés (Non présentes dans la barre inférieure) */}
-        {isAuthenticated && (
+        {isAuthenticated && quickActions.length > 0 && (
           <div className="space-y-1">
             <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground/80 px-2">
               {t('quickActions', { defaultValue: 'Espaces & Outils' })}
             </span>
             <div className="rounded-2xl border border-border/40 bg-card overflow-hidden divide-y divide-border/30">
-              <NavLink
-                to="/connections"
-                className={({ isActive }) =>
-                  `flex items-center justify-between px-3.5 py-3 text-xs font-medium transition-colors hover:bg-muted/40 ${
-                    isActive ? "bg-accent text-primary font-semibold" : "text-foreground"
-                  }`
-                }
-              >
-                <div className="flex items-center gap-3">
-                  <LinkIcon className="h-4 w-4 text-muted-foreground" />
-                  <span>{t('connections', { defaultValue: 'Connexions' })}</span>
-                </div>
-                <ChevronRight className="h-3.5 w-3.5 text-muted-foreground/40" />
-              </NavLink>
-
-              <NavLink
-                to="/messages"
-                className={({ isActive }) =>
-                  `flex items-center justify-between px-3.5 py-3 text-xs font-medium transition-colors hover:bg-muted/40 ${
-                    isActive ? "bg-accent text-primary font-semibold" : "text-foreground"
-                  }`
-                }
-              >
-                <div className="flex items-center gap-3">
-                  <MessageSquare className="h-4 w-4 text-muted-foreground" />
-                  <span>{t('messages', { defaultValue: 'Messages' })}</span>
-                </div>
-                <ChevronRight className="h-3.5 w-3.5 text-muted-foreground/40" />
-              </NavLink>
-
-              <NavLink
-                to="/saved"
-                className={({ isActive }) =>
-                  `flex items-center justify-between px-3.5 py-3 text-xs font-medium transition-colors hover:bg-muted/40 ${
-                    isActive ? "bg-accent text-primary font-semibold" : "text-foreground"
-                  }`
-                }
-              >
-                <div className="flex items-center gap-3">
-                  <BookmarkSimple className="h-4 w-4 text-muted-foreground" />
-                  <span>{t('saved', { defaultValue: 'Enregistrements' })}</span>
-                </div>
-                <ChevronRight className="h-3.5 w-3.5 text-muted-foreground/40" />
-              </NavLink>
-
-              <NavLink
-                to="/settings"
-                className={({ isActive }) =>
-                  `flex items-center justify-between px-3.5 py-3 text-xs font-medium transition-colors hover:bg-muted/40 ${
-                    isActive ? "bg-accent text-primary font-semibold" : "text-foreground"
-                  }`
-                }
-              >
-                <div className="flex items-center gap-3">
-                  <Settings className="h-4 w-4 text-muted-foreground" />
-                  <span>{t('settings', { defaultValue: 'Paramètres' })}</span>
-                </div>
-                <ChevronRight className="h-3.5 w-3.5 text-muted-foreground/40" />
-              </NavLink>
+              {quickActions.map((item) => (
+                <NavLink
+                  key={item.url}
+                  to={item.url}
+                  className={({ isActive }) =>
+                    `flex items-center justify-between px-3.5 py-3 text-xs font-medium transition-colors hover:bg-muted/40 ${
+                      isActive ? "bg-accent text-primary font-semibold" : "text-foreground"
+                    }`
+                  }
+                >
+                  <div className="flex items-center gap-3">
+                    <item.icon className="h-4 w-4 text-muted-foreground" />
+                    <span>{item.title}</span>
+                  </div>
+                  <ChevronRight className="h-3.5 w-3.5 text-muted-foreground/40" />
+                </NavLink>
+              ))}
             </div>
           </div>
         )}

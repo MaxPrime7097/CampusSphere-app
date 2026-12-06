@@ -11,6 +11,7 @@ import { cn } from "@/lib/utils";
 import ModalLoadingFallback from "@/components/shared/ModalLoadingFallback";
 import { getImpactLevelInfo, getMoodLabel } from "@/constants/profileConstants";
 import { useTranslation } from "react-i18next";
+import { useAccountCapabilities } from "@/hooks/useAccountCapabilities";
 
 const VerificationModal = lazy(() =>
   import("@/components/modals/VerificationModal").then((module) => ({
@@ -82,6 +83,7 @@ export function ProfileHeader({
   const { t } = useTranslation("profile");
   const navigate = useNavigate();
   const { toast } = useToast();
+  const capabilities = useAccountCapabilities();
   const [isVerificationModalOpen, setIsVerificationModalOpen] = useState(false);
   const [isEditAccountOpen, setIsEditAccountOpen] = useState(false);
 
@@ -180,7 +182,7 @@ export function ProfileHeader({
               </div>
 
               <div className="flex gap-2 pt-1 md:pt-0">
-                {!isOwnProfile && (
+                {!isOwnProfile && capabilities.interactions.canConnectUsers && (
                   <div className="space-y-1">
                       <Button
                         variant={isFollowing ? "outline" : "default"}

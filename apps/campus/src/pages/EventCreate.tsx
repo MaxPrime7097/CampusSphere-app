@@ -18,6 +18,7 @@ import {
 import { EVENT_CATEGORY_OPTIONS, getEventCategoryMeta } from "@/constants/eventCategories";
 import { createEvent } from "@/services/eventService";
 import { getUserSpheres } from "@/services/api";
+import { useAuth } from "@/contexts/AuthContext";
 import { useToast } from "@/hooks/use-toast";
 import { cn, getEventUrl } from "@/lib/utils";
 import type { EventCategory, EventMode, CreateEventInput } from "@/types/events.types";
@@ -26,6 +27,7 @@ export function EventCreate() {
   const { t, i18n } = useTranslation("events");
   const navigate = useNavigate();
   const { toast } = useToast();
+  const { user: currentUser } = useAuth();
 
   const [coverFile, setCoverFile] = useState<File | null>(null);
   const [coverPreview, setCoverPreview] = useState<string | null>(null);
@@ -63,7 +65,7 @@ export function EventCreate() {
 
   // Fetch spheres user is a member of (to attach event)
   const { data: userSpheres = [] } = useQuery({
-    queryKey: ["user-spheres"],
+    queryKey: ["user-spheres", currentUser?.id ?? "anon"],
     queryFn: () => getUserSpheres(),
   });
 

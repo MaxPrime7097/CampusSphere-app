@@ -12,6 +12,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Buildings, User, Gear as Settings, SignOut as LogOut, CaretDown as ChevronDown, SealCheck as BadgeCheck } from "@phosphor-icons/react";
 import { useAuth } from "@/contexts/AuthContext";
+import { getProfilePath, isPartnerUser } from "@/config/accountCapabilities";
 
 interface ProfileBubbleProps {
   user?: any;
@@ -26,14 +27,8 @@ export function ProfileBubble({ user: externalUser, isLoading: externalLoading }
   // Determine which state to use
   const isLoading = externalLoading !== undefined ? externalLoading : authLoading;
   const user = externalUser !== undefined ? externalUser : authUser;
-  const isPartner = Boolean(
-    user?.isPartner ||
-      user?.is_partner ||
-      (user?.role || "").toLowerCase() === "impact_partner"
-  );
-  const profilePath = isPartner
-    ? `/partners/${user?.slug || user?.username || ""}`
-    : `/profile/${user?.username || "current"}`;
+  const isPartner = isPartnerUser(user);
+  const profilePath = getProfilePath(user);
 
   const handleLogout = async () => {
     await logout();
