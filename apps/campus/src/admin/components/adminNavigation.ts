@@ -71,9 +71,9 @@ export const ADMIN_NAVIGATION: AdminNavigationItem[] = [
   },
   {
     key: "contact",
-    label: "Messages de Contact",
+    label: "Support & Feedbacks",
     to: "/admin/contact",
-    description: "Demandes & support",
+    description: "Contacts, feedbacks & avis",
     icon: Mail,
     group: "Sécurité & Audit",
     badgeKey: "unreadContact",

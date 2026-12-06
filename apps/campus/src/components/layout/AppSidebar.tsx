@@ -10,6 +10,7 @@ import { useTranslation } from "react-i18next";
 import { getNavigationSections, type NavigationUser, type NavigationItem } from "./navigationConfig";
 import { useUnreadCounts } from "@/hooks/useUnreadCounts";
 import { SpheraIcon } from "@/components/ui/sphera-icon";
+import { openHelpCenterModal } from "@/lib/events";
 
 export function AppSidebar({ user: externalUser }: { user?: NavigationUser }) {
   const { t } = useTranslation('navigation');
@@ -33,7 +34,7 @@ export function AppSidebar({ user: externalUser }: { user?: NavigationUser }) {
 
   const renderItem = (item: NavigationItem) => {
     const badge = getBadge(item.url);
-    const active = isActive(item.url);
+    const active = item.action ? false : isActive(item.url);
     const isSphera = item.url.includes("sphera");
 
     const innerContent = (
@@ -57,7 +58,7 @@ export function AppSidebar({ user: externalUser }: { user?: NavigationUser }) {
           <span className="flex items-center justify-between flex-1 min-w-0">
             <span className="truncate">{item.title}</span>
             {item.external && (
-              <ExternalLink className="h-3 w-3 text-muted-foreground/40 flex-shrink-0 ml-1 group-hover:text-muted-foreground transition-colors" />
+              <ExternalLink className="h-3.5 w-3.5 text-muted-foreground/60 flex-shrink-0 ml-1 group-hover:text-foreground transition-colors" />
             )}
             {badge !== null && (
               <span className="ml-auto bg-destructive text-destructive-foreground text-[10px] font-bold rounded-full px-1.5 py-0.5 flex-shrink-0 min-w-[18px] text-center">
@@ -72,7 +73,15 @@ export function AppSidebar({ user: externalUser }: { user?: NavigationUser }) {
     return (
       <SidebarMenuItem key={item.title}>
         <SidebarMenuButton asChild>
-          {item.external ? (
+          {item.action === "help" ? (
+            <button
+              type="button"
+              onClick={() => openHelpCenterModal("help")}
+              className="relative w-full flex items-center gap-3 rounded-[var(--radius-sm)] px-3 py-2 text-sm transition-colors duration-150 text-muted-foreground font-medium hover:bg-accent hover:text-foreground group cursor-pointer text-left"
+            >
+              {innerContent}
+            </button>
+          ) : item.external ? (
             <a
               href={item.url}
               target="_blank"

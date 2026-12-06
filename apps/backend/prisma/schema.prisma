@@ -358,6 +358,8 @@ model User {
   studySubjects       StudySubject[]
   revisionPlans       RevisionPlan[]
   studyProgresses     StudyProgress[]
+  appFeedbacks        AppFeedback[]
+  appReviews          AppReview[]
 
   @@index([university])
   @@index([faculty])
@@ -421,6 +423,70 @@ model ContactMessage {
   createdAt  DateTime @default(now()) @map("created_at")
 
   @@map("contact_messages")
+}
+
+enum FeedbackApp {
+  CAMPUS
+  SPHERA
+}
+
+enum FeedbackCategory {
+  BUG
+  IDEA
+  UX
+  SUPPORT
+  OTHER
+}
+
+enum FeedbackStatus {
+  NEW
+  IN_PROGRESS
+  RESOLVED
+  ARCHIVED
+}
+
+model AppFeedback {
+  id         Int              @id @default(autoincrement())
+  userId     Int?             @map("user_id")
+  name       String           @default("")
+  email      String           @default("")
+  app        FeedbackApp      @default(CAMPUS)
+  category   FeedbackCategory @default(IDEA)
+  subject    String           @default("")
+  message    String
+  pageUrl    String           @default("") @map("page_url")
+  appVersion String           @default("") @map("app_version")
+  userAgent  String           @default("") @map("user_agent")
+  status     FeedbackStatus   @default(NEW)
+  adminNote  String           @default("") @map("admin_note")
+  createdAt  DateTime         @default(now()) @map("created_at")
+  updatedAt  DateTime         @updatedAt @map("updated_at")
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([app, status, createdAt])
+  @@index([userId])
+  @@map("app_feedbacks")
+}
+
+model AppReview {
+  id                     Int         @id @default(autoincrement())
+  userId                 Int         @map("user_id")
+  app                    FeedbackApp @default(CAMPUS)
+  rating                 Int
+  comment                String      @default("")
+  allowPublicTestimonial Boolean     @default(false) @map("allow_public_testimonial")
+  isFeatured             Boolean     @default(false) @map("is_featured")
+  isRead                 Boolean     @default(false) @map("is_read")
+  createdAt              DateTime    @default(now()) @map("created_at")
+  updatedAt              DateTime    @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, app])
+  @@index([app, rating])
+  @@index([isFeatured, allowPublicTestimonial])
+  @@map("app_reviews")
 }
 
 model AdminAuditLog {

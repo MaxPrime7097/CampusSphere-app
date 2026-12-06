@@ -1492,4 +1492,64 @@ export async function saveSessionStudyProgress(
   });
 }
 
+// ─── Help Center: Feedback & Reviews ────────────────────────────
+
+export interface SpheraFeedbackReceipt {
+  id: number;
+  app: 'campus' | 'sphera';
+  category: 'bug' | 'idea' | 'ux' | 'support' | 'other';
+  status: string;
+  created_at: string;
+}
+
+export interface SpheraReviewResponse {
+  id: number;
+  app: 'campus' | 'sphera';
+  rating: number;
+  comment: string;
+  allow_public_testimonial: boolean;
+  is_featured: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export async function submitSpheraFeedback(payload: {
+  app: 'campus' | 'sphera';
+  category: 'bug' | 'idea' | 'ux' | 'support' | 'other';
+  subject?: string;
+  message: string;
+  name?: string;
+  email?: string;
+  page_url?: string;
+  app_version?: string;
+  user_agent?: string;
+}) {
+  return apiFetch<{ success: boolean; data: SpheraFeedbackReceipt }>('api/feedback/', {
+    method: 'POST',
+    body: payload,
+  });
+}
+
+export async function getMySpheraReview(app: 'campus' | 'sphera' = 'sphera') {
+  const res = await apiFetch<{ success: boolean; data: SpheraReviewResponse | null }>(
+    `api/feedback/my-review/?app=${encodeURIComponent(app)}`,
+    { method: 'GET', requireAuth: true },
+  );
+  return res?.data ?? null;
+}
+
+export async function submitSpheraReview(payload: {
+  app: 'campus' | 'sphera';
+  rating: number;
+  comment?: string;
+  allow_public_testimonial?: boolean;
+}) {
+  const res = await apiFetch<{ success: boolean; data: SpheraReviewResponse }>('api/feedback/review/', {
+    method: 'POST',
+    body: payload,
+    requireAuth: true,
+  });
+  return res?.data ?? null;
+}
+
 

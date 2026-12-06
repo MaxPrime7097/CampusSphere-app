@@ -13,7 +13,7 @@ import { ProfileBubble } from "./ProfileBubble";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { CookieBanner } from "./CookieBanner";
 import { OfflineBanner } from "./OfflineBanner";
-import { getCurrentUser, createWsTicket } from "@/services/api";
+import { getCurrentUser, createWsTicket, submitAppFeedback, getMyAppReview, submitAppReview } from "@/services/api";
 import { useToast } from "@/hooks/use-toast";
 import { SearchDropdown } from "./SearchDropdown";
 import { useUnreadCounts, refreshCounts } from "@/hooks/useUnreadCounts";
@@ -21,7 +21,8 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useAccountCapabilities } from "@/hooks/useAccountCapabilities";
 import { getVerificationAccessStatus } from "@/utils/verification";
 import ModalLoadingFallback from "@/components/shared/ModalLoadingFallback";
-import { LanguageSwitcher, useTranslation } from "@cs/i18n";
+import { LanguageSwitcher, useLanguage, useTranslation } from "@cs/i18n";
+import { HelpCenterModal, type HelpCenterTab } from "@cs/ui";
 
 const CreateHubModal = lazy(() => import("@/components/modals/CreateHubModal").then((module) => ({ default: module.CreateHubModal })));
 const VerificationModal = lazy(() => import("@/components/modals/VerificationModal").then((module) => ({ default: module.VerificationModal })));
@@ -33,6 +34,7 @@ interface AppLayoutProps {
 
 export function AppLayout({ children }: AppLayoutProps) {
   const { t } = useTranslation('navigation');
+  const { currentLanguage } = useLanguage();
   const navigate = useNavigate();
   const location = useLocation();
   const isMobile = useIsMobile();
@@ -45,6 +47,8 @@ export function AppLayout({ children }: AppLayoutProps) {
   const [darkMode, setDarkMode] = useState(false);
   const [isVerificationModalOpen, setIsVerificationModalOpen] = useState(false);
   const [isCreateHubModalOpen, setIsCreateHubModalOpen] = useState(false);
+  const [isHelpModalOpen, setIsHelpModalOpen] = useState(false);
+  const [helpModalTab, setHelpModalTab] = useState<HelpCenterTab>("help");
 
   // ⌘K / Ctrl+K keyboard shortcut to focus search
   useEffect(() => {
@@ -60,8 +64,17 @@ export function AppLayout({ children }: AppLayoutProps) {
 
   useEffect(() => {
     const handleOpen = () => setIsVerificationModalOpen(true);
+    const handleOpenHelp = (event: Event) => {
+      const tab = (event as CustomEvent<{ tab?: HelpCenterTab }>).detail?.tab ?? "help";
+      setHelpModalTab(tab);
+      setIsHelpModalOpen(true);
+    };
     window.addEventListener("open-verification-modal", handleOpen);
-    return () => window.removeEventListener("open-verification-modal", handleOpen);
+    window.addEventListener("open-help-center-modal", handleOpenHelp);
+    return () => {
+      window.removeEventListener("open-verification-modal", handleOpen);
+      window.removeEventListener("open-help-center-modal", handleOpenHelp);
+    };
   }, []);
 
   useEffect(() => {
@@ -358,6 +371,24 @@ export function AppLayout({ children }: AppLayoutProps) {
           />
         </Suspense>
       )}
+      <HelpCenterModal
+        open={isHelpModalOpen}
+        onOpenChange={setIsHelpModalOpen}
+        brand="campus"
+        initialTab={helpModalTab}
+        language={currentLanguage}
+        isAuthenticated={isAuthenticated}
+        user={user ? { name: user.name, email: user.email, username: user.username } : null}
+        appVersion={import.meta.env.VITE_APP_VERSION || "2.0.0"}
+        onSubmitFeedback={async (payload) => {
+          await submitAppFeedback(payload);
+        }}
+        onLoadMyReview={(app) => getMyAppReview(app)}
+        onSubmitReview={async (payload) => {
+          return (await submitAppReview(payload)) ?? undefined;
+        }}
+        onRequireLogin={() => navigate("/login")}
+      />
     </SidebarProvider>
   );
 }

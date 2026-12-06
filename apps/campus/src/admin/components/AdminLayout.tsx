@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { useAuth } from "@/contexts/AuthContext";
-import { getAdminStats, getAdminVerificationQueue, getContactMessages } from "@/services/api";
+import { getAdminStats, getAdminVerificationQueue, getContactMessages, getAdminFeedbackSummary } from "@/services/api";
 
 const getBreadcrumbLabel = (pathname: string): string => {
   const current = ADMIN_NAVIGATION.find((item) => pathname.startsWith(item.to));
@@ -39,10 +39,11 @@ export function AdminLayout({ children }: { children?: React.ReactNode } = {}) {
     let isMounted = true;
     const fetchBadges = async () => {
       try {
-        const [statsRes, verifyRes, contactRes] = await Promise.allSettled([
+        const [statsRes, verifyRes, contactRes, feedbackSummaryRes] = await Promise.allSettled([
           getAdminStats(),
           getAdminVerificationQueue({ page: 1 }),
           getContactMessages(),
+          getAdminFeedbackSummary(),
         ]);
 
         if (!isMounted) return;
@@ -65,7 +66,12 @@ export function AdminLayout({ children }: { children?: React.ReactNode } = {}) {
           const list = Array.isArray(contactRes.value)
             ? contactRes.value
             : (contactRes.value as any)?.data || [];
-          unreadContact = list.filter((m: any) => !m.is_read).length;
+          unreadContact += list.filter((m: any) => !m.is_read).length;
+        }
+        if (feedbackSummaryRes.status === "fulfilled" && feedbackSummaryRes.value) {
+          unreadContact +=
+            Number(feedbackSummaryRes.value.new_feedbacks || 0) +
+            Number(feedbackSummaryRes.value.unread_reviews || 0);
         }
 
         setCounts({

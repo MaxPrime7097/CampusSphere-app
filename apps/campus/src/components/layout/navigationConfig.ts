@@ -35,6 +35,7 @@ export interface NavigationItem {
   url: string;
   icon: React.ComponentType<{ className?: string; weight?: "regular" | "bold" | "fill" | "duotone" | "light" | "thin" }>;
   external?: boolean;
+  action?: "help";
 }
 
 export interface NavigationSections {
@@ -108,13 +109,13 @@ export function getNavigationSections(
     ...(modules.spheraSso
       ? [{ title: tr("openSphera", "Ouvrir Sphera"), url: "/sphera/sso", icon: SpheraIcon, external: true }]
       : []),
+    { title: tr("help", "Aide"), url: "#help", icon: LifeBuoy, action: "help" },
     ...adminEntry,
     ...(modules.impactScore
-      ? [{ title: tr("impactScore", "Impact Score"), url: "/cs/impact-score", icon: Zap }]
+      ? [{ title: tr("impactScore", "Impact Score"), url: "/cs/impact-score", icon: Zap, external: true }]
       : []),
-    { title: tr("about", "À propos"), url: "/cs/about", icon: Info },
-    { title: tr("policies", "Politiques"), url: "/cs/policies", icon: Scale },
-    { title: tr("help", "Aide"), url: "/cs/contact", icon: LifeBuoy },
+    { title: tr("about", "À propos"), url: "/cs/about", icon: Info, external: true },
+    { title: tr("policies", "Politiques"), url: "/cs/policies", icon: Scale, external: true },
   ];
 
   const secondMobileItem: NavigationItem = modules.resources

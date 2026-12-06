@@ -28,6 +28,7 @@ import { uploadsRouter } from "./uploads.routes.js";
 import { searchRouter } from "./search.routes.js";
 import { adminRouter } from "./admin.routes.js";
 import { partnersRouter } from "./partners.routes.js";
+import { feedbackRouter } from "./feedback.routes.js";
 
 export const apiRouter: Router = Router();
 
@@ -42,6 +43,7 @@ apiRouter.use("/", uploadsRouter);
 apiRouter.use("/", searchRouter);
 apiRouter.use("/admin", adminRouter);
 apiRouter.use("/partners", partnersRouter);
+apiRouter.use("/feedback", feedbackRouter);
 
 apiRouter.use("/users", usersRouter);
 apiRouter.use("/spheres", spheresRouter);

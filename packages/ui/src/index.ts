@@ -10,3 +10,4 @@ export * from "./components/select";
 export * from "./components/shared-tabs";
 export * from "./components/sphera-icon";
 export * from "./components/google-icon";
+export * from "./components/help-center-modal";

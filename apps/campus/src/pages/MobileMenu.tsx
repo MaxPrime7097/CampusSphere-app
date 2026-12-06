@@ -10,6 +10,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useAccountCapabilities } from "@/hooks/useAccountCapabilities";
 import { getProfilePath, isPartnerUser } from "@/config/accountCapabilities";
 import { getNavigationSections } from "@/components/layout/navigationConfig";
+import { openHelpCenterModal } from "@/lib/events";
 import { LanguageSwitcher, useLanguage, useTranslation } from "@cs/i18n";
 
 export function MobileMenu() {
@@ -213,23 +214,56 @@ export function MobileMenu() {
           <div className="rounded-2xl border border-border/40 bg-card overflow-hidden divide-y divide-border/30">
             {utilities
               .filter((item) => !item.url.includes("sphera"))
-              .map((item) => (
-                <NavLink
-                  key={item.title}
-                  to={item.url}
-                  className="flex items-center justify-between px-3.5 py-3 text-xs font-medium text-foreground transition-colors hover:bg-muted/40"
-                >
-                  <div className="flex items-center gap-3">
-                    <item.icon className="h-4 w-4 text-muted-foreground" />
-                    <span>{item.title}</span>
-                  </div>
-                  {item.external ? (
-                    <ExternalLink className="h-3.5 w-3.5 text-muted-foreground/40" />
-                  ) : (
+              .map((item) => {
+                if (item.action === "help") {
+                  return (
+                    <button
+                      key={item.title}
+                      type="button"
+                      onClick={() => openHelpCenterModal("help")}
+                      className="w-full flex items-center justify-between px-3.5 py-3 text-xs font-medium text-foreground transition-colors hover:bg-muted/40 cursor-pointer text-left"
+                    >
+                      <div className="flex items-center gap-3">
+                        <item.icon className="h-4 w-4 text-primary" />
+                        <span>{item.title}</span>
+                      </div>
+                      <ChevronRight className="h-3.5 w-3.5 text-muted-foreground/40" />
+                    </button>
+                  );
+                }
+
+                if (item.external) {
+                  return (
+                    <a
+                      key={item.title}
+                      href={item.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex items-center justify-between px-3.5 py-3 text-xs font-medium text-foreground transition-colors hover:bg-muted/40"
+                    >
+                      <div className="flex items-center gap-3">
+                        <item.icon className="h-4 w-4 text-muted-foreground" />
+                        <span>{item.title}</span>
+                      </div>
+                      <ExternalLink className="h-3.5 w-3.5 text-muted-foreground/60" />
+                    </a>
+                  );
+                }
+
+                return (
+                  <NavLink
+                    key={item.title}
+                    to={item.url}
+                    className="flex items-center justify-between px-3.5 py-3 text-xs font-medium text-foreground transition-colors hover:bg-muted/40"
+                  >
+                    <div className="flex items-center gap-3">
+                      <item.icon className="h-4 w-4 text-muted-foreground" />
+                      <span>{item.title}</span>
+                    </div>
                     <ChevronRight className="h-3.5 w-3.5 text-muted-foreground/40" />
-                  )}
-                </NavLink>
-              ))}
+                  </NavLink>
+                );
+              })}
           </div>
         </div>
 
