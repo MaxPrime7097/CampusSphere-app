@@ -17,12 +17,17 @@ Ce projet suit le format [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 
 ## [2.2.1] - 2026-12-08
 
+### Ajouté
+- **Auto-détection et capture des liens dans le chat des Sphères** : chaque URL HTTP(S) partagée dans une conversation de sphère est détectée, dédupliquée et ajoutée automatiquement dans *Fichiers › Liens & Modèles* avec fournisseur (*Google Docs, Figma, GitHub, Overleaf, Notion, Canva, Miro...*), catégorie et titre lisible (`chatLinkExtractor.ts`).
+
 ### Modifié
 - **Identité visuelle Sphera (Vert Malachite)** : harmonisation de tous les composants Sphera dans les Sphères (onglet Sphera, Copilote Projet, widget de révision, bouton *Auto-cadrer avec Sphera* et *Synthèse Sphera*) en vert malachite (`emerald`) et épuration des accents violets décoratifs vers des surfaces neutres.
 - **Guidage léger par section** : ajout d'un sous-titre discret en une ligne sous chaque section des Sphères (*Jalons*, *Kanban*, *Suivi & Oral*, *Liens & Modèles*, *Copilote Sphera*, *Membres*, *Annonces*) et d'états vides actionnables en un clic.
 
 ### Corrigé
 - **Réactivité instantanée (Optimistic UI)** : mise à jour immédiate (0 ms) avec rollback en cas d'erreur sur les coches/ajouts/suppressions de checklist, jalons, cadrage, comptes-rendus, liens partagés, épinglages de fichiers et d'annonces, rôles projet, tâches correctives Sphera et suppressions de tâches/fichiers.
+- **Sphera Auto-cadrage & Audit — Anti-doublons** : verrouillage persistant des plans déjà appliqués (`_applied_at`) + déduplication serveur des jalons et tâches par titre normalisé, et détection automatique des tâches correctives déjà présentes sur le Kanban.
+- **Chat mobile & liens cliquables** : la barre d'actions flottante n'est plus affichée en permanence sur mobile (ouverture propre au tap sous le message, un seul message à la fois) et correction de la détection d'URLs dans `renderMentionText` pour les liens contenant `?`, `=`, `&`, `_`, `%` ou `#`.
 
 ---
 

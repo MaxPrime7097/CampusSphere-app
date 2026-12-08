@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import {
   createWsTicket,
@@ -37,6 +38,7 @@ export function MiniChat({
 }: MiniChatProps) {
   const { t } = useTranslation("messages");
   const { toast } = useToast();
+  const queryClient = useQueryClient();
   const { user: currentUser } = useAuth();
 
   // Refs
@@ -267,6 +269,10 @@ export function MiniChat({
             });
             return updatedList;
           });
+          if (typeof rawMsg?.content === "string" && /https?:\/\//i.test(rawMsg.content)) {
+            void queryClient.invalidateQueries({ queryKey: ["sphere-links", sphereId] });
+            void queryClient.invalidateQueries({ queryKey: ["sphere-overview", sphereId] });
+          }
         } else if (eventType === "message_updated") {
           const next = mapRawMessage(data.message, myId, t("miniChat.fallbackUser"));
           setMessages((prev) => {
@@ -557,6 +563,17 @@ export function MiniChat({
       setComposerTopicTag(null);
 
       const serverMsg = mapRawMessage(res, String(currentUser?.id || ""), t("miniChat.fallbackUser"));
+
+      if (Array.isArray(res?.captured_links) && res.captured_links.length > 0) {
+        void queryClient.invalidateQueries({ queryKey: ["sphere-links", sphereId] });
+        void queryClient.invalidateQueries({ queryKey: ["sphere-overview", sphereId] });
+        const count = res.captured_links.length;
+        const firstTitle = res.captured_links[0]?.title || "Lien";
+        toast({
+          title: count === 1 ? "Lien enregistré dans Fichiers › Liens" : `${count} liens enregistrés dans Fichiers › Liens`,
+          description: count === 1 ? `« ${firstTitle} » a été ajouté automatiquement à la boîte à ressources.` : undefined,
+        });
+      }
 
       if (file && serverMsg.mediaUrl) {
         void storeMediaInCache(serverMsg.mediaUrl, file, localMediaUrl || undefined);
