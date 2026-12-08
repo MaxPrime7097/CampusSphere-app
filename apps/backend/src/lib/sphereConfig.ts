@@ -35,14 +35,14 @@ const FEATURES: Record<SphereType, SphereFeatures> = {
     has_resources: true,
     has_announcements: false,
     has_chat: true,
-    has_sphera: false,
+    has_sphera: true,
     has_kanban: true,
     has_tasks: true,
     has_events: false,
     has_feed: false,
   },
   CLUB: {
-    has_resources: false,
+    has_resources: true,
     has_announcements: true,
     has_chat: true,
     has_sphera: false,
@@ -53,7 +53,7 @@ const FEATURES: Record<SphereType, SphereFeatures> = {
   },
   REVISION: {
     has_resources: true,
-    has_announcements: false,
+    has_announcements: true,
     has_chat: true,
     has_sphera: true,
     has_kanban: false,
@@ -63,13 +63,13 @@ const FEATURES: Record<SphereType, SphereFeatures> = {
   },
   COMMUNAUTE: {
     has_resources: true,
-    has_announcements: false,
+    has_announcements: true,
     has_chat: true,
     has_sphera: false,
     has_kanban: false,
     has_tasks: false,
-    has_events: false,
-    has_feed: true,
+    has_events: true,
+    has_feed: false,
   },
 };
 
@@ -91,6 +91,10 @@ export function computeExpiry(duration: string | null | undefined, from: Date = 
   const normalised = duration.trim().toLowerCase();
 
   const day = 24 * 60 * 60 * 1000;
+  if (normalised === "short") return new Date(from.getTime() + 90 * day);
+  if (normalised === "medium") return new Date(from.getTime() + 180 * day);
+  if (normalised === "long") return new Date(from.getTime() + 365 * day);
+
   const mappings: Array<[string[], number]> = [
     [["court terme", "1-3 mois", "short term"], 90],
     [["moyen terme", "3-6 mois", "medium term"], 180],

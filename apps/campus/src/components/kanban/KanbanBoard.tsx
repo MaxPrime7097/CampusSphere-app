@@ -1,8 +1,9 @@
 import { useState, useRef } from "react";
-import { moveTask } from "@/services/api";
+import { useNavigate } from "react-router-dom";
+import { moveTask, toggleTaskBlock } from "@/services/api";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { Calendar, Lightning as Zap, Warning as AlertTriangle, DotsSixVertical as GripVertical, Plus, CaretDown as ChevronDown, CaretRight as ChevronRight, X } from "@phosphor-icons/react";
+import { Calendar, Warning as AlertTriangle, DotsSixVertical as GripVertical, Plus, CaretDown as ChevronDown, CaretRight as ChevronRight, X, HandPalm, Flag } from "@phosphor-icons/react";
 import { useToast } from "@/hooks/use-toast";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { cn } from "@/lib/utils";
@@ -24,6 +25,10 @@ export interface KanbanTask {
   assignedToAvatar?: string | null;
   is_overdue?: boolean;
   isOverdue?: boolean;
+  is_blocked?: boolean;
+  blocked_reason?: string;
+  milestone_id?: number | null;
+  milestone_title?: string | null;
 }
 
 interface KanbanBoardProps {
@@ -47,18 +52,20 @@ const PRIORITY: Record<string, { label: string; cls: string }> = {
   low:    { label: "Basse",   cls: "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400" },
 };
 
-function TaskCard({ task, col, draggingId, loading, onDragStart, onDragEnd, onMove, onDelete }: {
+function TaskCard({ task, col, draggingId, loading, onDragStart, onDragEnd, onMove, onDelete, onToggleBlock }: {
   task: KanbanTask; col: typeof COLS[0];
   draggingId: string | null; loading: Record<string, boolean>;
   onDragStart: () => void; onDragEnd: () => void;
   onMove?: (taskId: string, target: KanbanStatus) => void;
   onDelete?: (taskId: string) => void;
+  onToggleBlock?: (task: KanbanTask) => void;
 }) {
+  const navigate = useNavigate();
   const isMobile = useIsMobile();
   const overdue = (task.is_overdue || task.isOverdue) && col.id !== "done";
+  const blocked = Boolean(task.is_blocked) && col.id !== "done";
   const name = task.assigned_to_info?.name || task.assigned_to_info?.full_name || task.assignedTo || null;
   const avatar = task.assigned_to_info?.avatar || task.assignedToAvatar || null;
-  const pts = task.impact_points ?? task.impactPoints ?? 0;
   const pri = PRIORITY[task.priority] || PRIORITY.medium;
   const fmt = (d?: string | null) => d ? new Date(d).toLocaleDateString("fr-FR", { day: "2-digit", month: "short" }) : null;
 
@@ -76,7 +83,9 @@ function TaskCard({ task, col, draggingId, loading, onDragStart, onDragEnd, onMo
         !isMobile && "cursor-grab active:cursor-grabbing",
         draggingId === task.id && "opacity-40 scale-95",
         loading[task.id] && "opacity-60 pointer-events-none",
-        overdue && "border-red-300 dark:border-red-800"
+        blocked
+          ? "border-red-500/70 bg-red-500/5 ring-1 ring-red-500/20"
+          : overdue && "border-red-300 dark:border-red-800"
       )}
     >
       <div className="flex items-start justify-between gap-1.5 mb-1.5">
@@ -87,29 +96,67 @@ function TaskCard({ task, col, draggingId, loading, onDragStart, onDragEnd, onMo
           </p>
         </div>
 
-        {onDelete && (
-          <Button 
-            variant="ghost" 
-            size="icon" 
-            title="Supprimer la tâche"
-            className={cn(
-              "h-6 w-6 p-0 text-muted-foreground hover:text-destructive flex-shrink-0",
-              !isMobile ? "opacity-0 group-hover:opacity-100 transition-opacity" : "opacity-40 hover:opacity-100"
-            )}
-            onClick={(e) => {
-              e.stopPropagation();
-              if (window.confirm("Supprimer cette tâche ?")) {
-                onDelete(task.id);
-              }
-            }}
-          >
-            <X className="h-3.5 w-3.5" />
-          </Button>
-        )}
+        <div className="flex items-center gap-0.5 flex-shrink-0">
+          {col.id !== "done" && onToggleBlock && (
+            <Button
+              variant="ghost"
+              size="icon"
+              title={blocked ? "Lever le blocage" : "Signaler un blocage (besoin d'aide)"}
+              className={cn(
+                "h-6 w-6 p-0 flex-shrink-0",
+                blocked
+                  ? "text-red-600 bg-red-500/15 hover:bg-red-500/25"
+                  : !isMobile
+                  ? "text-muted-foreground hover:text-red-600 opacity-0 group-hover:opacity-100 transition-opacity"
+                  : "text-muted-foreground opacity-60 hover:opacity-100"
+              )}
+              onClick={(e) => {
+                e.stopPropagation();
+                onToggleBlock(task);
+              }}
+            >
+              <HandPalm className="h-3.5 w-3.5" weight={blocked ? "fill" : "regular"} />
+            </Button>
+          )}
+          {onDelete && (
+            <Button
+              variant="ghost"
+              size="icon"
+              title="Supprimer la tâche"
+              className={cn(
+                "h-6 w-6 p-0 text-muted-foreground hover:text-destructive flex-shrink-0",
+                !isMobile ? "opacity-0 group-hover:opacity-100 transition-opacity" : "opacity-40 hover:opacity-100"
+              )}
+              onClick={(e) => {
+                e.stopPropagation();
+                if (window.confirm("Supprimer cette tâche ?")) {
+                  onDelete(task.id);
+                }
+              }}
+            >
+              <X className="h-3.5 w-3.5" />
+            </Button>
+          )}
+        </div>
       </div>
+
+      {blocked && (
+        <div className="mb-2 rounded-md bg-red-500/10 border border-red-500/25 px-2 py-1 text-[10px] text-red-700 dark:text-red-300 flex items-start gap-1">
+          <HandPalm className="h-3 w-3 shrink-0 mt-0.5" weight="fill" />
+          <span className="leading-snug">
+            <strong>Bloqué</strong>{task.blocked_reason ? ` : ${task.blocked_reason}` : " · Besoin d'aide"}
+          </span>
+        </div>
+      )}
 
       <div className="flex flex-wrap gap-1 mb-2">
         <span className={cn("text-[10px] font-medium px-1.5 py-0.5 rounded-full", pri.cls)}>{pri.label}</span>
+        {task.milestone_title && (
+          <span className="text-[10px] font-medium px-1.5 py-0.5 rounded-full bg-violet-500/10 text-violet-700 dark:text-violet-300 flex items-center gap-0.5 max-w-[140px] truncate">
+            <Flag className="h-2.5 w-2.5 shrink-0" />
+            <span className="truncate">{task.milestone_title}</span>
+          </span>
+        )}
         {overdue && (
           <span className="text-[10px] font-medium px-1.5 py-0.5 rounded-full bg-red-100 text-red-700 flex items-center gap-0.5">
             <AlertTriangle className="h-2.5 w-2.5" />En retard
@@ -118,12 +165,12 @@ function TaskCard({ task, col, draggingId, loading, onDragStart, onDragEnd, onMo
       </div>
       <div className="flex items-center justify-between gap-1">
         {name && (
-          <div 
+          <div
             className="flex items-center gap-1 min-w-0 cursor-pointer hover:opacity-80 transition-opacity"
             onClick={(e) => {
               e.stopPropagation();
               const username = task.assigned_to_info?.username;
-              if (username) window.location.href = `/profile/${username}`;
+              if (username) navigate(`/profile/${username}`);
             }}
           >
             <Avatar className="h-5 w-5 flex-shrink-0">
@@ -219,6 +266,38 @@ export function KanbanBoard({ tasks, onTasksChange, onCreateTask, onDeleteTask, 
     }
   };
 
+  const handleToggleBlock = async (task: KanbanTask) => {
+    const nextBlocked = !task.is_blocked;
+    let reason = "";
+    if (nextBlocked) {
+      const entered = window.prompt("Pourquoi es-tu bloqué(e) sur cette tâche ? (optionnel)", task.blocked_reason || "");
+      if (entered === null) return;
+      reason = entered.trim();
+    }
+
+    const prevTasks = tasks;
+    onTasksChange(
+      tasks.map((t) =>
+        t.id === task.id ? { ...t, is_blocked: nextBlocked, blocked_reason: reason } : t
+      )
+    );
+    setLoading((p) => ({ ...p, [task.id]: true }));
+    try {
+      await toggleTaskBlock(task.id, { is_blocked: nextBlocked, blocked_reason: reason });
+      toast({
+        title: nextBlocked ? "Blocage signalé à l'équipe" : "Blocage levé",
+        description: nextBlocked
+          ? "L'équipe a été alertée pour venir t'aider."
+          : `La tâche "${task.title}" n'est plus bloquée.`,
+      });
+    } catch (e: any) {
+      onTasksChange(prevTasks);
+      toast({ title: "Erreur", description: e?.message || "Action impossible", variant: "destructive" });
+    } finally {
+      setLoading((p) => ({ ...p, [task.id]: false }));
+    }
+  };
+
   // ── MOBILE : grille 1 colonne avec accordéons ──
   if (isMobile) {
     return (
@@ -261,6 +340,7 @@ export function KanbanBoard({ tasks, onTasksChange, onCreateTask, onDeleteTask, 
                       onDragEnd={() => { setDraggingId(null); setDragOverCol(null); }}
                       onMove={handleMoveTask}
                       onDelete={onDeleteTask}
+                      onToggleBlock={handleToggleBlock}
                     />
                   ))}
                 </div>
@@ -311,6 +391,7 @@ export function KanbanBoard({ tasks, onTasksChange, onCreateTask, onDeleteTask, 
                   onDragEnd={() => { setDraggingId(null); setDragOverCol(null); }}
                   onMove={handleMoveTask}
                   onDelete={onDeleteTask}
+                  onToggleBlock={handleToggleBlock}
                 />
               ))}
             </div>

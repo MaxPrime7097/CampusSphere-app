@@ -18,7 +18,11 @@ import {
   Check,
   FileArrowUp,
   X,
+  Link as LinkIcon,
+  PushPin as Pin,
+  ClockCounterClockwise,
 } from "@phosphor-icons/react";
+import { SphereLinksAndTemplatesSection } from "./SphereLinksAndTemplatesSection";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -35,7 +39,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import ModalLoadingFallback from "@/components/shared/ModalLoadingFallback";
-import { downloadUrlAsFile, getFullUrl, uploadSphereFile } from "@/services/api";
+import { downloadUrlAsFile, getFullUrl, uploadSphereFile, updateSphereFile } from "@/services/api";
 import { useToast } from "@/hooks/use-toast";
 
 const SphereUploadResourceModal = lazy(() =>
@@ -67,7 +71,10 @@ export function SphereFilesTab({
 }: SphereFilesTabProps) {
   const { toast } = useToast();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const versionInputRef = useRef<HTMLInputElement | null>(null);
 
+  const [hubSection, setHubSection] = useState<"files" | "links">("files");
+  const [versionTarget, setVersionTarget] = useState<{ groupId: string; title: string } | null>(null);
   const [fileSearchQuery, setFileSearchQuery] = useState("");
   const [categoryFilter, setCategoryFilter] = useState<FileCategory>("all");
   const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
@@ -249,8 +256,80 @@ export function SphereFilesTab({
     }
   };
 
+  const handleUploadNewVersion = async (file: File) => {
+    if (!versionTarget) return;
+    setIsUploadingFiles(true);
+    try {
+      await uploadSphereFile(sphereId, file, versionTarget.title, {
+        version_group_id: versionTarget.groupId,
+        category: "deliverable",
+      });
+      toast({ title: "Nouvelle version enregistrée", description: `${versionTarget.title} a été mis à jour.` });
+      await handleUploadComplete();
+    } catch (e: any) {
+      toast({ title: "Erreur", description: e?.message || "Impossible d'envoyer la nouvelle version.", variant: "destructive" });
+    } finally {
+      setIsUploadingFiles(false);
+      setVersionTarget(null);
+    }
+  };
+
+  const handlePinAsRubric = async (res: any) => {
+    try {
+      await updateSphereFile(sphereId, res.id, { is_pinned: true, set_as_rubric: true, category: "brief" });
+      toast({ title: "Épinglé comme sujet / grille", description: "Ce fichier apparaît maintenant dans le cadrage du projet." });
+      await handleUploadComplete();
+    } catch (e: any) {
+      toast({ title: "Erreur", description: e?.message || "Action impossible.", variant: "destructive" });
+    }
+  };
+
   return (
     <div className="mt-4 space-y-4">
+      {/* Hidden input for uploading a new version of an existing file */}
+      <input
+        type="file"
+        ref={versionInputRef}
+        className="hidden"
+        onChange={(e) => {
+          const picked = e.target.files?.[0];
+          if (picked) void handleUploadNewVersion(picked);
+          e.target.value = "";
+        }}
+      />
+
+      {/* Hub switcher: Files & Versions vs Links & Templates */}
+      <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-muted/50 border border-border/50">
+        <button
+          type="button"
+          onClick={() => setHubSection("files")}
+          className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center gap-1.5 ${
+            hubSection === "files"
+              ? "bg-background text-foreground shadow-2xs"
+              : "text-muted-foreground hover:text-foreground"
+          }`}
+        >
+          <FileText className="h-3.5 w-3.5" />
+          Fichiers & Versions ({resources.length})
+        </button>
+        <button
+          type="button"
+          onClick={() => setHubSection("links")}
+          className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center gap-1.5 ${
+            hubSection === "links"
+              ? "bg-background text-foreground shadow-2xs"
+              : "text-muted-foreground hover:text-foreground"
+          }`}
+        >
+          <LinkIcon className="h-3.5 w-3.5" />
+          Liens & Modèles
+        </button>
+      </div>
+
+      {hubSection === "links" ? (
+        <SphereLinksAndTemplatesSection sphereId={sphereId} onFileAdded={() => void handleUploadComplete()} />
+      ) : (
+        <>
       {/* Hidden file input for fast direct upload */}
       <input
         type="file"
@@ -582,6 +661,11 @@ export function SphereFilesTab({
                       <Badge className={`absolute top-2.5 left-2.5 text-[9px] font-bold px-1.5 py-0.5 border ${visual.badgeCls}`}>
                         {visual.label}
                       </Badge>
+                      {(res.version_number ?? 1) > 1 && (
+                        <Badge className="absolute top-2.5 right-2.5 text-[9px] font-bold px-1.5 py-0.5 bg-violet-600 text-white">
+                          v{res.version_number}
+                        </Badge>
+                      )}
                       {fileSize > 0 && (
                         <span className="absolute bottom-2 right-2.5 text-[10px] text-muted-foreground font-medium bg-background/80 backdrop-blur px-1.5 py-0.5 rounded border">
                           {(fileSize / 1024 / 1024).toFixed(1)} MB
@@ -644,6 +728,32 @@ export function SphereFilesTab({
                   </div>
 
                   <div className="flex items-center gap-1">
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      className="h-7 w-7 p-0 text-muted-foreground hover:text-violet-600"
+                      title="Déposer une nouvelle version (v+1)"
+                      onClick={() => {
+                        setVersionTarget({
+                          groupId: res.version_group_id || `file-${res.id}`,
+                          title: fileName,
+                        });
+                        versionInputRef.current?.click();
+                      }}
+                    >
+                      <ClockCounterClockwise className="h-3.5 w-3.5" />
+                    </Button>
+
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      className={`h-7 w-7 p-0 ${res.is_pinned ? "text-amber-600" : "text-muted-foreground hover:text-amber-600"}`}
+                      title="Épingler comme sujet / grille d'évaluation"
+                      onClick={() => void handlePinAsRubric(res)}
+                    >
+                      <Pin className="h-3.5 w-3.5" weight={res.is_pinned ? "fill" : "regular"} />
+                    </Button>
+
                     {fullFileUrl && (
                       <Button
                         size="sm"
@@ -842,6 +952,8 @@ export function SphereFilesTab({
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+        </>
+      )}
     </div>
   );
 }

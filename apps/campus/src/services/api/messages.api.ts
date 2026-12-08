@@ -73,6 +73,7 @@ export interface SendMessageOptions {
   file?: File;
   reply_to_id?: number | string;
   duration?: number;
+  topic_tag?: string | null;
 }
 
 export async function sendMessage(
@@ -95,6 +96,7 @@ export async function sendMessage(
     if (contentOrOptions.content) formData.append("content", contentOrOptions.content);
     if (contentOrOptions.reply_to_id) formData.append("reply_to_id", String(contentOrOptions.reply_to_id));
     if (contentOrOptions.duration) formData.append("duration", String(contentOrOptions.duration));
+    if (contentOrOptions.topic_tag) formData.append("topic_tag", contentOrOptions.topic_tag);
 
     const response = await apiFetch<any>(`api/conversations/${conversationId}/messages/`, {
       method: "POST",
@@ -110,7 +112,22 @@ export async function sendMessage(
       content: contentOrOptions.content || "",
       reply_to_id: contentOrOptions.reply_to_id ? Number(contentOrOptions.reply_to_id) : undefined,
       duration: contentOrOptions.duration,
+      topic_tag: contentOrOptions.topic_tag || undefined,
     },
+    token: token || getAccessToken(),
+  });
+  return unwrapItem<any>(response);
+}
+
+export async function togglePinMessage(
+  conversationId: number | string,
+  messageId: number | string,
+  isPinned?: boolean,
+  token?: string
+) {
+  const response = await apiFetch<any>(`api/conversations/${conversationId}/messages/${messageId}/pin/`, {
+    method: "POST",
+    body: isPinned === undefined ? {} : { is_pinned: isPinned },
     token: token || getAccessToken(),
   });
   return unwrapItem<any>(response);

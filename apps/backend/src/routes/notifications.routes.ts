@@ -56,6 +56,10 @@ const TYPE_DISPLAY: Record<NotificationType, string> = {
   VERIFICATION_STATUS: "Statut de vérification",
   NEW_EVENT: "Nouvel événement",
   EVENT_REMINDER: "Rappel d'événement",
+  TASK_BLOCKED: "Blocage sur une tâche",
+  TASK_DEADLINE_REMINDER: "Échéance de tâche proche",
+  MILESTONE_REMINDER: "Échéance de jalon proche",
+  SPHERE_ANNOUNCEMENT: "Annonce dans une sphère",
 };
 
 function serializeNotification(n: Notification): Record<string, unknown> {

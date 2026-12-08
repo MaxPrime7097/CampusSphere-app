@@ -69,7 +69,7 @@ export function Spheres() {
 
   const spheresQuery = useQuery({
     queryKey: ["spheres", actorScopeKey],
-    queryFn: () => listSpheres(),
+    queryFn: () => listSpheres({ all: "true" }),
     staleTime: 60 * 1000,
     gcTime: 15 * 60 * 1000,
     refetchOnWindowFocus: false,
@@ -725,17 +725,17 @@ export function Spheres() {
               );
             })()}
 
-            {/* Rows 3+: Par Type de Sphère */}
+            {/* Rows 3+: Par Type Canonique de Sphère */}
             {[
               { value: "cours", label: t("page.sections.academic") },
               { value: "projet", label: t("page.sections.projects") },
               { value: "communaute", label: t("page.sections.community") },
-              { value: "club", label: t("page.sections.clubs") },
-              { value: "revision", label: t("page.sections.revision") },
             ].map((typeObj) => {
               const catSpheres = allSpheres.filter((s) => {
-                const sType = (s.sphere_type || s.sphereType || "").toLowerCase();
-                return sType === typeObj.value;
+                const canonical = normalizeSphereType(
+                  s.sphere_type || s.sphereType || (s as any).category
+                );
+                return canonical === typeObj.value;
               });
               if (catSpheres.length === 0 && !isSpheresLoading) return null;
               return (

@@ -31,7 +31,11 @@ export async function createTask(
     due_date?: string;
     priority?: string;
     status?: string;
+    kanban_status?: "todo" | "in_progress" | "review" | "done";
     assigned_to?: number;
+    milestone_id?: number | null;
+    is_blocked?: boolean;
+    blocked_reason?: string;
   },
   token?: string
 ) {
@@ -55,6 +59,11 @@ export async function updateTask(
     due_date: string;
     priority: string;
     status: string;
+    kanban_status: "todo" | "in_progress" | "review" | "done";
+    assigned_to: number | null;
+    milestone_id: number | null;
+    is_blocked: boolean;
+    blocked_reason: string;
   }>,
   token?: string
 ) {
@@ -100,8 +109,21 @@ export async function assignTask(id: number | string, userId: number | string, t
   });
 }
 
+export async function toggleTaskBlock(
+  id: number | string,
+  data: { is_blocked?: boolean; blocked_reason?: string } = {},
+  token?: string
+) {
+  const response = await apiFetch<any>(`api/tasks/${id}/toggle-block/`, {
+    method: "POST",
+    body: data,
+    token: token || getAccessToken(),
+  });
+  return unwrapItem<any>(response);
+}
+
 export async function listSphereTasks(sphereId: number | string, token?: string) {
-  const response = await apiFetch<any>(`api/tasks/sphere/${sphereId}/`, { token: token || getAccessToken() });
+  const response = await apiFetch<any>(`api/tasks/sphere/${sphereId}/?all=true`, { token: token || getAccessToken() });
   return unwrapList(response);
 }
 

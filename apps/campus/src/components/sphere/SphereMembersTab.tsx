@@ -19,7 +19,21 @@ import {
   GraduationCap,
   ShieldCheck,
   UsersThree as Users,
+  Briefcase,
+  Check,
+  X,
 } from "@phosphor-icons/react";
+import { updateSphereMember, updateMySphereProjectRole } from "@/services/api";
+import { useToast } from "@/hooks/use-toast";
+
+const PROJECT_ROLE_PRESETS = [
+  "Coordinateur",
+  "Recherche",
+  "Rédaction",
+  "Développement",
+  "Design / Slides",
+  "Relecture",
+];
 
 export interface SphereMemberItem {
   id: string;
@@ -28,28 +42,59 @@ export interface SphereMemberItem {
   username?: string;
   avatar?: string;
   role: string;
+  projectRole?: string;
   isVerified?: boolean;
   isCreator?: boolean;
 }
 
 interface SphereMembersTabProps {
+  sphereId?: string;
+  isProjectSphere?: boolean;
   members: SphereMemberItem[];
   canModerateMembers: boolean;
   currentUserId: string | null;
   onUpdateRole: (memberId: string, currentRole: string) => Promise<void>;
   onRemoveMember: (memberId: string) => Promise<void>;
+  onProjectRoleUpdated?: () => Promise<void> | void;
 }
 
 export function SphereMembersTab({
+  sphereId,
+  isProjectSphere = false,
   members,
   canModerateMembers,
   currentUserId,
   onUpdateRole,
   onRemoveMember,
+  onProjectRoleUpdated,
 }: SphereMembersTabProps) {
   const { t } = useTranslation("spheres");
+  const { toast } = useToast();
   const navigate = useNavigate();
   const [search, setSearch] = useState("");
+  const [editingMemberId, setEditingMemberId] = useState<string | null>(null);
+  const [roleDraft, setRoleDraft] = useState("");
+  const [savingRole, setSavingRole] = useState(false);
+
+  const handleSaveProjectRole = async (m: SphereMemberItem) => {
+    if (!sphereId) return;
+    setSavingRole(true);
+    try {
+      const isSelf = currentUserId && String(m.userId) === String(currentUserId);
+      if (isSelf && !canModerateMembers) {
+        await updateMySphereProjectRole(sphereId, roleDraft.trim());
+      } else {
+        await updateSphereMember(sphereId, m.id, { project_role: roleDraft.trim() });
+      }
+      setEditingMemberId(null);
+      await onProjectRoleUpdated?.();
+      toast({ title: "Rôle projet mis à jour" });
+    } catch (e: unknown) {
+      toast({ title: "Erreur", description: (e instanceof Error ? e.message : "") || "Mise à jour impossible.", variant: "destructive" });
+    } finally {
+      setSavingRole(false);
+    }
+  };
 
   const filteredMembers = useMemo(() => {
     if (!search.trim()) return members;
@@ -143,7 +188,75 @@ export function SphereMembersTab({
                       <BadgeCheck className="h-3.5 w-3.5 text-primary flex-shrink-0" weight="fill" />
                     )}
                   </p>
-                  <div className="mt-0.5">{renderRoleBadge(m)}</div>
+                  <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
+                    {renderRoleBadge(m)}
+                    {isProjectSphere && m.projectRole && editingMemberId !== m.id && (
+                      <Badge variant="secondary" className="text-[10px] px-1.5 py-0 gap-1 bg-violet-500/10 text-violet-700 dark:text-violet-300 border border-violet-500/20">
+                        <Briefcase className="h-2.5 w-2.5" />
+                        {m.projectRole}
+                      </Badge>
+                    )}
+                  </div>
+                  {isProjectSphere && editingMemberId === m.id && (
+                    <div
+                      className="mt-2 space-y-1.5"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <div className="flex items-center gap-1">
+                        <Input
+                          value={roleDraft}
+                          onChange={(e) => setRoleDraft(e.target.value)}
+                          placeholder="Ex: Rédaction, Dev..."
+                          className="h-7 text-xs"
+                          maxLength={80}
+                        />
+                        <Button
+                          size="icon"
+                          variant="ghost"
+                          className="h-7 w-7 text-emerald-600"
+                          disabled={savingRole}
+                          onClick={() => void handleSaveProjectRole(m)}
+                        >
+                          <Check className="h-3.5 w-3.5" />
+                        </Button>
+                        <Button
+                          size="icon"
+                          variant="ghost"
+                          className="h-7 w-7 text-muted-foreground"
+                          onClick={() => setEditingMemberId(null)}
+                        >
+                          <X className="h-3.5 w-3.5" />
+                        </Button>
+                      </div>
+                      <div className="flex flex-wrap gap-1">
+                        {PROJECT_ROLE_PRESETS.map((preset) => (
+                          <button
+                            key={preset}
+                            type="button"
+                            onClick={() => setRoleDraft(preset)}
+                            className="text-[10px] px-1.5 py-0.5 rounded bg-muted hover:bg-muted/80 text-muted-foreground hover:text-foreground"
+                          >
+                            {preset}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                  {isProjectSphere &&
+                    editingMemberId !== m.id &&
+                    (canModerateMembers || (currentUserId && String(m.userId) === String(currentUserId))) && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setRoleDraft(m.projectRole || "");
+                          setEditingMemberId(m.id);
+                        }}
+                        className="mt-1 text-[10px] text-primary hover:underline block"
+                      >
+                        {m.projectRole ? "Modifier rôle projet" : "+ Définir rôle projet"}
+                      </button>
+                    )}
                 </div>
               </div>
 

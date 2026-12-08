@@ -28,12 +28,16 @@ import { cn } from "@/lib/utils";
 interface SphereSettings {
   name: string;
   description: string;
+  isPrivate: boolean;
   requireApproval: boolean;
   objective?: string;
   targetAudience?: string;
   duration?: string;
   autoDeleteOnExpiry?: boolean;
   collaborationTypes?: string[];
+  projectDeadline?: string;
+  expectedFormat?: string;
+  projectBrief?: string;
 }
 
 interface SphereSettingsModalProps {
@@ -59,6 +63,12 @@ interface SphereSettingsModalProps {
     auto_delete_on_expiry?: boolean;
     collaborationTypes?: string[];
     collaboration_types?: string[];
+    projectDeadline?: string | null;
+    project_deadline?: string | null;
+    expectedFormat?: string;
+    expected_format?: string;
+    projectBrief?: string;
+    project_brief?: string;
   };
   onSettingsUpdated?: (updatedSettings: SphereSettings) => void;
   onSphereDeleted?: (sphereId: string) => void;
@@ -83,12 +93,16 @@ export function SphereSettingsModal({
   const [settings, setSettings] = useState<SphereSettings>({
     name: "",
     description: "",
+    isPrivate: false,
     requireApproval: false,
     duration: "Permanent",
     autoDeleteOnExpiry: false,
     objective: "",
     targetAudience: "Tous les étudiants",
-    collaborationTypes: []
+    collaborationTypes: [],
+    projectDeadline: "",
+    expectedFormat: "",
+    projectBrief: "",
   });
 
   const { toast } = useToast();
@@ -111,9 +125,12 @@ export function SphereSettingsModal({
 
   useEffect(() => {
     if (sphereData) {
+      const rawDeadline = sphereData.projectDeadline ?? sphereData.project_deadline ?? null;
+      const formattedDeadline = rawDeadline ? new Date(rawDeadline).toISOString().slice(0, 10) : "";
       setSettings({
         name: sphereData.name || "",
         description: sphereData.description || "",
+        isPrivate: Boolean(sphereData.isPrivate ?? sphereData.is_private ?? false),
         requireApproval: Boolean(
           sphereData.requireApproval ?? sphereData.require_approval ?? false
         ),
@@ -126,6 +143,9 @@ export function SphereSettingsModal({
           sphereData.targetAudience || sphereData.target_audience || "Tous les étudiants",
         collaborationTypes:
           sphereData.collaborationTypes || sphereData.collaboration_types || [],
+        projectDeadline: formattedDeadline,
+        expectedFormat: sphereData.expectedFormat ?? sphereData.expected_format ?? "",
+        projectBrief: sphereData.projectBrief ?? sphereData.project_brief ?? "",
       });
     }
   }, [sphereData]);
@@ -237,12 +257,22 @@ export function SphereSettingsModal({
         name: settings.name.trim(),
         description: settings.description,
         sphere_type: sphereType,
+        is_private: settings.isPrivate,
         require_approval: settings.requireApproval,
         objective: settings.objective,
         target_audience: settings.targetAudience,
         duration: settings.duration,
         auto_delete_on_expiry: settings.autoDeleteOnExpiry,
         collaboration_types: settings.collaborationTypes,
+        ...(sphereType === "projet"
+          ? {
+              project_deadline: settings.projectDeadline
+                ? new Date(settings.projectDeadline).toISOString()
+                : null,
+              expected_format: settings.expectedFormat ?? "",
+              project_brief: settings.projectBrief ?? "",
+            }
+          : {}),
       };
 
       const response = await updateSphere(sphereData.id, payload);
@@ -669,6 +699,20 @@ export function SphereSettingsModal({
               Confidentialité & Accès
             </h3>
             
+            <div className="flex items-center justify-between p-3 rounded-xl border border-border/40 bg-card">
+              <div>
+                <Label htmlFor="isPrivate" className="text-xs font-medium">Sphère privée (sur invitation uniquement)</Label>
+                <p className="text-[11px] text-muted-foreground">
+                  Masque la sphère de l'annuaire public : seuls les membres actifs peuvent la voir et y accéder
+                </p>
+              </div>
+              <Switch
+                id="isPrivate"
+                checked={settings.isPrivate}
+                onCheckedChange={(value) => updateSetting("isPrivate", value)}
+              />
+            </div>
+
             <div className="flex items-center justify-between p-3 rounded-xl border border-border/40 bg-card">
               <div>
                 <Label htmlFor="requireApproval" className="text-xs font-medium">Approbation des adhésions requise</Label>

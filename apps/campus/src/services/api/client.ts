@@ -321,9 +321,21 @@ export function normalizeSphere(sphere: any): Sphere | null {
   const expiresAt = sphere.expires_at ?? sphere.expiresAt ?? null;
   const autoDeleteOnExpiry = Boolean(sphere.auto_delete_on_expiry ?? sphere.autoDeleteOnExpiry ?? false);
   const collaborationTypes = toArray(sphere.collaboration_types ?? sphere.collaborationTypes);
+  const projectDeadline = sphere.project_deadline ?? sphere.projectDeadline ?? null;
+  const projectBrief = sphere.project_brief ?? sphere.projectBrief ?? "";
+  const expectedFormat = sphere.expected_format ?? sphere.expectedFormat ?? "";
+  const pinnedRubricFileId = sphere.pinned_rubric_file_id ?? sphere.pinnedRubricFileId ?? null;
 
   return {
     ...sphere,
+    project_deadline: projectDeadline,
+    projectDeadline,
+    project_brief: projectBrief,
+    projectBrief,
+    expected_format: expectedFormat,
+    expectedFormat,
+    pinned_rubric_file_id: pinnedRubricFileId,
+    pinnedRubricFileId,
     name: sphere.name ?? "",
     description: sphere.description ?? "",
     category: sphere.category ?? "",
