@@ -4,6 +4,7 @@ import {
   extractSphereIdFromConversationName,
   normalizeLinkUrl,
 } from "../../src/lib/chatLinkExtractor.js";
+import { isUploadMimeAllowed, normalizeUploadMime } from "../../src/middleware/upload.js";
 import { SphereType } from "@prisma/client";
 import { computeExpiry, getSphereFeatures } from "../../src/lib/sphereConfig.js";
 import { classifyReminderWindow } from "../../src/services/projectReminders.js";
@@ -165,5 +166,15 @@ describe("projectCopilot — structured JSON parsing & 48h safety margin", () =>
     expect(links[1].category).toBe("code");
     expect(links[1].title).toBe("Repo");
     expect(normalizeLinkUrl("https://github.com/A/B/")).toBe("https://github.com/A/B");
+  });
+
+  it("allows voice audio uploads (with codec parameters) in chatAttachment uploads", () => {
+    expect(normalizeUploadMime("audio/webm;codecs=opus")).toBe("audio/webm");
+    expect(isUploadMimeAllowed("chatAttachment", "audio/webm;codecs=opus", "vocal_123.webm")).toBe(true);
+    expect(isUploadMimeAllowed("chatAttachment", "audio/ogg;codecs=opus", "vocal_123.ogg")).toBe(true);
+    expect(isUploadMimeAllowed("chatAttachment", "audio/mp4", "vocal_123.m4a")).toBe(true);
+    expect(isUploadMimeAllowed("chatAttachment", "application/octet-stream", "vocal_123.webm")).toBe(true);
+    expect(isUploadMimeAllowed("chatAttachment", "text/html", "evil.html")).toBe(false);
+    expect(isUploadMimeAllowed("avatar", "audio/webm", "vocal.webm")).toBe(false);
   });
 });

@@ -568,7 +568,7 @@ const createMessageSchema = z.object({
   topic_tag: z.string().trim().max(40).nullable().optional(),
 });
 
-messagingRouter.post("/:id/messages/", singleUpload("file", "other"), async (req, res) => {
+messagingRouter.post("/:id/messages/", singleUpload("file", "chatAttachment"), async (req, res) => {
   const { conversation, actor } = await loadConversation(req);
   const { viewerId, viewerPartnerId } = actorViewerIds(actor);
   const input = createMessageSchema.parse(req.body ?? {});
@@ -584,29 +584,40 @@ messagingRouter.post("/:id/messages/", singleUpload("file", "other"), async (req
   let type: "TEXT" | "IMAGE" | "AUDIO" | "FILE" | "SYSTEM" = "TEXT";
 
   if (req.file) {
-    let contentType = req.file.mimetype;
-    if (/\.(webm|oga|ogg)$/i.test(req.file.originalname) && (!contentType || contentType === "application/octet-stream")) {
-      contentType = "audio/webm";
-    } else if (/\.(m4a|mp4|aac)$/i.test(req.file.originalname) && (!contentType || contentType === "application/octet-stream")) {
+    let contentType = (req.file.mimetype || "").split(";")[0].trim().toLowerCase();
+    const isVoiceName = /(^|[/\\_-])(vocal|voice)[_-]/i.test(req.file.originalname);
+    if (
+      (/\.(webm|oga|ogg|opus)$/i.test(req.file.originalname) && (!contentType || contentType === "application/octet-stream")) ||
+      (isVoiceName && contentType === "video/webm")
+    ) {
+      contentType = /\.ogg$/i.test(req.file.originalname) ? "audio/ogg" : "audio/webm";
+    } else if (/\.(m4a|aac)$/i.test(req.file.originalname) && (!contentType || contentType === "application/octet-stream")) {
       contentType = "audio/mp4";
-    } else if (/\.(mp3)$/i.test(req.file.originalname) && (!contentType || contentType === "application/octet-stream")) {
+    } else if (/\.mp3$/i.test(req.file.originalname) && (!contentType || contentType === "application/octet-stream")) {
       contentType = "audio/mpeg";
+    } else if (/\.wav$/i.test(req.file.originalname) && (!contentType || contentType === "application/octet-stream")) {
+      contentType = "audio/wav";
     }
 
     const stored = await storage.put({
       buffer: req.file.buffer,
       originalName: req.file.originalname,
-      contentType,
+      contentType: contentType || "application/octet-stream",
       prefix: "conversations/media",
     });
     mediaUrl = stored.url;
-    mediaType = contentType;
+    mediaType = contentType || stored.contentType;
     fileName = req.file.originalname;
     fileSize = req.file.size;
 
-    if (contentType.startsWith("image/") || /\.(jpg|jpeg|png|gif|webp|svg)$/i.test(req.file.originalname)) {
+    if (contentType.startsWith("image/") || /\.(jpg|jpeg|png|gif|webp)$/i.test(req.file.originalname)) {
       type = "IMAGE";
-    } else if (contentType.startsWith("audio/") || /\.(webm|ogg|oga|mp3|wav|m4a|aac)$/i.test(req.file.originalname)) {
+    } else if (
+      contentType.startsWith("audio/") ||
+      isVoiceName ||
+      /\.(oga|ogg|opus|m4a|mp3|wav|aac)$/i.test(req.file.originalname) ||
+      (/\.webm$/i.test(req.file.originalname) && Boolean(duration && duration > 0))
+    ) {
       type = "AUDIO";
     } else {
       type = "FILE";
