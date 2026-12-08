@@ -21,11 +21,28 @@ export const MAX_SIZES = {
   sphereFile: 250 * 1024 * 1024,
   banner: 10 * 1024 * 1024,
   conversationAvatar: 5 * 1024 * 1024,
-  chatAttachment: 12 * 1024 * 1024,
-  other: 10 * 1024 * 1024,
+  chatAttachment: 25 * 1024 * 1024,
+  other: 25 * 1024 * 1024,
 } as const;
 
 const IMAGE_TYPES = ["image/jpeg", "image/png", "image/gif", "image/webp"];
+
+const AUDIO_MIME_TYPES = [
+  "audio/webm",
+  "audio/ogg",
+  "audio/mp4",
+  "audio/x-m4a",
+  "audio/m4a",
+  "audio/mpeg",
+  "audio/mp3",
+  "audio/wav",
+  "audio/x-wav",
+  "audio/aac",
+  "audio/opus",
+  "audio/flac",
+  "audio/3gpp",
+  "audio/3gpp2",
+];
 
 /** Ported verbatim from legacy/django-backend/resources/constants.py. */
 export const RESOURCE_MIME_TYPES = [
@@ -86,6 +103,21 @@ const POST_MIME_TYPES = [
   "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
 ];
 
+const CHAT_MIME_TYPES = [
+  ...POST_MIME_TYPES,
+  ...AUDIO_MIME_TYPES,
+  "video/quicktime",
+  "application/vnd.ms-excel",
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  "application/vnd.ms-powerpoint",
+  "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+  "text/plain",
+  "text/csv",
+  "text/markdown",
+  "application/zip",
+  "application/x-zip-compressed",
+];
+
 export type UploadKind = keyof typeof MAX_SIZES;
 
 const ALLOWED: Record<UploadKind, string[] | null> = {
@@ -93,12 +125,43 @@ const ALLOWED: Record<UploadKind, string[] | null> = {
   cover: IMAGE_TYPES,
   banner: IMAGE_TYPES,
   conversationAvatar: IMAGE_TYPES,
-  chatAttachment: [...IMAGE_TYPES, "application/pdf"],
+  chatAttachment: CHAT_MIME_TYPES,
   post: POST_MIME_TYPES,
   resource: RESOURCE_MIME_TYPES,
   sphereFile: RESOURCE_MIME_TYPES,
-  other: POST_MIME_TYPES,
+  other: CHAT_MIME_TYPES,
 };
+
+export function normalizeUploadMime(mimetype?: string | null): string {
+  return (mimetype || "").split(";")[0].trim().toLowerCase();
+}
+
+export function isUploadMimeAllowed(kind: UploadKind, mimetype: string, originalname: string): boolean {
+  if (BLOCKED_EXTENSION_RE.test(originalname || "")) return false;
+  const baseMime = normalizeUploadMime(mimetype);
+  const allowed = ALLOWED[kind];
+  if (!allowed) return true;
+  if (allowed.includes(baseMime)) return true;
+
+  // Special allowance for Markdown, text & e-book/academic formats whose MIME type is often blank or generic on OS/mobile
+  if (
+    (kind === "resource" || kind === "sphereFile") &&
+    /\.(md|markdown|txt|epub|mobi|prc|azw|azw3|djvu|djv|cbz|cbr|rtf|tex|odt|ods|odp)$/i.test(originalname || "")
+  ) {
+    return true;
+  }
+
+  // Mobile/desktop browsers sometimes send audio voice notes with empty or application/octet-stream MIME
+  if (
+    (kind === "chatAttachment" || kind === "other") &&
+    (!baseMime || baseMime === "application/octet-stream") &&
+    /\.(webm|ogg|oga|opus|m4a|mp3|wav|aac|3gp)$/i.test(originalname || "")
+  ) {
+    return true;
+  }
+
+  return false;
+}
 
 const BLOCKED_EXTENSION_RE =
   /\.(html?|xhtml|svg|js|mjs|cjs|jsx|ts|tsx|php|phtml|sh|bash|bat|cmd|ps1|exe|dll|msi|scr|com|vbs|hta)$/i;
@@ -123,7 +186,7 @@ function isZipSignature(buffer: Buffer): boolean {
  */
 export function validateFileMagicBytes(buffer: Buffer, mimetype: string, originalname: string): string | null {
   const ext = path.extname(originalname || "").toLowerCase();
-  const mime = (mimetype || "").toLowerCase();
+  const mime = normalizeUploadMime(mimetype);
 
   if (BLOCKED_EXTENSION_RE.test(originalname || "")) {
     return `File extension '${ext}' is not allowed.`;
@@ -214,16 +277,7 @@ export function singleUpload(field: string, kind: UploadKind) {
         cb(badRequest("This executable or script file extension is not permitted."));
         return;
       }
-      const allowed = ALLOWED[kind];
-      // Special allowance for Markdown, text & e-book/academic formats whose MIME type is often blank or generic on OS/mobile
-      const isAllowedResourceExt = /\.(md|markdown|txt|epub|mobi|prc|azw|azw3|djvu|djv|cbz|cbr|rtf|tex|odt|ods|odp)$/i.test(
-        file.originalname,
-      );
-      if ((kind === "resource" || kind === "sphereFile") && isAllowedResourceExt) {
-        cb(null, true);
-        return;
-      }
-      if (allowed && !allowed.includes(file.mimetype)) {
+      if (!isUploadMimeAllowed(kind, file.mimetype, file.originalname)) {
         cb(badRequest(`File type '${file.mimetype}' is not allowed for ${kind} uploads.`));
         return;
       }

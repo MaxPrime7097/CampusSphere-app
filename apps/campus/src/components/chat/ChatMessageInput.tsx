@@ -232,10 +232,15 @@ export function ChatMessageInput({
     const recorder = mediaRecorderRef.current;
 
     recorder.onstop = () => {
-      const mimeType = recorder.mimeType || "audio/webm";
-      const ext = mimeType.includes("mp4") ? "m4a" : mimeType.includes("ogg") ? "ogg" : "webm";
-      const audioBlob = new Blob(audioChunksRef.current, { type: mimeType });
-      const audioFile = new File([audioBlob], `vocal_${Date.now()}.${ext}`, { type: mimeType });
+      const rawMime = recorder.mimeType || "audio/webm";
+      const cleanMime = rawMime.split(";")[0].trim().toLowerCase() || "audio/webm";
+      const ext = cleanMime.includes("mp4") || cleanMime.includes("m4a")
+        ? "m4a"
+        : cleanMime.includes("ogg")
+        ? "ogg"
+        : "webm";
+      const audioBlob = new Blob(audioChunksRef.current, { type: cleanMime });
+      const audioFile = new File([audioBlob], `vocal_${Date.now()}.${ext}`, { type: cleanMime });
 
       if (streamRef.current) {
         streamRef.current.getTracks().forEach((track) => track.stop());

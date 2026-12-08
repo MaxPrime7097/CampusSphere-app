@@ -37,7 +37,19 @@ export function useMiniChatAudio({ onSendAudio, onPermissionError }: UseMiniChat
       streamRef.current = stream;
       audioChunksRef.current = [];
 
-      const mediaRecorder = new MediaRecorder(stream);
+      const preferredMime =
+        typeof MediaRecorder !== "undefined" && typeof MediaRecorder.isTypeSupported === "function"
+          ? MediaRecorder.isTypeSupported("audio/webm;codecs=opus")
+            ? "audio/webm;codecs=opus"
+            : MediaRecorder.isTypeSupported("audio/ogg;codecs=opus")
+            ? "audio/ogg;codecs=opus"
+            : MediaRecorder.isTypeSupported("audio/mp4")
+            ? "audio/mp4"
+            : ""
+          : "";
+      const mediaRecorder = preferredMime
+        ? new MediaRecorder(stream, { mimeType: preferredMime })
+        : new MediaRecorder(stream);
       mediaRecorderRef.current = mediaRecorder;
 
       mediaRecorder.ondataavailable = (e) => {
@@ -81,13 +93,18 @@ export function useMiniChatAudio({ onSendAudio, onPermissionError }: UseMiniChat
     if (!mediaRecorderRef.current || mediaRecorderRef.current.state === "inactive") return;
     if (recordTimerRef.current) window.clearInterval(recordTimerRef.current);
 
-    const recordedDuration = recordSeconds;
+    const recordedDuration = Math.max(1, recordSeconds);
     mediaRecorderRef.current.onstop = () => {
-      const blob = new Blob(audioChunksRef.current, {
-        type: mediaRecorderRef.current?.mimeType || "audio/webm",
-      });
-      const audioFile = new File([blob], `vocal-${Date.now()}.webm`, {
-        type: blob.type || "audio/webm",
+      const rawMime = mediaRecorderRef.current?.mimeType || "audio/webm";
+      const cleanMime = rawMime.split(";")[0].trim().toLowerCase() || "audio/webm";
+      const ext = cleanMime.includes("mp4") || cleanMime.includes("m4a")
+        ? "m4a"
+        : cleanMime.includes("ogg")
+        ? "ogg"
+        : "webm";
+      const blob = new Blob(audioChunksRef.current, { type: cleanMime });
+      const audioFile = new File([blob], `vocal-${Date.now()}.${ext}`, {
+        type: cleanMime,
       });
 
       if (streamRef.current) {

@@ -15,6 +15,13 @@ Ce projet suit le format [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 
 ---
 
+## [2.2.2] - 2026-12-08
+
+### Corrigé
+- **Messages vocaux (`400 Bad Request`)** : ajout des formats audio (`audio/webm`, `audio/ogg`, `audio/mp4`, `audio/m4a`, `audio/mpeg`, `audio/wav`, `audio/aac`, `audio/opus`) et pièces jointes chat dans `CHAT_MIME_TYPES` ([upload.ts](apps/backend/src/middleware/upload.ts)), normalisation des paramètres de codec (`audio/webm;codecs=opus` → `audio/webm`) côté backend et frontend (`useMiniChatAudio.ts`, `ChatMessageInput.tsx`), et détection fiable `type = "AUDIO"` dans `POST /api/conversations/:id/messages/`.
+
+---
+
 ## [2.2.1] - 2026-12-08
 
 ### Ajouté
