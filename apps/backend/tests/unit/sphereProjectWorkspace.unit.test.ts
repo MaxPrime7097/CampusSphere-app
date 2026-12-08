@@ -1,4 +1,9 @@
 import { describe, expect, it } from "vitest";
+import {
+  extractLinksFromMessage,
+  extractSphereIdFromConversationName,
+  normalizeLinkUrl,
+} from "../../src/lib/chatLinkExtractor.js";
 import { SphereType } from "@prisma/client";
 import { computeExpiry, getSphereFeatures } from "../../src/lib/sphereConfig.js";
 import { classifyReminderWindow } from "../../src/services/projectReminders.js";
@@ -141,5 +146,24 @@ describe("projectCopilot — structured JSON parsing & 48h safety margin", () =>
       }),
     );
     expect(summary.action_items[0].title).toBe("Faire les maquettes");
+  });
+
+  it("extracts sphere id and deduplicated safe links from chat messages", () => {
+    expect(extractSphereIdFromConversationName("Projet IA [sphere-42]")).toBe(42);
+    expect(extractSphereIdFromConversationName("Discussion privée")).toBeNull();
+
+    const links = extractLinksFromMessage(
+      "Maquette accueil : https://www.figma.com/file/abc123/Projet-Campus?node-id=1-2.\n" +
+        "Repo : https://github.com/MaxPrime7097/CampusSphere-app/ and duplicate https://www.figma.com/file/abc123/Projet-Campus?node-id=1-2",
+    );
+    expect(links).toHaveLength(2);
+    expect(links[0].provider).toBe("figma");
+    expect(links[0].category).toBe("design");
+    expect(links[0].title).toBe("Maquette accueil");
+    expect(links[0].url).toBe("https://www.figma.com/file/abc123/Projet-Campus?node-id=1-2");
+    expect(links[1].provider).toBe("github");
+    expect(links[1].category).toBe("code");
+    expect(links[1].title).toBe("Repo");
+    expect(normalizeLinkUrl("https://github.com/A/B/")).toBe("https://github.com/A/B");
   });
 });

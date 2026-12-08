@@ -1,4 +1,4 @@
-import React, { type RefObject } from "react";
+import React, { useState, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
@@ -98,11 +98,21 @@ export function MiniChatMessageList({
   onCopyText,
 }: MiniChatMessageListProps) {
   const { t, i18n } = useTranslation("messages");
+  const [activeMobileMsgId, setActiveMobileMsgId] = useState<string | null>(null);
   const dateLocale = i18n.language === "en" ? "en-US" : "fr-FR";
   const dateSeparatorOpts = {
     today: t("miniChat.today"),
     yesterday: t("miniChat.yesterday"),
     locale: dateLocale,
+  };
+
+  const handleMobileRowTap = (e: React.MouseEvent, msgId: string, isDeleted?: boolean) => {
+    if (isDeleted) return;
+    const target = e.target as HTMLElement | null;
+    if (target?.closest("a, button, input, textarea, img, video, audio, [role='menuitem']")) {
+      return;
+    }
+    setActiveMobileMsgId((prev) => (prev === msgId ? null : msgId));
   };
   return (
     <>
@@ -110,6 +120,11 @@ export function MiniChatMessageList({
       <div
         ref={scrollContainerRef}
         onScroll={onScroll}
+        onClick={(e) => {
+          if (e.target === e.currentTarget && activeMobileMsgId) {
+            setActiveMobileMsgId(null);
+          }
+        }}
         className="flex-1 overflow-y-auto p-3 md:p-4 relative bg-background select-text"
       >
         <div className={isExpanded ? "max-w-5xl mx-auto w-full space-y-1" : "space-y-1"}>
@@ -236,8 +251,13 @@ export function MiniChatMessageList({
                   )}
 
                   <div
+                    onClick={(e) => handleMobileRowTap(e, msg.id, msg.isDeleted)}
                     className={`group/msg relative flex gap-3 px-3 py-1.5 rounded-xl hover:bg-muted/40 dark:hover:bg-zinc-800/40 transition-colors ${
-                      msg.isCurrentUser ? "bg-muted/10 dark:bg-zinc-900/10" : ""
+                      activeMobileMsgId === msg.id
+                        ? "max-md:bg-muted/60 dark:max-md:bg-zinc-800/60"
+                        : msg.isCurrentUser
+                        ? "bg-muted/10 dark:bg-zinc-900/10"
+                        : ""
                     }`}
                   >
                     {/* Sender Avatar */}
@@ -506,11 +526,109 @@ export function MiniChatMessageList({
                           </DropdownMenu>
                         </div>
                       )}
+
+                      {/* Mobile Tap-to-Reveal Action Bar (hidden by default; shown below message on tap) */}
+                      {!msg.isDeleted && activeMobileMsgId === msg.id && (
+                        <div
+                          onClick={(e) => e.stopPropagation()}
+                          className="md:hidden flex items-center gap-0.5 mt-2 w-fit bg-card border border-border/80 rounded-lg shadow-sm px-1 py-0.5 animate-in fade-in duration-150"
+                        >
+                          {QUICK_REACTIONS.slice(0, 3).map((emoji) => (
+                            <button
+                              key={emoji}
+                              type="button"
+                              onClick={() => {
+                                onToggleReaction(msg.id, emoji);
+                                setActiveMobileMsgId(null);
+                              }}
+                              className="h-7 w-7 rounded-md hover:bg-muted flex items-center justify-center text-sm transition-transform active:scale-90"
+                              title={t("miniChat.react")}
+                              aria-label={t("miniChat.reactWith", { emoji })}
+                            >
+                              {emoji}
+                            </button>
+                          ))}
+
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onReply(msg);
+                              setActiveMobileMsgId(null);
+                            }}
+                            className="h-7 w-7 rounded-md hover:bg-muted flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors"
+                            title={t("miniChat.reply")}
+                            aria-label={t("miniChat.reply")}
+                          >
+                            <ArrowBendUpLeft className="h-3.5 w-3.5" />
+                          </button>
+
+                          <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                              <button
+                                type="button"
+                                className="h-7 w-7 rounded-md hover:bg-muted flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors"
+                                title={t("miniChat.moreActions")}
+                                aria-label={t("miniChat.moreActions")}
+                              >
+                                <MoreVertical className="h-3.5 w-3.5" />
+                              </button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end" className="w-40 rounded-xl p-1 shadow-lg">
+                              <DropdownMenuItem
+                                onClick={() => {
+                                  onCopyText(msg.content);
+                                  setActiveMobileMsgId(null);
+                                }}
+                                className="gap-2 cursor-pointer text-xs"
+                              >
+                                <Copy className="h-3.5 w-3.5" />
+                                <span>{t("miniChat.copyText")}</span>
+                              </DropdownMenuItem>
+                              {onTogglePin && (
+                                <DropdownMenuItem
+                                  onClick={() => {
+                                    onTogglePin(msg);
+                                    setActiveMobileMsgId(null);
+                                  }}
+                                  className="gap-2 cursor-pointer text-xs"
+                                >
+                                  <Pin className="h-3.5 w-3.5" weight={msg.isPinned ? "fill" : "regular"} />
+                                  <span>{msg.isPinned ? "Désépingler" : "Épingler"}</span>
+                                </DropdownMenuItem>
+                              )}
+                              {canEdit && (
+                                <DropdownMenuItem
+                                  onClick={() => {
+                                    onStartEdit(msg);
+                                    setActiveMobileMsgId(null);
+                                  }}
+                                  className="gap-2 cursor-pointer text-xs"
+                                >
+                                  <PencilSimple className="h-3.5 w-3.5" />
+                                  <span>{t("miniChat.editTimeLimit")}</span>
+                                </DropdownMenuItem>
+                              )}
+                              {canDelete && (
+                                <DropdownMenuItem
+                                  onClick={() => {
+                                    onDeleteMessage(msg.id);
+                                    setActiveMobileMsgId(null);
+                                  }}
+                                  className="gap-2 cursor-pointer text-xs text-destructive focus:text-destructive"
+                                >
+                                  <Trash className="h-3.5 w-3.5" />
+                                  <span>{t("miniChat.delete")}</span>
+                                </DropdownMenuItem>
+                              )}
+                            </DropdownMenuContent>
+                          </DropdownMenu>
+                        </div>
+                      )}
                     </div>
 
-                    {/* Slack Floating Hover Action Bar */}
+                    {/* Desktop Slack Floating Hover Action Bar */}
                     {!msg.isDeleted && (
-                      <div className="absolute right-3 -top-3 flex opacity-0 pointer-events-none group-hover/msg:opacity-100 group-hover/msg:pointer-events-auto group-focus-within/msg:opacity-100 group-focus-within/msg:pointer-events-auto max-md:opacity-100 max-md:pointer-events-auto max-md:static max-md:mt-1.5 max-md:w-fit max-md:shadow-none transition-opacity items-center gap-0.5 bg-card border border-border/80 rounded-lg shadow-md px-1 py-0.5 z-10 backdrop-blur-xs">
+                      <div className="hidden md:flex absolute right-3 -top-3 opacity-0 pointer-events-none group-hover/msg:opacity-100 group-hover/msg:pointer-events-auto group-focus-within/msg:opacity-100 group-focus-within/msg:pointer-events-auto transition-opacity items-center gap-0.5 bg-card border border-border/80 rounded-lg shadow-md px-1 py-0.5 z-10 backdrop-blur-xs">
                         {QUICK_REACTIONS.slice(0, 3).map((emoji) => (
                           <button
                             key={emoji}

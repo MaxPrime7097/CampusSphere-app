@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Sparkle,
@@ -21,6 +21,7 @@ import { Label } from "@/components/ui/label";
 import { SpheraIcon } from "@/components/ui/sphera-icon";
 import {
   listSphereCopilotArtifacts,
+  listSphereTasks,
   generateSphereKickoffPlan,
   applySphereKickoffPlan,
   auditSphereDeliverable,
@@ -66,6 +67,8 @@ interface KickoffPlanPayload {
   suggested_roles?: string[];
   milestones?: KickoffMilestone[];
   tasks?: KickoffTask[];
+  _applied_at?: string;
+  _applied_by_name?: string;
 }
 
 interface AuditWeakPoint {
@@ -130,6 +133,8 @@ export function ProjectCopilotWorkspace({
   const [kickoffDeadline, setKickoffDeadline] = useState("");
   const [generatingKickoff, setGeneratingKickoff] = useState(false);
   const [applyingKickoff, setApplyingKickoff] = useState(false);
+  const [kickoffArtifactId, setKickoffArtifactId] = useState<number | null>(null);
+  const [kickoffAppliedAt, setKickoffAppliedAt] = useState<string | null>(null);
   const [kickoffPlan, setKickoffPlan] = useState<KickoffPlanPayload | null>(null);
 
   // Audit state
@@ -154,12 +159,32 @@ export function ProjectCopilotWorkspace({
     staleTime: 60 * 1000,
   });
 
+  const existingTasksQuery = useQuery<Array<{ title?: string }>>({
+    queryKey: ["sphere-tasks", sphereId],
+    queryFn: () => listSphereTasks(sphereId),
+    enabled: Boolean(sphereId),
+    staleTime: 60 * 1000,
+  });
+
+  const existingTaskTitleKeys = useMemo(() => {
+    const set = new Set<string>();
+    for (const t of existingTasksQuery.data ?? []) {
+      if (t?.title) set.add(t.title.trim().toLowerCase().replace(/\s+/g, " "));
+    }
+    return set;
+  }, [existingTasksQuery.data]);
+
   // Pre-fill latest persisted artifacts so the whole team sees previous runs
   useEffect(() => {
     const artifacts = artifactsQuery.data ?? [];
     if (!kickoffPlan) {
       const latestKickoff = artifacts.find((a) => a.type === "auto_plan");
-      if (latestKickoff?.payload) setKickoffPlan(latestKickoff.payload as KickoffPlanPayload);
+      if (latestKickoff?.payload) {
+        const parsed = latestKickoff.payload as KickoffPlanPayload;
+        setKickoffPlan(parsed);
+        setKickoffArtifactId(latestKickoff.id);
+        setKickoffAppliedAt(parsed._applied_at ?? null);
+      }
     }
     if (!auditResult) {
       const latestAudit = artifacts.find((a) => a.type === "audit");
@@ -197,6 +222,8 @@ export function ProjectCopilotWorkspace({
         deadline: kickoffDeadline ? new Date(kickoffDeadline).toISOString() : null,
       });
       setKickoffPlan(res?.plan ?? res);
+      setKickoffArtifactId(typeof res?.artifact_id === "number" ? res.artifact_id : null);
+      setKickoffAppliedAt(null);
       void queryClient.invalidateQueries({ queryKey: ["sphere-copilot-artifacts", sphereId] });
       toast({ title: "Plan projet généré par Sphera !", description: "Vérifie-le puis clique sur Appliquer à la sphère." });
     } catch (e: unknown) {
@@ -207,27 +234,39 @@ export function ProjectCopilotWorkspace({
   };
 
   const handleApplyKickoff = async () => {
-    if (!kickoffPlan || applyingKickoff) return;
+    if (!kickoffPlan || applyingKickoff || kickoffAppliedAt) return;
     setApplyingKickoff(true);
     try {
       const res = await applySphereKickoffPlan(sphereId, {
+        artifact_id: kickoffArtifactId,
         plan: kickoffPlan,
         deadline: kickoffDeadline ? new Date(kickoffDeadline).toISOString() : null,
         rubric_file_id: kickoffFileId ? Number(kickoffFileId) : null,
       });
+      setKickoffAppliedAt(res?.applied_at ?? new Date().toISOString());
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["sphere", sphereId] }),
         queryClient.invalidateQueries({ queryKey: ["sphere-overview", sphereId] }),
         queryClient.invalidateQueries({ queryKey: ["sphere-milestones", sphereId] }),
         queryClient.invalidateQueries({ queryKey: ["sphere-tasks", sphereId] }),
+        queryClient.invalidateQueries({ queryKey: ["sphere-copilot-artifacts", sphereId] }),
       ]);
+      const skippedTotal = (res?.milestones_skipped ?? 0) + (res?.tasks_skipped ?? 0);
       toast({
         title: "Cadrage appliqué à la sphère !",
-        description: `${res?.milestones_created ?? 0} jalon(s) et ${res?.tasks_created ?? 0} tâche(s) créés.`,
+        description:
+          skippedTotal > 0
+            ? `${res?.milestones_created ?? 0} jalon(s) et ${res?.tasks_created ?? 0} tâche(s) ajoutés (${skippedTotal} doublon(s) ignoré(s)).`
+            : `${res?.milestones_created ?? 0} jalon(s) et ${res?.tasks_created ?? 0} tâche(s) créés.`,
       });
       onTabChange?.("overview");
     } catch (e: unknown) {
-      toast({ title: "Erreur", description: getErrorMessage(e, "Application impossible."), variant: "destructive" });
+      const msg = getErrorMessage(e, "Application impossible.");
+      if (msg.toLowerCase().includes("déjà été appliqué")) {
+        setKickoffAppliedAt(new Date().toISOString());
+        void queryClient.invalidateQueries({ queryKey: ["sphere-copilot-artifacts", sphereId] });
+      }
+      toast({ title: "Info", description: msg, variant: msg.toLowerCase().includes("déjà été appliqué") ? "default" : "destructive" });
     } finally {
       setApplyingKickoff(false);
     }
@@ -443,15 +482,34 @@ export function ProjectCopilotWorkspace({
                     {kickoffPlan.milestones?.length ?? 0} jalons · {kickoffPlan.tasks?.length ?? 0} tâches Kanban prêtes à créer
                   </p>
                 </div>
-                <Button
-                  size="sm"
-                  onClick={() => void handleApplyKickoff()}
-                  disabled={applyingKickoff}
-                  className="bg-emerald-600 hover:bg-emerald-700 active:scale-[0.98] text-white gap-1.5 text-xs transition-all"
-                >
-                  {applyingKickoff ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <CheckCircle className="h-3.5 w-3.5" weight="fill" />}
-                  {applyingKickoff ? "Application..." : "Appliquer à la sphère en 1 clic"}
-                </Button>
+                {kickoffAppliedAt ? (
+                  <div className="flex items-center gap-2">
+                    <Badge variant="outline" className="h-8 px-3 gap-1.5 border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 text-xs font-semibold">
+                      <CheckCircle className="h-3.5 w-3.5" weight="fill" />
+                      Plan déjà appliqué
+                    </Badge>
+                    {onTabChange && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => onTabChange("overview")}
+                        className="h-8 text-xs"
+                      >
+                        Voir le cadrage →
+                      </Button>
+                    )}
+                  </div>
+                ) : (
+                  <Button
+                    size="sm"
+                    onClick={() => void handleApplyKickoff()}
+                    disabled={applyingKickoff}
+                    className="bg-emerald-600 hover:bg-emerald-700 active:scale-[0.98] text-white gap-1.5 text-xs transition-all"
+                  >
+                    {applyingKickoff ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <CheckCircle className="h-3.5 w-3.5" weight="fill" />}
+                    {applyingKickoff ? "Application..." : "Appliquer à la sphère en 1 clic"}
+                  </Button>
+                )}
               </div>
 
               <div className="rounded-xl bg-muted/30 p-3.5 space-y-2 border">
@@ -606,27 +664,34 @@ export function ProjectCopilotWorkspace({
                         <span className="text-[11px] text-foreground/80 font-medium truncate">
                           Action : {pt.suggested_fix_task}
                         </span>
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          className="h-7 text-[11px] gap-1 shrink-0 active:scale-[0.98] transition-all"
-                          disabled={createdFixIdx.has(idx)}
-                          onClick={() => void handleCreateFixTask(idx, pt.suggested_fix_task, pt.explanation, pt.severity)}
-                        >
-                          {creatingFixIdx.has(idx) ? (
-                            <>
-                              <Loader2 className="h-3 w-3 animate-spin text-emerald-600" /> Ajout...
-                            </>
-                          ) : createdFixIdx.has(idx) ? (
-                            <>
-                              <CheckCircle className="h-3 w-3 text-emerald-600" weight="fill" /> Ajoutée
-                            </>
-                          ) : (
-                            <>
-                              <Plus className="h-3 w-3" /> <Kanban className="h-3 w-3" /> Kanban
-                            </>
-                          )}
-                        </Button>
+                        {(() => {
+                          const alreadyInKanban =
+                            createdFixIdx.has(idx) ||
+                            existingTaskTitleKeys.has(pt.suggested_fix_task.slice(0, 200).trim().toLowerCase().replace(/\s+/g, " "));
+                          return (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="h-7 text-[11px] gap-1 shrink-0 active:scale-[0.98] transition-all"
+                              disabled={alreadyInKanban}
+                              onClick={() => void handleCreateFixTask(idx, pt.suggested_fix_task, pt.explanation, pt.severity)}
+                            >
+                              {creatingFixIdx.has(idx) ? (
+                                <>
+                                  <Loader2 className="h-3 w-3 animate-spin text-emerald-600" /> Ajout...
+                                </>
+                              ) : alreadyInKanban ? (
+                                <>
+                                  <CheckCircle className="h-3 w-3 text-emerald-600" weight="fill" /> Ajoutée
+                                </>
+                              ) : (
+                                <>
+                                  <Plus className="h-3 w-3" /> <Kanban className="h-3 w-3" /> Kanban
+                                </>
+                              )}
+                            </Button>
+                          );
+                        })()}
                       </div>
                     </div>
                   ))}

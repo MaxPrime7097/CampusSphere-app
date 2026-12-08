@@ -552,7 +552,7 @@ export async function generateSphereKickoffPlan(
 
 export async function applySphereKickoffPlan(
   sphereId: number | string,
-  data: { plan: any; deadline?: string | null; rubric_file_id?: number | null; replace_existing_milestones?: boolean },
+  data: { artifact_id?: number | null; plan: any; deadline?: string | null; rubric_file_id?: number | null; replace_existing_milestones?: boolean },
   token?: string
 ) {
   const response = await apiFetch<any>(`api/sphera/spheres/${sphereId}/copilot/kickoff/apply/`, {

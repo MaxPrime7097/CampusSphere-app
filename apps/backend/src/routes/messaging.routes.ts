@@ -33,8 +33,13 @@ import { storage } from "../services/storage.js";
 import { singleUpload } from "../middleware/upload.js";
 import { publish } from "../realtime/hub.js";
 import { getOnlineUserIds } from "../realtime/presence.js";
-import { autoInvalidate } from "../lib/cache.js";
+import { autoInvalidate, invalidateCache } from "../lib/cache.js";
 import { isSafeMediaUrl } from "../lib/urlSafety.js";
+import {
+  extractLinksFromMessage,
+  extractSphereIdFromConversationName,
+  normalizeLinkUrl,
+} from "../lib/chatLinkExtractor.js";
 
 export const messagingRouter: Router = Router();
 messagingRouter.use(requireActor);
@@ -657,6 +662,48 @@ messagingRouter.post("/:id/messages/", singleUpload("file", "other"), async (req
   const payload = serializeMessage(message, { viewerId, viewerPartnerId, isReadByViewer: true });
   publish(conversation.id, "message_created", { message: payload });
 
+  // Auto-detect & capture external links sent in a Sphere chat into SphereLink (deduplicated)
+  const capturedLinks: Array<{ id: number; title: string; url: string; provider: string; category: string }> = [];
+  if (conversation.type === "GROUP" && content) {
+    const sphereId = extractSphereIdFromConversationName(conversation.name);
+    if (sphereId) {
+      const detected = extractLinksFromMessage(content);
+      if (detected.length > 0) {
+        try {
+          const existingLinks = await prisma.sphereLink.findMany({
+            where: { sphereId },
+            select: { url: true },
+          });
+          const existingNormalized = new Set(existingLinks.map((l) => normalizeLinkUrl(l.url)));
+          const toCreate = detected.filter((d) => !existingNormalized.has(d.normalizedUrl));
+
+          for (const link of toCreate) {
+            const row = await prisma.sphereLink.create({
+              data: {
+                sphereId,
+                addedById: actor.type === "user" ? actor.user.id : null,
+                partnerId: actor.type === "partner" ? actor.partner.id : null,
+                title: link.title,
+                url: link.url,
+                provider: link.provider,
+                category: link.category,
+                isPinned: false,
+              },
+              select: { id: true, title: true, url: true, provider: true, category: true },
+            });
+            capturedLinks.push(row);
+          }
+
+          if (capturedLinks.length > 0) {
+            await invalidateCache("spheres").catch(() => undefined);
+          }
+        } catch {
+          // Non-blocking: auto-link capture must never fail sending a chat message
+        }
+      }
+    }
+  }
+
   // Notify human participants (partners don't have in-app Notification rows).
   const others = conversation.participants
     .filter((p) => actor.type !== "user" || p.userId !== actor.user.id)
@@ -704,7 +751,7 @@ messagingRouter.post("/:id/messages/", singleUpload("file", "other"), async (req
     }
   }
 
-  created(res, payload);
+  created(res, capturedLinks.length > 0 ? { ...payload, captured_links: capturedLinks } : payload);
 });
 
 /** Author, platform staff, or the creator of a group conversation. */

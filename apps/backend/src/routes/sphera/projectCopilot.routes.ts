@@ -15,7 +15,7 @@ import { z } from "zod";
 import type { TaskPriority } from "@prisma/client";
 import { prisma } from "../../lib/prisma.js";
 import { created, list, ok } from "../../lib/envelope.js";
-import { badRequest, notFound } from "../../lib/errors.js";
+import { badRequest, conflict, notFound } from "../../lib/errors.js";
 import { currentUser } from "../../middleware/auth.js";
 import { resolveSphereId } from "../../lib/sphereLookup.js";
 import { extractText } from "../../services/extraction.js";
@@ -148,11 +148,16 @@ spheraProjectCopilotRouter.post("/spheres/:sphereId/copilot/kickoff/", async (re
 // ── 1b. Apply Kickoff Plan (transactionally updates brief + creates milestones & tasks)
 
 const applyKickoffSchema = z.object({
+  artifact_id: z.number().int().positive().nullable().optional(),
   plan: KickoffPlanSchema,
   deadline: z.string().nullable().optional(),
   rubric_file_id: z.number().int().positive().nullable().optional(),
   replace_existing_milestones: z.boolean().default(false),
 });
+
+function normalizeDedupKey(value: string): string {
+  return value.trim().toLowerCase().replace(/\s+/g, " ");
+}
 
 spheraProjectCopilotRouter.post("/spheres/:sphereId/copilot/kickoff/apply/", async (req, res) => {
   const me = currentUser(req);
@@ -164,6 +169,28 @@ spheraProjectCopilotRouter.post("/spheres/:sphereId/copilot/kickoff/apply/", asy
   if (deadlineDate && Number.isNaN(deadlineDate.getTime())) {
     throw badRequest("Date limite invalide.");
   }
+
+  // Locate target AUTO_PLAN artifact to enforce idempotency across reloads & teammates
+  const targetArtifact = input.artifact_id
+    ? await prisma.sphereProjectArtifact.findFirst({
+        where: { id: input.artifact_id, sphereId, type: "AUTO_PLAN" },
+      })
+    : await prisma.sphereProjectArtifact.findFirst({
+        where: { sphereId, type: "AUTO_PLAN" },
+        orderBy: { createdAt: "desc" },
+      });
+
+  const existingPayload =
+    targetArtifact?.payload && typeof targetArtifact.payload === "object"
+      ? (targetArtifact.payload as Record<string, unknown>)
+      : null;
+
+  if (existingPayload?._applied_at && !input.replace_existing_milestones) {
+    throw conflict("Ce plan a déjà été appliqué à la sphère. Génère un nouveau plan si tu souhaites ajouter de nouvelles étapes.");
+  }
+
+  const appliedAtIso = new Date().toISOString();
+  const appliedByName = me.username;
 
   const result = await prisma.$transaction(async (tx) => {
     await tx.sphere.update({
@@ -180,11 +207,29 @@ spheraProjectCopilotRouter.post("/spheres/:sphereId/copilot/kickoff/apply/", asy
       await tx.sphereMilestone.deleteMany({ where: { sphereId } });
     }
 
-    const existingCount = await tx.sphereMilestone.count({ where: { sphereId } });
-    const createdMilestones: Array<{ id: number; title: string; dueDate: Date | null }> = [];
+    const existingMilestones = await tx.sphereMilestone.findMany({
+      where: { sphereId },
+      select: { id: true, title: true, dueDate: true },
+      orderBy: { position: "asc" },
+    });
+    const milestoneByKey = new Map<string, { id: number; title: string; dueDate: Date | null }>();
+    for (const em of existingMilestones) {
+      milestoneByKey.set(normalizeDedupKey(em.title), em);
+    }
 
-    for (let i = 0; i < input.plan.milestones.length; i += 1) {
-      const m = input.plan.milestones[i];
+    let nextPosition = existingMilestones.length;
+    const resolvedMilestones: Array<{ id: number; title: string; dueDate: Date | null }> = [];
+    let milestonesCreated = 0;
+    let milestonesSkipped = 0;
+
+    for (const m of input.plan.milestones) {
+      const key = normalizeDedupKey(m.title);
+      const existing = milestoneByKey.get(key);
+      if (existing) {
+        resolvedMilestones.push(existing);
+        milestonesSkipped += 1;
+        continue;
+      }
       const due = m.due_date ? new Date(m.due_date) : null;
       const ms = await tx.sphereMilestone.create({
         data: {
@@ -192,19 +237,34 @@ spheraProjectCopilotRouter.post("/spheres/:sphereId/copilot/kickoff/apply/", asy
           title: m.title,
           description: m.description || "",
           dueDate: due && !Number.isNaN(due.getTime()) ? due : null,
-          position: existingCount + i,
+          position: nextPosition++,
           status: "TODO",
         },
         select: { id: true, title: true, dueDate: true },
       });
-      createdMilestones.push(ms);
+      milestoneByKey.set(key, ms);
+      resolvedMilestones.push(ms);
+      milestonesCreated += 1;
     }
 
-    const createdTasks: Array<{ id: number; title: string }> = [];
+    const existingTasks = await tx.task.findMany({
+      where: { sphereId },
+      select: { title: true },
+    });
+    const existingTaskKeys = new Set(existingTasks.map((t) => normalizeDedupKey(t.title)));
+
+    let tasksCreated = 0;
+    let tasksSkipped = 0;
+
     for (const t of input.plan.tasks) {
-      const targetMs = createdMilestones[t.milestone_index] ?? createdMilestones[0] ?? null;
+      const key = normalizeDedupKey(t.title);
+      if (existingTaskKeys.has(key)) {
+        tasksSkipped += 1;
+        continue;
+      }
+      const targetMs = resolvedMilestones[t.milestone_index] ?? resolvedMilestones[0] ?? null;
       const descParts = [t.description, t.suggested_role ? `Rôle suggéré : ${t.suggested_role}` : ""].filter(Boolean);
-      const task = await tx.task.create({
+      await tx.task.create({
         data: {
           sphereId,
           title: t.title,
@@ -215,14 +275,32 @@ spheraProjectCopilotRouter.post("/spheres/:sphereId/copilot/kickoff/apply/", asy
           milestoneId: targetMs?.id ?? null,
           createdById: me.id,
         },
-        select: { id: true, title: true },
+        select: { id: true },
       });
-      createdTasks.push(task);
+      existingTaskKeys.add(key);
+      tasksCreated += 1;
+    }
+
+    if (targetArtifact) {
+      await tx.sphereProjectArtifact.update({
+        where: { id: targetArtifact.id },
+        data: {
+          payload: {
+            ...(existingPayload ?? (input.plan as unknown as Record<string, unknown>)),
+            _applied_at: appliedAtIso,
+            _applied_by_name: appliedByName,
+          } as unknown as object,
+        },
+      });
     }
 
     return {
-      milestones_created: createdMilestones.length,
-      tasks_created: createdTasks.length,
+      milestones_created: milestonesCreated,
+      milestones_skipped: milestonesSkipped,
+      tasks_created: tasksCreated,
+      tasks_skipped: tasksSkipped,
+      applied_at: appliedAtIso,
+      applied_by_name: appliedByName,
     };
   });
 
