@@ -204,6 +204,22 @@ enum NotificationType {
   VERIFICATION_STATUS
   NEW_EVENT
   EVENT_REMINDER
+  TASK_BLOCKED
+  TASK_DEADLINE_REMINDER
+  MILESTONE_REMINDER
+  SPHERE_ANNOUNCEMENT
+}
+
+enum MilestoneStatus {
+  TODO
+  IN_PROGRESS
+  DONE
+}
+
+enum SphereArtifactType {
+  AUTO_PLAN
+  AUDIT
+  DEFENSE_COACH
 }
 
 enum EventCategory {
@@ -323,6 +339,11 @@ model User {
   spheresCreated      Sphere[]
   sphereMemberships   SphereMember[]
   sphereFiles         SphereFile[]
+  sphereAnnouncements SphereAnnouncement[]
+  sphereLinks         SphereLink[]
+  sphereMeetingNotes  SphereMeetingNote[]
+  sphereChecklistAssigned SphereChecklistItem[]
+  sphereProjectArtifacts  SphereProjectArtifact[]
   resources           Resource[]
   resourceFolders     ResourceFolder[]
   resourceSaves       ResourceSave[]
@@ -530,6 +551,12 @@ model Sphere {
   autoDeleteOnExpiry Boolean   @default(false) @map("auto_delete_on_expiry")
   collaborationTypes Json      @default("[]") @map("collaboration_types")
 
+  // Project framing (Day 1 brief, official deadline, expected format, pinned rubric)
+  projectDeadline    DateTime? @map("project_deadline")
+  projectBrief       String    @default("") @map("project_brief")
+  expectedFormat     String    @default("") @map("expected_format")
+  pinnedRubricFileId Int?      @map("pinned_rubric_file_id")
+
   /// Denormalised count of ACTIVE members. Must be recomputed on every membership
   /// mutation, as Django's update_member_count did.
   memberCount Int @default(0) @map("member_count")
@@ -542,10 +569,16 @@ model Sphere {
 
   createdBy      User?           @relation(fields: [createdById], references: [id], onDelete: Cascade)
   partner        ImpactPartner?  @relation("PartnerSpheresCreated", fields: [partnerId], references: [id], onDelete: Cascade)
-  members        SphereMember[]
-  files          SphereFile[]
-  posts          Post[]
-  tasks          Task[]
+  members          SphereMember[]
+  files            SphereFile[]
+  announcements    SphereAnnouncement[]
+  milestones       SphereMilestone[]
+  links            SphereLink[]
+  meetingNotes     SphereMeetingNote[]
+  checklistItems   SphereChecklistItem[]
+  projectArtifacts SphereProjectArtifact[]
+  posts            Post[]
+  tasks            Task[]
   studySessions  StudySession[]
   annaleSessions AnnaleSession[]
   events         Event[]         @relation("SphereEvents")
@@ -559,9 +592,10 @@ model SphereMember {
   id       Int                @id @default(autoincrement())
   sphereId Int                @map("sphere_id")
   userId   Int                @map("user_id")
-  role     SphereRole         @default(MEMBER)
-  status   SphereMemberStatus @default(ACTIVE)
-  joinedAt DateTime           @default(now()) @map("joined_at")
+  role        SphereRole         @default(MEMBER)
+  status      SphereMemberStatus @default(ACTIVE)
+  projectRole String             @default("") @map("project_role")
+  joinedAt    DateTime           @default(now()) @map("joined_at")
 
   sphere Sphere @relation(fields: [sphereId], references: [id], onDelete: Cascade)
   user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -583,18 +617,139 @@ model SphereFile {
   title        String
   fileUrl      String   @map("file_url")
   storageKey   String?  @map("storage_key")
-  fileSize     Int      @default(0) @map("file_size")
-  fileType     String   @default("") @map("file_type")
-  createdAt    DateTime @default(now()) @map("created_at")
+  fileSize       Int      @default(0) @map("file_size")
+  fileType       String   @default("") @map("file_type")
+  versionGroupId String?  @map("version_group_id")
+  versionNumber  Int      @default(1) @map("version_number")
+  category       String   @default("general")
+  isPinned       Boolean  @default(false) @map("is_pinned")
+  createdAt      DateTime @default(now()) @map("created_at")
 
-  sphere        Sphere         @relation(fields: [sphereId], references: [id], onDelete: Cascade)
-  uploadedBy    User?          @relation(fields: [uploadedById], references: [id], onDelete: Cascade)
-  partner       ImpactPartner? @relation(fields: [partnerId], references: [id], onDelete: Cascade)
-  studySessions StudySession[]
+  sphere           Sphere                  @relation(fields: [sphereId], references: [id], onDelete: Cascade)
+  uploadedBy       User?                   @relation(fields: [uploadedById], references: [id], onDelete: Cascade)
+  partner          ImpactPartner?          @relation(fields: [partnerId], references: [id], onDelete: Cascade)
+  studySessions    StudySession[]
+  projectArtifacts SphereProjectArtifact[]
 
   @@index([sphereId])
   @@index([sphereId, createdAt])
+  @@index([sphereId, versionGroupId])
   @@map("sphere_files")
+}
+
+model SphereAnnouncement {
+  id        Int      @id @default(autoincrement())
+  sphereId  Int      @map("sphere_id")
+  authorId  Int?     @map("author_id")
+  partnerId Int?     @map("partner_id")
+  title     String
+  content   String
+  isPinned  Boolean  @default(false) @map("is_pinned")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  sphere  Sphere         @relation(fields: [sphereId], references: [id], onDelete: Cascade)
+  author  User?          @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  partner ImpactPartner? @relation(fields: [partnerId], references: [id], onDelete: Cascade)
+
+  @@index([sphereId, isPinned, createdAt])
+  @@map("sphere_announcements")
+}
+
+model SphereMilestone {
+  id          Int             @id @default(autoincrement())
+  sphereId    Int             @map("sphere_id")
+  title       String
+  description String          @default("")
+  dueDate     DateTime?       @map("due_date")
+  position    Int             @default(0)
+  status      MilestoneStatus @default(TODO)
+  createdAt   DateTime        @default(now()) @map("created_at")
+  updatedAt   DateTime        @updatedAt @map("updated_at")
+
+  sphere Sphere @relation(fields: [sphereId], references: [id], onDelete: Cascade)
+  tasks  Task[]
+
+  @@index([sphereId, position])
+  @@index([dueDate, status])
+  @@map("sphere_milestones")
+}
+
+model SphereLink {
+  id        Int      @id @default(autoincrement())
+  sphereId  Int      @map("sphere_id")
+  addedById Int?     @map("added_by_id")
+  partnerId Int?     @map("partner_id")
+  title     String
+  url       String
+  provider  String   @default("other")
+  category  String   @default("reference")
+  isPinned  Boolean  @default(false) @map("is_pinned")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  sphere  Sphere         @relation(fields: [sphereId], references: [id], onDelete: Cascade)
+  addedBy User?          @relation(fields: [addedById], references: [id], onDelete: Cascade)
+  partner ImpactPartner? @relation(fields: [partnerId], references: [id], onDelete: Cascade)
+
+  @@index([sphereId, isPinned, createdAt])
+  @@map("sphere_links")
+}
+
+model SphereMeetingNote {
+  id            Int       @id @default(autoincrement())
+  sphereId      Int       @map("sphere_id")
+  authorId      Int?      @map("author_id")
+  partnerId     Int?      @map("partner_id")
+  title         String
+  decisions     String
+  actionItems   Json      @default("[]") @map("action_items")
+  nextMeetingAt DateTime? @map("next_meeting_at")
+  isPinned      Boolean   @default(false) @map("is_pinned")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+
+  sphere  Sphere         @relation(fields: [sphereId], references: [id], onDelete: Cascade)
+  author  User?          @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  partner ImpactPartner? @relation(fields: [partnerId], references: [id], onDelete: Cascade)
+
+  @@index([sphereId, isPinned, createdAt])
+  @@map("sphere_meeting_notes")
+}
+
+model SphereChecklistItem {
+  id         Int      @id @default(autoincrement())
+  sphereId   Int      @map("sphere_id")
+  section    String   @default("review")
+  label      String
+  isChecked  Boolean  @default(false) @map("is_checked")
+  assigneeId Int?     @map("assignee_id")
+  position   Int      @default(0)
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  sphere   Sphere @relation(fields: [sphereId], references: [id], onDelete: Cascade)
+  assignee User?  @relation(fields: [assigneeId], references: [id], onDelete: SetNull)
+
+  @@index([sphereId, section, position])
+  @@map("sphere_checklist_items")
+}
+
+model SphereProjectArtifact {
+  id           Int                @id @default(autoincrement())
+  sphereId     Int                @map("sphere_id")
+  type         SphereArtifactType
+  title        String             @default("")
+  payload      Json               @default("{}")
+  sourceFileId Int?               @map("source_file_id")
+  createdById  Int?               @map("created_by_id")
+  createdAt    DateTime           @default(now()) @map("created_at")
+
+  sphere     Sphere      @relation(fields: [sphereId], references: [id], onDelete: Cascade)
+  sourceFile SphereFile? @relation(fields: [sourceFileId], references: [id], onDelete: SetNull)
+  createdBy  User?       @relation(fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@index([sphereId, type, createdAt])
+  @@map("sphere_project_artifacts")
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -910,9 +1065,13 @@ model Task {
   assignedToId Int?         @map("assigned_to_id")
   priority     TaskPriority @default(MEDIUM)
   dueDate      DateTime?    @map("due_date")
-  isCompleted  Boolean      @default(false) @map("is_completed")
-  kanbanStatus KanbanStatus @default(TODO) @map("kanban_status")
-  impactPoints Int          @default(5) @map("impact_points")
+  isCompleted   Boolean      @default(false) @map("is_completed")
+  kanbanStatus  KanbanStatus @default(TODO) @map("kanban_status")
+  impactPoints  Int          @default(5) @map("impact_points")
+  isBlocked     Boolean      @default(false) @map("is_blocked")
+  blockedReason String       @default("") @map("blocked_reason")
+  blockedAt     DateTime?    @map("blocked_at")
+  milestoneId   Int?         @map("milestone_id")
 
   sphereId    Int      @map("sphere_id")
   createdById Int?     @map("created_by_id")
@@ -923,10 +1082,11 @@ model Task {
   // NOTE: assignment takes an integer user id. Django's TaskAssignSerializer
   // declared `assigned_to_id` as a UUIDField against a 64-bit integer PK, so the
   // route rejected every valid id. Unnoticed because no client calls it.
-  assignedTo User?          @relation("TaskAssignee", fields: [assignedToId], references: [id], onDelete: SetNull)
-  sphere     Sphere         @relation(fields: [sphereId], references: [id], onDelete: Cascade)
-  createdBy  User?          @relation("TaskCreator", fields: [createdById], references: [id], onDelete: Cascade)
-  partner    ImpactPartner? @relation("PartnerTasksCreated", fields: [partnerId], references: [id], onDelete: Cascade)
+  assignedTo User?            @relation("TaskAssignee", fields: [assignedToId], references: [id], onDelete: SetNull)
+  sphere     Sphere           @relation(fields: [sphereId], references: [id], onDelete: Cascade)
+  milestone  SphereMilestone? @relation(fields: [milestoneId], references: [id], onDelete: SetNull)
+  createdBy  User?            @relation("TaskCreator", fields: [createdById], references: [id], onDelete: Cascade)
+  partner    ImpactPartner?   @relation("PartnerTasksCreated", fields: [partnerId], references: [id], onDelete: Cascade)
 
   @@index([sphereId, kanbanStatus])
   @@index([assignedToId])
@@ -1003,6 +1163,10 @@ model Message {
 
   // Edit tracking
   isEdited       Boolean       @default(false) @map("is_edited")
+
+  // Sphere/group topic tag & pin
+  topicTag       String?       @map("topic_tag")
+  isPinned       Boolean       @default(false) @map("is_pinned")
 
   createdAt      DateTime      @default(now()) @map("created_at")
   updatedAt      DateTime      @updatedAt @map("updated_at")
@@ -1592,6 +1756,9 @@ model ImpactPartner {
   spheres              Sphere[]                     @relation("PartnerSpheresCreated")
   tasksCreated         Task[]                       @relation("PartnerTasksCreated")
   sphereFiles          SphereFile[]
+  sphereAnnouncements  SphereAnnouncement[]
+  sphereLinks          SphereLink[]
+  sphereMeetingNotes   SphereMeetingNote[]
   uploadedFiles        UploadedFile[]
   conversationsCreated Conversation[]               @relation("PartnerConversationCreator")
   conversationMembers  PartnerConversationMember[]

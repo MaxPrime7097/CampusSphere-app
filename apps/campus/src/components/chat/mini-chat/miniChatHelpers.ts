@@ -79,6 +79,8 @@ export function mapRawMessage(msg: any, currentUserId: string, fallbackSender = 
     deletedAt: msg.deleted_at || null,
     reactions: msg.reactions || [],
     reactionsSummary: msg.reactions_summary || {},
+    topicTag: msg.topic_tag ?? msg.topicTag ?? null,
+    isPinned: Boolean(msg.is_pinned ?? msg.isPinned ?? false),
   };
 }
 

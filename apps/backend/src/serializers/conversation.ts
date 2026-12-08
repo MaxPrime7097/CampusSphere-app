@@ -159,6 +159,8 @@ export function serializeMessage(
     is_read: ctx.isReadByViewer ?? false,
     is_read_by_user: ctx.isReadByViewer ?? false,
     is_edited: message.isEdited ?? false,
+    topic_tag: message.topicTag ?? null,
+    is_pinned: message.isPinned ?? false,
     created_at: message.createdAt.toISOString(),
     updated_at: message.updatedAt.toISOString(),
   };

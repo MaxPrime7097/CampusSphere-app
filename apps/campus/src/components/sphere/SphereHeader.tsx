@@ -1,8 +1,18 @@
 import { Suspense, lazy, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { UsersThree as Users, FileText, Gear as Settings, DotsThreeVertical as MoreVertical, Spinner as Loader2, UserPlus, UserCheck, Camera, ShareNetwork as Share2, Target, Sphere, Trophy, BookOpen, UsersFour } from "@phosphor-icons/react";
+import { UsersThree as Users, FileText, Gear as Settings, DotsThreeVertical as MoreVertical, Spinner as Loader2, UserPlus, UserCheck, Camera, ShareNetwork as Share2, Target, Sphere, Trophy, BookOpen, UsersFour, SignOut } from "@phosphor-icons/react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -40,6 +50,7 @@ interface SphereHeaderProps {
   canJoin?: boolean;
   isPendingRequest: boolean;
   isJoining: boolean;
+  isLeaving?: boolean;
   isCancellingRequest: boolean;
   isSharing: boolean;
   membershipStateLabel: string;
@@ -50,6 +61,7 @@ interface SphereHeaderProps {
   activeTab?: string;
   onOpenBannerModal: () => void;
   onJoinSphere: () => void;
+  onLeaveSphere?: () => void;
   onCancelRequest: () => void;
   onShare: () => void;
   onSelectTab: (tab: string) => void;
@@ -66,6 +78,7 @@ export function SphereHeader({
   canJoin = true,
   isPendingRequest,
   isJoining,
+  isLeaving = false,
   isCancellingRequest,
   isSharing,
   membershipStateLabel,
@@ -76,6 +89,7 @@ export function SphereHeader({
   activeTab,
   onOpenBannerModal,
   onJoinSphere,
+  onLeaveSphere,
   onCancelRequest,
   onShare,
   onSelectTab,
@@ -85,6 +99,7 @@ export function SphereHeader({
   const { t } = useTranslation("spheres");
   const [isSphereSettingsOpen, setIsSphereSettingsOpen] = useState(false);
   const [isAddMemberOpen, setIsAddMemberOpen] = useState(false);
+  const [showLeaveConfirm, setShowLeaveConfirm] = useState(false);
 
   return (
     <div className="overflow-hidden md:rounded-xl border-y md:border bg-card shadow-sm">
@@ -264,6 +279,24 @@ export function SphereHeader({
                     )}
                   </>
                 )}
+
+                {!canManageSphereSettings && onLeaveSphere && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    disabled={isLeaving}
+                    onClick={() => setShowLeaveConfirm(true)}
+                    className="gap-1.5 text-muted-foreground hover:text-destructive"
+                    title="Quitter cette sphère"
+                  >
+                    {isLeaving ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <SignOut className="h-4 w-4" />
+                    )}
+                    <span className="hidden sm:inline">Quitter</span>
+                  </Button>
+                )}
               </>
             ) : canJoin ? (
               <>
@@ -330,6 +363,29 @@ export function SphereHeader({
           </div>
         </div>
       </div>
+
+      <AlertDialog open={showLeaveConfirm} onOpenChange={setShowLeaveConfirm}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Quitter cette sphère ?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Vous perdrez l'accès aux discussions, fichiers et tâches de « {sphereFallback.name} ». Vous pourrez toujours demander à la rejoindre plus tard si elle est publique.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={isLeaving}>Annuler</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                setShowLeaveConfirm(false);
+                onLeaveSphere?.();
+              }}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            >
+              Quitter la sphère
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

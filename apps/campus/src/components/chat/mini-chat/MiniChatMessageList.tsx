@@ -22,6 +22,7 @@ import {
   DotsThreeVertical as MoreVertical,
   PencilSimple,
   Prohibit,
+  PushPin as Pin,
   ShieldCheck,
   Smiley,
   Sparkle,
@@ -63,6 +64,7 @@ interface MiniChatMessageListProps {
   onDeleteMessage: (msgId: string) => void;
   onReply: (msg: Message) => void;
   onToggleReaction: (messageId: string, emoji: string) => void;
+  onTogglePin?: (msg: Message) => void;
   onOpenLightbox: (media: { url: string; type?: string; fileName?: string }) => void;
   onCopyText: (content: string) => void;
 }
@@ -91,6 +93,7 @@ export function MiniChatMessageList({
   onDeleteMessage,
   onReply,
   onToggleReaction,
+  onTogglePin,
   onOpenLightbox,
   onCopyText,
 }: MiniChatMessageListProps) {
@@ -300,6 +303,23 @@ export function MiniChatMessageList({
                           <span className="text-[10px] text-muted-foreground/75 italic">
                             {t("miniChat.editedBadge")}
                           </span>
+                        )}
+                        {msg.isPinned && (
+                          <Badge
+                            variant="outline"
+                            className="text-[10px] py-0 px-1.5 h-4 gap-0.5 border-amber-500/40 text-amber-600 bg-amber-500/10"
+                          >
+                            <Pin className="h-2.5 w-2.5" weight="fill" />
+                            <span>Épinglé</span>
+                          </Badge>
+                        )}
+                        {msg.topicTag && (
+                          <Badge
+                            variant="secondary"
+                            className="text-[10px] py-0 px-1.5 h-4 capitalize"
+                          >
+                            #{msg.topicTag}
+                          </Badge>
                         )}
                       </div>
 
@@ -533,6 +553,15 @@ export function MiniChatMessageList({
                               <Copy className="h-3.5 w-3.5" />
                               <span>{t("miniChat.copyText")}</span>
                             </DropdownMenuItem>
+                            {onTogglePin && (
+                              <DropdownMenuItem
+                                onClick={() => onTogglePin(msg)}
+                                className="gap-2 cursor-pointer text-xs"
+                              >
+                                <Pin className="h-3.5 w-3.5" weight={msg.isPinned ? "fill" : "regular"} />
+                                <span>{msg.isPinned ? "Désépingler" : "Épingler"}</span>
+                              </DropdownMenuItem>
+                            )}
                             {canEdit && (
                               <DropdownMenuItem
                                 onClick={() => onStartEdit(msg)}

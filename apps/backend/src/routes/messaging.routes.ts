@@ -560,6 +560,7 @@ const createMessageSchema = z.object({
   file_name: z.string().max(255).optional(),
   file_size: optionalFileSize,
   type: z.string().max(20).optional(),
+  topic_tag: z.string().trim().max(40).nullable().optional(),
 });
 
 messagingRouter.post("/:id/messages/", singleUpload("file", "other"), async (req, res) => {
@@ -645,6 +646,7 @@ messagingRouter.post("/:id/messages/", singleUpload("file", "other"), async (req
       fileSize,
       duration: duration && Number.isFinite(duration) ? duration : null,
       replyToId: replyToId || null,
+      topicTag: input.topic_tag ? input.topic_tag.toLowerCase() : null,
     },
     include: messageInclude,
   });
@@ -748,6 +750,30 @@ messagingRouter.patch("/:id/messages/:messageId/", async (req, res) => {
   const updated = await prisma.message.update({
     where: { id: message.id },
     data: { content, isEdited: true, updatedAt: new Date() },
+    include: messageInclude,
+  });
+
+  const payload = serializeMessage(updated, { viewerId, viewerPartnerId, isReadByViewer: true });
+  publish(conversation.id, "message_updated", { message: payload });
+  ok(res, payload);
+});
+
+messagingRouter.post("/:id/messages/:messageId/pin/", async (req, res) => {
+  const { conversation, actor } = await loadConversation(req);
+  const { viewerId, viewerPartnerId } = actorViewerIds(actor);
+  const messageId = messageIdOf(req.params.messageId);
+
+  const message = await prisma.message.findFirst({
+    where: { id: messageId, conversationId: conversation.id, isDeleted: false },
+  });
+  if (!message) throw notFound("Message not found.");
+
+  const body = z.object({ is_pinned: z.boolean().optional() }).parse(req.body ?? {});
+  const nextPinned = body.is_pinned ?? !message.isPinned;
+
+  const updated = await prisma.message.update({
+    where: { id: message.id },
+    data: { isPinned: nextPinned },
     include: messageInclude,
   });
 

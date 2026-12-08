@@ -12,6 +12,7 @@ export const taskInclude = {
   createdBy: { select: userSelect },
   partner: { select: partnerSelect },
   sphere: { include: sphereInclude },
+  milestone: { select: { id: true, title: true, dueDate: true, status: true } },
 } satisfies Prisma.TaskInclude;
 
 export type SerializableTask = Task & {
@@ -19,6 +20,7 @@ export type SerializableTask = Task & {
   createdBy: SerializableUser | null;
   partner: SerializablePartner | null;
   sphere: SerializableSphere;
+  milestone?: { id: number; title: string; dueDate: Date | null; status: string } | null;
 };
 
 export interface TaskViewerContext {
@@ -64,6 +66,11 @@ export function serializeTask(task: SerializableTask, ctx: TaskViewerContext): R
     is_completed: task.isCompleted,
     kanban_status: task.kanbanStatus.toLowerCase(),
     impact_points: task.impactPoints,
+    is_blocked: task.isBlocked,
+    blocked_reason: task.blockedReason,
+    blocked_at: task.blockedAt?.toISOString() ?? null,
+    milestone_id: task.milestoneId,
+    milestone_title: task.milestone?.title ?? null,
     sphere: task.sphereId,
     sphere_info: serializeSphere(task.sphere, { viewerId, viewerPartnerId, membership }),
     created_by: task.partner ? `partner:${task.partner.id}` : task.createdById,

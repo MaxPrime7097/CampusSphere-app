@@ -9,6 +9,7 @@
  * @status ACTIVE   <id>/banner/ <id>/files/ (POST) — multipart, object storage
  */
 
+import crypto from "node:crypto";
 import { Router, type Request } from "express";
 import { z } from "zod";
 import { Prisma, SphereCategory, SphereType, type SphereMemberStatus, type SphereRole } from "@prisma/client";
@@ -26,6 +27,10 @@ import { singleUpload } from "../middleware/upload.js";
 import { keyFromUrl, storage } from "../services/storage.js";
 import { httpCache, autoInvalidate } from "../lib/cache.js";
 import { logger } from "../lib/logger.js";
+import { notExpiredWhere } from "./spheres/shared.js";
+import { sphereAnnouncementsRouter } from "./spheres/announcements.routes.js";
+import { sphereMilestonesRouter } from "./spheres/milestones.routes.js";
+import { sphereProjectHubRouter } from "./spheres/projectHub.routes.js";
 
 export const spheresRouter: Router = Router();
 spheresRouter.use(requireActor);
@@ -37,10 +42,12 @@ const TYPES = ["cours", "projet", "club", "revision", "communaute"] as const;
 const toCategory = (v: string) => v.toUpperCase() as SphereCategory;
 const toType = (v: string) => v.toUpperCase() as SphereType;
 
-/** Excludes spheres whose expiry has passed. */
-const notExpired: Prisma.SphereWhereInput = {
-  OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
-};
+function parseOptionalDate(raw: string | null | undefined): Date | null {
+  if (!raw) return null;
+  const parsed = new Date(raw);
+  if (Number.isNaN(parsed.getTime())) throw badRequest("Invalid project_deadline.");
+  return parsed;
+}
 
 async function membershipOf(sphereId: number, userId: number) {
   return prisma.sphereMember.findUnique({
@@ -83,6 +90,10 @@ const createSchema = z.object({
   duration: z.string().max(50).default("permanent"),
   auto_delete_on_expiry: z.boolean().default(false),
   collaboration_types: z.array(z.string()).default([]),
+  project_deadline: z.string().nullable().optional(),
+  project_brief: z.string().max(8000).default(""),
+  expected_format: z.string().max(300).default(""),
+  pinned_rubric_file_id: z.number().int().positive().nullable().optional(),
 });
 
 spheresRouter.get("/", httpCache({ namespace: "spheres", ttlSeconds: 60 }), async (req, res) => {
@@ -102,7 +113,7 @@ spheresRouter.get("/", httpCache({ namespace: "spheres", ttlSeconds: 60 }), asyn
 
   const where: Prisma.SphereWhereInput = {
     AND: [
-      notExpired,
+      notExpiredWhere(),
       visibility,
       ...(search
         ? [{ OR: [{ name: { contains: search, mode: "insensitive" as const } }, { description: { contains: search, mode: "insensitive" as const } }] }]
@@ -155,6 +166,10 @@ spheresRouter.post("/", async (req, res) => {
         expiresAt: computeExpiry(input.duration),
         autoDeleteOnExpiry: input.auto_delete_on_expiry,
         collaborationTypes: input.collaboration_types,
+        projectDeadline: parseOptionalDate(input.project_deadline),
+        projectBrief: input.project_brief,
+        expectedFormat: input.expected_format,
+        pinnedRubricFileId: input.pinned_rubric_file_id ?? null,
         createdById: null,
         partnerId: actor.partner.id,
         memberCount: 0,
@@ -191,6 +206,10 @@ spheresRouter.post("/", async (req, res) => {
       expiresAt: computeExpiry(input.duration),
       autoDeleteOnExpiry: input.auto_delete_on_expiry,
       collaborationTypes: input.collaboration_types,
+      projectDeadline: parseOptionalDate(input.project_deadline),
+      projectBrief: input.project_brief,
+      expectedFormat: input.expected_format,
+      pinnedRubricFileId: input.pinned_rubric_file_id ?? null,
       createdById: me.id,
       memberCount: 1,
       members: { create: { userId: me.id, role: "ADMIN", status: "ACTIVE" } },
@@ -207,7 +226,7 @@ spheresRouter.get("/user/spheres/", httpCache({ namespace: "spheres", ttlSeconds
   const actor = currentActor(req);
   if (actor.type === "partner") {
     const owned = await prisma.sphere.findMany({
-      where: { partnerId: actor.partner.id, AND: notExpired },
+      where: { partnerId: actor.partner.id, AND: notExpiredWhere() },
       include: sphereInclude,
       orderBy: { createdAt: "desc" },
     });
@@ -222,7 +241,7 @@ spheresRouter.get("/user/spheres/", httpCache({ namespace: "spheres", ttlSeconds
 
   const me = actor.user;
   const memberships = await prisma.sphereMember.findMany({
-    where: { userId: me.id, status: "ACTIVE", sphere: notExpired },
+    where: { userId: me.id, status: "ACTIVE", sphere: notExpiredWhere() },
     include: { sphere: { include: sphereInclude } },
     orderBy: { joinedAt: "desc" },
   });
@@ -304,6 +323,10 @@ async function applyUpdate(req: Request, res: import("express").Response) {
   if (input.target_audience !== undefined) data.targetAudience = input.target_audience;
   if (input.auto_delete_on_expiry !== undefined) data.autoDeleteOnExpiry = input.auto_delete_on_expiry;
   if (input.collaboration_types !== undefined) data.collaborationTypes = input.collaboration_types;
+  if (input.project_deadline !== undefined) data.projectDeadline = parseOptionalDate(input.project_deadline);
+  if (input.project_brief !== undefined) data.projectBrief = input.project_brief;
+  if (input.expected_format !== undefined) data.expectedFormat = input.expected_format;
+  if (input.pinned_rubric_file_id !== undefined) data.pinnedRubricFileId = input.pinned_rubric_file_id;
   if (input.duration !== undefined) {
     data.duration = input.duration;
     data.expiresAt = computeExpiry(input.duration);
@@ -342,7 +365,7 @@ spheresRouter.post("/:id/join/", async (req, res) => {
   const id = await sphereIdOf(req);
   const me = currentUser(req);
 
-  const sphere = await prisma.sphere.findFirst({ where: { id, AND: notExpired } });
+  const sphere = await prisma.sphere.findFirst({ where: { id, AND: notExpiredWhere() } });
   if (!sphere) throw notFound("Sphere not found.");
 
   const existing = await membershipOf(id, me.id);
@@ -483,6 +506,28 @@ spheresRouter.post("/:id/members/", async (req, res) => {
 const updateMemberSchema = z.object({
   role: z.enum(["admin", "moderator", "member"]).optional(),
   status: z.enum(["active", "pending", "inactive", "banned"]).optional(),
+  project_role: z.string().trim().max(80).optional(),
+});
+
+spheresRouter.patch("/:id/members/me/role/", async (req, res) => {
+  const { sphere, actor, viewerId } = await loadVisibleSphere(req);
+  if (actor.type !== "user") throw forbidden("Only member accounts have a project role.");
+
+  const membership = await prisma.sphereMember.findUnique({
+    where: { sphereId_userId: { sphereId: sphere.id, userId: actor.user.id } },
+  });
+  if (!membership || membership.status !== "ACTIVE") {
+    throw forbidden("You must be an active member of this sphere.");
+  }
+
+  const { project_role } = z.object({ project_role: z.string().trim().max(80) }).parse(req.body ?? {});
+  const updated = await prisma.sphereMember.update({
+    where: { id: membership.id },
+    data: { projectRole: project_role },
+    include: { user: { select: userSelect } },
+  });
+
+  ok(res, serializeSphereMember(updated, viewerId), "Project role updated.");
 });
 
 spheresRouter.patch("/:id/members/:memberId/", async (req, res) => {
@@ -490,11 +535,8 @@ spheresRouter.patch("/:id/members/:memberId/", async (req, res) => {
   const actorIsAdmin = isSphereCreator(sphere, actor) || (membership?.status === "ACTIVE" && membership.role === "ADMIN");
   const actorIsMod = actorIsAdmin || (membership?.status === "ACTIVE" && membership.role === "MODERATOR");
 
-  if (!actorIsMod) throw forbidden("Only sphere admins or moderators can update members.");
-
   const input = updateMemberSchema.parse(req.body ?? {});
   if (Object.keys(input).length === 0) throw badRequest("Provide at least one field to update.");
-  if (input.role && !actorIsAdmin) throw forbidden("Only sphere admins can change member roles.");
 
   const memberId = Number(req.params.memberId);
   if (!Number.isInteger(memberId) || memberId <= 0) throw notFound("Member not found.");
@@ -503,6 +545,18 @@ spheresRouter.patch("/:id/members/:memberId/", async (req, res) => {
     where: { id: memberId, sphereId: sphere.id },
   });
   if (!target) throw notFound("Member not found.");
+
+  const isSelfProjectRoleOnly =
+    actor.type === "user" &&
+    target.userId === actor.user.id &&
+    input.project_role !== undefined &&
+    input.role === undefined &&
+    input.status === undefined;
+
+  if (!actorIsMod && !isSelfProjectRoleOnly) {
+    throw forbidden("Only sphere admins or moderators can update members.");
+  }
+  if (input.role && !actorIsAdmin) throw forbidden("Only sphere admins can change member roles.");
 
   const nextRole = (input.role?.toUpperCase() as SphereRole | undefined) ?? target.role;
   const nextStatus = (input.status?.toUpperCase() as SphereMemberStatus | undefined) ?? target.status;
@@ -518,7 +572,11 @@ spheresRouter.patch("/:id/members/:memberId/", async (req, res) => {
 
   const updated = await prisma.sphereMember.update({
     where: { id: target.id },
-    data: { role: nextRole, status: nextStatus },
+    data: {
+      role: nextRole,
+      status: nextStatus,
+      ...(input.project_role !== undefined ? { projectRole: input.project_role } : {}),
+    },
     include: { user: { select: userSelect } },
   });
   await syncMemberCount(sphere.id);
@@ -557,44 +615,141 @@ spheresRouter.delete("/:id/members/:memberId/", async (req, res) => {
 
 // ── Overview ────────────────────────────────────────────────────────────────
 
-spheresRouter.get("/:id/overview/", httpCache({ namespace: "spheres", ttlSeconds: 60 }), async (req, res) => {
+spheresRouter.get("/:id/overview/", httpCache({ namespace: "spheres", ttlSeconds: 30 }), async (req, res) => {
   const { sphere, membership, actor, viewerId } = await loadVisibleSphere(req);
   if (membership?.status !== "ACTIVE" && !isSphereCreator(sphere, actor)) {
     throw forbidden("You must be a member of this sphere.");
   }
 
   const now = new Date();
-  const [counts, overdue, mine, recentFiles, memberCount] = await Promise.all([
+  const tag = `[sphere-${sphere.id}]`;
+
+  const [
+    counts,
+    overdue,
+    blocked,
+    mine,
+    recentFiles,
+    fileCount,
+    linkCount,
+    memberCount,
+    announcementCount,
+    recentAnnouncements,
+    studySessionsCount,
+    milestones,
+    upcomingEvents,
+    checklistTotal,
+    checklistDone,
+    pinnedRubric,
+    sphereConv,
+  ] = await Promise.all([
     taskCountsFor(sphere.id),
     prisma.task.findMany({
       where: { sphereId: sphere.id, isCompleted: false, dueDate: { lt: now } },
-      select: { id: true, title: true, dueDate: true, priority: true, kanbanStatus: true },
+      select: { id: true, title: true, dueDate: true, priority: true, kanbanStatus: true, isBlocked: true, blockedReason: true },
       orderBy: { dueDate: "asc" },
+      take: 5,
+    }),
+    prisma.task.findMany({
+      where: { sphereId: sphere.id, isCompleted: false, isBlocked: true },
+      select: {
+        id: true,
+        title: true,
+        dueDate: true,
+        priority: true,
+        kanbanStatus: true,
+        isBlocked: true,
+        blockedReason: true,
+        assignedTo: { select: { id: true, firstName: true, lastName: true, username: true, avatar: true } },
+      },
+      orderBy: { blockedAt: "desc" },
       take: 5,
     }),
     viewerId
       ? prisma.task.findMany({
           where: { sphereId: sphere.id, assignedToId: viewerId, isCompleted: false },
-          select: { id: true, title: true, dueDate: true, priority: true, kanbanStatus: true },
+          select: { id: true, title: true, dueDate: true, priority: true, kanbanStatus: true, isBlocked: true, blockedReason: true },
           orderBy: { dueDate: "asc" },
           take: 5,
         })
       : Promise.resolve([]),
     prisma.sphereFile.findMany({
       where: { sphereId: sphere.id },
-      select: { id: true, title: true, fileType: true, createdAt: true },
-      orderBy: { createdAt: "desc" },
+      select: { id: true, title: true, fileType: true, versionNumber: true, category: true, isPinned: true, createdAt: true },
+      orderBy: [{ isPinned: "desc" }, { createdAt: "desc" }],
       take: 5,
     }),
+    prisma.sphereFile.count({ where: { sphereId: sphere.id } }),
+    prisma.sphereLink.count({ where: { sphereId: sphere.id } }),
     prisma.sphereMember.count({ where: { sphereId: sphere.id, status: "ACTIVE" } }),
+    prisma.sphereAnnouncement.count({ where: { sphereId: sphere.id } }),
+    prisma.sphereAnnouncement.findMany({
+      where: { sphereId: sphere.id },
+      select: { id: true, title: true, content: true, isPinned: true, createdAt: true },
+      orderBy: [{ isPinned: "desc" }, { createdAt: "desc" }],
+      take: 3,
+    }),
+    prisma.studySession.count({ where: { sharedSphereId: sphere.id } }),
+    prisma.sphereMilestone.findMany({
+      where: { sphereId: sphere.id },
+      include: { tasks: { select: { id: true, isCompleted: true, isBlocked: true } } },
+      orderBy: [{ position: "asc" }, { dueDate: "asc" }, { createdAt: "asc" }],
+    }),
+    prisma.event.findMany({
+      where: { sphereId: sphere.id, startDate: { gte: now } },
+      select: { id: true, title: true, startDate: true, location: true, isOnline: true, category: true },
+      orderBy: { startDate: "asc" },
+      take: 4,
+    }),
+    prisma.sphereChecklistItem.count({ where: { sphereId: sphere.id } }),
+    prisma.sphereChecklistItem.count({ where: { sphereId: sphere.id, isChecked: true } }),
+    sphere.pinnedRubricFileId
+      ? prisma.sphereFile.findFirst({
+          where: { id: sphere.pinnedRubricFileId, sphereId: sphere.id },
+          select: { id: true, title: true, fileUrl: true, fileType: true },
+        })
+      : Promise.resolve(null),
+    prisma.conversation.findFirst({
+      where: {
+        type: "GROUP",
+        OR: [{ name: { contains: tag } }, { name: { contains: `sphere-${sphere.id}` } }],
+      },
+      select: { id: true },
+    }),
   ]);
 
-  const shape = (t: { id: number; title: string; dueDate: Date | null; priority: string; kanbanStatus: string }) => ({
+  let unreadMessages = 0;
+  if (sphereConv && viewerId) {
+    const receipt = await prisma.conversationReadReceipt.findUnique({
+      where: { conversationId_userId: { conversationId: sphereConv.id, userId: viewerId } },
+      select: { lastReadAt: true },
+    });
+    unreadMessages = await prisma.message.count({
+      where: {
+        conversationId: sphereConv.id,
+        isDeleted: false,
+        authorId: { not: viewerId },
+        ...(receipt?.lastReadAt ? { createdAt: { gt: receipt.lastReadAt } } : {}),
+      },
+    });
+  }
+
+  const shape = (t: {
+    id: number;
+    title: string;
+    dueDate: Date | null;
+    priority: string;
+    kanbanStatus: string;
+    isBlocked?: boolean;
+    blockedReason?: string;
+  }) => ({
     id: t.id,
     title: t.title,
     due_date: t.dueDate?.toISOString() ?? null,
     priority: t.priority.toLowerCase(),
     kanban_status: t.kanbanStatus.toLowerCase(),
+    is_blocked: Boolean(t.isBlocked),
+    blocked_reason: t.blockedReason ?? "",
   });
 
   ok(res, {
@@ -602,14 +757,73 @@ spheresRouter.get("/:id/overview/", httpCache({ namespace: "spheres", ttlSeconds
     total_tasks: counts.total,
     done_tasks: counts.completed,
     overdue_tasks: overdue.map(shape),
+    blocked_tasks: blocked.map((t) => ({
+      ...shape(t),
+      assigned_to_name: t.assignedTo
+        ? `${t.assignedTo.firstName} ${t.assignedTo.lastName}`.trim() || t.assignedTo.username
+        : null,
+    })),
     my_tasks: mine.map(shape),
+    resource_count: fileCount + linkCount,
+    file_count: fileCount,
+    link_count: linkCount,
     recent_resources: recentFiles.map((f) => ({
       id: f.id,
       title: f.title,
       type: f.fileType,
+      category: f.category,
+      version_number: f.versionNumber,
+      is_pinned: f.isPinned,
       created_at: f.createdAt.toISOString(),
     })),
-    unread_messages: 0,
+    announcement_count: announcementCount,
+    recent_announcements: recentAnnouncements.map((a) => ({
+      id: a.id,
+      title: a.title,
+      content: a.content,
+      is_pinned: a.isPinned,
+      created_at: a.createdAt.toISOString(),
+    })),
+    study_sessions_count: studySessionsCount,
+    upcoming_events: upcomingEvents.map((e) => ({
+      id: e.id,
+      title: e.title,
+      start_date: e.startDate.toISOString(),
+      location: e.location,
+      is_online: e.isOnline,
+      category: e.category.toLowerCase(),
+    })),
+    milestones: milestones.map((m) => {
+      const mTotal = m.tasks.length;
+      const mDone = m.tasks.filter((t) => t.isCompleted).length;
+      return {
+        id: m.id,
+        title: m.title,
+        description: m.description,
+        due_date: m.dueDate?.toISOString() ?? null,
+        position: m.position,
+        status: m.status.toLowerCase(),
+        total_tasks: mTotal,
+        done_tasks: mDone,
+        progression: mTotal > 0 ? Math.round((mDone / mTotal) * 100) : m.status === "DONE" ? 100 : 0,
+      };
+    }),
+    project_deadline: sphere.projectDeadline?.toISOString() ?? null,
+    project_brief: sphere.projectBrief,
+    expected_format: sphere.expectedFormat,
+    pinned_rubric_file: pinnedRubric
+      ? {
+          id: pinnedRubric.id,
+          title: pinnedRubric.title,
+          file_url: pinnedRubric.fileUrl,
+          file_type: pinnedRubric.fileType,
+        }
+      : null,
+    checklist_summary: {
+      total: checklistTotal,
+      done: checklistDone,
+    },
+    unread_messages: unreadMessages,
     member_count: memberCount,
   });
 });
@@ -672,7 +886,34 @@ spheresRouter.post("/:id/files/", singleUpload("file", "sphereFile"), async (req
     prefix: `spheres/${sphere.id}/files`,
   });
 
-  const title = String((req.body as { title?: unknown })?.title ?? "").trim() || file.originalname;
+  const body = (req.body ?? {}) as {
+    title?: unknown;
+    version_group_id?: unknown;
+    category?: unknown;
+    is_pinned?: unknown;
+  };
+  const title = String(body.title ?? "").trim() || file.originalname;
+  const rawCategory = String(body.category ?? "general").trim().toLowerCase();
+  const allowedCategories = new Set(["brief", "deliverable", "reference", "slides", "general"]);
+  const category = allowedCategories.has(rawCategory) ? rawCategory : "general";
+  const isPinned = String(body.is_pinned ?? "").toLowerCase() === "true";
+
+  const requestedGroupId = typeof body.version_group_id === "string" && body.version_group_id.trim()
+    ? body.version_group_id.trim().slice(0, 64)
+    : null;
+
+  let versionGroupId = requestedGroupId;
+  let versionNumber = 1;
+  if (versionGroupId) {
+    const latestInGroup = await prisma.sphereFile.findFirst({
+      where: { sphereId: sphere.id, versionGroupId },
+      orderBy: { versionNumber: "desc" },
+      select: { versionNumber: true },
+    });
+    versionNumber = (latestInGroup?.versionNumber ?? 0) + 1;
+  } else {
+    versionGroupId = crypto.randomUUID();
+  }
 
   const record = await prisma.sphereFile.create({
     data: {
@@ -684,6 +925,10 @@ spheresRouter.post("/:id/files/", singleUpload("file", "sphereFile"), async (req
       storageKey: stored.key,
       fileSize: file.size,
       fileType: file.mimetype || "application/octet-stream",
+      versionGroupId,
+      versionNumber,
+      category,
+      isPinned,
     },
     include: {
       uploadedBy: { select: { id: true, username: true, firstName: true, lastName: true, avatar: true } },
@@ -711,6 +956,10 @@ spheresRouter.post("/:id/files/", singleUpload("file", "sphereFile"), async (req
     file_url: record.fileUrl,
     file_size: record.fileSize,
     file_type: record.fileType,
+    version_group_id: record.versionGroupId,
+    version_number: record.versionNumber,
+    category: record.category,
+    is_pinned: record.isPinned,
     uploaded_by: uploaderInfo,
     created_at: record.createdAt.toISOString(),
   });
@@ -728,7 +977,7 @@ spheresRouter.get("/:id/files/", httpCache({ namespace: "spheres", ttlSeconds: 6
       uploadedBy: { select: { id: true, username: true, firstName: true, lastName: true, avatar: true } },
       partner: { select: partnerSelect },
     },
-    orderBy: { createdAt: "desc" },
+    orderBy: [{ isPinned: "desc" }, { createdAt: "desc" }],
   });
 
   list(
@@ -739,6 +988,10 @@ spheresRouter.get("/:id/files/", httpCache({ namespace: "spheres", ttlSeconds: 6
       file_url: f.fileUrl,
       file_size: f.fileSize,
       file_type: f.fileType,
+      version_group_id: f.versionGroupId,
+      version_number: f.versionNumber,
+      category: f.category,
+      is_pinned: f.isPinned,
       uploaded_by: f.partner
         ? { id: `partner:${f.partner.id}`, name: f.partner.name, avatar: f.partner.logo }
         : f.uploadedBy
@@ -751,6 +1004,57 @@ spheresRouter.get("/:id/files/", httpCache({ namespace: "spheres", ttlSeconds: 6
       created_at: f.createdAt.toISOString(),
     })),
   );
+});
+
+const patchFileSchema = z.object({
+  title: z.string().trim().min(1).max(200).optional(),
+  category: z.enum(["brief", "deliverable", "reference", "slides", "general"]).optional(),
+  is_pinned: z.boolean().optional(),
+  set_as_rubric: z.boolean().optional(),
+});
+
+spheresRouter.patch("/:id/files/:fileId/", async (req, res) => {
+  const { sphere, membership, actor } = await loadVisibleSphere(req);
+  if (membership?.status !== "ACTIVE" && !isSphereCreator(sphere, actor)) {
+    throw forbidden("You must be a member of this sphere.");
+  }
+
+  const fileId = Number(req.params.fileId);
+  if (!Number.isInteger(fileId) || fileId <= 0) throw notFound("File not found.");
+
+  const file = await prisma.sphereFile.findFirst({ where: { id: fileId, sphereId: sphere.id } });
+  if (!file) throw notFound("File not found.");
+
+  const input = patchFileSchema.parse(req.body ?? {});
+
+  const updated = await prisma.sphereFile.update({
+    where: { id: file.id },
+    data: {
+      ...(input.title !== undefined ? { title: input.title } : {}),
+      ...(input.category !== undefined ? { category: input.category } : {}),
+      ...(input.is_pinned !== undefined ? { isPinned: input.is_pinned } : {}),
+    },
+  });
+
+  if (input.set_as_rubric !== undefined) {
+    await prisma.sphere.update({
+      where: { id: sphere.id },
+      data: { pinnedRubricFileId: input.set_as_rubric ? file.id : null },
+    });
+  }
+
+  ok(res, {
+    id: updated.id,
+    title: updated.title,
+    file_url: updated.fileUrl,
+    file_size: updated.fileSize,
+    file_type: updated.fileType,
+    version_group_id: updated.versionGroupId,
+    version_number: updated.versionNumber,
+    category: updated.category,
+    is_pinned: updated.isPinned,
+    created_at: updated.createdAt.toISOString(),
+  });
 });
 
 spheresRouter.delete("/:id/files/:fileId/", async (req, res) => {
@@ -895,3 +1199,8 @@ spheresRouter.get("/:id/conversation/", async (req, res) => {
     }),
   );
 });
+
+// ── Sub-routers (Announcements, Milestones & Project Hub) ───────────────────
+spheresRouter.use("/:id/announcements", sphereAnnouncementsRouter);
+spheresRouter.use("/:id/milestones", sphereMilestonesRouter);
+spheresRouter.use("/:id", sphereProjectHubRouter);

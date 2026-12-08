@@ -13,6 +13,7 @@ interface CreateTaskModalProps {
   children?: React.ReactNode;
   onTaskCreated?: (taskData: any) => void;
   sphereMembers?: Array<{ id: string; userId?: string; name: string; username: string; avatar?: string }>;
+  milestones?: Array<{ id: number; title: string }>;
   sphereId: string | number;
   initialStatus?: "todo" | "in_progress" | "review" | "done";
   open?: boolean;
@@ -29,6 +30,7 @@ export function CreateTaskModal({
   children,
   onTaskCreated,
   sphereMembers = [],
+  milestones = [],
   sphereId,
   initialStatus = "todo",
   open: controlledOpen,
@@ -40,6 +42,7 @@ export function CreateTaskModal({
   const [description, setDescription] = useState("");
   const [dueDate, setDueDate] = useState("");
   const [priority, setPriority] = useState("medium");
+  const [milestoneId, setMilestoneId] = useState("none");
   const [assignedTo, setAssignedTo] = useState(() => {
     // Attempt to default to current user if they are a member
     const currentUserStr = localStorage.getItem("user");
@@ -59,7 +62,7 @@ export function CreateTaskModal({
 
   const reset = () => {
     setTitle(""); setDescription(""); setDueDate("");
-    setPriority("medium"); setAssignedTo("");
+    setPriority("medium"); setAssignedTo(""); setMilestoneId("none");
     setOpen(false);
   };
 
@@ -77,6 +80,7 @@ export function CreateTaskModal({
 
     setIsSubmitting(true);
     try {
+      const parsedMilestone = milestoneId !== "none" ? Number(milestoneId) : null;
       const taskData = await createTask({
         title: title.trim(),
         description: description.trim() || title.trim(),
@@ -85,6 +89,7 @@ export function CreateTaskModal({
         sphere_id: Number(sphereId),
         assigned_to: validAssignedTo,
         kanban_status: initialStatus,
+        milestone_id: parsedMilestone && Number.isInteger(parsedMilestone) ? parsedMilestone : null,
         impact_points: priority === "high" ? 20 : priority === "medium" ? 15 : 10,
       } as any);
 
@@ -148,7 +153,7 @@ export function CreateTaskModal({
           </div>
 
           <div>
-            <Label>Assigner à <span className="text-muted-foreground text-xs">(optionnel)</span></Label>
+            <Label>Assigner à <span className="text-muted-foreground text-xs">(recommandé : 1 responsable par tâche)</span></Label>
             <Select value={assignedTo} onValueChange={setAssignedTo}>
               <SelectTrigger className="mt-1">
                 <SelectValue placeholder="Non assigné" />
@@ -163,6 +168,25 @@ export function CreateTaskModal({
               </SelectContent>
             </Select>
           </div>
+
+          {milestones.length > 0 && (
+            <div>
+              <Label>Jalon associé <span className="text-muted-foreground text-xs">(optionnel)</span></Label>
+              <Select value={milestoneId} onValueChange={setMilestoneId}>
+                <SelectTrigger className="mt-1">
+                  <SelectValue placeholder="Aucun jalon" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="none">Aucun jalon</SelectItem>
+                  {milestones.map((ms) => (
+                    <SelectItem key={ms.id} value={String(ms.id)}>
+                      {ms.title}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          )}
 
           {isSubmitting && (
             <div className="rounded-lg border border-primary/30 bg-primary/5 p-3 space-y-2">

@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
 import { Separator } from "@/components/ui/separator";
 import { Spinner as Loader2, Check, ArrowLeft, ArrowRight, BookOpen, Target, Globe, UsersFour, CaretDown as ChevronDown, CaretUp as ChevronUp, SlidersHorizontal } from "@phosphor-icons/react";
 import { useToast } from "@/hooks/use-toast";
@@ -49,6 +50,11 @@ export function CreateSphereModal({ children, onSphereCreated, open: controlledO
 
   // Advanced options (collapsible)
   const [showAdvanced, setShowAdvanced] = useState(false);
+  const [isPrivate, setIsPrivate] = useState(false);
+  const [requireApproval, setRequireApproval] = useState(false);
+  const [projectDeadline, setProjectDeadline] = useState("");
+  const [expectedFormat, setExpectedFormat] = useState("");
+  const [projectBrief, setProjectBrief] = useState("");
   const [targetAudience, setTargetAudience] = useState("");
   const [expectedDuration, setExpectedDuration] = useState("");
   const [collaborationType, setCollaborationType] = useState<string[]>([]);
@@ -109,12 +115,19 @@ export function CreateSphereModal({ children, onSphereCreated, open: controlledO
         name: payload.name,
         description: payload.description,
         sphere_type: payload.sphere_type,
-        is_private: false,
-        require_approval: false,
+        is_private: isPrivate,
+        require_approval: requireApproval,
         objective: payload.objective || "Objectif non défini",
         target_audience: sphereType === 'cours' ? "Étudiants" : (targetAudience || "Tous les étudiants"),
         duration: sphereType === 'cours' ? "Permanent" : (expectedDuration || "Flexible"),
         collaboration_types: sphereType === 'cours' ? ["Partage de ressources"] : (collaborationType.length > 0 ? collaborationType : ["Discussion et échanges"]),
+        ...(sphereType === "projet"
+          ? {
+              project_deadline: projectDeadline ? new Date(projectDeadline).toISOString() : null,
+              expected_format: expectedFormat.trim(),
+              project_brief: projectBrief.trim(),
+            }
+          : {}),
       });
 
       if (onSphereCreated && sphereData) {
@@ -165,6 +178,11 @@ export function CreateSphereModal({ children, onSphereCreated, open: controlledO
     setTargetAudience("");
     setExpectedDuration("");
     setCollaborationType([]);
+    setIsPrivate(false);
+    setRequireApproval(false);
+    setProjectDeadline("");
+    setExpectedFormat("");
+    setProjectBrief("");
     setShowAdvanced(false);
     setIsCreating(false);
   };
@@ -314,6 +332,73 @@ export function CreateSphereModal({ children, onSphereCreated, open: controlledO
                   maxLength={300}
                   className="mt-1 h-9 text-xs sm:text-sm"
                 />
+              </div>
+
+              {/* Cadrage Jour 1 spécifique aux Sphères de Projet */}
+              {sphereType === "projet" && (
+                <div className="space-y-3 p-3.5 rounded-xl border border-violet-500/25 bg-violet-500/5">
+                  <p className="text-xs font-semibold text-violet-700 dark:text-violet-300">
+                    Cadrage du projet (optionnel, épinglé dès le Jour 1)
+                  </p>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <Label htmlFor="projectDeadline" className="text-xs font-medium">
+                        Date limite officielle
+                      </Label>
+                      <Input
+                        id="projectDeadline"
+                        type="date"
+                        value={projectDeadline}
+                        onChange={(e) => setProjectDeadline(e.target.value)}
+                        className="mt-1 h-9 text-xs"
+                      />
+                    </div>
+                    <div>
+                      <Label htmlFor="expectedFormat" className="text-xs font-medium">
+                        Format attendu
+                      </Label>
+                      <Input
+                        id="expectedFormat"
+                        placeholder="Ex: Rapport PDF 15p + Slides 10 min"
+                        value={expectedFormat}
+                        onChange={(e) => setExpectedFormat(e.target.value)}
+                        maxLength={300}
+                        className="mt-1 h-9 text-xs"
+                      />
+                    </div>
+                  </div>
+                  <div>
+                    <Label htmlFor="projectBrief" className="text-xs font-medium">
+                      Consignes / Sujet du professeur
+                    </Label>
+                    <Textarea
+                      id="projectBrief"
+                      placeholder="Collez les consignes clés, critères de notation ou contraintes..."
+                      value={projectBrief}
+                      onChange={(e) => setProjectBrief(e.target.value)}
+                      maxLength={4000}
+                      className="mt-1 min-h-[65px] resize-none text-xs"
+                    />
+                  </div>
+                </div>
+              )}
+
+              {/* Confidentialité rapide */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
+                <div className="flex items-center justify-between p-2.5 rounded-lg border border-border/50 bg-muted/10">
+                  <div className="pr-2">
+                    <Label htmlFor="create-isPrivate" className="text-xs font-medium">Sphère privée</Label>
+                    <p className="text-[10px] text-muted-foreground">Visible uniquement des membres</p>
+                  </div>
+                  <Switch id="create-isPrivate" checked={isPrivate} onCheckedChange={setIsPrivate} />
+                </div>
+                <div className="flex items-center justify-between p-2.5 rounded-lg border border-border/50 bg-muted/10">
+                  <div className="pr-2">
+                    <Label htmlFor="create-requireApproval" className="text-xs font-medium">Validation requise</Label>
+                    <p className="text-[10px] text-muted-foreground">Approuver les demandes d'adhésion</p>
+                  </div>
+                  <Switch id="create-requireApproval" checked={requireApproval} onCheckedChange={setRequireApproval} />
+                </div>
               </div>
 
               {/* Volet repliable Options en bas */}

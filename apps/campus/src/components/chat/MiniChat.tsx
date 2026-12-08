@@ -7,10 +7,11 @@ import {
   getSphereConversation,
   sendMessage,
   toggleMessageReaction,
+  togglePinMessage,
   updateMessage,
   uploadSphereFile,
 } from "@/services/api";
-import { Spinner as Loader2, UploadSimple } from "@phosphor-icons/react";
+import { Spinner as Loader2, UploadSimple, PushPin as Pin, Hash } from "@phosphor-icons/react";
 import { MediaLightbox } from "./MediaLightbox";
 import { storeMediaInCache } from "@/lib/mediaCache";
 import { useToast } from "@/hooks/use-toast";
@@ -58,6 +59,8 @@ export function MiniChat({
   const [messages, setMessages] = useState<Message[]>(() => cachedData?.messages || []);
   const [inputContent, setInputContent] = useState("");
   const [isSending, setIsSending] = useState(false);
+  const [activeTopicFilter, setActiveTopicFilter] = useState<string>("all");
+  const [composerTopicTag, setComposerTopicTag] = useState<string | null>(null);
   const [isBootstrapping, setIsBootstrapping] = useState(() => !cachedData);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [retryNonce, setRetryNonce] = useState(0);
@@ -549,7 +552,9 @@ export function MiniChat({
         file,
         reply_to_id: currentReplyingTo?.id,
         duration,
+        topic_tag: composerTopicTag,
       });
+      setComposerTopicTag(null);
 
       const serverMsg = mapRawMessage(res, String(currentUser?.id || ""), t("miniChat.fallbackUser"));
 
@@ -667,17 +672,47 @@ export function MiniChat({
     }
   };
 
-  // Filter messages if search is active
+  const handleTogglePin = async (msg: Message) => {
+    if (!conversationId) return;
+    const nextPinned = !msg.isPinned;
+    setMessages((prev) =>
+      prev.map((m) => (m.id === msg.id ? { ...m, isPinned: nextPinned } : m))
+    );
+    try {
+      await togglePinMessage(conversationId, msg.id, nextPinned);
+      toast({ title: nextPinned ? "Message épinglé" : "Message désépinglé" });
+    } catch {
+      setMessages((prev) =>
+        prev.map((m) => (m.id === msg.id ? { ...m, isPinned: msg.isPinned } : m))
+      );
+    }
+  };
+
+  const pinnedMessages = useMemo(
+    () => messages.filter((m) => m.isPinned && !m.isDeleted),
+    [messages]
+  );
+
+  // Filter messages by topic / pinned / search
   const filteredMessages = useMemo(() => {
-    if (!searchQuery.trim()) return messages;
-    const q = searchQuery.toLowerCase();
-    return messages.filter(
-      (m) =>
+    return messages.filter((m) => {
+      if (activeTopicFilter === "pinned" && !m.isPinned) return false;
+      if (
+        activeTopicFilter !== "all" &&
+        activeTopicFilter !== "pinned" &&
+        (m.topicTag || "").toLowerCase() !== activeTopicFilter
+      ) {
+        return false;
+      }
+      if (!searchQuery.trim()) return true;
+      const q = searchQuery.toLowerCase();
+      return (
         m.content.toLowerCase().includes(q) ||
         m.sender.toLowerCase().includes(q) ||
         (m.fileName && m.fileName.toLowerCase().includes(q))
-    );
-  }, [messages, searchQuery]);
+      );
+    });
+  }, [messages, searchQuery, activeTopicFilter]);
 
   return (
     <div
@@ -762,6 +797,49 @@ export function MiniChat({
         onToggleExpanded={onToggleExpanded}
       />
 
+      {/* Lightweight topic filter pills + pinned messages strip */}
+      <div className="px-3 py-1.5 border-b border-border/50 bg-muted/15 flex items-center gap-1.5 overflow-x-auto no-scrollbar flex-shrink-0">
+        {[
+          { id: "all", label: "Tous" },
+          { id: "pinned", label: `Épinglés (${pinnedMessages.length})` },
+          { id: "decision", label: "#Décision" },
+          { id: "recherche", label: "#Recherche" },
+          { id: "design", label: "#Design" },
+          { id: "dev", label: "#Dev" },
+          { id: "soutenance", label: "#Soutenance" },
+        ].map((chip) => (
+          <button
+            key={chip.id}
+            type="button"
+            onClick={() => setActiveTopicFilter(chip.id)}
+            className={`px-2.5 py-0.5 rounded-full text-[11px] font-medium whitespace-nowrap transition-colors border ${
+              activeTopicFilter === chip.id
+                ? "bg-primary text-primary-foreground border-primary"
+                : "bg-background text-muted-foreground border-border/60 hover:text-foreground"
+            }`}
+          >
+            {chip.label}
+          </button>
+        ))}
+      </div>
+
+      {pinnedMessages.length > 0 && activeTopicFilter !== "pinned" && (
+        <button
+          type="button"
+          onClick={() => setActiveTopicFilter("pinned")}
+          className="px-3 py-1.5 bg-amber-500/10 border-b border-amber-500/20 flex items-center justify-between gap-2 text-xs text-amber-800 dark:text-amber-200 hover:bg-amber-500/15 transition-colors flex-shrink-0 text-left"
+        >
+          <span className="flex items-center gap-1.5 truncate">
+            <Pin className="h-3.5 w-3.5 shrink-0 text-amber-600" weight="fill" />
+            <strong className="shrink-0">Épinglé :</strong>
+            <span className="truncate">{pinnedMessages[pinnedMessages.length - 1].content}</span>
+          </span>
+          <span className="text-[10px] font-semibold shrink-0 underline">
+            Voir ({pinnedMessages.length})
+          </span>
+        </button>
+      )}
+
       <MiniChatMessageList
         scrollContainerRef={scrollContainerRef}
         bottomRef={bottomRef}
@@ -786,6 +864,7 @@ export function MiniChat({
         onDeleteMessage={(msgId) => void handleDeleteMessage(msgId)}
         onReply={setReplyingTo}
         onToggleReaction={(messageId, emoji) => void handleToggleReaction(messageId, emoji)}
+        onTogglePin={(msg) => void handleTogglePin(msg)}
         onOpenLightbox={setLightboxMedia}
         onCopyText={(content) => {
           void navigator.clipboard.writeText(content);
@@ -794,7 +873,27 @@ export function MiniChat({
       />
 
       {!isBootstrapping && !loadError && (
-        <MiniChatComposer
+        <>
+          <div className="px-3 pt-1.5 pb-0.5 bg-background border-t border-border/40 flex items-center gap-1.5 overflow-x-auto no-scrollbar flex-shrink-0">
+            <span className="text-[10px] text-muted-foreground flex items-center gap-0.5 shrink-0">
+              <Hash className="h-3 w-3" /> Sujet :
+            </span>
+            {["decision", "recherche", "design", "dev", "soutenance"].map((tag) => (
+              <button
+                key={tag}
+                type="button"
+                onClick={() => setComposerTopicTag((prev) => (prev === tag ? null : tag))}
+                className={`px-2 py-0.5 rounded-full text-[10px] capitalize border transition-colors ${
+                  composerTopicTag === tag
+                    ? "bg-violet-500/15 text-violet-700 dark:text-violet-300 border-violet-500/40 font-semibold"
+                    : "bg-muted/40 text-muted-foreground border-transparent hover:border-border"
+                }`}
+              >
+                #{tag}
+              </button>
+            ))}
+          </div>
+          <MiniChatComposer
           sphereName={sphereName}
           textareaRef={textareaRef}
           fileInputRef={fileInputRef}
@@ -820,6 +919,7 @@ export function MiniChat({
           onEmojiPickerOpenChange={setIsEmojiPickerOpen}
           onSelectEmojiCategory={setSelectedEmojiCategory}
         />
+        </>
       )}
 
       <MediaLightbox

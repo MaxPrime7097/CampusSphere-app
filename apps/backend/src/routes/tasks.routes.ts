@@ -164,6 +164,9 @@ const createSchema = z.object({
   due_date: z.string().nullable().optional(),
   impact_points: z.number().int().min(0).max(100).default(5),
   kanban_status: z.enum(KANBAN).default("todo"),
+  milestone_id: z.number().int().positive().nullable().optional(),
+  is_blocked: z.boolean().optional(),
+  blocked_reason: z.string().max(300).optional(),
 });
 
 tasksRouter.get("/", httpCache({ namespace: "tasks", ttlSeconds: 60 }), async (req, res) => {
@@ -206,6 +209,16 @@ tasksRouter.post("/", async (req, res) => {
     }
   }
 
+  if (input.milestone_id) {
+    const milestone = await prisma.sphereMilestone.findFirst({
+      where: { id: input.milestone_id, sphereId: input.sphere },
+      select: { id: true },
+    });
+    if (!milestone) {
+      throw badRequest("Milestone does not belong to this sphere.", { milestone_id: ["Invalid milestone."] });
+    }
+  }
+
   const viewerId = actor.type === "user" ? actor.user.id : null;
   const viewerPartnerId = actor.type === "partner" ? actor.partner.id : null;
 
@@ -221,6 +234,10 @@ tasksRouter.post("/", async (req, res) => {
       dueDate: parseDueDate(input.due_date),
       impactPoints: input.impact_points,
       kanbanStatus: input.kanban_status.toUpperCase() as KanbanStatus,
+      milestoneId: input.milestone_id ?? null,
+      isBlocked: Boolean(input.is_blocked),
+      blockedReason: input.is_blocked ? (input.blocked_reason ?? "").trim() : "",
+      blockedAt: input.is_blocked ? new Date() : null,
     },
     include: taskInclude,
   });
@@ -334,6 +351,9 @@ const updateSchema = z.object({
   due_date: z.string().nullable().optional(),
   impact_points: z.number().int().min(0).max(100).optional(),
   kanban_status: z.enum(KANBAN).optional(),
+  milestone_id: z.number().int().positive().nullable().optional(),
+  is_blocked: z.boolean().optional(),
+  blocked_reason: z.string().max(300).optional(),
 });
 
 tasksRouter.get("/:id/", httpCache({ namespace: "tasks", ttlSeconds: 60 }), async (req, res) => {
@@ -367,12 +387,37 @@ async function updateTask(req: Request, res: Response) {
   if (input.priority !== undefined) data.priority = input.priority.toUpperCase() as TaskPriority;
   if (input.due_date !== undefined) data.dueDate = parseDueDate(input.due_date);
   if (input.impact_points !== undefined) data.impactPoints = input.impact_points;
+  if (input.milestone_id !== undefined) {
+    if (input.milestone_id) {
+      const milestone = await prisma.sphereMilestone.findFirst({
+        where: { id: input.milestone_id, sphereId: task.sphereId },
+        select: { id: true },
+      });
+      if (!milestone) {
+        throw badRequest("Milestone does not belong to this sphere.", { milestone_id: ["Invalid milestone."] });
+      }
+      data.milestone = { connect: { id: input.milestone_id } };
+    } else {
+      data.milestone = { disconnect: true };
+    }
+  }
+  if (input.is_blocked !== undefined) {
+    data.isBlocked = input.is_blocked;
+    data.blockedAt = input.is_blocked ? new Date() : null;
+    data.blockedReason = input.is_blocked ? (input.blocked_reason ?? task.blockedReason ?? "").trim() : "";
+  } else if (input.blocked_reason !== undefined && task.isBlocked) {
+    data.blockedReason = input.blocked_reason.trim();
+  }
   if (input.kanban_status !== undefined) {
     const next = input.kanban_status.toUpperCase() as KanbanStatus;
     data.kanbanStatus = next;
     // Keep the boolean and the column in step; the Kanban board writes one and
     // the task list reads the other.
     data.isCompleted = next === "DONE";
+    if (next === "DONE") {
+      data.isBlocked = false;
+      data.blockedAt = null;
+    }
   }
   if (input.assigned_to !== undefined) {
     data.assignedTo = input.assigned_to ? { connect: { id: input.assigned_to } } : { disconnect: true };
@@ -465,9 +510,68 @@ tasksRouter.patch("/:id/move/", async (req, res) => {
   const next = kanban_status.toUpperCase() as KanbanStatus;
   const updated = await prisma.task.update({
     where: { id: task.id },
-    data: { kanbanStatus: next, isCompleted: next === "DONE" },
+    data: {
+      kanbanStatus: next,
+      isCompleted: next === "DONE",
+      ...(next === "DONE" ? { isBlocked: false, blockedAt: null } : {}),
+    },
     include: taskInclude,
   });
+
+  ok(res, serializeTask(updated, { viewerId, viewerPartnerId, membership }));
+});
+
+const toggleBlockSchema = z.object({
+  is_blocked: z.boolean().optional(),
+  blocked_reason: z.string().max(300).optional(),
+});
+
+tasksRouter.post("/:id/toggle-block/", async (req, res) => {
+  const { task, membership, actor, viewerId, viewerPartnerId } = await loadTask(req);
+  const input = toggleBlockSchema.parse(req.body ?? {});
+  const nextBlocked = input.is_blocked ?? !task.isBlocked;
+  const reason = nextBlocked ? (input.blocked_reason ?? "").trim() : "";
+
+  const updated = await prisma.task.update({
+    where: { id: task.id },
+    data: {
+      isBlocked: nextBlocked,
+      blockedReason: reason,
+      blockedAt: nextBlocked ? new Date() : null,
+    },
+    include: taskInclude,
+  });
+
+  // Notify sphere admins/moderators & assignee (excluding caller) when a task is marked blocked
+  if (nextBlocked) {
+    const admins = await prisma.sphereMember.findMany({
+      where: {
+        sphereId: task.sphereId,
+        status: "ACTIVE",
+        role: { in: ["ADMIN", "MODERATOR"] },
+      },
+      select: { userId: true },
+    });
+    const recipientIds = new Set<number>(admins.map((a) => a.userId));
+    if (updated.assignedToId) recipientIds.add(updated.assignedToId);
+    if (viewerId !== null) recipientIds.delete(viewerId);
+
+    const { senderName, sender } = buildTaskNotificationSender(actor, updated);
+    await Promise.all(
+      Array.from(recipientIds).map((recipientId) =>
+        createNotification({
+          type: NotificationType.TASK_BLOCKED,
+          title: `Blocage signalé : ${updated.title}`,
+          message: reason
+            ? `${senderName} a besoin d'aide sur "${updated.title}" : ${reason}`
+            : `${senderName} a signalé un blocage sur "${updated.title}"`,
+          recipientId,
+          sender,
+          data: { task_id: String(updated.id), sphere_id: String(updated.sphereId) },
+        }),
+      ),
+    );
+  }
 
   ok(res, serializeTask(updated, { viewerId, viewerPartnerId, membership }));
 });

@@ -13,6 +13,7 @@ import { spheraGuestRouter, spheraGenerationRouter } from "./sphera/generation.r
 import { spheraSessionsRouter } from "./sphera/sessions.routes.js";
 import { spheraChatRouter } from "./sphera/chat.routes.js";
 import { spheraAnnalesRouter } from "./sphera/annales.routes.js";
+import { spheraProjectCopilotRouter } from "./sphera/projectCopilot.routes.js";
 
 export const spheraRouter: Router = Router();
 spheraRouter.use(autoInvalidate("sphera"));
@@ -28,3 +29,4 @@ spheraRouter.use(spheraGenerationRouter);
 spheraRouter.use(spheraSessionsRouter);
 spheraRouter.use(spheraChatRouter);
 spheraRouter.use(spheraAnnalesRouter);
+spheraRouter.use(spheraProjectCopilotRouter);

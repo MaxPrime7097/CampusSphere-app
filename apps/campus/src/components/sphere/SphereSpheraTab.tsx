@@ -1,11 +1,11 @@
 import { useState, useEffect } from "react";
-import { FileText, BookOpen, Spinner as Loader2, Kanban, Sparkle, Presentation, CheckCircle, ArrowRight } from "@phosphor-icons/react";
+import { FileText, BookOpen, Spinner as Loader2, ArrowRight } from "@phosphor-icons/react";
 import { SpheraIcon } from "@/components/ui/sphera-icon";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import { StudyToolsModal } from "@/sphera/components/study/StudyToolsModal";
 import { getSphereFiles, getSphereStudySessions } from "@/services/api";
 import { useNavigate } from "react-router-dom";
+import { ProjectCopilotWorkspace } from "./ProjectCopilotWorkspace";
 
 interface SphereSpheraTabProps {
   sphereId: string;
@@ -76,74 +76,11 @@ export function SphereSpheraTab({ sphereId, sphereType = "cours", onTabChange }:
     <div className="space-y-4">
       {/* En-tête Contextualisé : Cours vs Projet */}
       {isProject ? (
-        <div className="bg-gradient-to-r from-violet-500/10 via-purple-500/5 to-primary/5 border border-violet-500/20 rounded-2xl p-4 md:p-5 space-y-4">
-          <div className="flex items-start gap-3.5">
-            <div className="h-11 w-11 rounded-xl bg-violet-500/15 border border-violet-500/30 flex items-center justify-center flex-shrink-0 text-violet-600 dark:text-violet-400">
-              <SpheraIcon size="lg" />
-            </div>
-            <div className="space-y-1">
-              <div className="flex items-center gap-2">
-                <p className="font-bold text-base">Sphera · Copilote de Projet</p>
-                <Badge variant="outline" className="border-violet-500/30 text-violet-600 dark:text-violet-400 bg-violet-500/10 text-[10px]">
-                  Mode Équipe
-                </Badge>
-              </div>
-              <p className="text-xs text-muted-foreground leading-relaxed max-w-2xl">
-                Sphera vous assiste pour structurer votre projet : décomposez votre cahier des charges en tâches Kanban, auditez vos rapports de livrables et simulez vos questions de soutenance.
-              </p>
-            </div>
-          </div>
-
-          {/* Cartes d'actions rapides projet */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
-            <div
-              className="bg-card/80 border rounded-xl p-3 space-y-1.5 hover:border-violet-500/40 transition-colors cursor-pointer"
-              onClick={() => onTabChange?.("tasks")}
-            >
-              <div className="flex items-center gap-2 text-violet-600 dark:text-violet-400">
-                <Kanban className="h-4 w-4" />
-                <span className="text-xs font-bold">1. Planifier les tâches</span>
-              </div>
-              <p className="text-[11px] text-muted-foreground leading-relaxed">
-                Définissez les livrables et assignez les rôles directement sur le Kanban.
-              </p>
-            </div>
-
-            <div
-              className="bg-card/80 border rounded-xl p-3 space-y-1.5 hover:border-violet-500/40 transition-colors cursor-pointer"
-              onClick={() => {
-                if (files.length > 0) {
-                  setStudyModal({ open: true, sphereFileId: files[0].id, resourceTitle: files[0].title });
-                }
-              }}
-            >
-              <div className="flex items-center gap-2 text-purple-600 dark:text-purple-400">
-                <Sparkle className="h-4 w-4" weight="fill" />
-                <span className="text-xs font-bold">2. Relecture & Synthèse</span>
-              </div>
-              <p className="text-[11px] text-muted-foreground leading-relaxed">
-                Générez un résumé critique ou une fiche de contrôle qualité sur vos livrables.
-              </p>
-            </div>
-
-            <div
-              className="bg-card/80 border rounded-xl p-3 space-y-1.5 hover:border-violet-500/40 transition-colors cursor-pointer"
-              onClick={() => {
-                if (files.length > 0) {
-                  setStudyModal({ open: true, sphereFileId: files[0].id, resourceTitle: files[0].title });
-                }
-              }}
-            >
-              <div className="flex items-center gap-2 text-blue-600 dark:text-blue-400">
-                <Presentation className="h-4 w-4" />
-                <span className="text-xs font-bold">3. Préparer la soutenance</span>
-              </div>
-              <p className="text-[11px] text-muted-foreground leading-relaxed">
-                Générez des questions de simulation pour anticiper les remarques du jury.
-              </p>
-            </div>
-          </div>
-        </div>
+        <ProjectCopilotWorkspace
+          sphereId={sphereId}
+          files={files}
+          onTabChange={onTabChange}
+        />
       ) : (
         <div className="bg-gradient-to-r from-[#ff9800]/10 to-amber-500/5 border border-[#ff9800]/20 rounded-xl p-4 flex items-center gap-3">
           <div className="h-10 w-10 rounded-xl bg-[#ff9800]/15 flex items-center justify-center flex-shrink-0">
