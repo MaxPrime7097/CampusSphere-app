@@ -87,6 +87,8 @@ export function SphereFilesTab({
   const [isUploadingFiles, setIsUploadingFiles] = useState(false);
   const [copiedFileId, setCopiedFileId] = useState<string | number | null>(null);
   const [downloadingFileIds, setDownloadingFileIds] = useState<Set<string>>(new Set());
+  const [optimisticPinnedIds, setOptimisticPinnedIds] = useState<Set<string>>(new Set());
+  const [pinningFileId, setPinningFileId] = useState<string | null>(null);
 
   const handleDownloadSphereFile = async (url: string, fileName: string, id: string | number) => {
     const key = String(id);
@@ -275,12 +277,23 @@ export function SphereFilesTab({
   };
 
   const handlePinAsRubric = async (res: any) => {
+    const key = String(res.id);
+    if (pinningFileId === key) return;
+    setPinningFileId(key);
+    setOptimisticPinnedIds((prev) => new Set(prev).add(key));
     try {
       await updateSphereFile(sphereId, res.id, { is_pinned: true, set_as_rubric: true, category: "brief" });
       toast({ title: "Épinglé comme sujet / grille", description: "Ce fichier apparaît maintenant dans le cadrage du projet." });
       await handleUploadComplete();
     } catch (e: any) {
+      setOptimisticPinnedIds((prev) => {
+        const next = new Set(prev);
+        next.delete(key);
+        return next;
+      });
       toast({ title: "Erreur", description: e?.message || "Action impossible.", variant: "destructive" });
+    } finally {
+      setPinningFileId(null);
     }
   };
 
@@ -662,7 +675,7 @@ export function SphereFilesTab({
                         {visual.label}
                       </Badge>
                       {(res.version_number ?? 1) > 1 && (
-                        <Badge className="absolute top-2.5 right-2.5 text-[9px] font-bold px-1.5 py-0.5 bg-violet-600 text-white">
+                        <Badge className="absolute top-2.5 right-2.5 text-[9px] font-bold px-1.5 py-0.5 bg-foreground text-background">
                           v{res.version_number}
                         </Badge>
                       )}
@@ -731,7 +744,7 @@ export function SphereFilesTab({
                     <Button
                       size="sm"
                       variant="ghost"
-                      className="h-7 w-7 p-0 text-muted-foreground hover:text-violet-600"
+                      className="h-7 w-7 p-0 text-muted-foreground hover:text-foreground active:scale-95 transition-all"
                       title="Déposer une nouvelle version (v+1)"
                       onClick={() => {
                         setVersionTarget({
@@ -747,11 +760,22 @@ export function SphereFilesTab({
                     <Button
                       size="sm"
                       variant="ghost"
-                      className={`h-7 w-7 p-0 ${res.is_pinned ? "text-amber-600" : "text-muted-foreground hover:text-amber-600"}`}
+                      className={`h-7 w-7 p-0 active:scale-95 transition-all ${
+                        res.is_pinned || optimisticPinnedIds.has(String(res.id))
+                          ? "text-amber-600"
+                          : "text-muted-foreground hover:text-amber-600"
+                      }`}
                       title="Épingler comme sujet / grille d'évaluation"
                       onClick={() => void handlePinAsRubric(res)}
                     >
-                      <Pin className="h-3.5 w-3.5" weight={res.is_pinned ? "fill" : "regular"} />
+                      {pinningFileId === String(res.id) ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <Pin
+                          className="h-3.5 w-3.5"
+                          weight={res.is_pinned || optimisticPinnedIds.has(String(res.id)) ? "fill" : "regular"}
+                        />
+                      )}
                     </Button>
 
                     {fullFileUrl && (

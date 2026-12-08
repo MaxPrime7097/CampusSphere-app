@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import {
   Flag,
   Plus,
@@ -56,11 +57,28 @@ export function ProjectMilestonesCard({
   onOpenKanban,
 }: ProjectMilestonesCardProps) {
   const { toast } = useToast();
+  const queryClient = useQueryClient();
   const [showAdd, setShowAdd] = useState(false);
   const [title, setTitle] = useState("");
   const [dueDate, setDueDate] = useState("");
   const [submitting, setSubmitting] = useState(false);
-  const [busyId, setBusyId] = useState<number | null>(null);
+
+  const patchMilestoneCaches = (updater: (list: MilestoneItem[]) => MilestoneItem[]) => {
+    queryClient.setQueryData<Record<string, unknown> | undefined>(
+      ["sphere-overview", sphereId],
+      (old) =>
+        old
+          ? {
+              ...old,
+              milestones: updater(Array.isArray(old.milestones) ? (old.milestones as MilestoneItem[]) : []),
+            }
+          : old
+    );
+    queryClient.setQueryData<MilestoneItem[] | undefined>(
+      ["sphere-milestones", sphereId],
+      (old) => (old ? updater(old) : old)
+    );
+  };
 
   const deadlineMs = projectDeadline ? new Date(projectDeadline).getTime() : null;
 
@@ -71,19 +89,41 @@ export function ProjectMilestonesCard({
   };
 
   const handleAdd = async () => {
-    if (!title.trim() || submitting) return;
+    const trimmed = title.trim();
+    if (!trimmed || submitting) return;
+    const dueIso = dueDate ? new Date(dueDate).toISOString() : null;
+    const tempId = -Date.now();
+    const prevOverview = queryClient.getQueryData<Record<string, unknown>>(["sphere-overview", sphereId]);
+    const prevMilestones = queryClient.getQueryData<MilestoneItem[]>(["sphere-milestones", sphereId]);
+
     setSubmitting(true);
+    setTitle("");
+    setDueDate("");
+    setShowAdd(false);
+
+    // 0ms optimistic append
+    patchMilestoneCaches((list) => [
+      ...list,
+      { id: tempId, title: trimmed, due_date: dueIso, status: "todo", total_tasks: 0, done_tasks: 0, progression: 0 },
+    ]);
+
     try {
-      await createSphereMilestone(sphereId, {
-        title: title.trim(),
-        due_date: dueDate ? new Date(dueDate).toISOString() : null,
+      const created = await createSphereMilestone(sphereId, {
+        title: trimmed,
+        due_date: dueIso,
       });
-      setTitle("");
-      setDueDate("");
-      setShowAdd(false);
+      if (created && typeof created === "object") {
+        patchMilestoneCaches((list) =>
+          list.map((m) => (m.id === tempId ? (created as MilestoneItem) : m))
+        );
+      }
       onChanged();
       toast({ title: "Jalon ajouté" });
     } catch (e: unknown) {
+      if (prevOverview) queryClient.setQueryData(["sphere-overview", sphereId], prevOverview);
+      if (prevMilestones) queryClient.setQueryData(["sphere-milestones", sphereId], prevMilestones);
+      setTitle(trimmed);
+      setShowAdd(true);
       toast({ title: "Erreur", description: (e instanceof Error ? e.message : "") || "Impossible d'ajouter le jalon.", variant: "destructive" });
     } finally {
       setSubmitting(false);
@@ -91,29 +131,39 @@ export function ProjectMilestonesCard({
   };
 
   const handleCycleStatus = async (m: MilestoneItem) => {
-    setBusyId(m.id);
     const nextStatus: MilestoneItem["status"] =
       m.status === "todo" ? "in_progress" : m.status === "in_progress" ? "done" : "todo";
+    const prevOverview = queryClient.getQueryData<Record<string, unknown>>(["sphere-overview", sphereId]);
+    const prevMilestones = queryClient.getQueryData<MilestoneItem[]>(["sphere-milestones", sphereId]);
+
+    // 0ms optimistic status cycle
+    patchMilestoneCaches((list) =>
+      list.map((item) => (item.id === m.id ? { ...item, status: nextStatus } : item))
+    );
+
     try {
       await updateSphereMilestone(sphereId, m.id, { status: nextStatus });
-      onChanged();
     } catch (e: unknown) {
+      if (prevOverview) queryClient.setQueryData(["sphere-overview", sphereId], prevOverview);
+      if (prevMilestones) queryClient.setQueryData(["sphere-milestones", sphereId], prevMilestones);
       toast({ title: "Erreur", description: (e instanceof Error ? e.message : "") || "Mise à jour impossible.", variant: "destructive" });
-    } finally {
-      setBusyId(null);
     }
   };
 
   const handleDelete = async (m: MilestoneItem) => {
-    setBusyId(m.id);
+    const prevOverview = queryClient.getQueryData<Record<string, unknown>>(["sphere-overview", sphereId]);
+    const prevMilestones = queryClient.getQueryData<MilestoneItem[]>(["sphere-milestones", sphereId]);
+
+    // 0ms optimistic delete
+    patchMilestoneCaches((list) => list.filter((item) => item.id !== m.id));
+
     try {
       await deleteSphereMilestone(sphereId, m.id);
-      onChanged();
       toast({ title: "Jalon supprimé" });
     } catch (e: unknown) {
+      if (prevOverview) queryClient.setQueryData(["sphere-overview", sphereId], prevOverview);
+      if (prevMilestones) queryClient.setQueryData(["sphere-milestones", sphereId], prevMilestones);
       toast({ title: "Erreur", description: (e instanceof Error ? e.message : "") || "Suppression impossible.", variant: "destructive" });
-    } finally {
-      setBusyId(null);
     }
   };
 
@@ -122,15 +172,20 @@ export function ProjectMilestonesCard({
 
   return (
     <div className="bg-card border rounded-xl p-4 space-y-3">
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <Flag className="h-4 w-4 text-violet-500" weight="fill" />
-          <h3 className="font-semibold text-sm">Jalons du projet (Milestones)</h3>
-          {milestones.length > 0 && (
-            <Badge variant="secondary" className="text-[10px]">
-              {milestones.filter((m) => m.status === "done").length}/{milestones.length}
-            </Badge>
-          )}
+      <div className="flex items-start justify-between gap-2">
+        <div>
+          <div className="flex items-center gap-2">
+            <Flag className="h-4 w-4 text-foreground" weight="fill" />
+            <h3 className="font-semibold text-sm">Jalons du projet</h3>
+            {milestones.length > 0 && (
+              <Badge variant="secondary" className="text-[10px]">
+                {milestones.filter((m) => m.status === "done").length}/{milestones.length}
+              </Badge>
+            )}
+          </div>
+          <p className="text-[11px] text-muted-foreground mt-0.5">
+            Cliquez sur une étape pour faire avancer son statut (À faire → En cours → Terminé).
+          </p>
         </div>
         <div className="flex items-center gap-1.5">
           {onOpenKanban && (
@@ -191,9 +246,14 @@ export function ProjectMilestonesCard({
       )}
 
       {milestones.length === 0 ? (
-        <p className="text-xs text-muted-foreground text-center py-5">
-          Découpe le projet en 4-5 grandes étapes avec des dates internes (au moins 48h avant le rendu officiel).
-        </p>
+        <div className="text-center py-4 space-y-2 border border-dashed rounded-xl">
+          <p className="text-xs text-muted-foreground px-3">
+            Découpez le projet en 4-5 étapes clés avec des dates internes (au moins 48h avant le rendu).
+          </p>
+          <Button variant="outline" size="sm" className="h-7 text-xs gap-1" onClick={() => setShowAdd(true)}>
+            <Plus className="h-3.5 w-3.5" /> Ajouter un premier jalon
+          </Button>
+        </div>
       ) : (
         <div className="space-y-2">
           {milestones.map((m) => {
@@ -211,17 +271,16 @@ export function ProjectMilestonesCard({
                 <div className="flex items-start justify-between gap-2">
                   <button
                     type="button"
-                    disabled={busyId === m.id}
                     onClick={() => void handleCycleStatus(m)}
-                    className="flex items-start gap-2 text-left min-w-0 flex-1 group"
+                    className="flex items-start gap-2 text-left min-w-0 flex-1 group active:scale-[0.99] transition-transform"
                     title="Cliquer pour changer le statut (À faire -> En cours -> Terminé)"
                   >
                     {done ? (
-                      <CheckCircle className="h-4 w-4 text-emerald-500 mt-0.5 shrink-0" weight="fill" />
+                      <CheckCircle className="h-4 w-4 text-emerald-600 dark:text-emerald-400 mt-0.5 shrink-0" weight="fill" />
                     ) : inProgress ? (
-                      <Clock className="h-4 w-4 text-blue-500 mt-0.5 shrink-0" weight="fill" />
+                      <Clock className="h-4 w-4 text-primary mt-0.5 shrink-0" weight="fill" />
                     ) : (
-                      <Circle className="h-4 w-4 text-muted-foreground mt-0.5 shrink-0 group-hover:text-primary" />
+                      <Circle className="h-4 w-4 text-muted-foreground mt-0.5 shrink-0 group-hover:text-foreground" />
                     )}
                     <div className="min-w-0">
                       <p className={cn("text-xs sm:text-sm font-medium truncate", done && "line-through text-muted-foreground")}>
@@ -245,8 +304,7 @@ export function ProjectMilestonesCard({
                     <Button
                       variant="ghost"
                       size="icon"
-                      className="h-6 w-6 text-muted-foreground hover:text-destructive"
-                      disabled={busyId === m.id}
+                      className="h-6 w-6 text-muted-foreground hover:text-destructive active:scale-95 transition-all"
                       onClick={() => void handleDelete(m)}
                       title="Supprimer le jalon"
                     >

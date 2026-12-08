@@ -112,7 +112,7 @@ export function SphereOverview({
           {[
             { icon: <Megaphone className="h-5 w-5 text-blue-500" />, label: "Annonces", value: data?.announcement_count ?? 0, sub: "officielles" },
             { icon: <FileText className="h-5 w-5 text-purple-500" />, label: "Ressources", value: data?.resource_count ?? 0, sub: "cours & TDs" },
-            { icon: <Zap className="h-5 w-5 text-[#ff9800]" weight="fill" />, label: "Sessions IA", value: data?.study_sessions_count ?? 0, sub: "générées" },
+            { icon: <Zap className="h-5 w-5 text-emerald-600 dark:text-emerald-400" weight="fill" />, label: "Sessions IA", value: data?.study_sessions_count ?? 0, sub: "générées" },
             { icon: <Users className="h-5 w-5 text-primary" />, label: "Membres", value: data?.member_count ?? 0, sub: "étudiants" },
           ].map((s) => (
             <div key={s.label} className="bg-card border rounded-xl p-3 space-y-1 hover:border-primary/30 transition-colors">
@@ -171,16 +171,16 @@ export function SphereOverview({
           </div>
 
           {/* Sphera Quick-Study Widget */}
-          <div className="bg-card border rounded-xl p-5 flex flex-col justify-between space-y-4">
+          <div className="bg-card border border-emerald-500/25 rounded-xl p-5 flex flex-col justify-between space-y-4">
             <div className="space-y-3">
               <div className="flex items-center gap-3">
-                <div className="h-10 w-10 rounded-full bg-[#ff9800]/15 flex items-center justify-center flex-shrink-0">
-                  <Zap className="h-5 w-5 text-[#ff9800]" weight="fill" />
+                <div className="h-10 w-10 rounded-full bg-emerald-500/15 flex items-center justify-center flex-shrink-0">
+                  <Zap className="h-5 w-5 text-emerald-600 dark:text-emerald-400" weight="fill" />
                 </div>
                 <div>
                   <h3 className="font-semibold text-sm flex items-center gap-1.5">
                     Entraînement avec Sphera
-                    <Sparkle className="h-3.5 w-3.5 text-[#ff9800]" weight="fill" />
+                    <Sparkle className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" weight="fill" />
                   </h3>
                   <p className="text-xs text-muted-foreground">Intelligence Artificielle d'Étude</p>
                 </div>
@@ -191,7 +191,7 @@ export function SphereOverview({
             </div>
             <Button
               size="sm"
-              className="bg-[#ff9800] hover:bg-[#e68900] text-white w-full gap-2 font-medium"
+              className="bg-emerald-600 hover:bg-emerald-700 active:scale-[0.98] text-white w-full gap-2 font-medium transition-all"
               onClick={() => onTabChange("sphera")}
             >
               <Zap className="h-4 w-4" weight="fill" />
@@ -331,7 +331,7 @@ export function SphereOverview({
           {[
             { icon: <CheckCircle2 className="h-5 w-5 text-green-500" />, label: "Terminées", value: data?.done_tasks ?? 0, sub: `/ ${data?.total_tasks ?? 0} tâches` },
             { icon: <HandPalm className="h-5 w-5 text-red-500" weight={blockedTasks.length > 0 ? "fill" : "regular"} />, label: "Bloquées", value: blockedTasks.length, sub: `${data?.overdue_tasks?.length ?? 0} en retard` },
-            { icon: <ListChecks className="h-5 w-5 text-violet-500" />, label: "Checklist rendu", value: checklistTotal > 0 ? `${checklistDone}/${checklistTotal}` : "—", sub: "relecture & oral" },
+            { icon: <ListChecks className="h-5 w-5 text-muted-foreground" />, label: "Checklist rendu", value: checklistTotal > 0 ? `${checklistDone}/${checklistTotal}` : "—", sub: "relecture & oral" },
             { icon: <Users className="h-5 w-5 text-primary" />, label: "Équipe", value: data?.member_count ?? 0, sub: "membres actifs" },
           ].map((s) => (
             <div key={s.label} className="bg-card border rounded-xl p-3 space-y-1 hover:border-primary/30 transition-colors">
@@ -468,7 +468,7 @@ export function SphereOverview({
           <div className="bg-card border rounded-xl p-4 space-y-2">
             <div className="flex items-center justify-between">
               <h3 className="font-semibold text-sm flex items-center gap-2">
-                <FileText className="h-4 w-4 text-purple-500" />
+                <FileText className="h-4 w-4 text-muted-foreground" />
                 Livrables & Fichiers de travail
               </h3>
               <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={() => onTabChange("files")}>
@@ -481,7 +481,7 @@ export function SphereOverview({
               (data.recent_resources as any[]).map((r: any) => (
                 <div key={r.id} className="flex items-center justify-between gap-2 py-2 border-b last:border-0">
                   <div className="flex items-center gap-2 min-w-0">
-                    <FileText className="h-4 w-4 text-purple-500 flex-shrink-0" />
+                    <FileText className="h-4 w-4 text-muted-foreground flex-shrink-0" />
                     <p className="text-sm truncate font-medium">{r.title}</p>
                   </div>
                   <div className="flex items-center gap-1.5 flex-shrink-0">

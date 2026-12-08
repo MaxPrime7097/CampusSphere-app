@@ -82,14 +82,14 @@ export function SphereSpheraTab({ sphereId, sphereType = "cours", onTabChange }:
           onTabChange={onTabChange}
         />
       ) : (
-        <div className="bg-gradient-to-r from-[#ff9800]/10 to-amber-500/5 border border-[#ff9800]/20 rounded-xl p-4 flex items-center gap-3">
-          <div className="h-10 w-10 rounded-xl bg-[#ff9800]/15 flex items-center justify-center flex-shrink-0">
+        <div className="bg-emerald-500/8 border border-emerald-500/25 rounded-xl p-4 flex items-center gap-3">
+          <div className="h-10 w-10 rounded-xl bg-emerald-500/15 border border-emerald-500/25 flex items-center justify-center flex-shrink-0 text-emerald-600 dark:text-emerald-400">
             <SpheraIcon size="lg" />
           </div>
           <div>
             <p className="font-semibold text-sm">Réviser avec Sphera</p>
             <p className="text-xs text-muted-foreground">
-              Sélectionnez un fichier pour générer fiches, quiz ou flashcards avec l'IA.
+              Choisissez un fichier ci-dessous pour générer fiches, quiz ou flashcards.
             </p>
           </div>
         </div>
@@ -97,16 +97,16 @@ export function SphereSpheraTab({ sphereId, sphereType = "cours", onTabChange }:
 
       {/* Fichiers disponibles pour l'IA */}
       {files.length === 0 ? (
-        <div className="flex flex-col items-center justify-center py-14 gap-3 text-center px-4 bg-card border rounded-2xl">
-          <div className="h-14 w-14 rounded-2xl bg-[#ff9800]/10 flex items-center justify-center">
-            <SpheraIcon size="xl" className="opacity-40" />
+        <div className="flex flex-col items-center justify-center py-12 gap-3 text-center px-4 bg-card border rounded-2xl">
+          <div className="h-12 w-12 rounded-2xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
+            <SpheraIcon size="lg" className="opacity-70" />
           </div>
           <div>
             <p className="font-semibold text-sm text-foreground">
-              {isProject ? "Aucun livrable ou cahier des charges déposé" : "Aucune ressource disponible"}
+              {isProject ? "Aucun livrable ou sujet déposé" : "Aucune ressource disponible"}
             </p>
             <p className="text-xs text-muted-foreground mt-1 max-w-sm leading-relaxed">
-              Déposez vos documents (PDF, rapport, sujet de projet) dans l'onglet <strong>Fichiers</strong> pour les analyser avec Sphera.
+              Déposez vos PDF ou documents dans <strong>Fichiers</strong> pour les analyser avec Sphera.
             </p>
           </div>
           {onTabChange && (
@@ -114,7 +114,7 @@ export function SphereSpheraTab({ sphereId, sphereType = "cours", onTabChange }:
               variant="outline"
               size="sm"
               onClick={() => onTabChange("files")}
-              className="text-xs gap-1.5 mt-2"
+              className="text-xs gap-1.5 mt-1"
             >
               Aller aux fichiers <ArrowRight className="h-3.5 w-3.5" />
             </Button>
@@ -124,13 +124,13 @@ export function SphereSpheraTab({ sphereId, sphereType = "cours", onTabChange }:
         <div className="space-y-2">
           <div className="flex items-center justify-between px-1">
             <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-              {isProject ? "Documents & Livrables analysables" : "Supports de cours disponibles"} ({files.length})
+              {isProject ? "Documents analysables" : "Supports de cours"} ({files.length})
             </p>
           </div>
           {files.map((file) => (
             <div
               key={file.id}
-              className="border rounded-xl bg-card p-3 flex items-center justify-between gap-3 hover:border-primary/40 transition-colors"
+              className="border rounded-xl bg-card p-3 flex items-center justify-between gap-3 hover:border-emerald-500/40 transition-colors"
             >
               <div className="flex items-center gap-3 min-w-0">
                 <div className="w-9 h-9 rounded-lg bg-muted flex items-center justify-center flex-shrink-0">
@@ -150,11 +150,7 @@ export function SphereSpheraTab({ sphereId, sphereType = "cours", onTabChange }:
 
               <Button
                 size="sm"
-                className={
-                  isProject
-                    ? "bg-violet-600 hover:bg-violet-700 text-white gap-1.5 flex-shrink-0 text-xs px-3"
-                    : "bg-[#ff9800] hover:bg-[#e68900] text-white gap-1.5 flex-shrink-0 text-xs px-3"
-                }
+                className="bg-emerald-600 hover:bg-emerald-700 active:scale-[0.98] text-white gap-1.5 flex-shrink-0 text-xs px-3 transition-all"
                 onClick={() =>
                   setStudyModal({ open: true, sphereFileId: file.id, resourceTitle: file.title })
                 }
@@ -170,21 +166,21 @@ export function SphereSpheraTab({ sphereId, sphereType = "cours", onTabChange }:
       {/* Sessions Partagées */}
       {sharedSessions.length > 0 && (
         <div className="pt-6 space-y-4">
-          <div className="flex items-center gap-2 px-1">
+          <div className="flex items-center gap-2 px-1 text-emerald-600 dark:text-emerald-400">
             <SpheraIcon size="md" />
-            <h3 className="font-bold text-sm">Sessions partagées par les membres</h3>
+            <h3 className="font-bold text-sm text-foreground">Sessions partagées par les membres</h3>
           </div>
           
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             {sharedSessions.map((session) => (
               <div
                 key={session.id}
-                className="group border rounded-xl bg-card p-4 hover:border-[#ff9800]/40 transition-all cursor-pointer shadow-sm hover:shadow-md"
+                className="group border rounded-xl bg-card p-4 hover:border-emerald-500/40 transition-all cursor-pointer shadow-sm hover:shadow-md"
                 onClick={() => navigate(`/sphera/sessions/${session.id}`)}
               >
                 <div className="flex items-start justify-between mb-3">
-                  <div className="h-10 w-10 rounded-lg bg-[#ff9800]/10 flex items-center justify-center group-hover:scale-110 transition-transform">
-                    <BookOpen className="h-5 w-5 text-[#ff9800]" />
+                  <div className="h-10 w-10 rounded-lg bg-emerald-500/10 flex items-center justify-center group-hover:scale-105 transition-transform">
+                    <BookOpen className="h-5 w-5 text-emerald-600 dark:text-emerald-400" />
                   </div>
                   <div className="flex gap-1">
                     {(session.tool_types || []).map((t: string) => (

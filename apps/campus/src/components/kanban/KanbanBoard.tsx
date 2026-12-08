@@ -152,8 +152,8 @@ function TaskCard({ task, col, draggingId, loading, onDragStart, onDragEnd, onMo
       <div className="flex flex-wrap gap-1 mb-2">
         <span className={cn("text-[10px] font-medium px-1.5 py-0.5 rounded-full", pri.cls)}>{pri.label}</span>
         {task.milestone_title && (
-          <span className="text-[10px] font-medium px-1.5 py-0.5 rounded-full bg-violet-500/10 text-violet-700 dark:text-violet-300 flex items-center gap-0.5 max-w-[140px] truncate">
-            <Flag className="h-2.5 w-2.5 shrink-0" />
+          <span className="text-[10px] font-medium px-1.5 py-0.5 rounded-full bg-muted text-foreground/80 border border-border/60 flex items-center gap-0.5 max-w-[140px] truncate">
+            <Flag className="h-2.5 w-2.5 shrink-0 text-muted-foreground" />
             <span className="truncate">{task.milestone_title}</span>
           </span>
         )}
