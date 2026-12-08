@@ -885,7 +885,7 @@ export function MiniChat({
                 onClick={() => setComposerTopicTag((prev) => (prev === tag ? null : tag))}
                 className={`px-2 py-0.5 rounded-full text-[10px] capitalize border transition-colors ${
                   composerTopicTag === tag
-                    ? "bg-violet-500/15 text-violet-700 dark:text-violet-300 border-violet-500/40 font-semibold"
+                    ? "bg-primary/10 text-primary border-primary/40 font-semibold"
                     : "bg-muted/40 text-muted-foreground border-transparent hover:border-border"
                 }`}
               >

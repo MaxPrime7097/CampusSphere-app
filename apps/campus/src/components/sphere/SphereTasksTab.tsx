@@ -112,14 +112,19 @@ export function SphereTasksTab({
 
   return (
     <div className="mt-4">
-      <div className="flex justify-between items-center bg-card p-3 md:p-4 rounded-lg border mb-4">
-        <h3 className="font-bold flex items-center gap-2">
-          <span>Tableau Kanban</span>
-          <span className="text-xs font-normal text-muted-foreground bg-muted px-2 py-0.5 rounded-full">
-            {tasks.length}
-          </span>
-          {isSyncing && <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" />}
-        </h3>
+      <div className="flex justify-between items-start sm:items-center gap-2 bg-card p-3 md:p-4 rounded-lg border mb-4">
+        <div>
+          <h3 className="font-bold flex items-center gap-2">
+            <span>Tableau Kanban</span>
+            <span className="text-xs font-normal text-muted-foreground bg-muted px-2 py-0.5 rounded-full">
+              {tasks.length}
+            </span>
+            {isSyncing && <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" />}
+          </h3>
+          <p className="text-[11px] text-muted-foreground mt-0.5">
+            Déplacez les cartes au fil de l'avancement ou cliquez sur la main pour signaler un blocage.
+          </p>
+        </div>
         <Button
           size="sm"
           className="bg-secondary text-secondary-foreground hover:bg-muted border border-border/60"
@@ -221,7 +226,7 @@ export function SphereTasksTab({
             )}
             {milestones.length > 0 && (
               <div className="flex items-center gap-1 ml-auto">
-                <Flag className="h-3.5 w-3.5 text-violet-500" />
+                <Flag className="h-3.5 w-3.5 text-muted-foreground" />
                 <select
                   value={milestoneFilter}
                   onChange={(e) => setMilestoneFilter(e.target.value)}

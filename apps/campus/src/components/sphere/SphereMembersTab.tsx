@@ -75,21 +75,27 @@ export function SphereMembersTab({
   const [editingMemberId, setEditingMemberId] = useState<string | null>(null);
   const [roleDraft, setRoleDraft] = useState("");
   const [savingRole, setSavingRole] = useState(false);
+  const [optimisticRoles, setOptimisticRoles] = useState<Record<string, string>>({});
 
   const handleSaveProjectRole = async (m: SphereMemberItem) => {
     if (!sphereId) return;
+    const nextRole = roleDraft.trim();
+    const prevRole = optimisticRoles[m.id] ?? m.projectRole ?? "";
     setSavingRole(true);
+    // 0ms optimistic role badge update
+    setOptimisticRoles((prev) => ({ ...prev, [m.id]: nextRole }));
+    setEditingMemberId(null);
     try {
       const isSelf = currentUserId && String(m.userId) === String(currentUserId);
       if (isSelf && !canModerateMembers) {
-        await updateMySphereProjectRole(sphereId, roleDraft.trim());
+        await updateMySphereProjectRole(sphereId, nextRole);
       } else {
-        await updateSphereMember(sphereId, m.id, { project_role: roleDraft.trim() });
+        await updateSphereMember(sphereId, m.id, { project_role: nextRole });
       }
-      setEditingMemberId(null);
       await onProjectRoleUpdated?.();
       toast({ title: "Rôle projet mis à jour" });
     } catch (e: unknown) {
+      setOptimisticRoles((prev) => ({ ...prev, [m.id]: prevRole }));
       toast({ title: "Erreur", description: (e instanceof Error ? e.message : "") || "Mise à jour impossible.", variant: "destructive" });
     } finally {
       setSavingRole(false);
@@ -139,14 +145,21 @@ export function SphereMembersTab({
     <div className="space-y-4 mt-4">
       {/* Search & Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="flex items-center gap-2">
-          <Users className="h-4 w-4 text-primary" />
-          <h3 className="font-bold text-sm">
-            {t("membersTab.title")}
-            <span className="ml-1.5 text-xs text-muted-foreground font-normal">
-              ({search.trim() ? t("membersTab.outOf", { filtered: filteredMembers.length, total: members.length }) : members.length})
-            </span>
-          </h3>
+        <div>
+          <div className="flex items-center gap-2">
+            <Users className="h-4 w-4 text-primary" />
+            <h3 className="font-bold text-sm">
+              {t("membersTab.title")}
+              <span className="ml-1.5 text-xs text-muted-foreground font-normal">
+                ({search.trim() ? t("membersTab.outOf", { filtered: filteredMembers.length, total: members.length }) : members.length})
+              </span>
+            </h3>
+          </div>
+          {isProjectSphere && (
+            <p className="text-[11px] text-muted-foreground mt-0.5">
+              Définissez le rôle de chaque membre (coordination, rédaction, dev, relecture) pour clarifier qui fait quoi.
+            </p>
+          )}
         </div>
         {members.length > 5 && (
           <div className="relative w-full sm:w-64">
@@ -190,10 +203,10 @@ export function SphereMembersTab({
                   </p>
                   <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
                     {renderRoleBadge(m)}
-                    {isProjectSphere && m.projectRole && editingMemberId !== m.id && (
-                      <Badge variant="secondary" className="text-[10px] px-1.5 py-0 gap-1 bg-violet-500/10 text-violet-700 dark:text-violet-300 border border-violet-500/20">
-                        <Briefcase className="h-2.5 w-2.5" />
-                        {m.projectRole}
+                    {isProjectSphere && (optimisticRoles[m.id] ?? m.projectRole) && editingMemberId !== m.id && (
+                      <Badge variant="secondary" className="text-[10px] px-1.5 py-0 gap-1 bg-muted text-foreground border border-border/70">
+                        <Briefcase className="h-2.5 w-2.5 text-muted-foreground" />
+                        {optimisticRoles[m.id] ?? m.projectRole}
                       </Badge>
                     )}
                   </div>
@@ -249,12 +262,12 @@ export function SphereMembersTab({
                         type="button"
                         onClick={(e) => {
                           e.stopPropagation();
-                          setRoleDraft(m.projectRole || "");
+                          setRoleDraft(optimisticRoles[m.id] ?? m.projectRole ?? "");
                           setEditingMemberId(m.id);
                         }}
                         className="mt-1 text-[10px] text-primary hover:underline block"
                       >
-                        {m.projectRole ? "Modifier rôle projet" : "+ Définir rôle projet"}
+                        {(optimisticRoles[m.id] ?? m.projectRole) ? "Modifier rôle projet" : "+ Définir rôle projet"}
                       </button>
                     )}
                 </div>

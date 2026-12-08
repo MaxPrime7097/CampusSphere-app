@@ -96,6 +96,8 @@ export function SphereLinksAndTemplatesSection({ sphereId, onFileAdded }: Sphere
   const [linkCategory, setLinkCategory] = useState("doc");
   const [savingLink, setSavingLink] = useState(false);
   const [uploadingTemplateId, setUploadingTemplateId] = useState<string | null>(null);
+  const [addedTemplateIds, setAddedTemplateIds] = useState<Set<string>>(new Set());
+  const [downloadedTemplateId, setDownloadedTemplateId] = useState<string | null>(null);
 
   const linksQuery = useQuery<SphereLinkItem[]>({
     queryKey: ["sphere-links", sphereId],
@@ -110,11 +112,17 @@ export function SphereLinksAndTemplatesSection({ sphereId, onFileAdded }: Sphere
     if (!linkTitle.trim() || !linkUrl.trim() || savingLink) return;
     setSavingLink(true);
     try {
-      await createSphereLink(sphereId, {
+      const created = await createSphereLink(sphereId, {
         title: linkTitle.trim(),
         url: linkUrl.trim(),
         category: linkCategory,
       });
+      if (created && typeof created === "object") {
+        queryClient.setQueryData<SphereLinkItem[]>(
+          ["sphere-links", sphereId],
+          (old = []) => [created as SphereLinkItem, ...old]
+        );
+      }
       setLinkTitle("");
       setLinkUrl("");
       setShowAddLink(false);
@@ -128,6 +136,38 @@ export function SphereLinksAndTemplatesSection({ sphereId, onFileAdded }: Sphere
     }
   };
 
+  const handleTogglePinLink = async (link: SphereLinkItem) => {
+    const nextPinned = !link.is_pinned;
+    const prev = queryClient.getQueryData<SphereLinkItem[]>(["sphere-links", sphereId]);
+    queryClient.setQueryData<SphereLinkItem[]>(["sphere-links", sphereId], (old = []) =>
+      old
+        .map((item) => (item.id === link.id ? { ...item, is_pinned: nextPinned } : item))
+        .sort((a, b) => Number(b.is_pinned) - Number(a.is_pinned))
+    );
+    try {
+      await updateSphereLink(sphereId, link.id, { is_pinned: nextPinned });
+    } catch (e: unknown) {
+      if (prev) queryClient.setQueryData(["sphere-links", sphereId], prev);
+      toast({ title: "Erreur", description: getErrorMessage(e, "Action impossible."), variant: "destructive" });
+    }
+  };
+
+  const handleDeleteLink = async (link: SphereLinkItem) => {
+    const prev = queryClient.getQueryData<SphereLinkItem[]>(["sphere-links", sphereId]);
+    queryClient.setQueryData<SphereLinkItem[]>(
+      ["sphere-links", sphereId],
+      (old = []) => old.filter((item) => item.id !== link.id)
+    );
+    try {
+      await deleteSphereLink(sphereId, link.id);
+      void queryClient.invalidateQueries({ queryKey: ["sphere-overview", sphereId] });
+      toast({ title: "Lien supprimé" });
+    } catch (e: unknown) {
+      if (prev) queryClient.setQueryData(["sphere-links", sphereId], prev);
+      toast({ title: "Erreur", description: getErrorMessage(e, "Suppression impossible."), variant: "destructive" });
+    }
+  };
+
   const handleDownloadTemplate = (tpl: (typeof STUDENT_TEMPLATES)[number]) => {
     const blob = new Blob([tpl.content], { type: "text/markdown;charset=utf-8" });
     const url = URL.createObjectURL(blob);
@@ -136,6 +176,8 @@ export function SphereLinksAndTemplatesSection({ sphereId, onFileAdded }: Sphere
     a.download = tpl.filename;
     a.click();
     URL.revokeObjectURL(url);
+    setDownloadedTemplateId(tpl.id);
+    window.setTimeout(() => setDownloadedTemplateId((cur) => (cur === tpl.id ? null : cur)), 2000);
   };
 
   const handleAddTemplateToSphere = async (tpl: (typeof STUDENT_TEMPLATES)[number]) => {
@@ -143,6 +185,7 @@ export function SphereLinksAndTemplatesSection({ sphereId, onFileAdded }: Sphere
     try {
       const file = new File([tpl.content], tpl.filename, { type: "text/markdown" });
       await uploadSphereFile(sphereId, file, tpl.title, { category: tpl.category });
+      setAddedTemplateIds((prev) => new Set(prev).add(tpl.id));
       onFileAdded?.();
       toast({ title: "Modèle ajouté aux fichiers de la sphère !" });
     } catch (e: unknown) {
@@ -156,16 +199,21 @@ export function SphereLinksAndTemplatesSection({ sphereId, onFileAdded }: Sphere
     <div className="space-y-6 pt-2">
       {/* ── Boîte à liens partagés ── */}
       <div className="space-y-3">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <LinkIcon className="h-4 w-4 text-primary" />
-            <h4 className="font-bold text-sm">Liens utiles & Documents collaboratifs</h4>
-            <Badge variant="secondary" className="text-xs">{links.length}</Badge>
+        <div className="flex items-start justify-between gap-2">
+          <div>
+            <div className="flex items-center gap-2">
+              <LinkIcon className="h-4 w-4 text-foreground" />
+              <h4 className="font-bold text-sm">Liens utiles & Documents collaboratifs</h4>
+              <Badge variant="secondary" className="text-xs">{links.length}</Badge>
+            </div>
+            <p className="text-[11px] text-muted-foreground mt-0.5">
+              Centralisez Google Docs, Figma, GitHub, Overleaf ou sources en un seul endroit.
+            </p>
           </div>
           <Button
             size="sm"
             variant="outline"
-            className="h-7 text-xs gap-1"
+            className="h-7 text-xs gap-1 shrink-0 active:scale-[0.98] transition-all"
             onClick={() => setShowAddLink((v) => !v)}
           >
             <Plus className="h-3.5 w-3.5" /> Ajouter un lien
@@ -218,9 +266,14 @@ export function SphereLinksAndTemplatesSection({ sphereId, onFileAdded }: Sphere
         )}
 
         {links.length === 0 ? (
-          <p className="text-xs text-muted-foreground border border-dashed rounded-xl p-5 text-center">
-            Centralise ici votre Google Docs, maquette Figma, dépôt GitHub, projet Overleaf ou articles de référence.
-          </p>
+          <div className="border border-dashed rounded-xl p-5 text-center space-y-2">
+            <p className="text-xs text-muted-foreground">
+              Aucun lien partagé pour le moment (Google Docs, Figma, GitHub, Overleaf...).
+            </p>
+            <Button size="sm" variant="outline" className="h-7 text-xs gap-1" onClick={() => setShowAddLink(true)}>
+              <Plus className="h-3.5 w-3.5" /> Ajouter un premier lien
+            </Button>
+          </div>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             {links.map((l) => {
@@ -251,11 +304,8 @@ export function SphereLinksAndTemplatesSection({ sphereId, onFileAdded }: Sphere
                     <Button
                       variant="ghost"
                       size="icon"
-                      className="h-7 w-7 text-muted-foreground hover:text-primary"
-                      onClick={async () => {
-                        await updateSphereLink(sphereId, l.id, { is_pinned: !l.is_pinned });
-                        void queryClient.invalidateQueries({ queryKey: ["sphere-links", sphereId] });
-                      }}
+                      className="h-7 w-7 text-muted-foreground hover:text-primary active:scale-95 transition-all"
+                      onClick={() => void handleTogglePinLink(l)}
                       title={l.is_pinned ? "Désépingler" : "Épingler"}
                     >
                       <Pin className="h-3.5 w-3.5" weight={l.is_pinned ? "fill" : "regular"} />
@@ -272,12 +322,8 @@ export function SphereLinksAndTemplatesSection({ sphereId, onFileAdded }: Sphere
                     <Button
                       variant="ghost"
                       size="icon"
-                      className="h-7 w-7 text-muted-foreground hover:text-destructive"
-                      onClick={async () => {
-                        await deleteSphereLink(sphereId, l.id);
-                        void queryClient.invalidateQueries({ queryKey: ["sphere-links", sphereId] });
-                        void queryClient.invalidateQueries({ queryKey: ["sphere-overview", sphereId] });
-                      }}
+                      className="h-7 w-7 text-muted-foreground hover:text-destructive active:scale-95 transition-all"
+                      onClick={() => void handleDeleteLink(l)}
                     >
                       <Trash className="h-3.5 w-3.5" />
                     </Button>
@@ -291,10 +337,14 @@ export function SphereLinksAndTemplatesSection({ sphereId, onFileAdded }: Sphere
 
       {/* ── Bibliothèque de modèles ── */}
       <div className="space-y-3 pt-2 border-t border-border/40">
-        <div className="flex items-center gap-2">
-          <FileText className="h-4 w-4 text-violet-500" />
-          <h4 className="font-bold text-sm">Modèles prêts à l'emploi</h4>
-          <span className="text-xs text-muted-foreground">Ne repartez plus d'une page blanche</span>
+        <div>
+          <div className="flex items-center gap-2">
+            <FileText className="h-4 w-4 text-foreground" />
+            <h4 className="font-bold text-sm">Modèles prêts à l'emploi</h4>
+          </div>
+          <p className="text-[11px] text-muted-foreground mt-0.5">
+            Téléchargez une trame ou ajoutez-la directement dans les fichiers de la sphère.
+          </p>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -308,14 +358,15 @@ export function SphereLinksAndTemplatesSection({ sphereId, onFileAdded }: Sphere
                 <Button
                   size="sm"
                   variant="outline"
-                  className="h-7 text-[11px] gap-1 flex-1"
+                  className="h-7 text-[11px] gap-1 flex-1 active:scale-[0.98] transition-all"
                   onClick={() => handleDownloadTemplate(tpl)}
                 >
-                  <DownloadSimple className="h-3.5 w-3.5" /> Télécharger
+                  <DownloadSimple className="h-3.5 w-3.5" />
+                  {downloadedTemplateId === tpl.id ? "Téléchargé ✓" : "Télécharger"}
                 </Button>
                 <Button
                   size="sm"
-                  className="h-7 text-[11px] gap-1 flex-1 bg-secondary text-secondary-foreground hover:bg-muted border border-border/60"
+                  className="h-7 text-[11px] gap-1 flex-1 bg-secondary text-secondary-foreground hover:bg-muted border border-border/60 active:scale-[0.98] transition-all"
                   disabled={uploadingTemplateId === tpl.id}
                   onClick={() => void handleAddTemplateToSphere(tpl)}
                 >
@@ -324,7 +375,11 @@ export function SphereLinksAndTemplatesSection({ sphereId, onFileAdded }: Sphere
                   ) : (
                     <UploadSimple className="h-3.5 w-3.5" />
                   )}
-                  Ajouter à la sphère
+                  {uploadingTemplateId === tpl.id
+                    ? "Ajout..."
+                    : addedTemplateIds.has(tpl.id)
+                    ? "Ajouté ✓"
+                    : "Ajouter à la sphère"}
                 </Button>
               </div>
             </div>

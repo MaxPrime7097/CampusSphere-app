@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import {
   PushPin as Pin,
   Clock,
@@ -6,10 +7,10 @@ import {
   PencilSimple,
   Check,
   X,
-  Sparkle,
   FileText,
   Spinner as Loader2,
 } from "@phosphor-icons/react";
+import { SpheraIcon } from "@/components/ui/sphera-icon";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
@@ -40,6 +41,7 @@ export function ProjectBriefCard({
   onOpenSpheraKickoff,
 }: ProjectBriefCardProps) {
   const { toast } = useToast();
+  const queryClient = useQueryClient();
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
 
@@ -58,16 +60,37 @@ export function ProjectBriefCard({
 
   const handleSave = async () => {
     setSaving(true);
+    const nextDeadline = draftDeadline ? new Date(draftDeadline).toISOString() : null;
+    const nextFormat = draftFormat.trim();
+    const nextBrief = draftBrief.trim();
+    const prevOverview = queryClient.getQueryData<Record<string, unknown>>(["sphere-overview", sphereId]);
+
+    // 0ms optimistic update in overview cache
+    queryClient.setQueryData<Record<string, unknown> | undefined>(
+      ["sphere-overview", sphereId],
+      (old) =>
+        old
+          ? {
+              ...old,
+              project_deadline: nextDeadline,
+              expected_format: nextFormat,
+              project_brief: nextBrief,
+            }
+          : old
+    );
+    setEditing(false);
+
     try {
       await updateSphere(sphereId, {
-        project_deadline: draftDeadline ? new Date(draftDeadline).toISOString() : null,
-        expected_format: draftFormat.trim(),
-        project_brief: draftBrief.trim(),
+        project_deadline: nextDeadline,
+        expected_format: nextFormat,
+        project_brief: nextBrief,
       });
-      setEditing(false);
       onUpdated();
       toast({ title: "Cadrage mis à jour", description: "Les consignes restent épinglées pour toute l'équipe." });
     } catch (e: unknown) {
+      if (prevOverview) queryClient.setQueryData(["sphere-overview", sphereId], prevOverview);
+      setEditing(true);
       toast({
         title: "Erreur",
         description: (e instanceof Error ? e.message : "") || "Impossible de mettre à jour le cadrage.",
@@ -96,15 +119,15 @@ export function ProjectBriefCard({
   const isEmpty = !projectBrief && !expectedFormat && !projectDeadline && !pinnedRubricFile;
 
   return (
-    <div className="bg-card border border-violet-500/25 rounded-2xl p-4 sm:p-5 space-y-3 shadow-xs">
+    <div className="bg-card border border-border rounded-2xl p-4 sm:p-5 space-y-3 shadow-xs">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <div className="h-7 w-7 rounded-lg bg-violet-500/15 flex items-center justify-center text-violet-600 dark:text-violet-400">
+          <div className="h-7 w-7 rounded-lg bg-muted flex items-center justify-center text-foreground">
             <Pin className="h-4 w-4" weight="fill" />
           </div>
           <div>
             <h3 className="text-sm font-bold text-foreground">Cadrage & Consignes épinglées</h3>
-            <p className="text-[11px] text-muted-foreground">Toujours accessible en 1 clic, jamais noyé dans le chat</p>
+            <p className="text-[11px] text-muted-foreground">Sujet, format et date limite — toujours accessibles en 1 clic</p>
           </div>
         </div>
 
@@ -186,10 +209,10 @@ export function ProjectBriefCard({
             {onOpenSpheraKickoff && (
               <Button
                 size="sm"
-                className="h-8 text-xs gap-1.5 bg-[#ff9800] hover:bg-[#e68900] text-white"
+                className="h-8 text-xs gap-1.5 bg-emerald-600 hover:bg-emerald-700 active:scale-[0.98] text-white transition-all"
                 onClick={onOpenSpheraKickoff}
               >
-                <Sparkle className="h-3.5 w-3.5" weight="fill" />
+                <SpheraIcon size="xs" />
                 Auto-cadrer avec Sphera
               </Button>
             )}
@@ -200,7 +223,7 @@ export function ProjectBriefCard({
           <div className="flex flex-wrap gap-2">
             {projectDeadline && (
               <span className="inline-flex items-center gap-1.5 text-xs px-2.5 py-1 rounded-lg bg-muted/60 border border-border/50">
-                <Clock className="h-3.5 w-3.5 text-violet-500" />
+                <Clock className="h-3.5 w-3.5 text-muted-foreground" />
                 <span className="text-muted-foreground">Rendu :</span>
                 <strong className="text-foreground">
                   {new Date(projectDeadline).toLocaleDateString("fr-FR", {
@@ -214,7 +237,7 @@ export function ProjectBriefCard({
             )}
             {expectedFormat && (
               <span className="inline-flex items-center gap-1.5 text-xs px-2.5 py-1 rounded-lg bg-muted/60 border border-border/50">
-                <FileText className="h-3.5 w-3.5 text-violet-500" />
+                <FileText className="h-3.5 w-3.5 text-muted-foreground" />
                 <span className="text-muted-foreground">Format :</span>
                 <strong className="text-foreground">{expectedFormat}</strong>
               </span>

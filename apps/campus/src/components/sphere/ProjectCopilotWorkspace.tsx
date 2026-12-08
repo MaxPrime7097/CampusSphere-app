@@ -138,6 +138,7 @@ export function ProjectCopilotWorkspace({
   const [generatingAudit, setGeneratingAudit] = useState(false);
   const [auditResult, setAuditResult] = useState<AuditPayload | null>(null);
   const [createdFixIdx, setCreatedFixIdx] = useState<Set<number>>(new Set());
+  const [creatingFixIdx, setCreatingFixIdx] = useState<Set<number>>(new Set());
 
   // Defense state
   const [defenseFileId, setDefenseFileId] = useState<string>("");
@@ -255,6 +256,10 @@ export function ProjectCopilotWorkspace({
   };
 
   const handleCreateFixTask = async (idx: number, title: string, explanation: string, severity: string) => {
+    if (createdFixIdx.has(idx) || creatingFixIdx.has(idx)) return;
+    // Instant optimistic visual feedback
+    setCreatedFixIdx((prev) => new Set(prev).add(idx));
+    setCreatingFixIdx((prev) => new Set(prev).add(idx));
     try {
       await createTask({
         title: title.slice(0, 200),
@@ -263,12 +268,22 @@ export function ProjectCopilotWorkspace({
         priority: severity === "high" ? "high" : severity === "low" ? "low" : "medium",
         kanban_status: "todo",
       });
-      setCreatedFixIdx((prev) => new Set(prev).add(idx));
       void queryClient.invalidateQueries({ queryKey: ["sphere-tasks", sphereId] });
       void queryClient.invalidateQueries({ queryKey: ["sphere-overview", sphereId] });
       toast({ title: "Tâche corrective ajoutée au Kanban" });
     } catch (e: unknown) {
+      setCreatedFixIdx((prev) => {
+        const next = new Set(prev);
+        next.delete(idx);
+        return next;
+      });
       toast({ title: "Erreur", description: getErrorMessage(e, "Impossible de créer la tâche."), variant: "destructive" });
+    } finally {
+      setCreatingFixIdx((prev) => {
+        const next = new Set(prev);
+        next.delete(idx);
+        return next;
+      });
     }
   };
 
@@ -296,71 +311,84 @@ export function ProjectCopilotWorkspace({
 
   return (
     <div className="space-y-4">
-      {/* Header Copilote */}
-      <div className="bg-gradient-to-r from-violet-500/10 via-purple-500/5 to-amber-500/5 border border-violet-500/20 rounded-2xl p-4 sm:p-5 space-y-4">
+      {/* Header Copilote — Vert Malachite Sphera */}
+      <div className="bg-emerald-500/[0.06] border border-emerald-500/25 rounded-2xl p-4 sm:p-5 space-y-4">
         <div className="flex items-start gap-3">
-          <div className="h-10 w-10 rounded-xl bg-violet-500/15 border border-violet-500/30 flex items-center justify-center shrink-0 text-violet-600 dark:text-violet-400">
+          <div className="h-10 w-10 rounded-xl bg-emerald-500/15 border border-emerald-500/25 flex items-center justify-center shrink-0 text-emerald-600 dark:text-emerald-400">
             <SpheraIcon size="lg" />
           </div>
           <div className="space-y-1">
             <div className="flex items-center gap-2 flex-wrap">
               <h3 className="font-bold text-base">Sphera · Copilote de Projet</h3>
-              <Badge variant="outline" className="text-[10px] border-violet-500/30 text-violet-600 bg-violet-500/10">
+              <Badge variant="outline" className="text-[10px] border-emerald-500/30 text-emerald-700 dark:text-emerald-400 bg-emerald-500/10">
                 Partagé avec l'équipe
               </Badge>
             </div>
             <p className="text-xs text-muted-foreground leading-relaxed max-w-2xl">
-              Cadrage automatique dès le Jour 1 depuis le PDF du prof, audit du livrable face à la grille d'évaluation, et simulation complète de soutenance.
+              Choisissez une étape ci-dessous : cadrer votre projet dès le début, vérifier votre livrable avant rendu ou préparer l'oral.
             </p>
           </div>
         </div>
 
-        {/* 3 Modes Switcher */}
+        {/* 3 Modes Switcher — cohérence malachite */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
           {[
             {
               id: "kickoff" as CopilotMode,
-              icon: <Flag className="h-4 w-4 text-violet-500" weight="fill" />,
-              title: "1. Auto-cadrage Jour 1",
-              desc: "Sujet → Brief + Jalons + Kanban",
+              icon: Flag,
+              title: "1. Auto-cadrage",
+              desc: "Sujet → Brief, jalons & tâches",
             },
             {
               id: "audit" as CopilotMode,
-              icon: <ClipboardText className="h-4 w-4 text-amber-500" weight="fill" />,
-              title: "2. Audit vs Grille",
-              desc: "Score, manques & tâches correctives",
+              icon: ClipboardText,
+              title: "2. Audit livrable",
+              desc: "Score, manques & corrections",
             },
             {
               id: "defense" as CopilotMode,
-              icon: <Presentation className="h-4 w-4 text-blue-500" weight="fill" />,
+              icon: Presentation,
               title: "3. Coach Soutenance",
-              desc: "Temps de parole & Simulation Jury",
+              desc: "Temps de parole & questions jury",
             },
-          ].map((tab) => (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => setMode(tab.id)}
-              className={cn(
-                "text-left rounded-xl p-3 border transition-all",
-                mode === tab.id
-                  ? "bg-background border-violet-500 shadow-xs ring-1 ring-violet-500/30"
-                  : "bg-card/60 border-border/60 hover:border-violet-500/40"
-              )}
-            >
-              <div className="flex items-center gap-2">
-                {tab.icon}
-                <span className="text-xs font-bold">{tab.title}</span>
-              </div>
-              <p className="text-[11px] text-muted-foreground mt-1">{tab.desc}</p>
-            </button>
-          ))}
+          ].map((tab) => {
+            const Icon = tab.icon;
+            const active = mode === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setMode(tab.id)}
+                className={cn(
+                  "text-left rounded-xl p-3 border transition-all active:scale-[0.99]",
+                  active
+                    ? "bg-background border-emerald-600 dark:border-emerald-500 shadow-xs ring-1 ring-emerald-500/30"
+                    : "bg-card/80 border-border/70 hover:border-emerald-500/40"
+                )}
+              >
+                <div className="flex items-center gap-2">
+                  <Icon
+                    className={cn(
+                      "h-4 w-4 shrink-0",
+                      active ? "text-emerald-600 dark:text-emerald-400" : "text-muted-foreground"
+                    )}
+                    weight={active ? "fill" : "regular"}
+                  />
+                  <span className="text-xs font-bold">{tab.title}</span>
+                </div>
+                <p className="text-[11px] text-muted-foreground mt-1">{tab.desc}</p>
+              </button>
+            );
+          })}
         </div>
       </div>
 
       {/* ── MODE 1: AUTO-CADRAGE JOUR 1 ── */}
       {mode === "kickoff" && (
         <div className="border rounded-2xl bg-card p-4 sm:p-5 space-y-4">
+          <p className="text-xs text-muted-foreground">
+            Sélectionnez le sujet du professeur (ou collez les consignes) pour générer un plan prêt à appliquer en 1 clic.
+          </p>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <Label className="text-xs">Fichier du sujet / consigne (PDF, DOCX, MD)</Label>
@@ -400,7 +428,7 @@ export function ProjectCopilotWorkspace({
           <Button
             onClick={() => void handleGenerateKickoff()}
             disabled={generatingKickoff}
-            className="bg-violet-600 hover:bg-violet-700 text-white gap-2 text-xs"
+            className="bg-emerald-600 hover:bg-emerald-700 active:scale-[0.98] text-white gap-2 text-xs transition-all"
           >
             {generatingKickoff ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkle className="h-4 w-4" weight="fill" />}
             {generatingKickoff ? "Analyse du sujet par Sphera..." : "Générer le cadrage, les jalons et les tâches"}
@@ -419,10 +447,10 @@ export function ProjectCopilotWorkspace({
                   size="sm"
                   onClick={() => void handleApplyKickoff()}
                   disabled={applyingKickoff}
-                  className="bg-emerald-600 hover:bg-emerald-700 text-white gap-1.5 text-xs"
+                  className="bg-emerald-600 hover:bg-emerald-700 active:scale-[0.98] text-white gap-1.5 text-xs transition-all"
                 >
                   {applyingKickoff ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <CheckCircle className="h-3.5 w-3.5" weight="fill" />}
-                  Appliquer à la sphère en 1 clic
+                  {applyingKickoff ? "Application..." : "Appliquer à la sphère en 1 clic"}
                 </Button>
               </div>
 
@@ -430,7 +458,7 @@ export function ProjectCopilotWorkspace({
                 <p className="text-xs font-semibold text-foreground">Synthèse des consignes</p>
                 <p className="text-xs text-foreground/90 whitespace-pre-wrap leading-relaxed">{kickoffPlan.brief_summary}</p>
                 {kickoffPlan.expected_format && (
-                  <p className="text-xs text-violet-700 dark:text-violet-300 font-medium">
+                  <p className="text-xs text-emerald-700 dark:text-emerald-400 font-medium">
                     Format attendu : {kickoffPlan.expected_format}
                   </p>
                 )}
@@ -483,6 +511,9 @@ export function ProjectCopilotWorkspace({
       {/* ── MODE 2: AUDIT LIVRABLE VS GRILLE ── */}
       {mode === "audit" && (
         <div className="border rounded-2xl bg-card p-4 sm:p-5 space-y-4">
+          <p className="text-xs text-muted-foreground">
+            Comparez votre brouillon de rapport ou vos slides avec les consignes du prof pour repérer les oublis avant le rendu.
+          </p>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <Label className="text-xs">Livrable à auditer (Rapport / Slides) *</Label>
@@ -515,7 +546,7 @@ export function ProjectCopilotWorkspace({
           <Button
             onClick={() => void handleRunAudit()}
             disabled={generatingAudit || !auditDeliverableId}
-            className="bg-amber-600 hover:bg-amber-700 text-white gap-2 text-xs"
+            className="bg-emerald-600 hover:bg-emerald-700 active:scale-[0.98] text-white gap-2 text-xs transition-all"
           >
             {generatingAudit ? <Loader2 className="h-4 w-4 animate-spin" /> : <ClipboardText className="h-4 w-4" weight="fill" />}
             {generatingAudit ? "Audit du livrable en cours..." : "Auditer le livrable face aux consignes"}
@@ -578,13 +609,17 @@ export function ProjectCopilotWorkspace({
                         <Button
                           size="sm"
                           variant="outline"
-                          className="h-7 text-[11px] gap-1 shrink-0"
+                          className="h-7 text-[11px] gap-1 shrink-0 active:scale-[0.98] transition-all"
                           disabled={createdFixIdx.has(idx)}
                           onClick={() => void handleCreateFixTask(idx, pt.suggested_fix_task, pt.explanation, pt.severity)}
                         >
-                          {createdFixIdx.has(idx) ? (
+                          {creatingFixIdx.has(idx) ? (
                             <>
-                              <CheckCircle className="h-3 w-3 text-emerald-500" /> Ajoutée
+                              <Loader2 className="h-3 w-3 animate-spin text-emerald-600" /> Ajout...
+                            </>
+                          ) : createdFixIdx.has(idx) ? (
+                            <>
+                              <CheckCircle className="h-3 w-3 text-emerald-600" weight="fill" /> Ajoutée
                             </>
                           ) : (
                             <>
@@ -605,6 +640,9 @@ export function ProjectCopilotWorkspace({
       {/* ── MODE 3: COACH SOUTENANCE ── */}
       {mode === "defense" && (
         <div className="border rounded-2xl bg-card p-4 sm:p-5 space-y-4">
+          <p className="text-xs text-muted-foreground">
+            Obtenez une répartition du temps de parole par membre et anticipez les questions pièges du jury à partir de votre support.
+          </p>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div className="sm:col-span-2">
               <Label className="text-xs">Document support (Rapport ou Slides) *</Label>
@@ -635,7 +673,7 @@ export function ProjectCopilotWorkspace({
           <Button
             onClick={() => void handleRunDefenseCoach()}
             disabled={generatingDefense || !defenseFileId}
-            className="bg-blue-600 hover:bg-blue-700 text-white gap-2 text-xs"
+            className="bg-emerald-600 hover:bg-emerald-700 active:scale-[0.98] text-white gap-2 text-xs transition-all"
           >
             {generatingDefense ? <Loader2 className="h-4 w-4 animate-spin" /> : <Presentation className="h-4 w-4" weight="fill" />}
             {generatingDefense ? "Préparation de la soutenance..." : "Générer la répartition orale & questions du jury"}
@@ -644,8 +682,8 @@ export function ProjectCopilotWorkspace({
           {defenseResult && (
             <div className="mt-4 pt-4 border-t space-y-5">
               {defenseResult.opening_hook && (
-                <div className="rounded-xl bg-blue-500/10 border border-blue-500/25 p-3.5">
-                  <p className="text-[11px] font-bold uppercase tracking-wider text-blue-600 dark:text-blue-400">
+                <div className="rounded-xl bg-emerald-500/[0.07] border border-emerald-500/25 p-3.5">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
                     Phrase d'accroche suggérée
                   </p>
                   <p className="text-xs sm:text-sm italic text-foreground mt-1">« {defenseResult.opening_hook} »</p>
@@ -655,7 +693,7 @@ export function ProjectCopilotWorkspace({
               {Array.isArray(defenseResult.speaking_plan) && defenseResult.speaking_plan.length > 0 && (
                 <div className="space-y-2">
                   <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
-                    <Clock className="h-3.5 w-3.5 text-blue-500" />
+                    <Clock className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
                     Répartition du temps de parole ({defenseResult.total_duration_minutes} min)
                   </p>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -665,7 +703,7 @@ export function ProjectCopilotWorkspace({
                           <span className="text-xs font-bold">{slot.speaker}</span>
                           <Badge variant="secondary" className="text-[10px]">{slot.minutes} min</Badge>
                         </div>
-                        <p className="text-xs text-primary font-medium">{slot.section}</p>
+                        <p className="text-xs text-emerald-700 dark:text-emerald-400 font-medium">{slot.section}</p>
                         {Array.isArray(slot.key_points) && (
                           <ul className="text-[11px] text-muted-foreground space-y-0.5">
                             {slot.key_points.map((kp: string, k: number) => (

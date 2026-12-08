@@ -546,11 +546,14 @@ export function SphereDetail() {
   };
 
   const handleTaskDelete = async (taskId: string) => {
+    const prevTasks = tasks;
+    setTasks((prev) => prev.filter((t) => t.id !== taskId));
     try {
       await deleteTask(taskId);
-      setTasks((prev) => prev.filter((t) => t.id !== taskId));
+      void queryClient.invalidateQueries({ queryKey: ["sphere-overview", id] });
       toast({ title: t("detail.toasts.taskDeleted") });
     } catch (e: any) {
+      setTasks(prevTasks);
       toast({ title: t("detail.toasts.error"), description: e.message, variant: "destructive" });
     }
   };
@@ -679,11 +682,14 @@ export function SphereDetail() {
   };
 
   const handleDeleteFile = async (fileId: string | number) => {
+    const prevResources = resources;
+    setResources((prev: any[]) => prev.filter((r: any) => r.id !== fileId));
     try {
       await deleteSphereFile(String(id), fileId);
-      setResources((prev: any[]) => prev.filter((r: any) => r.id !== fileId));
+      void queryClient.invalidateQueries({ queryKey: ["sphere-overview", id] });
       toast({ title: t("detail.toasts.fileDeleted") });
     } catch (e: any) {
+      setResources(prevResources);
       toast({ title: t("detail.toasts.error"), description: e?.message, variant: "destructive" });
     }
   };

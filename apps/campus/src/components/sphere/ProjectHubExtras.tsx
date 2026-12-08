@@ -33,6 +33,7 @@ import {
   deleteSphereChecklistItem,
   summarizeMeetingNotesAI,
 } from "@/services/api";
+import { SpheraIcon } from "@/components/ui/sphera-icon";
 import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
 
@@ -166,12 +167,19 @@ export function ProjectHubExtras({ sphereId, members, onTasksCreated }: ProjectH
           };
         });
 
-      await createSphereMeetingNote(sphereId, {
+      const created = await createSphereMeetingNote(sphereId, {
         title: noteTitle.trim(),
         decisions: decisions.trim(),
         action_items: actionItems,
         next_meeting_at: nextMeeting ? new Date(nextMeeting).toISOString() : null,
       });
+
+      if (created && typeof created === "object") {
+        queryClient.setQueryData<MeetingNoteItem[]>(
+          ["sphere-meeting-notes", sphereId],
+          (old = []) => [created as MeetingNoteItem, ...old]
+        );
+      }
 
       setNoteTitle("");
       setDecisions("");
@@ -187,10 +195,40 @@ export function ProjectHubExtras({ sphereId, members, onTasksCreated }: ProjectH
     }
   };
 
+  const handleDeleteNote = async (noteId: number) => {
+    const prev = queryClient.getQueryData<MeetingNoteItem[]>(["sphere-meeting-notes", sphereId]);
+    queryClient.setQueryData<MeetingNoteItem[]>(
+      ["sphere-meeting-notes", sphereId],
+      (old = []) => old.filter((n) => n.id !== noteId)
+    );
+    try {
+      await deleteSphereMeetingNote(sphereId, noteId);
+      toast({ title: "Compte-rendu supprimé" });
+    } catch (e: unknown) {
+      if (prev) queryClient.setQueryData(["sphere-meeting-notes", sphereId], prev);
+      toast({ title: "Erreur", description: getErrorMessage(e, "Suppression impossible."), variant: "destructive" });
+    }
+  };
+
   const handleConvertActionsToTasks = async (noteId: number) => {
     setConvertingNoteId(noteId);
     try {
       const res = await createTasksFromMeetingNote(sphereId, noteId);
+      queryClient.setQueryData<MeetingNoteItem[]>(
+        ["sphere-meeting-notes", sphereId],
+        (old = []) =>
+          old.map((n) =>
+            n.id === noteId
+              ? {
+                  ...n,
+                  action_items: (n.action_items || []).map((a) => ({
+                    ...a,
+                    converted_task_id: a.converted_task_id || -1,
+                  })),
+                }
+              : n
+          )
+      );
       void queryClient.invalidateQueries({ queryKey: ["sphere-meeting-notes", sphereId] });
       void queryClient.invalidateQueries({ queryKey: ["sphere-tasks", sphereId] });
       void queryClient.invalidateQueries({ queryKey: ["sphere-overview", sphereId] });
@@ -207,24 +245,65 @@ export function ProjectHubExtras({ sphereId, members, onTasksCreated }: ProjectH
   };
 
   const handleToggleChecklist = async (item: ChecklistItem) => {
+    const nextChecked = !item.is_checked;
+    const prev = queryClient.getQueryData<ChecklistItem[]>(["sphere-checklist", sphereId]);
+    // 0ms optimistic toggle so checking feels instant
+    queryClient.setQueryData<ChecklistItem[]>(
+      ["sphere-checklist", sphereId],
+      (old = []) => old.map((i) => (i.id === item.id ? { ...i, is_checked: nextChecked } : i))
+    );
     try {
-      await updateSphereChecklistItem(sphereId, item.id, { is_checked: !item.is_checked });
-      void queryClient.invalidateQueries({ queryKey: ["sphere-checklist", sphereId] });
+      await updateSphereChecklistItem(sphereId, item.id, { is_checked: nextChecked });
       void queryClient.invalidateQueries({ queryKey: ["sphere-overview", sphereId] });
     } catch (e: unknown) {
+      if (prev) queryClient.setQueryData(["sphere-checklist", sphereId], prev);
       toast({ title: "Erreur", description: getErrorMessage(e, "Mise à jour impossible."), variant: "destructive" });
     }
   };
 
-  const handleAddChecklist = async () => {
-    if (!newItemLabel.trim() || addingItem) return;
-    setAddingItem(true);
+  const handleDeleteChecklist = async (item: ChecklistItem) => {
+    const prev = queryClient.getQueryData<ChecklistItem[]>(["sphere-checklist", sphereId]);
+    queryClient.setQueryData<ChecklistItem[]>(
+      ["sphere-checklist", sphereId],
+      (old = []) => old.filter((i) => i.id !== item.id)
+    );
     try {
-      await createSphereChecklistItem(sphereId, { section: newItemSection, label: newItemLabel.trim() });
-      setNewItemLabel("");
-      void queryClient.invalidateQueries({ queryKey: ["sphere-checklist", sphereId] });
+      await deleteSphereChecklistItem(sphereId, item.id);
       void queryClient.invalidateQueries({ queryKey: ["sphere-overview", sphereId] });
     } catch (e: unknown) {
+      if (prev) queryClient.setQueryData(["sphere-checklist", sphereId], prev);
+      toast({ title: "Erreur", description: getErrorMessage(e, "Suppression impossible."), variant: "destructive" });
+    }
+  };
+
+  const handleAddChecklist = async () => {
+    const label = newItemLabel.trim();
+    if (!label || addingItem) return;
+    const section = newItemSection;
+    const tempId = -Date.now();
+    const prev = queryClient.getQueryData<ChecklistItem[]>(["sphere-checklist", sphereId]);
+
+    setAddingItem(true);
+    setNewItemLabel("");
+    queryClient.setQueryData<ChecklistItem[]>(
+      ["sphere-checklist", sphereId],
+      (old = []) => [...old, { id: tempId, section, label, is_checked: false }]
+    );
+
+    try {
+      const created = await createSphereChecklistItem(sphereId, { section, label });
+      if (created && typeof created === "object") {
+        queryClient.setQueryData<ChecklistItem[]>(
+          ["sphere-checklist", sphereId],
+          (old = []) => old.map((i) => (i.id === tempId ? (created as ChecklistItem) : i))
+        );
+      } else {
+        void queryClient.invalidateQueries({ queryKey: ["sphere-checklist", sphereId] });
+      }
+      void queryClient.invalidateQueries({ queryKey: ["sphere-overview", sphereId] });
+    } catch (e: unknown) {
+      if (prev) queryClient.setQueryData(["sphere-checklist", sphereId], prev);
+      setNewItemLabel(label);
       toast({ title: "Erreur", description: getErrorMessage(e, "Ajout impossible."), variant: "destructive" });
     } finally {
       setAddingItem(false);
@@ -242,25 +321,30 @@ export function ProjectHubExtras({ sphereId, members, onTasksCreated }: ProjectH
     <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mt-4">
       {/* ── COLONNE 1 : Mini Comptes-rendus (3 lignes) ── */}
       <div className="space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <Notebook className="h-4 w-4 text-primary" />
-            <h3 className="font-bold text-sm">Mini comptes-rendus (3 lignes)</h3>
-            <Badge variant="secondary" className="text-xs">{notes.length}</Badge>
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div>
+            <div className="flex items-center gap-2">
+              <Notebook className="h-4 w-4 text-foreground" />
+              <h3 className="font-bold text-sm">Mini comptes-rendus (3 lignes)</h3>
+              <Badge variant="secondary" className="text-xs">{notes.length}</Badge>
+            </div>
+            <p className="text-[11px] text-muted-foreground mt-0.5">
+              Notez vos décisions après chaque point et envoyez les actions au Kanban.
+            </p>
           </div>
           <div className="flex items-center gap-1.5">
             <Button
               size="sm"
               variant="outline"
-              className="h-7 text-xs gap-1 border-[#ff9800]/40 text-[#ff9800] hover:bg-[#ff9800]/10"
+              className="h-7 text-xs gap-1 border-emerald-500/40 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-500/10 active:scale-[0.98] transition-all"
               onClick={() => setShowAiRaw((v) => !v)}
             >
-              <Sparkle className="h-3.5 w-3.5" weight="fill" />
-              Synthèse IA
+              <SpheraIcon size="xs" />
+              Synthèse Sphera
             </Button>
             <Button
               size="sm"
-              className="h-7 text-xs gap-1 bg-secondary text-secondary-foreground hover:bg-muted border border-border/60"
+              className="h-7 text-xs gap-1 bg-secondary text-secondary-foreground hover:bg-muted border border-border/60 active:scale-[0.98] transition-all"
               onClick={() => setShowNoteForm((v) => !v)}
             >
               <Plus className="h-3.5 w-3.5" /> Nouveau point
@@ -269,9 +353,9 @@ export function ProjectHubExtras({ sphereId, members, onTasksCreated }: ProjectH
         </div>
 
         {showAiRaw && (
-          <div className="border border-[#ff9800]/30 bg-[#ff9800]/5 rounded-xl p-3.5 space-y-2.5">
+          <div className="border border-emerald-500/30 bg-emerald-500/[0.06] rounded-xl p-3.5 space-y-2.5">
             <Label className="text-xs font-semibold flex items-center gap-1.5">
-              <Sparkle className="h-3.5 w-3.5 text-[#ff9800]" weight="fill" />
+              <Sparkle className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" weight="fill" />
               Colle tes notes en vrac → Sphera en fait un compte-rendu de 3 lignes
             </Label>
             <Textarea
@@ -287,12 +371,12 @@ export function ProjectHubExtras({ sphereId, members, onTasksCreated }: ProjectH
               </Button>
               <Button
                 size="sm"
-                className="h-7 text-xs bg-[#ff9800] hover:bg-[#e68900] text-white gap-1"
+                className="h-7 text-xs bg-emerald-600 hover:bg-emerald-700 active:scale-[0.98] text-white gap-1 transition-all"
                 disabled={rawNotes.trim().length < 20 || summarizing}
                 onClick={() => void handleSummarizeWithAI()}
               >
                 {summarizing && <Loader2 className="h-3 w-3 animate-spin" />}
-                Générer le compte-rendu
+                {summarizing ? "Synthèse..." : "Générer le compte-rendu"}
               </Button>
             </div>
           </div>
@@ -360,8 +444,23 @@ export function ProjectHubExtras({ sphereId, members, onTasksCreated }: ProjectH
             <Loader2 className="h-5 w-5 animate-spin" />
           </div>
         ) : notes.length === 0 ? (
-          <div className="border border-dashed rounded-xl p-6 text-center text-xs text-muted-foreground">
-            Aucun compte-rendu enregistré. Après chaque appel ou point, notez en 3 lignes ce qui a été décidé pour aligner tout le groupe.
+          <div className="border border-dashed rounded-xl p-5 text-center space-y-2.5">
+            <p className="text-xs text-muted-foreground">
+              Aucun compte-rendu encore. Après un appel ou un point, gardez une trace rapide de ce qui est décidé.
+            </p>
+            <div className="flex items-center justify-center gap-2">
+              <Button size="sm" variant="outline" className="h-7 text-xs gap-1" onClick={() => setShowNoteForm(true)}>
+                <Plus className="h-3.5 w-3.5" /> Rédiger un point
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                className="h-7 text-xs gap-1 border-emerald-500/40 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-500/10"
+                onClick={() => setShowAiRaw(true)}
+              >
+                <SpheraIcon size="xs" /> Synthèse Sphera
+              </Button>
+            </div>
           </div>
         ) : (
           <div className="space-y-3">
@@ -380,11 +479,8 @@ export function ProjectHubExtras({ sphereId, members, onTasksCreated }: ProjectH
                     <Button
                       variant="ghost"
                       size="icon"
-                      className="h-7 w-7 text-muted-foreground hover:text-destructive"
-                      onClick={async () => {
-                        await deleteSphereMeetingNote(sphereId, n.id);
-                        void queryClient.invalidateQueries({ queryKey: ["sphere-meeting-notes", sphereId] });
-                      }}
+                      className="h-7 w-7 text-muted-foreground hover:text-destructive active:scale-95 transition-all"
+                      onClick={() => void handleDeleteNote(n.id)}
                     >
                       <Trash className="h-3.5 w-3.5" />
                     </Button>
@@ -402,14 +498,14 @@ export function ProjectHubExtras({ sphereId, members, onTasksCreated }: ProjectH
                           <Button
                             size="sm"
                             variant="outline"
-                            className="h-6 text-[11px] gap-1 px-2"
+                            className="h-6 text-[11px] gap-1 px-2 active:scale-[0.98] transition-all"
                             disabled={convertingNoteId === n.id}
                             onClick={() => void handleConvertActionsToTasks(n.id)}
                           >
                             {convertingNoteId === n.id ? (
                               <Loader2 className="h-3 w-3 animate-spin" />
                             ) : (
-                              <Kanban className="h-3 w-3 text-violet-500" />
+                              <Kanban className="h-3 w-3 text-muted-foreground" />
                             )}
                             Envoyer au Kanban ({unconverted})
                           </Button>
@@ -452,12 +548,17 @@ export function ProjectHubExtras({ sphereId, members, onTasksCreated }: ProjectH
 
       {/* ── COLONNE 2 : Checklist de fin de projet + Chrono Soutenance ── */}
       <div className="space-y-4">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <ListChecks className="h-4 w-4 text-violet-500" />
-            <h3 className="font-bold text-sm">Checklist de rendu & Soutenance</h3>
+        <div className="flex items-start justify-between gap-2">
+          <div>
+            <div className="flex items-center gap-2">
+              <ListChecks className="h-4 w-4 text-foreground" />
+              <h3 className="font-bold text-sm">Checklist de rendu & Soutenance</h3>
+            </div>
+            <p className="text-[11px] text-muted-foreground mt-0.5">
+              Cochez chaque vérification avant le rendu et chronométrez vos répétitions.
+            </p>
           </div>
-          <Badge variant="secondary" className="text-xs font-semibold">
+          <Badge variant="secondary" className="text-xs font-semibold shrink-0">
             {checkedCount}/{checklist.length} ({checklistPct}%)
           </Badge>
         </div>
@@ -467,7 +568,7 @@ export function ProjectHubExtras({ sphereId, members, onTasksCreated }: ProjectH
         {/* Rehearsal Timer */}
         <div className="border rounded-xl bg-card p-3.5 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
-            <div className={cn("h-9 w-9 rounded-lg flex items-center justify-center", overTime ? "bg-red-500/15 text-red-600" : "bg-violet-500/15 text-violet-600")}>
+            <div className={cn("h-9 w-9 rounded-lg flex items-center justify-center", overTime ? "bg-red-500/15 text-red-600" : "bg-muted text-foreground")}>
               <Clock className="h-5 w-5" />
             </div>
             <div>
@@ -532,26 +633,22 @@ export function ProjectHubExtras({ sphereId, members, onTasksCreated }: ProjectH
                   <button
                     type="button"
                     onClick={() => void handleToggleChecklist(item)}
-                    className="flex items-start gap-2 text-left flex-1 min-w-0"
+                    className="flex items-start gap-2 text-left flex-1 min-w-0 rounded-md py-0.5 -mx-1 px-1 hover:bg-muted/50 active:scale-[0.99] transition-all"
                   >
                     {item.is_checked ? (
-                      <CheckCircle className="h-4 w-4 text-emerald-500 mt-0.5 shrink-0" weight="fill" />
+                      <CheckCircle className="h-4 w-4 text-emerald-600 dark:text-emerald-400 mt-0.5 shrink-0 transition-transform scale-100" weight="fill" />
                     ) : (
                       <Circle className="h-4 w-4 text-muted-foreground mt-0.5 shrink-0" />
                     )}
-                    <span className={cn("text-xs leading-snug", item.is_checked && "line-through text-muted-foreground")}>
+                    <span className={cn("text-xs leading-snug transition-colors", item.is_checked && "line-through text-muted-foreground")}>
                       {item.label}
                     </span>
                   </button>
                   <Button
                     variant="ghost"
                     size="icon"
-                    className="h-6 w-6 opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-destructive shrink-0"
-                    onClick={async () => {
-                      await deleteSphereChecklistItem(sphereId, item.id);
-                      void queryClient.invalidateQueries({ queryKey: ["sphere-checklist", sphereId] });
-                      void queryClient.invalidateQueries({ queryKey: ["sphere-overview", sphereId] });
-                    }}
+                    className="h-6 w-6 opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-destructive active:scale-95 transition-all shrink-0"
+                    onClick={() => void handleDeleteChecklist(item)}
                   >
                     <Trash className="h-3 w-3" />
                   </Button>

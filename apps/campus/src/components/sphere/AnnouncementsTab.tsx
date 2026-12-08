@@ -75,11 +75,16 @@ export function AnnouncementsTab({ sphereId, canModerate }: AnnouncementsTabProp
     if (!newTitle.trim() || !newContent.trim() || isSubmitting) return;
     setIsSubmitting(true);
     try {
-      await createSphereAnnouncement(sphereId, {
+      const created = await createSphereAnnouncement(sphereId, {
         title: newTitle.trim(),
         content: newContent.trim(),
         is_pinned: pinOnCreate,
       });
+      if (created && typeof created === "object") {
+        queryClient.setQueryData<Announcement[]>(["sphere-announcements", sphereId], (old = []) =>
+          [created as Announcement, ...old].sort((a, b) => Number(Boolean(b.is_pinned)) - Number(Boolean(a.is_pinned)))
+        );
+      }
       setNewTitle("");
       setNewContent("");
       setPinOnCreate(false);
@@ -98,11 +103,19 @@ export function AnnouncementsTab({ sphereId, canModerate }: AnnouncementsTabProp
   };
 
   const handleTogglePin = async (ann: Announcement) => {
+    const nextPinned = !ann.is_pinned;
+    const prev = queryClient.getQueryData<Announcement[]>(["sphere-announcements", sphereId]);
+    queryClient.setQueryData<Announcement[]>(["sphere-announcements", sphereId], (old = []) =>
+      old
+        .map((a) => (String(a.id) === String(ann.id) ? { ...a, is_pinned: nextPinned } : a))
+        .sort((a, b) => Number(Boolean(b.is_pinned)) - Number(Boolean(a.is_pinned)))
+    );
     setBusyId(String(ann.id));
     try {
-      await updateSphereAnnouncement(sphereId, ann.id, { is_pinned: !ann.is_pinned });
-      invalidate();
+      await updateSphereAnnouncement(sphereId, ann.id, { is_pinned: nextPinned });
+      void queryClient.invalidateQueries({ queryKey: ["sphere-overview", sphereId] });
     } catch (e: unknown) {
+      if (prev) queryClient.setQueryData(["sphere-announcements", sphereId], prev);
       toast({ title: "Erreur", description: (e instanceof Error ? e.message : "") || "Action impossible.", variant: "destructive" });
     } finally {
       setBusyId(null);
@@ -111,16 +124,20 @@ export function AnnouncementsTab({ sphereId, canModerate }: AnnouncementsTabProp
 
   const handleDeleteConfirm = async () => {
     if (!pendingDelete) return;
-    setBusyId(String(pendingDelete.id));
+    const target = pendingDelete;
+    const prev = queryClient.getQueryData<Announcement[]>(["sphere-announcements", sphereId]);
+    setPendingDelete(null);
+    queryClient.setQueryData<Announcement[]>(
+      ["sphere-announcements", sphereId],
+      (old = []) => old.filter((a) => String(a.id) !== String(target.id))
+    );
     try {
-      await deleteSphereAnnouncement(sphereId, pendingDelete.id);
-      setPendingDelete(null);
-      invalidate();
+      await deleteSphereAnnouncement(sphereId, target.id);
+      void queryClient.invalidateQueries({ queryKey: ["sphere-overview", sphereId] });
       toast({ title: "Annonce supprimée" });
     } catch (e: unknown) {
+      if (prev) queryClient.setQueryData(["sphere-announcements", sphereId], prev);
       toast({ title: "Erreur", description: (e instanceof Error ? e.message : "") || "Impossible de supprimer.", variant: "destructive" });
-    } finally {
-      setBusyId(null);
     }
   };
 
@@ -139,15 +156,20 @@ export function AnnouncementsTab({ sphereId, canModerate }: AnnouncementsTabProp
   return (
     <div className="space-y-4">
       {/* Header */}
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2">
-          <Megaphone className="h-4 w-4 text-primary" />
-          <h3 className="font-bold text-sm">Annonces officielles</h3>
-          {announcements.length > 0 && (
-            <Badge variant="secondary" className="text-xs">
-              {announcements.length}
-            </Badge>
-          )}
+      <div className="flex items-start justify-between gap-2">
+        <div>
+          <div className="flex items-center gap-2">
+            <Megaphone className="h-4 w-4 text-primary" />
+            <h3 className="font-bold text-sm">Annonces officielles</h3>
+            {announcements.length > 0 && (
+              <Badge variant="secondary" className="text-xs">
+                {announcements.length}
+              </Badge>
+            )}
+          </div>
+          <p className="text-[11px] text-muted-foreground mt-0.5">
+            Messages importants épinglés et notifiés à tous les membres de la sphère.
+          </p>
         </div>
         {canModerate && (
           <Button
