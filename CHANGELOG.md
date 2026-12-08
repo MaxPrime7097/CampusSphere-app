@@ -15,6 +15,39 @@ Ce projet suit le format [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 
 ---
 
+## [2.2.0] - 2026-12-08
+
+### Ajouté
+- **Espace Projet Étudiant complet dans les Sphères (`PROJET`)** :
+  - **Cadrage Jour 1 épinglé** (`ProjectBriefCard`) : consignes, format attendu, date limite officielle et fichier de grille d'évaluation épinglé accessibles en un clic dans l'aperçu.
+  - **Découpage en jalons (Milestones)** (`ProjectMilestonesCard` + API `/api/spheres/:id/milestones/`) : étapes chronologiques avec échéances internes, avancement par statut (`TODO`, `IN_PROGRESS`, `DONE`) et liaison aux tâches Kanban.
+  - **Rôles projet par membre** : attribution et édition du rôle de chaque membre (`project_role`) directement dans l'onglet *Membres*.
+  - **Indicateur de blocage Kanban** : marquage rapide d'une tâche comme *Bloquée* avec motif (`POST /api/tasks/:id/toggle-block/`), filtres rapides sur le tableau et notification dédiée (`TASK_BLOCKED`).
+- **Hub unifié Fichiers, Liens externes & Modèles** :
+  - Versioning de fichiers (`v1`, `v2`, `v3` via `version_group_id` / `version_number`) et épinglage de consigne/grille d'évaluation.
+  - Boîte à liens partagés (`SphereLinksAndTemplatesSection`) avec détection automatique du fournisseur (Google Docs, Figma, GitHub, Overleaf, Notion, Canva, Miro) et validation stricte des URLs HTTP(S).
+  - Bibliothèque de modèles Markdown prêts à l'emploi (rapport, compte-rendu, plan de soutenance).
+- **Onglet Suivi & Oral (`ProjectHubExtras`)** :
+  - Mini comptes-rendus de réunion (3 lignes : décisions, actions, prochaine date) avec conversion des actions en tâches Kanban en 1 clic (`POST /api/spheres/:id/meeting-notes/:noteId/create-tasks/`) et synthèse IA.
+  - Checklist de fin de projet & soutenance (auto-initialisée avec 8 points pour les sphères `PROJET`) et minuteur de répétition orale intégré.
+- **Chat structuré (`MiniChat`)** : tags de sujet (`#decision`, `#recherche`, `#design`, `#dev`, `#soutenance`), barre de filtrage rapide et épinglage de messages clés (`POST /api/conversations/:id/messages/:messageId/pin/`).
+- **Rappels automatiques doux 24h / 48h** : job planifié `send-project-reminders` avec déduplication Redis + base de données pour les tâches et jalons approchant de leur échéance (`TASK_DEADLINE_REMINDER`, `MILESTONE_REMINDER`).
+- **Copilote Projet Sphera (`ProjectCopilotWorkspace` + `/api/sphera/spheres/:sphereId/...`)** :
+  - **Auto-Kickoff Jour 1** (`/kickoff/` + `/kickoff/apply/` en transaction) générant brief, jalons, tâches Kanban et rôles à partir du sujet.
+  - **Audit de livrable face à la grille** (`/audit/`), **Coach de soutenance** (`/defense/`), **Synthèse de réunion** (`/meeting-summary/`) et historique partagé des artefacts IA (`/artifacts/`).
+- **Annonces persistées & Événements de Communauté** : API persistée `/api/spheres/:id/announcements/` avec notifications (`SPHERE_ANNOUNCEMENT`), onglet dédié `SphereEventsTab` pour les sphères Communauté, toggle **Publique / Privée** à la création et dans les paramètres, et bouton **Quitter la sphère**.
+- **Migration Prisma consolidée** : `20261208185500_sphere_project_workspace_and_copilot` (nouvelles tables `sphere_announcements`, `sphere_milestones`, `sphere_links`, `sphere_meeting_notes`, `sphere_checklist_items`, `sphere_project_artifacts`, enums et colonnes associées).
+
+### Modifié
+- **Vue principale des Sphères (`Spheres.tsx`)** : chargement complet (`all=true`) avec organisation en 3 lignes canoniques et synchronisation de la matrice des fonctionnalités entre backend (`sphereConfig.ts`) et frontend.
+- **Métriques d'aperçu des Sphères (`GET /api/spheres/:id/overview/`)** : remplacement des compteurs statiques par les métriques réelles (ressources, annonces récentes, sessions d'étude, événements à venir, messages non lus, tâches bloquées, jalons et avancement checklist).
+
+### Corrigé
+- **Expiration des sphères** : calcul dynamique `notExpiredWhere()` et prise en charge des durées `"short"`, `"medium"` et `"long"` dans `computeExpiry()`.
+- **Notifications** : ajout des libellés d'affichage pour les 4 nouveaux types de notifications projet et correction du comptage des sessions d'étude partagées (`sharedSphereId`).
+
+---
+
 ## [2.1.0] - 2026-12-06
 
 ### Ajouté
