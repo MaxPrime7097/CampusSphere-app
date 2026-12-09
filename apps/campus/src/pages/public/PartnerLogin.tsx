@@ -88,7 +88,7 @@ export function PartnerLogin() {
             <AuthLanguageToggle tone="light" className="lg:hidden" />
             <Link
               to="/cs/become-partner"
-              className="hidden lg:inline-flex items-center gap-1.5 font-poppins text-xs font-semibold text-zinc-500 hover:text-[#18181b] transition-colors"
+              className="hidden lg:inline-flex items-center gap-1.5 font-manrope text-xs font-semibold text-zinc-500 hover:text-[#18181b] transition-colors"
             >
               <ArrowLeft size={14} weight="bold" aria-hidden="true" />
               Espace Partenaires
@@ -98,14 +98,14 @@ export function PartnerLogin() {
 
         <div className="w-full max-w-md mx-auto my-10">
           <div className="mb-7">
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#ff9800]/10 text-[#e65100] font-poppins text-xs font-semibold mb-3">
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#ff9800]/10 text-[#e65100] font-manrope text-xs font-semibold mb-3">
               <Buildings size={14} weight="duotone" aria-hidden="true" />
               Impact Partner
             </span>
-            <h1 className="font-poppins text-2xl sm:text-3xl font-bold text-[#18181b] tracking-tight">
+            <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#18181b] tracking-tight">
               Connexion organisation
             </h1>
-            <p className="font-nunito text-sm sm:text-base text-zinc-500 mt-1.5">
+            <p className="font-manrope text-sm sm:text-base text-zinc-500 mt-1.5">
               Accédez à votre page partenaire, vos publications, événements et messages.
             </p>
           </div>
@@ -128,7 +128,7 @@ export function PartnerLogin() {
             )}
 
             <div className="space-y-1.5">
-              <Label htmlFor="partner-login-email" className="font-poppins text-sm font-semibold text-[#18181b]">
+              <Label htmlFor="partner-login-email" className="font-manrope text-sm font-semibold text-[#18181b]">
                 Email professionnel
               </Label>
               <div className="relative">
@@ -151,7 +151,7 @@ export function PartnerLogin() {
             </div>
 
             <div className="space-y-1.5">
-              <Label htmlFor="partner-login-password" className="font-poppins text-sm font-semibold text-[#18181b]">
+              <Label htmlFor="partner-login-password" className="font-manrope text-sm font-semibold text-[#18181b]">
                 Mot de passe
               </Label>
               <div className="relative">
@@ -184,7 +184,7 @@ export function PartnerLogin() {
             <button
               type="submit"
               disabled={isLoading}
-              className="w-full h-11 rounded-full bg-[#ff9800] hover:bg-[#f57c00] text-white font-poppins text-sm font-semibold shadow-md shadow-[#ff9800]/25 inline-flex items-center justify-center gap-2 transition-all disabled:opacity-60 disabled:pointer-events-none"
+              className="w-full h-11 rounded-full bg-[#ff9800] hover:bg-[#f57c00] text-white font-manrope text-sm font-semibold shadow-md shadow-[#ff9800]/25 inline-flex items-center justify-center gap-2 transition-all disabled:opacity-60 disabled:pointer-events-none"
             >
               {isLoading ? (
                 <>
@@ -201,16 +201,16 @@ export function PartnerLogin() {
           </form>
 
           <div className="mt-6 space-y-3 text-center">
-            <p className="font-nunito text-sm text-zinc-500">
+            <p className="font-manrope text-sm text-zinc-500">
               Pas encore de page organisation ?{" "}
-              <Link to="/partners/register" className="font-poppins font-semibold text-[#e65100] hover:underline">
+              <Link to="/partners/register" className="font-manrope font-semibold text-[#e65100] hover:underline">
                 Créer une page Impact Partner
               </Link>
             </p>
             <div className="pt-3 border-t border-black/10">
-              <p className="font-nunito text-xs text-zinc-500">
+              <p className="font-manrope text-xs text-zinc-500">
                 Vous êtes étudiant ?{" "}
-                <Link to="/login" className="font-poppins font-semibold text-[#18181b] hover:text-[#e65100] underline">
+                <Link to="/login" className="font-manrope font-semibold text-[#18181b] hover:text-[#e65100] underline">
                   Connexion étudiante
                 </Link>
               </p>
@@ -218,7 +218,7 @@ export function PartnerLogin() {
           </div>
         </div>
 
-        <p className="text-center font-nunito text-xs text-zinc-400 max-w-md mx-auto leading-relaxed">
+        <p className="text-center font-manrope text-xs text-zinc-400 max-w-md mx-auto leading-relaxed">
           En continuant, vous acceptez nos{" "}
           <Link to="/cs/policies/terms" className="text-zinc-600 hover:text-[#e65100] underline">
             Conditions d’utilisation

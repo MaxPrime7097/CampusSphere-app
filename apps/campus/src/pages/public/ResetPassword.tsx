@@ -190,7 +190,7 @@ export function ResetPassword() {
             <AuthLanguageToggle tone="light" className="lg:hidden" />
             <Link
               to="/login"
-              className="inline-flex items-center gap-1.5 font-poppins text-xs font-semibold text-zinc-500 hover:text-[#18181b] transition-colors"
+              className="inline-flex items-center gap-1.5 font-manrope text-xs font-semibold text-zinc-500 hover:text-[#18181b] transition-colors"
             >
               <ArrowLeft size={14} weight="bold" aria-hidden="true" />
               {t("forgotPassword.back", { defaultValue: "Connexion" })}
@@ -202,7 +202,7 @@ export function ResetPassword() {
           {stage === "checking" && (
             <div className="text-center space-y-4 rounded-3xl bg-[#faf8f5] border border-black/8 p-8">
               <Spinner size={28} className="animate-spin text-[#ff9800] mx-auto" aria-hidden="true" />
-              <p className="font-nunito text-sm text-zinc-600">
+              <p className="font-manrope text-sm text-zinc-600">
                 {t("resetPassword.checkingSession", { defaultValue: "Vérification du lien de réinitialisation…" })}
               </p>
             </div>
@@ -214,10 +214,10 @@ export function ResetPassword() {
                 <WarningCircle size={32} weight="duotone" aria-hidden="true" />
               </div>
               <div>
-                <h1 className="font-poppins text-2xl font-bold text-[#18181b] mb-2">
+                <h1 className="font-display text-2xl font-bold text-[#18181b] mb-2">
                   {t("resetPassword.invalidLinkTitle", { defaultValue: "Lien expiré ou invalide" })}
                 </h1>
-                <p className="font-nunito text-sm text-zinc-600 leading-relaxed">
+                <p className="font-manrope text-sm text-zinc-600 leading-relaxed">
                   {t("resetPassword.invalidLinkDesc", {
                     defaultValue: "Ce lien de réinitialisation n’est plus valide ou a déjà été utilisé.",
                   })}
@@ -227,13 +227,13 @@ export function ResetPassword() {
                 <button
                   type="button"
                   onClick={() => navigate("/forgot-password")}
-                  className="w-full h-11 rounded-full bg-[#ff9800] hover:bg-[#f57c00] text-white font-poppins text-sm font-semibold shadow-md shadow-[#ff9800]/25 transition-all"
+                  className="w-full h-11 rounded-full bg-[#ff9800] hover:bg-[#f57c00] text-white font-manrope text-sm font-semibold shadow-md shadow-[#ff9800]/25 transition-all"
                 >
                   {t("resetPassword.requestNewLink", { defaultValue: "Demander un nouveau lien" })}
                 </button>
                 <Link
                   to="/login"
-                  className="font-poppins text-xs font-semibold text-zinc-500 hover:text-[#18181b] py-2 transition-colors"
+                  className="font-manrope text-xs font-semibold text-zinc-500 hover:text-[#18181b] py-2 transition-colors"
                 >
                   {t("forgotPassword.backToLogin", { defaultValue: "Retour à la connexion" })}
                 </Link>
@@ -247,10 +247,10 @@ export function ResetPassword() {
                 <div className="w-12 h-12 rounded-2xl bg-[#fff7ed] text-[#ff9800] flex items-center justify-center mb-4">
                   <Lock size={24} weight="duotone" aria-hidden="true" />
                 </div>
-                <h1 className="font-poppins text-2xl sm:text-3xl font-bold text-[#18181b] tracking-tight">
+                <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#18181b] tracking-tight">
                   {t("resetPassword.title", { defaultValue: "Nouveau mot de passe" })}
                 </h1>
-                <p className="font-nunito text-sm sm:text-base text-zinc-500 mt-1.5 leading-relaxed">
+                <p className="font-manrope text-sm sm:text-base text-zinc-500 mt-1.5 leading-relaxed">
                   {t("resetPassword.subtitle", {
                     defaultValue: "Choisis un mot de passe robuste d’au moins 8 caractères.",
                   })}
@@ -272,7 +272,7 @@ export function ResetPassword() {
                 <div className="space-y-1.5">
                   <Label
                     htmlFor="reset-password"
-                    className="font-poppins text-sm font-semibold text-[#18181b]"
+                    className="font-manrope text-sm font-semibold text-[#18181b]"
                   >
                     {t("resetPassword.newPasswordLabel", { defaultValue: "Nouveau mot de passe" })}
                   </Label>
@@ -317,7 +317,7 @@ export function ResetPassword() {
                 <div className="space-y-1.5">
                   <Label
                     htmlFor="reset-confirm-password"
-                    className="font-poppins text-sm font-semibold text-[#18181b]"
+                    className="font-manrope text-sm font-semibold text-[#18181b]"
                   >
                     {t("resetPassword.confirmPasswordLabel", { defaultValue: "Confirmer le mot de passe" })}
                   </Label>
@@ -364,7 +364,7 @@ export function ResetPassword() {
                 <button
                   type="submit"
                   disabled={isSubmitting}
-                  className="w-full h-11 rounded-full bg-[#ff9800] hover:bg-[#f57c00] text-white font-poppins text-sm font-semibold shadow-md shadow-[#ff9800]/25 inline-flex items-center justify-center gap-2 transition-all disabled:opacity-60 disabled:pointer-events-none"
+                  className="w-full h-11 rounded-full bg-[#ff9800] hover:bg-[#f57c00] text-white font-manrope text-sm font-semibold shadow-md shadow-[#ff9800]/25 inline-flex items-center justify-center gap-2 transition-all disabled:opacity-60 disabled:pointer-events-none"
                 >
                   {isSubmitting ? (
                     <>
@@ -385,10 +385,10 @@ export function ResetPassword() {
                 <CheckCircle size={32} weight="duotone" aria-hidden="true" />
               </div>
               <div>
-                <h1 className="font-poppins text-2xl font-bold text-[#18181b] mb-2">
+                <h1 className="font-display text-2xl font-bold text-[#18181b] mb-2">
                   {t("resetPassword.successTitle", { defaultValue: "Mot de passe mis à jour !" })}
                 </h1>
-                <p className="font-nunito text-sm text-zinc-600 leading-relaxed">
+                <p className="font-manrope text-sm text-zinc-600 leading-relaxed">
                   {t("resetPassword.successDesc", {
                     defaultValue: "Ton mot de passe a été réinitialisé avec succès.",
                   })}
@@ -397,7 +397,7 @@ export function ResetPassword() {
               <button
                 type="button"
                 onClick={() => navigate("/login", { replace: true })}
-                className="w-full h-11 rounded-full bg-[#09090b] hover:bg-zinc-800 text-white font-poppins text-sm font-semibold transition-colors"
+                className="w-full h-11 rounded-full bg-[#09090b] hover:bg-zinc-800 text-white font-manrope text-sm font-semibold transition-colors"
               >
                 {t("resetPassword.backToLogin", { defaultValue: "Se connecter" })}
               </button>
@@ -405,7 +405,7 @@ export function ResetPassword() {
           )}
         </div>
 
-        <p className="text-center font-nunito text-xs text-zinc-400 max-w-md mx-auto">
+        <p className="text-center font-manrope text-xs text-zinc-400 max-w-md mx-auto">
           {t("sidePanel.needHelp", { defaultValue: "Besoin d’aide ?" })}{" "}
           <Link to="/cs/contact" className="text-zinc-600 hover:text-[#e65100] underline">
             {t("sidePanel.contactSupport", { defaultValue: "Contacter le support" })}

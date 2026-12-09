@@ -426,7 +426,7 @@ export function Contact(): JSX.Element {
                             <div className="space-y-2">
                               <Label
                                 htmlFor="contact-name"
-                                className="font-poppins text-sm font-semibold text-[#18181b]"
+                                className="font-manrope text-sm font-semibold text-[#18181b]"
                               >
                                 {t("contact.form.nameLabel")}
                               </Label>
@@ -443,7 +443,7 @@ export function Contact(): JSX.Element {
                             <div className="space-y-2">
                               <Label
                                 htmlFor="contact-email"
-                                className="font-poppins text-sm font-semibold text-[#18181b]"
+                                className="font-manrope text-sm font-semibold text-[#18181b]"
                               >
                                 {t("contact.form.emailLabel")}
                               </Label>
@@ -462,7 +462,7 @@ export function Contact(): JSX.Element {
                           <div className="space-y-2">
                             <Label
                               htmlFor="contact-subject"
-                              className="font-poppins text-sm font-semibold text-[#18181b]"
+                              className="font-manrope text-sm font-semibold text-[#18181b]"
                             >
                               {t("contact.form.subjectLabel")}
                             </Label>
@@ -489,7 +489,7 @@ export function Contact(): JSX.Element {
                           <div className="space-y-2">
                             <Label
                               htmlFor="contact-message"
-                              className="font-poppins text-sm font-semibold text-[#18181b]"
+                              className="font-manrope text-sm font-semibold text-[#18181b]"
                             >
                               {t("contact.form.messageLabel")}
                             </Label>
@@ -515,7 +515,7 @@ export function Contact(): JSX.Element {
                             />
                             <Label
                               htmlFor="contact-newsletter"
-                              className="font-nunito text-sm text-[#52525b] font-normal leading-snug cursor-pointer"
+                              className="font-manrope text-sm text-[#52525b] font-normal leading-snug cursor-pointer"
                             >
                               {t("contact.form.newsletterLabel")}
                             </Label>

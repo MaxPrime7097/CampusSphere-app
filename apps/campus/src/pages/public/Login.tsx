@@ -187,7 +187,7 @@ export function Login() {
             <AuthLanguageToggle tone="light" className="lg:hidden" />
             <Link
               to="/cs"
-              className="hidden lg:inline-flex items-center gap-1.5 font-poppins text-xs font-semibold text-zinc-500 hover:text-[#18181b] transition-colors"
+              className="hidden lg:inline-flex items-center gap-1.5 font-manrope text-xs font-semibold text-zinc-500 hover:text-[#18181b] transition-colors"
             >
               <ArrowLeft size={14} weight="bold" aria-hidden="true" />
               {t("sidePanel.backHome", { defaultValue: "Accueil" })}
@@ -198,10 +198,10 @@ export function Login() {
         {/* Bloc formulaire centré */}
         <div className="w-full max-w-md mx-auto my-10">
           <div className="mb-7">
-            <h1 className="font-poppins text-2xl sm:text-3xl font-bold text-[#18181b] tracking-tight">
+            <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#18181b] tracking-tight">
               {t("login.title", { defaultValue: "Connexion" })}
             </h1>
-            <p className="font-nunito text-sm sm:text-base text-zinc-500 mt-1.5">
+            <p className="font-manrope text-sm sm:text-base text-zinc-500 mt-1.5">
               {t("login.welcomeBack", { defaultValue: "Bon retour parmi nous !" })}
             </p>
           </div>
@@ -212,7 +212,7 @@ export function Login() {
               type="button"
               onClick={handleGoogle}
               disabled={isGoogleLoading || isLoading}
-              className="w-full h-11 px-4 rounded-xl border border-black/15 bg-white hover:bg-[#faf8f5] hover:border-black/25 text-[#18181b] font-poppins text-sm font-semibold inline-flex items-center justify-center gap-2.5 transition-colors disabled:opacity-60 disabled:pointer-events-none"
+              className="w-full h-11 px-4 rounded-xl border border-black/15 bg-white hover:bg-[#faf8f5] hover:border-black/25 text-[#18181b] font-manrope text-sm font-semibold inline-flex items-center justify-center gap-2.5 transition-colors disabled:opacity-60 disabled:pointer-events-none"
             >
               {isGoogleLoading ? (
                 <Spinner size={18} className="animate-spin text-[#ff9800]" aria-hidden="true" />
@@ -227,7 +227,7 @@ export function Login() {
                 <Separator className="bg-black/10" />
               </div>
               <div className="relative flex justify-center text-xs uppercase">
-                <span className="bg-white px-3 font-poppins font-medium text-zinc-400">
+                <span className="bg-white px-3 font-manrope font-medium text-zinc-400">
                   {t("login.or", { defaultValue: "Ou" })}
                 </span>
               </div>
@@ -246,7 +246,7 @@ export function Login() {
               )}
 
               <div className="space-y-1.5">
-                <Label htmlFor="email" className="font-poppins text-sm font-semibold text-[#18181b]">
+                <Label htmlFor="email" className="font-manrope text-sm font-semibold text-[#18181b]">
                   {t("login.emailLabel", { defaultValue: "Email" })}
                 </Label>
                 <div className="relative">
@@ -277,13 +277,13 @@ export function Login() {
                 <div className="flex items-center justify-between gap-2">
                   <Label
                     htmlFor="password"
-                    className="font-poppins text-sm font-semibold text-[#18181b]"
+                    className="font-manrope text-sm font-semibold text-[#18181b]"
                   >
                     {t("login.passwordLabel", { defaultValue: "Mot de passe" })}
                   </Label>
                   <Link
                     to="/forgot-password"
-                    className="font-poppins text-xs font-semibold text-[#e65100] hover:underline"
+                    className="font-manrope text-xs font-semibold text-[#e65100] hover:underline"
                   >
                     {t("login.forgotPassword", { defaultValue: "Mot de passe oublié ?" })}
                   </Link>
@@ -335,7 +335,7 @@ export function Login() {
                 />
                 <Label
                   htmlFor="remember"
-                  className="font-nunito text-sm text-zinc-600 font-normal cursor-pointer"
+                  className="font-manrope text-sm text-zinc-600 font-normal cursor-pointer"
                 >
                   {t("login.rememberMe", { defaultValue: "Se souvenir de moi" })}
                 </Label>
@@ -344,7 +344,7 @@ export function Login() {
               <button
                 type="submit"
                 disabled={isLoading || isGoogleLoading}
-                className="w-full h-11 rounded-full bg-[#ff9800] hover:bg-[#f57c00] text-white font-poppins text-sm font-semibold shadow-md shadow-[#ff9800]/25 inline-flex items-center justify-center gap-2 transition-all disabled:opacity-60 disabled:pointer-events-none"
+                className="w-full h-11 rounded-full bg-[#ff9800] hover:bg-[#f57c00] text-white font-manrope text-sm font-semibold shadow-md shadow-[#ff9800]/25 inline-flex items-center justify-center gap-2 transition-all disabled:opacity-60 disabled:pointer-events-none"
               >
                 {isLoading ? (
                   <>
@@ -357,17 +357,17 @@ export function Login() {
               </button>
             </form>
 
-            <p className="text-center font-nunito text-sm text-zinc-500">
+            <p className="text-center font-manrope text-sm text-zinc-500">
               {t("login.noAccount", { defaultValue: "Pas encore de compte ?" })}{" "}
-              <Link to="/register" className="font-poppins font-semibold text-[#e65100] hover:underline">
+              <Link to="/register" className="font-manrope font-semibold text-[#e65100] hover:underline">
                 {t("login.registerLink", { defaultValue: "S’inscrire" })}
               </Link>
             </p>
 
             <div className="pt-3 border-t border-black/10 text-center">
-              <p className="font-nunito text-xs text-zinc-500">
+              <p className="font-manrope text-xs text-zinc-500">
                 Vous représentez une entreprise, un club ou une association ?{" "}
-                <Link to="/partners/login" className="font-poppins font-semibold text-[#18181b] hover:text-[#e65100] underline">
+                <Link to="/partners/login" className="font-manrope font-semibold text-[#18181b] hover:text-[#e65100] underline">
                   Espace Impact Partner
                 </Link>
               </p>
@@ -376,7 +376,7 @@ export function Login() {
         </div>
 
         {/* Mention légale en bas */}
-        <p className="text-center font-nunito text-xs text-zinc-400 max-w-md mx-auto leading-relaxed">
+        <p className="text-center font-manrope text-xs text-zinc-400 max-w-md mx-auto leading-relaxed">
           {t("legalAgreement.byContinuing", { defaultValue: "En continuant, tu acceptes nos" })}{" "}
           <Link to="/cs/policies/terms" className="text-zinc-600 hover:text-[#e65100] underline">
             {t("legalAgreement.terms", { defaultValue: "Conditions d’utilisation" })}

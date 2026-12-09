@@ -419,7 +419,7 @@ export function Register() {
             <AuthLanguageToggle tone="light" className="lg:hidden" />
             <Link
               to="/cs"
-              className="hidden lg:inline-flex items-center gap-1.5 font-poppins text-xs font-semibold text-zinc-500 hover:text-[#18181b] transition-colors"
+              className="hidden lg:inline-flex items-center gap-1.5 font-manrope text-xs font-semibold text-zinc-500 hover:text-[#18181b] transition-colors"
             >
               <ArrowLeft size={14} weight="bold" aria-hidden="true" />
               {t("sidePanel.backHome", { defaultValue: "Accueil" })}
@@ -432,10 +432,10 @@ export function Register() {
           {step === 1 && (
             <>
               <div className="mb-6">
-                <h1 className="font-poppins text-2xl sm:text-3xl font-bold text-[#18181b] tracking-tight">
+                <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#18181b] tracking-tight">
                   {t("register.createAccount")}
                 </h1>
-                <p className="font-nunito text-sm sm:text-base text-zinc-500 mt-1.5">
+                <p className="font-manrope text-sm sm:text-base text-zinc-500 mt-1.5">
                   {t("register.joinCampusSphere")}
                 </p>
               </div>
@@ -453,7 +453,7 @@ export function Register() {
                   type="button"
                   onClick={handleGoogle}
                   disabled={isGoogleLoading || isLoading}
-                  className="w-full h-11 px-4 rounded-xl border border-black/15 bg-white hover:bg-[#faf8f5] hover:border-black/25 text-[#18181b] font-poppins text-sm font-semibold inline-flex items-center justify-center gap-2.5 transition-colors disabled:opacity-60 disabled:pointer-events-none"
+                  className="w-full h-11 px-4 rounded-xl border border-black/15 bg-white hover:bg-[#faf8f5] hover:border-black/25 text-[#18181b] font-manrope text-sm font-semibold inline-flex items-center justify-center gap-2.5 transition-colors disabled:opacity-60 disabled:pointer-events-none"
                 >
                   {isGoogleLoading ? (
                     <Spinner size={18} className="animate-spin text-[#ff9800]" aria-hidden="true" />
@@ -468,7 +468,7 @@ export function Register() {
                     <Separator className="bg-black/10" />
                   </div>
                   <div className="relative flex justify-center text-xs uppercase">
-                    <span className="bg-white px-3 font-poppins font-medium text-zinc-400">
+                    <span className="bg-white px-3 font-manrope font-medium text-zinc-400">
                       {t("register.orWithEmail")}
                     </span>
                   </div>
@@ -479,7 +479,7 @@ export function Register() {
                     <div className="space-y-1.5 min-w-0">
                       <Label
                         htmlFor="reg-firstName"
-                        className="font-poppins text-sm font-semibold text-[#18181b]"
+                        className="font-manrope text-sm font-semibold text-[#18181b]"
                       >
                         {t("register.firstNameLabel")} *
                       </Label>
@@ -501,7 +501,7 @@ export function Register() {
                     <div className="space-y-1.5 min-w-0">
                       <Label
                         htmlFor="reg-lastName"
-                        className="font-poppins text-sm font-semibold text-[#18181b]"
+                        className="font-manrope text-sm font-semibold text-[#18181b]"
                       >
                         {t("register.lastNameLabel")} *
                       </Label>
@@ -525,7 +525,7 @@ export function Register() {
                     <div className="space-y-1.5 min-w-0">
                       <Label
                         htmlFor="reg-username"
-                        className="font-poppins text-sm font-semibold text-[#18181b]"
+                        className="font-manrope text-sm font-semibold text-[#18181b]"
                       >
                         {t("register.usernameLabel")} *
                       </Label>
@@ -550,7 +550,7 @@ export function Register() {
                     <div className="space-y-1.5 min-w-0">
                       <Label
                         htmlFor="reg-email"
-                        className="font-poppins text-sm font-semibold text-[#18181b]"
+                        className="font-manrope text-sm font-semibold text-[#18181b]"
                       >
                         {t("register.emailLabel")} *
                       </Label>
@@ -576,7 +576,7 @@ export function Register() {
                     <div className="space-y-1.5 min-w-0">
                       <Label
                         htmlFor="reg-password"
-                        className="font-poppins text-sm font-semibold text-[#18181b]"
+                        className="font-manrope text-sm font-semibold text-[#18181b]"
                       >
                         {t("register.passwordLabel")} *
                       </Label>
@@ -626,7 +626,7 @@ export function Register() {
                     <div className="space-y-1.5 min-w-0">
                       <Label
                         htmlFor="reg-confirmPassword"
-                        className="font-poppins text-sm font-semibold text-[#18181b]"
+                        className="font-manrope text-sm font-semibold text-[#18181b]"
                       >
                         {t("register.confirmLabel")} *
                       </Label>
@@ -686,7 +686,7 @@ export function Register() {
                     disabled={
                       isLoading || availability.email.checking || availability.username.checking
                     }
-                    className="w-full h-11 mt-2 rounded-full bg-[#ff9800] hover:bg-[#f57c00] text-white font-poppins text-sm font-semibold shadow-md shadow-[#ff9800]/25 inline-flex items-center justify-center gap-2 transition-all disabled:opacity-60 disabled:pointer-events-none"
+                    className="w-full h-11 mt-2 rounded-full bg-[#ff9800] hover:bg-[#f57c00] text-white font-manrope text-sm font-semibold shadow-md shadow-[#ff9800]/25 inline-flex items-center justify-center gap-2 transition-all disabled:opacity-60 disabled:pointer-events-none"
                   >
                     {isLoading ? (
                       <Spinner size={17} className="animate-spin" aria-hidden="true" />
@@ -696,11 +696,11 @@ export function Register() {
                   </button>
                 </form>
 
-                <p className="text-center font-nunito text-sm text-zinc-500">
+                <p className="text-center font-manrope text-sm text-zinc-500">
                   {t("register.alreadyHaveAccount")}{" "}
                   <Link
                     to="/login"
-                    className="font-poppins font-semibold text-[#e65100] hover:underline"
+                    className="font-manrope font-semibold text-[#e65100] hover:underline"
                   >
                     {t("register.signIn")}
                   </Link>
@@ -716,10 +716,10 @@ export function Register() {
                 <Envelope size={32} weight="duotone" aria-hidden="true" />
               </div>
               <div>
-                <h1 className="font-poppins text-2xl font-bold text-[#18181b] mb-2">
+                <h1 className="font-display text-2xl font-bold text-[#18181b] mb-2">
                   {t("register.verifyStep.title")}
                 </h1>
-                <p className="font-nunito text-zinc-600 text-sm">
+                <p className="font-manrope text-zinc-600 text-sm">
                   {t("register.verifyStep.sentTo")}
                   <br />
                   <strong className="text-[#18181b]">{formData.email}</strong>
@@ -734,7 +734,7 @@ export function Register() {
                   type="button"
                   onClick={handleResendEmail}
                   disabled={isResending || resendCooldownRemaining > 0}
-                  className="w-full h-11 rounded-full bg-[#09090b] hover:bg-zinc-800 text-white font-poppins text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors disabled:opacity-50"
+                  className="w-full h-11 rounded-full bg-[#09090b] hover:bg-zinc-800 text-white font-manrope text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors disabled:opacity-50"
                 >
                   {isResending ? (
                     <Spinner size={16} className="animate-spin" aria-hidden="true" />
@@ -748,7 +748,7 @@ export function Register() {
                 <button
                   type="button"
                   onClick={() => setStep(1)}
-                  className="font-poppins text-xs font-semibold text-zinc-500 hover:text-[#18181b] py-2 transition-colors"
+                  className="font-manrope text-xs font-semibold text-zinc-500 hover:text-[#18181b] py-2 transition-colors"
                 >
                   {t("register.verifyStep.changeEmail")}
                 </button>
@@ -758,7 +758,7 @@ export function Register() {
         </div>
 
         {/* Mention légale en bas */}
-        <p className="text-center font-nunito text-xs text-zinc-400 max-w-lg mx-auto leading-relaxed">
+        <p className="text-center font-manrope text-xs text-zinc-400 max-w-lg mx-auto leading-relaxed">
           {t("legalAgreement.byContinuing")}{" "}
           <Link to="/cs/policies/terms" className="text-zinc-600 hover:text-[#e65100] underline">
             {t("legalAgreement.terms")}

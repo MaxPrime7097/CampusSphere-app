@@ -39,7 +39,7 @@ export function Header(): JSX.Element {
 
         <nav
           aria-label="Navigation principale"
-          className="hidden lg:flex items-center gap-7 font-nunito font-semibold text-sm"
+          className="hidden lg:flex items-center gap-7 font-manrope font-semibold text-sm"
         >
           <button
             type="button"
@@ -73,14 +73,14 @@ export function Header(): JSX.Element {
 
           <a
             href="/login"
-            className="text-sm font-poppins font-semibold text-zinc-200 hover:text-white px-3 py-2 transition-colors"
+            className="text-sm font-manrope font-semibold text-zinc-200 hover:text-white px-3 py-2 transition-colors"
           >
             {t('login', { defaultValue: 'Connexion' })}
           </a>
           <button
             type="button"
             onClick={() => navigate('/register')}
-            className="inline-flex items-center gap-1.5 rounded-full bg-[#ff9800] hover:bg-[#f57c00] text-white px-5 py-2 font-poppins text-sm font-semibold shadow-[0_6px_18px_rgba(255,152,0,0.28)] transition-all duration-200 hover:-translate-y-0.5 cursor-pointer"
+            className="inline-flex items-center gap-1.5 rounded-full bg-[#ff9800] hover:bg-[#f57c00] text-white px-5 py-2 font-manrope text-sm font-semibold shadow-[0_6px_18px_rgba(255,152,0,0.28)] transition-all duration-200 hover:-translate-y-0.5 cursor-pointer"
           >
             <span>{t('joinCommunity', { defaultValue: 'Rejoindre' })}</span>
             <ArrowUpRight size={15} weight="duotone" aria-hidden="true" />
