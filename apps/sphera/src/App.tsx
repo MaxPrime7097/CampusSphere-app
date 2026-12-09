@@ -9,6 +9,8 @@ import Register from './pages/Register';
 import Dashboard from './pages/Dashboard';
 import { SidebarLayout } from './components/layout/SidebarLayout';
 import { AppUpdatePrompt } from './components/AppUpdatePrompt';
+import { MobileExperiencePrompts } from './components/mobile/MobileExperiencePrompts';
+import { PushSoftAskBanner } from './components/mobile/PushSoftAskBanner';
 import { podcastStore } from './utils/podcastPlayerStore';
 
 const GuestResult = lazy(() => import('./pages/GuestResult'));
@@ -172,6 +174,8 @@ export default function App() {
       </Helmet>
       <SSOCatcher />
       <AppUpdatePrompt />
+      <MobileExperiencePrompts />
+      <PushSoftAskBanner />
       <div className="flex-1">
         <Suspense fallback={<RouteLoader />}>
         <Routes>

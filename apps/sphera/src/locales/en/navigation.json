@@ -32,6 +32,35 @@
     "accountSettings": "Settings & services",
     "myAccount": "My account & settings",
     "collapse": "Collapse sidebar",
-    "expand": "Expand sidebar"
+    "expand": "Expand sidebar",
+    "installAppTitle": "Install Sphera",
+    "installAppDesc": "Quick access & offline mode"
+  },
+  "mobile": {
+    "offlineBanner": "Offline mode — your previously opened courses remain readable.",
+    "inAppTitle": "Open Sphera in {{browser}}",
+    "inAppDesc": "You are inside {{app}}'s in-app browser. Open in {{browser}} to install the app and sign in smoothly.",
+    "copyLink": "Copy link",
+    "linkCopied": "Link copied!",
+    "installTitle": "Install Sphera on your home screen",
+    "installDescAndroid": "Instant launch, lock-screen audio playback, and offline course reading.",
+    "installDescIos": "Add Sphera to your Home Screen for one-tap access and study reminders.",
+    "installDescIosChrome": "Open this link in Safari, then tap Share → \"Add to Home Screen\".",
+    "installButton": "Install",
+    "howToInstall": "How to install",
+    "later": "Later",
+    "iosGuideTitle": "Add Sphera to your iPhone",
+    "iosGuideSubtitle": "2 quick steps (no App Store needed):",
+    "iosStep1": "Tap the Share button at the bottom of Safari.",
+    "iosStep2": "Scroll down and choose \"Add to Home Screen\", then tap \"Add\".",
+    "iosStepBenefit": "You'll get offline study access and revision push reminders.",
+    "gotIt": "Got it",
+    "pushSoftAskTitle": "Get notified when it's ready?",
+    "pushSoftAskDesc": "Enable alerts to know when your summaries/audio finish generating and get exam reminders.",
+    "pushIosTitle": "Enable reminders on iPhone",
+    "pushIosDesc": "Add Sphera to your Home Screen first to unlock push notifications on iOS.",
+    "pushEnableBtn": "Enable",
+    "pushEnabledTitle": "Notifications enabled!",
+    "pushEnabledDesc": "We'll alert you as soon as your courses are ready."
   }
 }
