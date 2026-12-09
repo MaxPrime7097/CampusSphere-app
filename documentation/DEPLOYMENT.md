@@ -4,6 +4,8 @@ Le backend est **Node 22 / Express 5** (`@cs/backend`). Il est construit en mono
 
 L'historique du déploiement Django initial est conservé uniquement en [annexe](#annexe--ancien-déploiement-django).
 
+> **Exploitation serveur EC2 :** voir le manuel complet [`SERVER_OPERATIONS_HANDBOOK.md`](./SERVER_OPERATIONS_HANDBOOK.md) (SSH, Ubuntu ARM64, Docker, Nginx, Certbot, CloudWatch, maintenance et dépannage).
+
 ## Architecture de Production
 
 ```text
@@ -58,6 +60,85 @@ Le serveur exécute `assertProductionConfig()` / `validateProductionConfig()` ([
 | `REDIS_URL` | Obligatoire (ex. `redis://redis:6379` dans Compose) sauf `SINGLE_INSTANCE=true` | Fan-out WS, rate limits, Quiz Live, révocation JTI, verrous cron |
 | `DISABLE_RATE_LIMITS` | Interdit (`rateLimitsEnabled` doit être `true`) | Protection anti-bruteforce / DoS |
 | `SUPABASE_URL` | URL `https://` valide ; obligatoire si `SUPABASE_JWT_SECRET` ou `SUPABASE_SERVICE_ROLE_KEY` est défini | Validation émetteur JWT Supabase & API Admin |
+
+### 2.3 Reverse Proxy Nginx (TLS + WebSockets)
+
+Les endpoints WebSocket (`/ws/notifications/`, `/ws/chat/:id/`, `/ws/conversations/:id/`, `/ws/quiz-live/:roomCode/`) partagent le même port que l'API (`127.0.0.1:10000`). **Nginx doit explicitement relayer l'upgrade HTTP/1.1**, faute de quoi Express reçoit une requête HTTP classique et renvoie `426 Upgrade Required`.
+
+Exemple de configuration `/etc/nginx/sites-available/api.campussphere.app` (avec Certbot) :
+
+```nginx
+map $http_upgrade $connection_upgrade {
+    default upgrade;
+    ''      close;
+}
+
+server {
+    server_name api.campussphere.app;
+
+    # Conserver votre client_max_body_size si configuré pour les uploads
+    client_max_body_size 50M;
+
+    location /ws/ {
+        proxy_pass http://127.0.0.1:10000;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $connection_upgrade;
+
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+
+        proxy_read_timeout 3600s;
+        proxy_send_timeout 3600s;
+        proxy_connect_timeout 10s;
+        proxy_buffering off;
+    }
+
+    location / {
+        proxy_pass http://127.0.0.1:10000;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+
+        proxy_read_timeout 120s;
+        proxy_connect_timeout 10s;
+    }
+
+    listen 443 ssl; # managed by Certbot
+    ssl_certificate /etc/letsencrypt/live/api.campussphere.app/fullchain.pem; # managed by Certbot
+    ssl_certificate_key /etc/letsencrypt/live/api.campussphere.app/privkey.pem; # managed by Certbot
+    include /etc/letsencrypt/options-ssl-nginx.conf; # managed by Certbot
+    ssl_dhparam /etc/letsencrypt/ssl-dhparams.pem; # managed by Certbot
+}
+
+server {
+    if ($host = api.campussphere.app) {
+        return 301 https://$host$request_uri;
+    } # managed by Certbot
+
+    listen 80;
+    server_name api.campussphere.app;
+    return 404; # managed by Certbot
+}
+```
+
+Recharger et vérifier après modification :
+
+```bash
+sudo nginx -t && sudo systemctl reload nginx
+
+# Doit renvoyer HTTP/1.1 401 Unauthorized (et NON 426 Upgrade Required)
+curl --http1.1 -i \
+  -H "Connection: Upgrade" \
+  -H "Upgrade: websocket" \
+  -H "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==" \
+  -H "Sec-WebSocket-Version: 13" \
+  "https://api.campussphere.app/ws/notifications/"
+```
 
 ---
 
