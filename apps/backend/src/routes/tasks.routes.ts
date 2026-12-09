@@ -368,11 +368,21 @@ async function updateTask(req: Request, res: Response) {
     (actor.type === "partner" && task.partnerId === actor.partner.id);
   const canModerate = isPartnerOwner || isModerator(membership);
 
-  if (!isCreator && !canModerate) {
+  const input = updateSchema.parse(req.body ?? {});
+
+  // Allow any active sphere member to self-claim an unassigned task or release their own task
+  const touchedKeys = Object.keys(input).filter((k) => input[k as keyof typeof input] !== undefined);
+  const isSelfAssignmentOnly =
+    actor.type === "user" &&
+    isActive(membership) &&
+    touchedKeys.length === 1 &&
+    touchedKeys[0] === "assigned_to" &&
+    ((input.assigned_to === actor.user.id && !task.assignedToId) ||
+      (input.assigned_to === null && task.assignedToId === actor.user.id));
+
+  if (!isCreator && !canModerate && !isSelfAssignmentOnly) {
     throw forbidden("Only the task creator or a sphere moderator can edit this task.");
   }
-
-  const input = updateSchema.parse(req.body ?? {});
 
   if (input.assigned_to) {
     const assignee = await membershipOf(task.sphereId, input.assigned_to);

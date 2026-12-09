@@ -119,6 +119,7 @@ export function SphereDetail() {
   const [isCancellingRequest, setIsCancellingRequest] = useState(false);
   const [isSharing, setIsSharing] = useState(false);
   const [activeTab, setActiveTab] = useState("overview");
+  const [auditTargetFileId, setAuditTargetFileId] = useState<number | null>(null);
   const [isChatExpanded, setIsChatExpanded] = useState(false);
   const [showShareModal, setShowShareModal] = useState(false);
   const [showBannerModal, setShowBannerModal] = useState(false);
@@ -866,11 +867,20 @@ export function SphereDetail() {
                 <TabsContent value="files" forceMount className="mt-4 data-[state=inactive]:hidden">
                   <SphereFilesTab
                     sphereId={String(id)}
+                    sphereType={canonicalSphereType}
                     resources={resources}
                     isLoading={filesQuery.isLoading}
                     canModerateMembers={canModerateMembers}
                     currentUserId={currentUserId}
                     onDeleteFile={handleDeleteFile}
+                    onAuditWithSphera={
+                      canonicalSphereType === "projet" && sphereFeatures.has_sphera && capabilities.modules.spheraSso
+                        ? (fileId) => {
+                            setAuditTargetFileId(fileId);
+                            setActiveTab("sphera");
+                          }
+                        : undefined
+                    }
                     onFileUploaded={async () => {
                       const updated: any[] = await getSphereFiles(String(id)).catch((): any[] => []);
                       setResources(updated);
@@ -918,6 +928,11 @@ export function SphereDetail() {
                     <SphereSpheraTab
                       sphereId={String(id)}
                       sphereType={canonicalSphereType}
+                      members={members}
+                      initialBrief={sphere?.project_brief || ""}
+                      initialDeadline={sphere?.project_deadline || null}
+                      initialAuditFileId={auditTargetFileId}
+                      onAuditFileConsumed={() => setAuditTargetFileId(null)}
                       onTabChange={setActiveTab}
                     />
                   </TabsContent>

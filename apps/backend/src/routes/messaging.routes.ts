@@ -40,6 +40,7 @@ import {
   extractSphereIdFromConversationName,
   normalizeLinkUrl,
 } from "../lib/chatLinkExtractor.js";
+import { fetchLinkPreview } from "../services/linkPreview.js";
 
 export const messagingRouter: Router = Router();
 messagingRouter.use(requireActor);
@@ -378,6 +379,21 @@ messagingRouter.post("/", (req, res) => createConversation(req, res));
 messagingRouter.post("/private/create/", (req, res) => createConversation(req, res, "private"));
 messagingRouter.post("/group/create/", (req, res) => createConversation(req, res, "group"));
 
+// ── Link Preview (WhatsApp-style OpenGraph metadata, SSRF-protected + cached) ─
+
+messagingRouter.get("/link-preview/", async (req, res) => {
+  currentActor(req);
+  const rawUrl = typeof req.query.url === "string" ? req.query.url.trim() : "";
+  if (!rawUrl || rawUrl.length > 2048) {
+    throw badRequest("Valid url query parameter is required.");
+  }
+  const preview = await fetchLinkPreview(rawUrl);
+  if (!preview) {
+    throw badRequest("Unsupported or invalid URL.");
+  }
+  ok(res, preview);
+});
+
 // ── Detail ──────────────────────────────────────────────────────────────────
 
 messagingRouter.get("/:id/", async (req, res) => {
@@ -689,12 +705,24 @@ messagingRouter.post("/:id/messages/", singleUpload("file", "chatAttachment"), a
           const toCreate = detected.filter((d) => !existingNormalized.has(d.normalizedUrl));
 
           for (const link of toCreate) {
+            let resolvedTitle = link.title;
+            if (!link.hasExplicitContext) {
+              const preview = await fetchLinkPreview(link.url).catch(() => null);
+              const ogTitle = preview?.title?.trim();
+              if (
+                ogTitle &&
+                ogTitle.length >= 3 &&
+                !/^(sign in|log in|login|connexion|access denied|403|404|error|just a moment)/i.test(ogTitle)
+              ) {
+                resolvedTitle = ogTitle.slice(0, 140);
+              }
+            }
             const row = await prisma.sphereLink.create({
               data: {
                 sphereId,
                 addedById: actor.type === "user" ? actor.user.id : null,
                 partnerId: actor.type === "partner" ? actor.partner.id : null,
-                title: link.title,
+                title: resolvedTitle,
                 url: link.url,
                 provider: link.provider,
                 category: link.category,

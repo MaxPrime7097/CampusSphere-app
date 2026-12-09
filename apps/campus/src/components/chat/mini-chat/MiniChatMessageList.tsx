@@ -39,6 +39,7 @@ import { triggerDirectDownload } from "@/lib/mediaCache";
 import { renderMentionText } from "@/lib/mentions";
 import type { Message } from "@/types";
 import { QUICK_REACTIONS, getDateSeparatorLabel } from "./miniChatHelpers";
+import { LinkPreviewCard, extractFirstUrl } from "./LinkPreviewCard";
 
 interface MiniChatMessageListProps {
   scrollContainerRef: RefObject<HTMLDivElement>;
@@ -277,31 +278,31 @@ export function MiniChatMessageList({
                         </span>
 
                         {isCreator && (
-                          <Badge
-                            variant="outline"
-                            className="text-[10px] py-0 px-1.5 h-4 gap-1 border-amber-500/30 text-amber-600 dark:text-amber-400 bg-amber-500/10 font-medium"
+                          <span
+                            title={t("miniChat.roleCreator")}
+                            aria-label={t("miniChat.roleCreator")}
+                            className="inline-flex items-center justify-center h-4 w-4 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400"
                           >
                             <Crown className="h-2.5 w-2.5" weight="fill" />
-                            <span>{t("miniChat.roleCreator")}</span>
-                          </Badge>
+                          </span>
                         )}
                         {isTeacher && (
-                          <Badge
-                            variant="outline"
-                            className="text-[10px] py-0 px-1.5 h-4 gap-1 border-blue-500/30 text-blue-600 dark:text-blue-400 bg-blue-500/10 font-medium"
+                          <span
+                            title={t("miniChat.roleTeacher")}
+                            aria-label={t("miniChat.roleTeacher")}
+                            className="inline-flex items-center justify-center h-4 w-4 rounded-full bg-blue-500/15 text-blue-600 dark:text-blue-400"
                           >
                             <GraduationCap className="h-2.5 w-2.5" weight="bold" />
-                            <span>{t("miniChat.roleTeacher")}</span>
-                          </Badge>
+                          </span>
                         )}
                         {isAdmin && !isCreator && (
-                          <Badge
-                            variant="outline"
-                            className="text-[10px] py-0 px-1.5 h-4 gap-1 border-purple-500/30 text-purple-600 dark:text-purple-400 bg-purple-500/10 font-medium"
+                          <span
+                            title={t("miniChat.roleAdmin")}
+                            aria-label={t("miniChat.roleAdmin")}
+                            className="inline-flex items-center justify-center h-4 w-4 rounded-full bg-primary/15 text-primary"
                           >
                             <ShieldCheck className="h-2.5 w-2.5" weight="bold" />
-                            <span>{t("miniChat.roleAdmin")}</span>
-                          </Badge>
+                          </span>
                         )}
 
                         <span
@@ -395,9 +396,15 @@ export function MiniChatMessageList({
                       ) : (
                         <>
                           {msg.content && (
-                            <div className="text-xs md:text-sm text-foreground/90 whitespace-pre-wrap break-words leading-relaxed select-text mt-0.5">
-                              {renderMentionText(msg.content)}
-                            </div>
+                            <>
+                              <div className="text-xs md:text-sm text-foreground/90 whitespace-pre-wrap break-words leading-relaxed select-text mt-0.5">
+                                {renderMentionText(msg.content)}
+                              </div>
+                              {(() => {
+                                const firstUrl = extractFirstUrl(msg.content);
+                                return firstUrl ? <LinkPreviewCard url={firstUrl} /> : null;
+                              })()}
+                            </>
                           )}
 
                           {msg.type === "image" && msg.mediaUrl && (

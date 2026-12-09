@@ -1,9 +1,16 @@
 import { useState, useRef } from "react";
 import { useNavigate } from "react-router-dom";
-import { moveTask, toggleTaskBlock } from "@/services/api";
+import { moveTask, toggleTaskBlock, updateTask } from "@/services/api";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { Calendar, Warning as AlertTriangle, DotsSixVertical as GripVertical, Plus, CaretDown as ChevronDown, CaretRight as ChevronRight, X, HandPalm, Flag } from "@phosphor-icons/react";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { Calendar, Warning as AlertTriangle, DotsSixVertical as GripVertical, Plus, CaretDown as ChevronDown, CaretRight as ChevronRight, X, HandPalm, Flag, UserPlus, UserMinus, Check } from "@phosphor-icons/react";
 import { useToast } from "@/hooks/use-toast";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { cn } from "@/lib/utils";
@@ -31,12 +38,23 @@ export interface KanbanTask {
   milestone_title?: string | null;
 }
 
+export interface KanbanMemberOption {
+  id: string;
+  userId?: string;
+  name: string;
+  username?: string;
+  avatar?: string | null;
+  projectRole?: string;
+}
+
 interface KanbanBoardProps {
   tasks: KanbanTask[];
   onTasksChange: (tasks: KanbanTask[]) => void;
   onCreateTask?: (col: KanbanStatus) => void;
   onDeleteTask?: (taskId: string) => void;
   canModerate?: boolean;
+  members?: KanbanMemberOption[];
+  currentUserId?: string | null;
 }
 
 const COLS: { id: KanbanStatus; label: string; color: string; bg: string; border: string }[] = [
@@ -52,22 +70,34 @@ const PRIORITY: Record<string, { label: string; cls: string }> = {
   low:    { label: "Basse",   cls: "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400" },
 };
 
-function TaskCard({ task, col, draggingId, loading, onDragStart, onDragEnd, onMove, onDelete, onToggleBlock }: {
+function TaskCard({ task, col, draggingId, loading, onDragStart, onDragEnd, onMove, onDelete, onToggleBlock, onAssign, members = [], currentUserId, canModerate }: {
   task: KanbanTask; col: typeof COLS[0];
   draggingId: string | null; loading: Record<string, boolean>;
   onDragStart: () => void; onDragEnd: () => void;
   onMove?: (taskId: string, target: KanbanStatus) => void;
   onDelete?: (taskId: string) => void;
   onToggleBlock?: (task: KanbanTask) => void;
+  onAssign?: (task: KanbanTask, member: KanbanMemberOption | null) => void;
+  members?: KanbanMemberOption[];
+  currentUserId?: string | null;
+  canModerate?: boolean;
 }) {
   const navigate = useNavigate();
   const isMobile = useIsMobile();
   const overdue = (task.is_overdue || task.isOverdue) && col.id !== "done";
   const blocked = Boolean(task.is_blocked) && col.id !== "done";
-  const name = task.assigned_to_info?.name || task.assigned_to_info?.full_name || task.assignedTo || null;
+  const assignedUserId = task.assigned_to_info?.id ? String(task.assigned_to_info.id) : null;
+  const rawName = task.assigned_to_info?.name || task.assigned_to_info?.full_name || task.assignedTo || null;
+  const name = rawName && rawName !== "Non assigné" ? rawName : null;
   const avatar = task.assigned_to_info?.avatar || task.assignedToAvatar || null;
   const pri = PRIORITY[task.priority] || PRIORITY.medium;
   const fmt = (d?: string | null) => d ? new Date(d).toLocaleDateString("fr-FR", { day: "2-digit", month: "short" }) : null;
+  const currentMemberOption = currentUserId
+    ? members.find((m) => String(m.userId || m.id) === String(currentUserId))
+    : undefined;
+  const canSelfClaim = Boolean(currentMemberOption && !assignedUserId);
+  const canSelfRelease = Boolean(currentUserId && assignedUserId === String(currentUserId));
+  const canOpenAssignMenu = Boolean(onAssign && members.length > 0 && (canModerate || canSelfClaim || canSelfRelease));
 
   const colIdx = COLS.findIndex(c => c.id === col.id);
   const nextCol = COLS[colIdx + 1]?.id;
@@ -164,7 +194,85 @@ function TaskCard({ task, col, draggingId, loading, onDragStart, onDragEnd, onMo
         )}
       </div>
       <div className="flex items-center justify-between gap-1">
-        {name && (
+        {canOpenAssignMenu ? (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <button
+                type="button"
+                onClick={(e) => e.stopPropagation()}
+                className="flex items-center gap-1.5 min-w-0 rounded-full px-1.5 py-0.5 -ml-1 hover:bg-muted transition-colors text-left active:scale-[0.98]"
+                title={name ? `Assigné à ${name} — cliquer pour changer` : "Assigner cette tâche"}
+              >
+                {name ? (
+                  <>
+                    <Avatar className="h-5 w-5 flex-shrink-0">
+                      <AvatarImage src={avatar ?? undefined} />
+                      <AvatarFallback className="text-[9px]">{name.slice(0, 1).toUpperCase()}</AvatarFallback>
+                    </Avatar>
+                    <span className="text-[10px] text-foreground/80 font-medium truncate max-w-[95px]">{name}</span>
+                  </>
+                ) : (
+                  <span className="inline-flex items-center gap-1 text-[10px] text-muted-foreground hover:text-foreground font-medium border border-dashed border-border rounded-full px-2 py-0.5">
+                    <UserPlus className="h-3 w-3" />
+                    Assigner
+                  </span>
+                )}
+              </button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start" className="w-52 p-1" onClick={(e) => e.stopPropagation()}>
+              {currentMemberOption && assignedUserId !== String(currentUserId) && (
+                <>
+                  <DropdownMenuItem
+                    onClick={() => onAssign?.(task, currentMemberOption)}
+                    className="text-xs font-semibold text-emerald-700 dark:text-emerald-400 gap-2 cursor-pointer"
+                  >
+                    <UserPlus className="h-3.5 w-3.5" />
+                    Je prends cette tâche
+                  </DropdownMenuItem>
+                  {canModerate && <DropdownMenuSeparator />}
+                </>
+              )}
+              {canModerate &&
+                members.map((m) => {
+                  const mUid = String(m.userId || m.id);
+                  const isAssigned = assignedUserId === mUid;
+                  return (
+                    <DropdownMenuItem
+                      key={m.id}
+                      onClick={() => onAssign?.(task, m)}
+                      className="text-xs gap-2 cursor-pointer justify-between"
+                    >
+                      <div className="flex items-center gap-2 min-w-0">
+                        <Avatar className="h-5 w-5 shrink-0">
+                          <AvatarImage src={m.avatar ?? undefined} />
+                          <AvatarFallback className="text-[9px]">{m.name.slice(0, 1).toUpperCase()}</AvatarFallback>
+                        </Avatar>
+                        <div className="min-w-0">
+                          <p className="truncate font-medium leading-tight">{m.name}</p>
+                          {m.projectRole && (
+                            <p className="text-[10px] text-muted-foreground truncate">{m.projectRole}</p>
+                          )}
+                        </div>
+                      </div>
+                      {isAssigned && <Check className="h-3.5 w-3.5 text-emerald-600 shrink-0" />}
+                    </DropdownMenuItem>
+                  );
+                })}
+              {assignedUserId && (canModerate || canSelfRelease) && (
+                <>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem
+                    onClick={() => onAssign?.(task, null)}
+                    className="text-xs text-muted-foreground gap-2 cursor-pointer"
+                  >
+                    <UserMinus className="h-3.5 w-3.5" />
+                    Retirer l'assignation
+                  </DropdownMenuItem>
+                </>
+              )}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        ) : name ? (
           <div
             className="flex items-center gap-1 min-w-0 cursor-pointer hover:opacity-80 transition-opacity"
             onClick={(e) => {
@@ -179,6 +287,8 @@ function TaskCard({ task, col, draggingId, loading, onDragStart, onDragEnd, onMo
             </Avatar>
             <span className="text-[10px] text-muted-foreground truncate max-w-[80px]">{name}</span>
           </div>
+        ) : (
+          <span className="text-[10px] text-muted-foreground/70">Non assigné</span>
         )}
 
         <div className="flex items-center gap-1.5 flex-shrink-0 ml-auto">
@@ -234,7 +344,7 @@ function TaskCard({ task, col, draggingId, loading, onDragStart, onDragEnd, onMo
   );
 }
 
-export function KanbanBoard({ tasks, onTasksChange, onCreateTask, onDeleteTask, canModerate }: KanbanBoardProps) {
+export function KanbanBoard({ tasks, onTasksChange, onCreateTask, onDeleteTask, canModerate, members = [], currentUserId }: KanbanBoardProps) {
   const { toast } = useToast();
   const isMobile = useIsMobile();
   const [draggingId, setDraggingId] = useState<string | null>(null);
@@ -298,6 +408,46 @@ export function KanbanBoard({ tasks, onTasksChange, onCreateTask, onDeleteTask, 
     }
   };
 
+  const handleAssignTask = async (task: KanbanTask, member: KanbanMemberOption | null) => {
+    const nextUserId = member ? Number(member.userId || member.id) : null;
+    const prevTasks = tasks;
+
+    // 0ms optimistic assignee update
+    onTasksChange(
+      tasks.map((t) =>
+        t.id === task.id
+          ? {
+              ...t,
+              assigned_to_info: member
+                ? {
+                    id: nextUserId,
+                    name: member.name,
+                    username: member.username,
+                    avatar: member.avatar ?? null,
+                  }
+                : null,
+              assignedTo: member ? member.name : "Non assigné",
+              assignedToAvatar: member?.avatar ?? null,
+            }
+          : t
+      )
+    );
+
+    try {
+      await updateTask(task.id, { assigned_to: nextUserId });
+      toast({
+        title: member ? `Assigné à ${member.name}` : "Assignation retirée",
+      });
+    } catch (e: unknown) {
+      onTasksChange(prevTasks);
+      toast({
+        title: "Erreur",
+        description: (e instanceof Error ? e.message : "") || "Impossible de modifier l'assignation.",
+        variant: "destructive",
+      });
+    }
+  };
+
   // ── MOBILE : grille 1 colonne avec accordéons ──
   if (isMobile) {
     return (
@@ -341,6 +491,10 @@ export function KanbanBoard({ tasks, onTasksChange, onCreateTask, onDeleteTask, 
                       onMove={handleMoveTask}
                       onDelete={onDeleteTask}
                       onToggleBlock={handleToggleBlock}
+                      onAssign={handleAssignTask}
+                      members={members}
+                      currentUserId={currentUserId}
+                      canModerate={canModerate}
                     />
                   ))}
                 </div>

@@ -5,6 +5,7 @@ import {
   normalizeLinkUrl,
 } from "../../src/lib/chatLinkExtractor.js";
 import { isUploadMimeAllowed, normalizeUploadMime } from "../../src/middleware/upload.js";
+import { isPrivateOrReservedIp, parseOpenGraphHtml } from "../../src/services/linkPreview.js";
 import { SphereType } from "@prisma/client";
 import { computeExpiry, getSphereFeatures } from "../../src/lib/sphereConfig.js";
 import { classifyReminderWindow } from "../../src/services/projectReminders.js";
@@ -176,5 +177,32 @@ describe("projectCopilot — structured JSON parsing & 48h safety margin", () =>
     expect(isUploadMimeAllowed("chatAttachment", "application/octet-stream", "vocal_123.webm")).toBe(true);
     expect(isUploadMimeAllowed("chatAttachment", "text/html", "evil.html")).toBe(false);
     expect(isUploadMimeAllowed("avatar", "audio/webm", "vocal.webm")).toBe(false);
+  });
+
+  it("parses OpenGraph link previews safely and blocks private SSRF IPs", () => {
+    expect(isPrivateOrReservedIp("127.0.0.1")).toBe(true);
+    expect(isPrivateOrReservedIp("169.254.169.254")).toBe(true);
+    expect(isPrivateOrReservedIp("10.0.0.5")).toBe(true);
+    expect(isPrivateOrReservedIp("192.168.1.10")).toBe(true);
+    expect(isPrivateOrReservedIp("::1")).toBe(true);
+    expect(isPrivateOrReservedIp("8.8.8.8")).toBe(false);
+
+    const html = `
+      <html>
+        <head>
+          <title>Fallback Title</title>
+          <meta property="og:title" content="Maquette &amp; Design System" />
+          <meta property="og:description" content="Prototype complet du projet" />
+          <meta property="og:image" content="/cover.png" />
+          <meta property="og:site_name" content="Figma" />
+        </head>
+      </html>
+    `;
+    const parsed = parseOpenGraphHtml(html, "https://www.figma.com/file/abc/demo");
+    expect(parsed.title).toBe("Maquette & Design System");
+    expect(parsed.description).toBe("Prototype complet du projet");
+    expect(parsed.image).toBe("https://www.figma.com/cover.png");
+    expect(parsed.site_name).toBe("Figma");
+    expect(parsed.provider).toBe("figma");
   });
 });

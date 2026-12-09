@@ -7,9 +7,21 @@ import { getSphereFiles, getSphereStudySessions } from "@/services/api";
 import { useNavigate } from "react-router-dom";
 import { ProjectCopilotWorkspace } from "./ProjectCopilotWorkspace";
 
+interface SphereSpheraMember {
+  id: string;
+  userId?: string;
+  name: string;
+  projectRole?: string;
+}
+
 interface SphereSpheraTabProps {
   sphereId: string;
   sphereType?: string;
+  members?: SphereSpheraMember[];
+  initialBrief?: string;
+  initialDeadline?: string | null;
+  initialAuditFileId?: number | null;
+  onAuditFileConsumed?: () => void;
   onTabChange?: (tab: string) => void;
 }
 
@@ -22,7 +34,16 @@ interface SphereFile {
   created_at: string;
 }
 
-export function SphereSpheraTab({ sphereId, sphereType = "cours", onTabChange }: SphereSpheraTabProps) {
+export function SphereSpheraTab({
+  sphereId,
+  sphereType = "cours",
+  members = [],
+  initialBrief = "",
+  initialDeadline = null,
+  initialAuditFileId = null,
+  onAuditFileConsumed,
+  onTabChange,
+}: SphereSpheraTabProps) {
   const [files, setFiles] = useState<SphereFile[]>([]);
   const [sharedSessions, setSharedSessions] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -79,6 +100,11 @@ export function SphereSpheraTab({ sphereId, sphereType = "cours", onTabChange }:
         <ProjectCopilotWorkspace
           sphereId={sphereId}
           files={files}
+          members={members}
+          initialBrief={initialBrief}
+          initialDeadline={initialDeadline}
+          initialAuditFileId={initialAuditFileId}
+          onAuditFileConsumed={onAuditFileConsumed}
           onTabChange={onTabChange}
         />
       ) : (

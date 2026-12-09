@@ -251,6 +251,8 @@ export function SphereTasksTab({
                 onCreateTask={(col) => handleOpenCreateTask(col)}
                 onDeleteTask={onDeleteTask}
                 canModerate={canModerate}
+                members={members}
+                currentUserId={currentUserId}
               />
             </div>
           </div>

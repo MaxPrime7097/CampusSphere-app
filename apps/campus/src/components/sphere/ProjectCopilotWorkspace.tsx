@@ -37,9 +37,21 @@ interface SphereFileOption {
   file_type?: string;
 }
 
+interface SphereMemberOption {
+  id: string;
+  userId?: string;
+  name: string;
+  projectRole?: string;
+}
+
 interface ProjectCopilotWorkspaceProps {
   sphereId: string;
   files: SphereFileOption[];
+  members?: SphereMemberOption[];
+  initialBrief?: string;
+  initialDeadline?: string | null;
+  initialAuditFileId?: number | null;
+  onAuditFileConsumed?: () => void;
   onTabChange?: (tab: string) => void;
 }
 
@@ -120,6 +132,11 @@ const getErrorMessage = (e: unknown, fallback: string) =>
 export function ProjectCopilotWorkspace({
   sphereId,
   files,
+  members = [],
+  initialBrief = "",
+  initialDeadline = null,
+  initialAuditFileId = null,
+  onAuditFileConsumed,
   onTabChange,
 }: ProjectCopilotWorkspaceProps) {
   const { toast } = useToast();
@@ -127,15 +144,18 @@ export function ProjectCopilotWorkspace({
 
   const [mode, setMode] = useState<CopilotMode>("kickoff");
 
-  // Kickoff state
+  // Kickoff state (pre-filled from sphere's existing framing to avoid double entry)
   const [kickoffFileId, setKickoffFileId] = useState<string>("");
-  const [kickoffBrief, setKickoffBrief] = useState("");
-  const [kickoffDeadline, setKickoffDeadline] = useState("");
+  const [kickoffBrief, setKickoffBrief] = useState(initialBrief);
+  const [kickoffDeadline, setKickoffDeadline] = useState(
+    initialDeadline ? new Date(initialDeadline).toISOString().slice(0, 10) : ""
+  );
   const [generatingKickoff, setGeneratingKickoff] = useState(false);
   const [applyingKickoff, setApplyingKickoff] = useState(false);
   const [kickoffArtifactId, setKickoffArtifactId] = useState<number | null>(null);
   const [kickoffAppliedAt, setKickoffAppliedAt] = useState<string | null>(null);
   const [kickoffPlan, setKickoffPlan] = useState<KickoffPlanPayload | null>(null);
+  const [taskAssignments, setTaskAssignments] = useState<Record<string, string>>({});
 
   // Audit state
   const [auditDeliverableId, setAuditDeliverableId] = useState<string>("");
@@ -196,6 +216,47 @@ export function ProjectCopilotWorkspace({
     }
   }, [artifactsQuery.data, kickoffPlan, auditResult, defenseResult]);
 
+  // Sync sphere brief/deadline if loaded asynchronously after mount
+  useEffect(() => {
+    if (initialBrief && !kickoffBrief) setKickoffBrief(initialBrief);
+  }, [initialBrief, kickoffBrief]);
+
+  useEffect(() => {
+    if (initialDeadline && !kickoffDeadline) {
+      setKickoffDeadline(new Date(initialDeadline).toISOString().slice(0, 10));
+    }
+  }, [initialDeadline, kickoffDeadline]);
+
+  // Auto-suggest member assignments for kickoff tasks based on members' projectRole
+  useEffect(() => {
+    if (!kickoffPlan?.tasks?.length || members.length === 0) return;
+    setTaskAssignments((prev) => {
+      if (Object.keys(prev).length > 0) return prev;
+      const next: Record<string, string> = {};
+      kickoffPlan.tasks?.forEach((t, idx) => {
+        const suggested = (t.suggested_role || "").trim().toLowerCase();
+        if (!suggested) return;
+        const matched = members.find((m) => {
+          const role = (m.projectRole || "").trim().toLowerCase();
+          return role && (role.includes(suggested) || suggested.includes(role));
+        });
+        if (matched) {
+          next[String(idx)] = String(matched.userId || matched.id);
+        }
+      });
+      return next;
+    });
+  }, [kickoffPlan, members]);
+
+  // Jump straight to Audit mode when triggered from a deliverable card in Files tab
+  useEffect(() => {
+    if (initialAuditFileId) {
+      setMode("audit");
+      setAuditDeliverableId(String(initialAuditFileId));
+      onAuditFileConsumed?.();
+    }
+  }, [initialAuditFileId, onAuditFileConsumed]);
+
   // Default file selects when files arrive
   useEffect(() => {
     if (files.length > 0) {
@@ -224,6 +285,7 @@ export function ProjectCopilotWorkspace({
       setKickoffPlan(res?.plan ?? res);
       setKickoffArtifactId(typeof res?.artifact_id === "number" ? res.artifact_id : null);
       setKickoffAppliedAt(null);
+      setTaskAssignments({});
       void queryClient.invalidateQueries({ queryKey: ["sphere-copilot-artifacts", sphereId] });
       toast({ title: "Plan projet généré par Sphera !", description: "Vérifie-le puis clique sur Appliquer à la sphère." });
     } catch (e: unknown) {
@@ -237,11 +299,17 @@ export function ProjectCopilotWorkspace({
     if (!kickoffPlan || applyingKickoff || kickoffAppliedAt) return;
     setApplyingKickoff(true);
     try {
+      const normalizedAssignments: Record<string, number | null> = {};
+      for (const [idxKey, uid] of Object.entries(taskAssignments)) {
+        const parsedUid = Number(uid);
+        normalizedAssignments[idxKey] = uid && Number.isInteger(parsedUid) && parsedUid > 0 ? parsedUid : null;
+      }
       const res = await applySphereKickoffPlan(sphereId, {
         artifact_id: kickoffArtifactId,
         plan: kickoffPlan,
         deadline: kickoffDeadline ? new Date(kickoffDeadline).toISOString() : null,
         rubric_file_id: kickoffFileId ? Number(kickoffFileId) : null,
+        task_assignments: normalizedAssignments,
       });
       setKickoffAppliedAt(res?.applied_at ?? new Date().toISOString());
       await Promise.all([
@@ -547,15 +615,39 @@ export function ProjectCopilotWorkspace({
 
               {Array.isArray(kickoffPlan.tasks) && kickoffPlan.tasks.length > 0 && (
                 <div className="space-y-2">
-                  <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Tâches Kanban proposées</p>
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Tâches Kanban proposées</p>
+                    {!kickoffAppliedAt && members.length > 0 && (
+                      <span className="text-[11px] text-muted-foreground">Assignation optionnelle avant application</span>
+                    )}
+                  </div>
                   <div className="space-y-1.5">
                     {kickoffPlan.tasks.map((t, i) => (
-                      <div key={i} className="flex items-center justify-between gap-2 border rounded-lg px-3 py-2 text-xs bg-background">
-                        <div className="min-w-0">
+                      <div key={i} className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 border rounded-lg px-3 py-2 text-xs bg-background">
+                        <div className="min-w-0 flex-1">
                           <p className="font-medium truncate">{t.title}</p>
                           {t.suggested_role && <span className="text-[10px] text-muted-foreground">Rôle conseillé : {t.suggested_role}</span>}
                         </div>
-                        <Badge variant="secondary" className="text-[10px] capitalize shrink-0">{t.priority}</Badge>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          {!kickoffAppliedAt && members.length > 0 && (
+                            <select
+                              value={taskAssignments[String(i)] || ""}
+                              onChange={(e) =>
+                                setTaskAssignments((prev) => ({ ...prev, [String(i)]: e.target.value }))
+                              }
+                              className="h-7 text-[11px] rounded-md border border-border bg-card px-2 max-w-[140px]"
+                              title="Assigner à un membre"
+                            >
+                              <option value="">Non assigné</option>
+                              {members.map((m) => (
+                                <option key={m.id} value={String(m.userId || m.id)}>
+                                  {m.name}{m.projectRole ? ` (${m.projectRole})` : ""}
+                                </option>
+                              ))}
+                            </select>
+                          )}
+                          <Badge variant="secondary" className="text-[10px] capitalize shrink-0">{t.priority}</Badge>
+                        </div>
                       </div>
                     ))}
                   </div>

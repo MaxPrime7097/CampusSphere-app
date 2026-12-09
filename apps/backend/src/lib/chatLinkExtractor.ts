@@ -7,6 +7,7 @@ export interface ExtractedChatLink {
   provider: string;
   category: "doc" | "design" | "code" | "slides" | "reference" | "other";
   title: string;
+  hasExplicitContext: boolean;
 }
 
 const URL_REGEX = /https?:\/\/[^\s<>"'`]+/gi;
@@ -64,7 +65,12 @@ export function normalizeLinkUrl(rawUrl: string): string {
   }
 }
 
-function deriveReadableTitle(content: string, matchIndex: number, rawUrl: string, provider: string): string {
+function deriveReadableTitle(
+  content: string,
+  matchIndex: number,
+  rawUrl: string,
+  provider: string,
+): { title: string; hasExplicitContext: boolean } {
   // Check short contextual text right before the URL on the same line (e.g. "Maquette accueil : https://...")
   const before = content.slice(Math.max(0, matchIndex - 100), matchIndex);
   const lastLine = before.split(/\r?\n/).pop() ?? "";
@@ -75,7 +81,7 @@ function deriveReadableTitle(content: string, matchIndex: number, rawUrl: string
     .trim();
 
   if (cleanedContext.length >= 4 && cleanedContext.length <= 72) {
-    return cleanedContext.slice(0, 120);
+    return { title: cleanedContext.slice(0, 120), hasExplicitContext: true };
   }
 
   try {
@@ -88,19 +94,19 @@ function deriveReadableTitle(content: string, matchIndex: number, rawUrl: string
       .filter((s) => s && !/^(d|edit|view|file|design|proto|blob|tree|u|0)$/i.test(s) && s.length <= 50);
 
     if (provider === "github" && segments.length >= 2) {
-      return `GitHub — ${segments[0]}/${segments[1]}`.slice(0, 120);
+      return { title: `GitHub — ${segments[0]}/${segments[1]}`.slice(0, 120), hasExplicitContext: false };
     }
     if (providerLabel && segments.length > 0) {
       const slug = segments[segments.length - 1].replace(/[-_]+/g, " ").trim();
       if (slug.length >= 3 && !/^[a-z0-9]{20,}$/i.test(slug)) {
-        return `${providerLabel} — ${slug}`.slice(0, 120);
+        return { title: `${providerLabel} — ${slug}`.slice(0, 120), hasExplicitContext: false };
       }
-      return providerLabel;
+      return { title: providerLabel, hasExplicitContext: false };
     }
-    if (providerLabel) return providerLabel;
-    return host.slice(0, 120);
+    if (providerLabel) return { title: providerLabel, hasExplicitContext: false };
+    return { title: host.slice(0, 120), hasExplicitContext: false };
   } catch {
-    return PROVIDER_LABELS[provider] || "Lien partagé";
+    return { title: PROVIDER_LABELS[provider] || "Lien partagé", hasExplicitContext: false };
   }
 }
 
@@ -125,7 +131,7 @@ export function extractLinksFromMessage(content: string, maxLinks = 3): Extracte
 
     const provider = detectLinkProvider(cleanedUrl);
     const category = PROVIDER_CATEGORY[provider] ?? "reference";
-    const title = deriveReadableTitle(content, match.index, cleanedUrl, provider);
+    const { title, hasExplicitContext } = deriveReadableTitle(content, match.index, cleanedUrl, provider);
 
     results.push({
       url: cleanedUrl,
@@ -133,6 +139,7 @@ export function extractLinksFromMessage(content: string, maxLinks = 3): Extracte
       provider,
       category,
       title,
+      hasExplicitContext,
     });
   }
 
