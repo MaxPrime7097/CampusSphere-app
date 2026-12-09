@@ -11,10 +11,11 @@
  *   2. Best-effort morning email if SMTP is configured and `systemUpdates` is enabled.
  */
 
-import { NotificationType } from "@prisma/client";
+import { NotificationType, PushApp } from "@prisma/client";
 import { prisma } from "../../lib/prisma.js";
 import { createNotification } from "../notifications.js";
 import { sendRevisionReminderEmail } from "../email.js";
+import { sendPushToUser } from "../push.js";
 import { daysBetweenIso, todayIsoDate } from "./revisionScheduler.js";
 
 export interface ReminderSummaryInput {
@@ -183,6 +184,9 @@ export async function sendDailyRevisionReminders(now = new Date()): Promise<numb
     const payload = buildRevisionReminderPayload({ todayTasks, upcomingExams });
     if (!payload) continue;
 
+    const allowStudyReminders = plan.owner.notificationSetting?.spheraStudyReminders ?? true;
+    if (!allowStudyReminders) continue;
+
     await createNotification({
       type: NotificationType.SYSTEM,
       title: payload.title,
@@ -196,8 +200,17 @@ export async function sendDailyRevisionReminders(now = new Date()): Promise<numb
       },
     });
 
+    // Cascade: Push (Android FCM / iOS PWA Web Push) first, then Email fallback (or always email for J-1/J-0 exams)
+    const pushResult = await sendPushToUser(userId, PushApp.SPHERA, {
+      title: payload.title,
+      body: payload.message,
+      url: "/plan",
+      tag: `sphera-plan-${todayStr}`,
+    });
+
+    const hasUrgentExam = upcomingExams.some((e) => e.daysUntilExam <= 1);
     const allowEmail = plan.owner.notificationSetting?.systemUpdates ?? true;
-    if (allowEmail && plan.owner.email) {
+    if (allowEmail && plan.owner.email && (pushResult.sentCount === 0 || hasUrgentExam)) {
       void sendRevisionReminderEmail({
         to: plan.owner.email,
         firstName: plan.owner.firstName || plan.owner.username,

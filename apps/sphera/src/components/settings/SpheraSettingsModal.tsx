@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react'
 import * as Dialog from '@radix-ui/react-dialog'
 import { LanguageSwitcher } from '@cs/i18n'
 import { useTranslation } from 'react-i18next'
-import { X, User, Sliders, Sparkle as Sparkles, Stack as Layers, ChartPie as PieChart, SunHorizon as SunMoon, ArrowSquareOut as ExternalLink, Check, Spinner as Loader2, Question as HelpCircle, Clock, ChatCircle as MessageSquare, Globe, Gauge, Info, Brain, Plus, CalendarBlank, WarningCircle, Trash } from "@phosphor-icons/react";
+import { X, User, Sliders, Sparkle as Sparkles, Stack as Layers, ChartPie as PieChart, SunHorizon as SunMoon, ArrowSquareOut as ExternalLink, Check, Spinner as Loader2, Question as HelpCircle, Clock, ChatCircle as MessageSquare, Globe, Gauge, Info, Brain, Plus, CalendarBlank, WarningCircle, Trash, Bell } from "@phosphor-icons/react";
 import {
   getSpheraPreferences,
   updateSpheraPreferences,
@@ -22,14 +22,16 @@ import { formatStudyYear, formatFaculty, formatUniversity } from '../../utils/pr
 import { ActivityStreakGrid } from './ActivityStreakGrid'
 import { SPHERA_DRAWER_MODAL_BASE, SpheraDrawerHandle } from '../shared/SpheraDrawerModal'
 import { APP_VERSION } from '../../lib/appVersion'
+import { usePushNotifications } from '../../hooks/usePushNotifications'
+import { openInstallAppGuide } from '../../hooks/usePwaInstall'
 
 interface SpheraSettingsModalProps {
   isOpen: boolean
   onClose: () => void
-  initialTab?: 'profile' | 'generation' | 'tools' | 'quota' | 'stats' | 'appearance'
+  initialTab?: 'profile' | 'generation' | 'tools' | 'quota' | 'stats' | 'notifications' | 'appearance'
 }
 
-type TabType = 'profile' | 'generation' | 'tools' | 'quota' | 'stats' | 'appearance'
+type TabType = 'profile' | 'generation' | 'tools' | 'quota' | 'stats' | 'notifications' | 'appearance'
 
 export const SpheraSettingsModal: React.FC<SpheraSettingsModalProps> = ({
   isOpen,
@@ -38,6 +40,14 @@ export const SpheraSettingsModal: React.FC<SpheraSettingsModalProps> = ({
 }) => {
   const { t } = useTranslation('settings')
   const [activeTab, setActiveTab] = useState<TabType>(initialTab)
+  const {
+    pushState,
+    prefs: notifPrefs,
+    isBusy: pushBusy,
+    enablePush,
+    disablePush,
+    togglePref: toggleNotifPref,
+  } = usePushNotifications(isOpen)
 
   const NAV_ITEMS: { id: TabType; label: string; icon: React.FC<{ className?: string }>; desc: string }[] = [
     { id: 'profile', label: t('nav.profile.label'), icon: User, desc: t('nav.profile.desc') },
@@ -45,6 +55,7 @@ export const SpheraSettingsModal: React.FC<SpheraSettingsModalProps> = ({
     { id: 'tools', label: t('nav.tools.label'), icon: Layers, desc: t('nav.tools.desc') },
     { id: 'quota', label: t('nav.quota.label'), icon: PieChart, desc: t('nav.quota.desc') },
     { id: 'stats', label: t('nav.stats.label'), icon: Gauge, desc: t('nav.stats.desc') },
+    { id: 'notifications', label: t('nav.notifications.label'), icon: Bell, desc: t('nav.notifications.desc') },
     { id: 'appearance', label: t('nav.appearance.label'), icon: SunMoon, desc: t('nav.appearance.desc') },
   ]
 
@@ -68,6 +79,10 @@ export const SpheraSettingsModal: React.FC<SpheraSettingsModalProps> = ({
     stats: {
       title: t('tabs.stats.title'),
       desc: t('tabs.stats.desc'),
+    },
+    notifications: {
+      title: t('tabs.notifications.title'),
+      desc: t('tabs.notifications.desc'),
     },
     appearance: {
       title: t('tabs.appearance.title'),
@@ -952,6 +967,132 @@ export const SpheraSettingsModal: React.FC<SpheraSettingsModalProps> = ({
                 {activeTab === 'stats' && (
                   <div className="animate-in fade-in duration-150">
                     <ActivityStreakGrid stats={stats} />
+                  </div>
+                )}
+
+                {/* ── TAB: NOTIFICATIONS & RAPPELS ── */}
+                {activeTab === 'notifications' && (
+                  <div className="space-y-5 animate-in fade-in duration-200">
+                    {/* Device Push Card */}
+                    <div className="p-4 sm:p-5 rounded-xl bg-sphera-surface-2 border border-sphera-border space-y-3">
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div className="flex items-start gap-3">
+                          <div className="w-9 h-9 rounded-xl bg-sphera-green/15 text-sphera-green flex items-center justify-center shrink-0">
+                            <Bell className="w-4 h-4" />
+                          </div>
+                          <div>
+                            <h3 className="text-sm font-semibold text-white">
+                              {t('notifications.deviceCardTitle')}
+                            </h3>
+                            <p className="text-xs text-sphera-text-muted mt-0.5">
+                              {pushState === 'subscribed'
+                                ? t('notifications.statusSubscribed')
+                                : pushState === 'denied'
+                                  ? t('notifications.statusDenied')
+                                  : pushState === 'ios-needs-install'
+                                    ? t('notifications.statusIosInstall')
+                                    : pushState === 'unsupported'
+                                      ? t('notifications.statusUnsupported')
+                                      : pushState === 'server-unconfigured'
+                                        ? t('notifications.statusUnconfigured')
+                                        : t('notifications.statusPrompt')}
+                            </p>
+                          </div>
+                        </div>
+
+                        {pushState === 'subscribed' ? (
+                          <button
+                            type="button"
+                            onClick={() => void disablePush()}
+                            disabled={pushBusy}
+                            className="h-9 px-3.5 rounded-lg border border-sphera-border bg-sphera-surface text-xs font-medium text-sphera-text-muted hover:text-white transition disabled:opacity-60 cursor-pointer shrink-0"
+                          >
+                            {t('notifications.disableButton')}
+                          </button>
+                        ) : pushState === 'prompt' ? (
+                          <button
+                            type="button"
+                            onClick={() => void enablePush()}
+                            disabled={pushBusy}
+                            className="h-9 px-3.5 rounded-lg bg-sphera-green text-black text-xs font-semibold hover:brightness-110 transition disabled:opacity-60 cursor-pointer shrink-0"
+                          >
+                            {t('notifications.enableButton')}
+                          </button>
+                        ) : pushState === 'ios-needs-install' ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onClose()
+                              openInstallAppGuide()
+                            }}
+                            className="h-9 px-3.5 rounded-lg bg-sphera-green text-black text-xs font-semibold hover:brightness-110 transition cursor-pointer shrink-0"
+                          >
+                            {t('notifications.installIosButton')}
+                          </button>
+                        ) : null}
+                      </div>
+
+                      <div className="flex items-start gap-2 text-[11px] text-sphera-text-muted bg-sphera-surface p-3 rounded-lg border border-sphera-border/60">
+                        <Info className="w-4 h-4 text-sphera-green shrink-0 mt-0.5" />
+                        <span>{t('notifications.emailCascadeNote')}</span>
+                      </div>
+                    </div>
+
+                    {/* Alert Category Toggles */}
+                    <div className="p-4 sm:p-5 rounded-xl bg-sphera-surface-2 border border-sphera-border space-y-3">
+                      <h3 className="text-xs font-semibold uppercase tracking-wider text-sphera-text-muted">
+                        {t('notifications.categoriesTitle')}
+                      </h3>
+
+                      {(
+                        [
+                          {
+                            key: 'sphera_study_reminders',
+                            title: t('notifications.studyRemindersTitle'),
+                            desc: t('notifications.studyRemindersDesc'),
+                          },
+                          {
+                            key: 'sphera_generation_ready',
+                            title: t('notifications.generationReadyTitle'),
+                            desc: t('notifications.generationReadyDesc'),
+                          },
+                          {
+                            key: 'sphera_weekly_quota',
+                            title: t('notifications.weeklyQuotaTitle'),
+                            desc: t('notifications.weeklyQuotaDesc'),
+                          },
+                          {
+                            key: 'system_updates',
+                            title: t('notifications.emailFallbackTitle'),
+                            desc: t('notifications.emailFallbackDesc'),
+                          },
+                        ] as const
+                      ).map((item) => {
+                        const checked = notifPrefs[item.key]
+                        return (
+                          <button
+                            key={item.key}
+                            type="button"
+                            role="switch"
+                            aria-checked={checked}
+                            onClick={() => void toggleNotifPref(item.key)}
+                            className="w-full flex items-center justify-between gap-4 p-3 rounded-xl bg-sphera-surface border border-sphera-border/70 hover:border-sphera-green/40 transition text-left cursor-pointer"
+                          >
+                            <div className="min-w-0">
+                              <p className="text-sm font-medium text-white leading-tight">{item.title}</p>
+                              <p className="text-xs text-sphera-text-muted mt-0.5">{item.desc}</p>
+                            </div>
+                            <span
+                              className={`w-10 h-6 rounded-full p-0.5 transition-colors shrink-0 flex items-center ${
+                                checked ? 'bg-sphera-green justify-end' : 'bg-zinc-700 justify-start'
+                              }`}
+                            >
+                              <span className="w-5 h-5 rounded-full bg-white shadow-sm block" />
+                            </span>
+                          </button>
+                        )
+                      })}
+                    </div>
                   </div>
                 )}
 

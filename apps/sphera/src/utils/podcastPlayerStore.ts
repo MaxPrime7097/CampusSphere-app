@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react'
+import { cacheAudioForOffline } from './offlineStudyStore'
 
 export interface PodcastState {
   isActive: boolean
@@ -43,6 +44,94 @@ let speechWordStartTime = 0
 
 function emit() {
   listeners.forEach((l) => l())
+}
+
+// ─── MediaSession API (Lockscreen & Bluetooth controls on iOS / Android) ───
+
+function syncMediaSessionMetadata(title: string) {
+  if (typeof navigator === 'undefined' || !('mediaSession' in navigator) || typeof MediaMetadata === 'undefined') {
+    return
+  }
+  try {
+    navigator.mediaSession.metadata = new MediaMetadata({
+      title: title || 'Cours en audio',
+      artist: 'Sphera — Compagnon de révision',
+      album: 'Sphera by CampusSphere',
+      artwork: [
+        { src: '/web-app-manifest-192x192.png', sizes: '192x192', type: 'image/png' },
+        { src: '/web-app-manifest-512x512.png', sizes: '512x512', type: 'image/png' },
+      ],
+    })
+  } catch {
+    // Ignore unsupported browsers
+  }
+}
+
+function syncMediaSessionPlaybackState(playbackState: MediaSessionPlaybackState) {
+  if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return
+  try {
+    navigator.mediaSession.playbackState = playbackState
+  } catch {
+    // Ignore unsupported browsers
+  }
+}
+
+function syncMediaSessionPosition() {
+  if (
+    typeof navigator === 'undefined' ||
+    !('mediaSession' in navigator) ||
+    typeof navigator.mediaSession.setPositionState !== 'function'
+  ) {
+    return
+  }
+  if (!state.audioUrl || !Number.isFinite(state.duration) || state.duration <= 0) return
+  try {
+    const position = Math.max(0, Math.min(state.currentTime || 0, state.duration))
+    navigator.mediaSession.setPositionState({
+      duration: state.duration,
+      playbackRate: state.playbackSpeed || 1,
+      position,
+    })
+  } catch {
+    // Some browsers throw if position > duration during metadata transitions
+  }
+}
+
+let mediaSessionHandlersBound = false
+
+function ensureMediaSessionHandlers() {
+  if (mediaSessionHandlersBound) return
+  if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return
+  mediaSessionHandlersBound = true
+
+  const safeSet = (action: MediaSessionAction, handler: MediaSessionActionHandler | null) => {
+    try {
+      navigator.mediaSession.setActionHandler(action, handler)
+    } catch {
+      // Action not supported on this platform
+    }
+  }
+
+  safeSet('play', () => {
+    if (!state.isPlaying) podcastStore.togglePlay()
+  })
+  safeSet('pause', () => {
+    if (state.isPlaying) podcastStore.pause()
+  })
+  safeSet('stop', () => {
+    podcastStore.close()
+  })
+  safeSet('seekbackward', (details) => {
+    podcastStore.skip(-(details.seekOffset || 15))
+  })
+  safeSet('seekforward', (details) => {
+    podcastStore.skip(details.seekOffset || 15)
+  })
+  safeSet('seekto', (details) => {
+    if (typeof details.seekTime === 'number') {
+      podcastStore.seek(details.seekTime)
+    }
+  })
 }
 
 function cleanSpokenText(text: string): string {
@@ -147,24 +236,32 @@ function getAudio(): HTMLAudioElement {
   if (!audioElement && typeof window !== 'undefined') {
     audioElement = new Audio()
     audioElement.preload = 'auto'
+    audioElement.setAttribute('playsinline', 'true')
     audioElement.addEventListener('timeupdate', () => {
       state = { ...state, currentTime: audioElement?.currentTime || 0 }
       emit()
     })
     audioElement.addEventListener('loadedmetadata', () => {
       state = { ...state, duration: audioElement?.duration || 0 }
+      syncMediaSessionPosition()
       emit()
     })
     audioElement.addEventListener('ended', () => {
       state = { ...state, isPlaying: false, currentTime: 0 }
+      syncMediaSessionPlaybackState('paused')
+      syncMediaSessionPosition()
       emit()
     })
     audioElement.addEventListener('play', () => {
       state = { ...state, isPlaying: true }
+      syncMediaSessionPlaybackState('playing')
+      syncMediaSessionPosition()
       emit()
     })
     audioElement.addEventListener('pause', () => {
       state = { ...state, isPlaying: false }
+      syncMediaSessionPlaybackState('paused')
+      syncMediaSessionPosition()
       emit()
     })
     audioElement.addEventListener('error', () => {
@@ -215,7 +312,11 @@ export const podcastStore = {
       duration: audioUrl ? state.duration : (dialogue?.length || 0),
     }
 
+    ensureMediaSessionHandlers()
+    syncMediaSessionMetadata(state.title)
+
     if (audioUrl) {
+      void cacheAudioForOffline(audioUrl)
       const audio = getAudio()
       audio.muted = state.isMuted
       if (audio.src !== audioUrl) {
@@ -315,6 +416,7 @@ export const podcastStore = {
     speechVoiceEnergy = 0
     currentUtterance = null
     state = { ...state, isPlaying: false }
+    syncMediaSessionPlaybackState('paused')
     emit()
   },
 
@@ -324,6 +426,7 @@ export const podcastStore = {
       audio.currentTime = time
     }
     state = { ...state, currentTime: time }
+    syncMediaSessionPosition()
     emit()
   },
 
@@ -333,6 +436,7 @@ export const podcastStore = {
       const newTime = Math.max(0, Math.min(state.duration || 9999, (audio.currentTime || 0) + seconds))
       audio.currentTime = newTime
       state = { ...state, currentTime: newTime }
+      syncMediaSessionPosition()
       emit()
     } else if (state.dialogue && state.dialogue.length > 0) {
       const nextTurn = Math.max(0, Math.min(state.dialogue.length - 1, currentTurnIndex + (seconds > 0 ? 1 : -1)))
@@ -386,6 +490,7 @@ export const podcastStore = {
       audio.playbackRate = speed
     }
     state = { ...state, playbackSpeed: speed }
+    syncMediaSessionPosition()
     emit()
   },
 
@@ -410,6 +515,7 @@ export const podcastStore = {
       dialogue: undefined,
       currentTime: 0,
     }
+    syncMediaSessionPlaybackState('none')
     emit()
   },
 }

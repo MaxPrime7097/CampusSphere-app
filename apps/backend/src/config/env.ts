@@ -84,9 +84,10 @@ export const env = {
   allowedHosts: csv("ALLOWED_HOSTS", "localhost,127.0.0.1"),
   corsAllowedOrigins: csv(
     "CORS_ALLOWED_ORIGINS",
-    "http://localhost:5173,http://localhost:8080,https://campussphere.app,https://www.campussphere.app,https://sphera.campussphere.app",
+    "http://localhost:5173,http://localhost:5174,http://localhost:8080,https://localhost,capacitor://localhost,https://campussphere.app,https://www.campussphere.app,https://sphera.campussphere.app",
   ),
   frontendUrl: str("FRONTEND_URL", "http://localhost:8080"),
+  spheraUrl: str("SPHERA_URL", "https://sphera.campussphere.app"),
 
   supabase: {
     url: process.env.SUPABASE_URL || "",
@@ -105,6 +106,21 @@ export const env = {
     user: process.env.EMAIL_HOST_USER || "",
     password: process.env.EMAIL_HOST_PASSWORD || "",
     from: process.env.DEFAULT_FROM_EMAIL || "CampusSphere <no-reply@campussphere.app>",
+    resendApiKey: process.env.RESEND_API_KEY || "",
+    resendFrom:
+      process.env.RESEND_FROM_EMAIL ||
+      process.env.DEFAULT_FROM_EMAIL ||
+      "Sphera by CampusSphere <no-reply@campussphere.app>",
+  },
+
+  /** Web Push (VAPID) + Firebase Cloud Messaging (HTTP v1) for Android/iOS Capacitor. */
+  push: {
+    vapidPublicKey: process.env.VAPID_PUBLIC_KEY || "",
+    vapidPrivateKey: process.env.VAPID_PRIVATE_KEY || "",
+    vapidSubject: process.env.VAPID_SUBJECT || "mailto:contact@campussphere.app",
+    fcmProjectId: process.env.FCM_PROJECT_ID || "",
+    fcmClientEmail: process.env.FCM_CLIENT_EMAIL || "",
+    fcmPrivateKey: (process.env.FCM_PRIVATE_KEY || "").replace(/\\n/g, "\n"),
   },
 
   ai: {

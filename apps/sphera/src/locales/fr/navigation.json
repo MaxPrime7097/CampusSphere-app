@@ -32,6 +32,35 @@
     "accountSettings": "Paramètres & services",
     "myAccount": "Mon compte & paramètres",
     "collapse": "Réduire la barre latérale",
-    "expand": "Agrandir la barre latérale"
+    "expand": "Agrandir la barre latérale",
+    "installAppTitle": "Installer Sphera",
+    "installAppDesc": "Accès rapide & mode hors-ligne"
+  },
+  "mobile": {
+    "offlineBanner": "Mode hors-ligne — tes cours déjà ouverts restent consultables.",
+    "inAppTitle": "Ouvre Sphera dans {{browser}}",
+    "inAppDesc": "Tu utilises le navigateur intégré de {{app}}. Ouvre dans {{browser}} pour installer l'app et te connecter sans blocage.",
+    "copyLink": "Copier le lien",
+    "linkCopied": "Lien copié !",
+    "installTitle": "Installe Sphera sur ton écran d'accueil",
+    "installDescAndroid": "Accès instantané, lecture audio écran verrouillé et consultation hors-ligne.",
+    "installDescIos": "Ajoute Sphera à ton écran d'accueil pour un accès direct et activer tes rappels de révision.",
+    "installDescIosChrome": "Ouvre ce lien dans Safari puis appuie sur Partager → « Sur l'écran d'accueil ».",
+    "installButton": "Installer",
+    "howToInstall": "Voir comment",
+    "later": "Plus tard",
+    "iosGuideTitle": "Ajouter Sphera sur ton iPhone",
+    "iosGuideSubtitle": "2 étapes rapides (sans App Store) :",
+    "iosStep1": "Appuie sur le bouton Partager en bas de Safari.",
+    "iosStep2": "Fais défiler et choisis « Sur l'écran d'accueil », puis « Ajouter ».",
+    "iosStepBenefit": "Tu pourras ensuite réviser hors-ligne et activer les rappels de révision.",
+    "gotIt": "Compris",
+    "pushSoftAskTitle": "Être prévenu dès que c'est prêt ?",
+    "pushSoftAskDesc": "Active les alertes pour savoir quand tes fiches/audios sont prêts et recevoir tes rappels d'examens.",
+    "pushIosTitle": "Activer les rappels sur iPhone",
+    "pushIosDesc": "Ajoute d'abord Sphera à ton écran d'accueil pour débloquer les notifications push sur iOS.",
+    "pushEnableBtn": "Activer",
+    "pushEnabledTitle": "Notifications activées !",
+    "pushEnabledDesc": "Tu seras prévenu dès que tes cours seront prêts."
   }
 }

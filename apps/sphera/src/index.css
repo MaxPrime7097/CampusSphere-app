@@ -90,9 +90,23 @@
 }
 
 @layer base {
+  html {
+    -webkit-tap-highlight-color: transparent;
+    -webkit-text-size-adjust: 100%;
+  }
+
   body {
     @apply bg-background text-foreground;
     font-feature-settings: "rlig" 1, "calt" 1;
+    padding-left: env(safe-area-inset-left, 0px);
+    padding-right: env(safe-area-inset-right, 0px);
+  }
+
+  @media all and (display-mode: standalone) {
+    html,
+    body {
+      overscroll-behavior-y: none;
+    }
   }
 
   [data-theme="clair"] body {
@@ -134,6 +148,21 @@
   [data-theme="clair"] input::placeholder,
   [data-theme="clair"] textarea::placeholder {
     color: #66806F;
+  }
+}
+
+/* Safe Area utilities (iOS notch / Dynamic Island & Android gesture bars) */
+.safe-pt {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
+.safe-pb {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+@media (max-width: 767px) {
+  .sphera-mobile-header-offset {
+    padding-top: calc(3.5rem + env(safe-area-inset-top, 0px));
   }
 }
 

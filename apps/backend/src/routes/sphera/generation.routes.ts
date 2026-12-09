@@ -8,6 +8,7 @@ import { currentUser } from "../../middleware/auth.js";
 import { singleUpload } from "../../middleware/upload.js";
 import { storage } from "../../services/storage.js";
 import { extractText } from "../../services/extraction.js";
+import { deliverSpheraAlert } from "../../services/push.js";
 import { checkGenerationQuota, refundGenerationQuota, WEEKLY_LIMIT } from "../../middleware/generationQuota.js";
 import { generateAnnale, MIN_SOURCE_CHARS } from "../../services/ai/index.js";
 import {
@@ -244,6 +245,18 @@ spheraGenerationRouter.post("/generate/from-upload/", singleUpload("file", "reso
       },
       include: studySessionInclude,
     });
+
+    if (tools.length > 0) {
+      void deliverSpheraAlert({
+        userId: me.id,
+        category: "generationReady",
+        title: "Ton cours est prêt sur Sphera ✨",
+        body: `${file.originalname} a été transformé en matériel de révision.`,
+        url: `/sessions/${session.id}`,
+        tag: `sphera-session-${session.id}`,
+        emailFallback: false,
+      }).catch(() => {});
+    }
 
     created(res, serializeStudySession(session as SerializableStudySession));
   } catch (err) {

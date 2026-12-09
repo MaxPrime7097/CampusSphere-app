@@ -2,6 +2,7 @@ import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import path from 'path';
 import fs from 'fs';
+import { VitePWA } from 'vite-plugin-pwa';
 import { blogPosts } from './src/data/blogs';
 
 function escapeAttr(str: string): string {
@@ -376,7 +377,165 @@ export default defineConfig({
     __APP_VERSION__: JSON.stringify(appVersion),
     __APP_BUILD_ID__: JSON.stringify(appBuildId),
   },
-  plugins: [react(), prerenderBlogsPlugin(), emitVersionJsonPlugin(appVersion, appBuildId)],
+  plugins: [
+    react(),
+    VitePWA({
+      registerType: 'autoUpdate',
+      injectRegister: null,
+      manifestFilename: 'manifest.webmanifest',
+      includeAssets: [
+        'favicon.ico',
+        'favicon.svg',
+        'favicon-96x96.png',
+        'apple-touch-icon.png',
+        'sphera_logo.svg',
+      ],
+      workbox: {
+        // Avoid precaching all hashed chunks / index.html upfront to prevent HTTP/2 burst drops
+        // and stale deployment screens; rely on targeted runtime caching for offline reading & audio.
+        globPatterns: [],
+        importScripts: ['/sw-push.js'],
+        cleanupOutdatedCaches: true,
+        clientsClaim: true,
+        skipWaiting: true,
+        navigateFallback: null,
+        runtimeCaching: [
+          {
+            urlPattern: ({ request }) => request.mode === 'navigate',
+            handler: 'NetworkFirst',
+            options: {
+              cacheName: 'sphera-pages-v1',
+              networkTimeoutSeconds: 4,
+              expiration: {
+                maxEntries: 20,
+                maxAgeSeconds: 7 * 24 * 60 * 60,
+              },
+              cacheableResponse: {
+                statuses: [200],
+              },
+            },
+          },
+          {
+            urlPattern: ({ url, sameOrigin }) =>
+              sameOrigin && url.pathname.startsWith('/assets/'),
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'sphera-assets-v1',
+              expiration: {
+                maxEntries: 120,
+                maxAgeSeconds: 30 * 24 * 60 * 60,
+              },
+              cacheableResponse: {
+                statuses: [200],
+              },
+            },
+          },
+          {
+            urlPattern: ({ url }) => /\.(?:mp3|m4a|wav|ogg)$/i.test(url.pathname),
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'sphera-audio-v1',
+              rangeRequests: true,
+              expiration: {
+                maxEntries: 30,
+                maxAgeSeconds: 30 * 24 * 60 * 60,
+              },
+              cacheableResponse: {
+                statuses: [0, 200, 206],
+              },
+            },
+          },
+          {
+            urlPattern: ({ url }) =>
+              url.origin === 'https://fonts.googleapis.com' ||
+              url.origin === 'https://fonts.gstatic.com',
+            handler: 'StaleWhileRevalidate',
+            options: {
+              cacheName: 'sphera-fonts-v1',
+              expiration: {
+                maxEntries: 20,
+                maxAgeSeconds: 365 * 24 * 60 * 60,
+              },
+              cacheableResponse: {
+                statuses: [0, 200],
+              },
+            },
+          },
+        ],
+      },
+      manifest: {
+        id: '/',
+        name: 'Sphera by CampusSphere',
+        short_name: 'Sphera',
+        description:
+          "Ton compagnon de révision IA : fiches de cours, corrigés d'examens, quiz, cartes mémoire, cours en audio et Sphera Live.",
+        start_url: '/app?source=pwa',
+        scope: '/',
+        display: 'standalone',
+        orientation: 'portrait-primary',
+        theme_color: '#0d0e10',
+        background_color: '#0d0e10',
+        categories: ['education', 'productivity'],
+        icons: [
+          {
+            src: '/favicon-96x96.png',
+            sizes: '96x96',
+            type: 'image/png',
+            purpose: 'any',
+          },
+          {
+            src: '/web-app-manifest-192x192.png',
+            sizes: '192x192',
+            type: 'image/png',
+            purpose: 'any',
+          },
+          {
+            src: '/web-app-manifest-512x512.png',
+            sizes: '512x512',
+            type: 'image/png',
+            purpose: 'any',
+          },
+          {
+            src: '/web-app-manifest-192x192.png',
+            sizes: '192x192',
+            type: 'image/png',
+            purpose: 'maskable',
+          },
+          {
+            src: '/web-app-manifest-512x512.png',
+            sizes: '512x512',
+            type: 'image/png',
+            purpose: 'maskable',
+          },
+        ],
+        shortcuts: [
+          {
+            name: 'Nouveau cours',
+            short_name: 'Importer',
+            description: 'Importer un cours ou une annale',
+            url: '/create?source=pwa-shortcut',
+            icons: [{ src: '/web-app-manifest-192x192.png', sizes: '192x192' }],
+          },
+          {
+            name: 'Planificateur',
+            short_name: 'Planning',
+            description: 'Voir tes révisions du jour',
+            url: '/plan?source=pwa-shortcut',
+            icons: [{ src: '/web-app-manifest-192x192.png', sizes: '192x192' }],
+          },
+          {
+            name: 'Sphera Live',
+            short_name: 'Live',
+            description: 'Rejoindre ou lancer un quiz en direct',
+            url: '/live?source=pwa-shortcut',
+            icons: [{ src: '/web-app-manifest-192x192.png', sizes: '192x192' }],
+          },
+        ],
+      },
+    }),
+    prerenderBlogsPlugin(),
+    emitVersionJsonPlugin(appVersion, appBuildId),
+  ],
   resolve: {
     alias: {
       '@': path.resolve(__dirname, './src'),
