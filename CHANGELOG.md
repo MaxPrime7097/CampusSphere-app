@@ -15,6 +15,27 @@ Ce projet suit le format [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 
 ---
 
+## [2.3.0] - 2026-12-09
+
+### Ajouté
+- **Hub de Livrables & Versions empilées dans les Sphères Projet** :
+  - Regroupement automatique des fichiers partageant un même `version_group_id` en **une seule carte** affichant la dernière version (`v1 → v3`) avec tiroir déroulant pour l'historique des versions précédentes.
+  - Filtres par rôle projet (*Sujet & Consignes*, *Livrables*, *Sources*) et pastille cliquable **Brouillon → En relecture → Validé final ✓** (Optimistic UI 0 ms, persistée sans migration BD).
+  - Raccourci **Auditer avec Sphera** (vert malachite) directement sur chaque livrable ouvrant *Sphera › Audit livrable* avec le fichier pré-sélectionné.
+- **Assignation 1-clic Kanban & pré-assignation Sphera** :
+  - Menu rapide sur chaque carte du Kanban (*« Je prends cette tâche »*, choix d'un membre avec son rôle projet, ou retrait d'assignation) avec mise à jour Optimistic UI 0 ms et auto-assignation autorisée pour les membres actifs côté API.
+  - Sélecteur d'assignation par tâche dans l'aperçu d'Auto-cadrage Sphera (pré-rempli automatiquement selon le rôle projet des membres) envoyé via `task_assignments`.
+- **Aperçus de liens OpenGraph style WhatsApp & vrai titre de page** :
+  - Service backend anti-SSRF (`linkPreview.ts`, timeout 2,5 s, cap 64 Ko, cache Redis 24h) + endpoint `GET /api/conversations/link-preview/?url=...`.
+  - Aperçu live discret dans la barre de saisie du chat dès qu'une URL est tapée/collée + carte compacte (`og:title`, domaine, vignette `og:image`) sous les messages contenant un lien, et capture du vrai titre de page dans *Espaces de travail & Liens*.
+
+### Modifié
+- **Onglet Fichiers épuré** : suppression des 4 modèles `.md` statiques et affichage direct du bandeau **Espaces de travail & Liens** (Google Docs, Figma, GitHub, Overleaf et liens capturés depuis le chat) en haut de l'onglet.
+- **Zéro double saisie Cadrage → Sphera** : pré-remplissage automatique des consignes et de la date limite dans l'Auto-cadrage Sphera depuis le cadrage existant de la sphère, et suppression du dernier bloc violet dans `CreateSphereModal`.
+- **Chat des Sphères** : badges de rôle (`Créateur`, `Enseignant`, `Admin`) réduits à leur icône seule avec tooltip au survol.
+
+---
+
 ## [2.2.2] - 2026-12-08
 
 ### Corrigé
