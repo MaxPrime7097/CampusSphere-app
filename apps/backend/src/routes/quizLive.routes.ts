@@ -10,6 +10,7 @@ import { rateLimit } from "../middleware/rateLimit.js";
 import { singleUpload } from "../middleware/upload.js";
 import { checkGenerationQuota, incrementGenerationQuota } from "../middleware/generationQuota.js";
 import { extractText } from "../services/extraction.js";
+import { resolveExtractableFilename } from "./sphera/shared.js";
 import { generateTool } from "../services/ai/index.js";
 import { storage, keyFromUrl } from "../services/storage.js";
 
@@ -62,8 +63,7 @@ async function extractTextFromResource(resourceId: number, viewerId: number): Pr
   }
 
   const buffer = await storage.get(key);
-  const ext = resource.title.includes(".") ? "" : `.${resource.fileType.split("/").pop() || "pdf"}`;
-  const filename = `${resource.title}${ext}`;
+  const filename = resolveExtractableFilename(resource);
   const text = await extractText(buffer, filename);
   return { text, title: resource.title };
 }
