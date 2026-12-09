@@ -1,3 +1,5 @@
+import { syncNativeStatusBar } from '@cs/mobile'
+
 export type SpheraTheme = 'sombre' | 'clair'
 
 const THEME_KEY = 'sphera_theme'
@@ -38,6 +40,8 @@ export function applyTheme(theme: SpheraTheme): void {
       meta.setAttribute('content', themeColor)
     }
   }
+
+  void syncNativeStatusBar(theme === 'clair' ? 'light' : 'dark')
 }
 
 export function initTheme(): void {

@@ -94,6 +94,20 @@ export async function registerWebPushSubscription(sub: PushSubscription): Promis
   });
 }
 
+export async function registerNativeFcmToken(
+  fcmToken: string,
+  platform: 'android' | 'ios',
+): Promise<void> {
+  await authFetch('/api/notifications/push/subscribe/', {
+    method: 'POST',
+    body: JSON.stringify({
+      platform,
+      app: 'sphera',
+      fcm_token: fcmToken,
+    }),
+  });
+}
+
 export async function unregisterWebPushSubscription(endpoint: string): Promise<void> {
   await authFetch('/api/notifications/push/subscribe/', {
     method: 'DELETE',

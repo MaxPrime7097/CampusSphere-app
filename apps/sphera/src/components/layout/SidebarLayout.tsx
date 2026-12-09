@@ -3,12 +3,14 @@ import { Link, Outlet, useLocation } from 'react-router-dom'
 import { Plus, SignOut as LogOut, FileText, ArrowSquareOut as ExternalLink, Lightning as Zap, NotePencil as FilePenLine, CaretLeft as ChevronLeft, CaretRight as ChevronRight, MagnifyingGlass as Search, X, List as Menu, Sliders, Question as HelpCircle, DotsThreeVertical as MoreVertical, BookOpen, Exam, ChatCircle, CalendarCheck, DownloadSimple } from "@phosphor-icons/react";
 import { useTranslation } from 'react-i18next'
 import { HelpCenterModal } from '@cs/ui'
+import { openExternalUrl } from '@cs/mobile'
 import { useSpheraAuth } from '../../contexts/SpheraAuthContext'
 import { usePwaInstall, openInstallAppGuide } from '../../hooks/usePwaInstall'
 import {
   getMyQuizSessions,
   getSessions,
   getAnnales,
+  createSsoCode,
   submitSpheraFeedback,
   getMySpheraReview,
   submitSpheraReview,
@@ -108,12 +110,17 @@ const UserProfileMenu: React.FC<UserProfileMenuProps> = ({
             </div>
           </button>
 
-          <a
-            href="https://campussphere.app"
-            target="_blank"
-            rel="noopener noreferrer"
-            onClick={onClose}
-            className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-xs font-medium text-white hover:bg-sphera-surface-2 transition-colors text-left group"
+          <button
+            type="button"
+            onClick={async () => {
+              onClose()
+              const code = await createSsoCode()
+              const target = code
+                ? `https://campussphere.app/?sso_code=${encodeURIComponent(code)}`
+                : 'https://campussphere.app'
+              await openExternalUrl(target, { preferAppLinkHandoff: true })
+            }}
+            className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-xs font-medium text-white hover:bg-sphera-surface-2 transition-colors text-left group cursor-pointer"
           >
             <div className="w-6 h-6 rounded-lg bg-orange-500/10 text-orange-400 flex items-center justify-center shrink-0">
               <ExternalLink className="w-3.5 h-3.5" />
@@ -122,7 +129,7 @@ const UserProfileMenu: React.FC<UserProfileMenuProps> = ({
               <div className="font-semibold">{t('sidebar.campusSphereTitle')}</div>
               <div className="text-[10px] text-sphera-text-muted truncate">{t('sidebar.campusSphereDesc')}</div>
             </div>
-          </a>
+          </button>
 
           {showInstallItem && (
             <button

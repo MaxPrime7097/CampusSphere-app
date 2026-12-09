@@ -11,6 +11,7 @@ import { SidebarLayout } from './components/layout/SidebarLayout';
 import { AppUpdatePrompt } from './components/AppUpdatePrompt';
 import { MobileExperiencePrompts } from './components/mobile/MobileExperiencePrompts';
 import { PushSoftAskBanner } from './components/mobile/PushSoftAskBanner';
+import { NativeMobileBridge } from './components/mobile/NativeMobileBridge';
 import { podcastStore } from './utils/podcastPlayerStore';
 
 const GuestResult = lazy(() => import('./pages/GuestResult'));
@@ -30,6 +31,7 @@ const QuizLiveHome = lazy(() => import('./pages/QuizLiveHome'));
 const QuizLiveHost = lazy(() => import('./pages/QuizLiveHost'));
 const QuizLiveJoin = lazy(() => import('./pages/QuizLiveJoin'));
 const OpenResourceHandoff = lazy(() => import('./pages/OpenResourceHandoff'));
+const DownloadApp = lazy(() => import('./pages/DownloadApp'));
 
 function RouteLoader() {
   return (
@@ -173,6 +175,7 @@ export default function App() {
         <meta name="twitter:image" content="https://sphera.campussphere.app/sphera_preview.webp" />
       </Helmet>
       <SSOCatcher />
+      <NativeMobileBridge />
       <AppUpdatePrompt />
       <MobileExperiencePrompts />
       <PushSoftAskBanner />
@@ -181,6 +184,7 @@ export default function App() {
         <Routes>
           {/* Public */}
           <Route path="/" element={<Landing />} />
+          <Route path="/download" element={<DownloadApp />} />
           <Route path="/sphera-live" element={<SpheraLiveShowcase />} />
           <Route path="/pricing" element={<Pricing />} />
           <Route path="/blogs" element={<Blogs />} />

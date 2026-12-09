@@ -306,6 +306,14 @@ function prerenderBlogsPlugin(): Plugin {
           heading: 'Créer un compte Sphera',
           body: 'Commence gratuitement avec 10 générations IA offertes chaque semaine pendant la bêta ouverte.',
         },
+        {
+          dir: 'download',
+          url: 'https://sphera.campussphere.app/download',
+          title: "Télécharger Sphera sur mobile (Android & iPhone) — CampusSphere",
+          desc: "Installe Sphera sur Android (APK officiel) ou iPhone (écran d'accueil) pour réviser hors-ligne, écouter tes cours en audio écran verrouillé et recevoir tes rappels d'examens.",
+          heading: 'Télécharger Sphera sur mobile',
+          body: "Installe l'application Sphera sur Android ou iPhone pour accéder à tes fiches, quiz, flashcards et podcasts audio partout.",
+        },
       ];
 
       for (const page of staticPages) {

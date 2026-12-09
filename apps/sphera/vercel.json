@@ -38,7 +38,20 @@
       ]
     },
     {
-      "source": "/(index\\.html|version\\.json|site\\.webmanifest|manifest\\.webmanifest|sw\\.js)",
+      "source": "/\\.well-known/assetlinks\\.json",
+      "headers": [
+        {
+          "key": "Content-Type",
+          "value": "application/json"
+        },
+        {
+          "key": "Cache-Control",
+          "value": "no-cache, must-revalidate"
+        }
+      ]
+    },
+    {
+      "source": "/(index\\.html|version\\.json|android-release\\.json|site\\.webmanifest|manifest\\.webmanifest|sw\\.js)",
       "headers": [
         {
           "key": "Cache-Control",
