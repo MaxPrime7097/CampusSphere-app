@@ -1552,4 +1552,66 @@ export async function submitSpheraReview(payload: {
   return res?.data ?? null;
 }
 
+// ─── Campus Resource Handoff ────────────────────────────────────
+
+export interface HandoffStudySessionResult {
+  id: number;
+  tool_types?: string[];
+  source_filename?: string;
+}
+
+export interface HandoffQuizLiveResult {
+  id: number;
+  roomCode: string;
+  title: string;
+}
+
+export async function generateStudyFromResource(payload: {
+  resource_id?: string | number;
+  sphere_file_id?: string | number;
+  tool_types: Array<'fiche' | 'quiz' | 'flashcards' | 'mindmap' | 'audio'>;
+}): Promise<{ data: HandoffStudySessionResult; cached?: boolean }> {
+  const res = await apiFetch<{ success: boolean; data: HandoffStudySessionResult; cached?: boolean }>(
+    'api/sphera/generate/from-resource/',
+    {
+      method: 'POST',
+      body: payload,
+      requireAuth: true,
+    },
+  );
+  return { data: res.data, cached: res.cached };
+}
+
+export async function generateAnnaleFromResource(payload: {
+  resource_id: string | number;
+  mode?: 'complete' | 'rapide';
+  init_only?: boolean;
+  cours_resource_id?: string | number;
+}): Promise<{ data: HandoffStudySessionResult; cached?: boolean }> {
+  const res = await apiFetch<{ success: boolean; data: HandoffStudySessionResult; cached?: boolean }>(
+    'api/sphera/generate/annale/',
+    {
+      method: 'POST',
+      body: payload,
+      requireAuth: true,
+    },
+  );
+  return { data: res.data, cached: res.cached };
+}
+
+export async function createQuizLiveFromResource(payload: {
+  resource_id: string | number;
+  title?: string;
+}): Promise<HandoffQuizLiveResult> {
+  const res = await apiFetch<{ success: boolean; data: HandoffQuizLiveResult }>(
+    'api/quiz-live/generate-and-create/',
+    {
+      method: 'POST',
+      body: payload,
+      requireAuth: true,
+    },
+  );
+  return res.data;
+}
+
 
