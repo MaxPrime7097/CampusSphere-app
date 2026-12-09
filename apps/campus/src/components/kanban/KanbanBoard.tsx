@@ -376,46 +376,6 @@ export function KanbanBoard({ tasks, onTasksChange, onCreateTask, onDeleteTask, 
     }
   };
 
-  const handleAssignTask = async (task: KanbanTask, member: KanbanMemberOption | null) => {
-    const nextUserId = member ? Number(member.userId || member.id) : null;
-    const prevTasks = tasks;
-
-    // 0ms optimistic assignee update
-    onTasksChange(
-      tasks.map((t) =>
-        t.id === task.id
-          ? {
-              ...t,
-              assigned_to_info: member
-                ? {
-                    id: nextUserId,
-                    name: member.name,
-                    username: member.username,
-                    avatar: member.avatar ?? null,
-                  }
-                : null,
-              assignedTo: member ? member.name : "Non assigné",
-              assignedToAvatar: member?.avatar ?? null,
-            }
-          : t
-      )
-    );
-
-    try {
-      await updateTask(task.id, { assigned_to: nextUserId });
-      toast({
-        title: member ? `Assigné à ${member.name}` : "Assignation retirée",
-      });
-    } catch (e: unknown) {
-      onTasksChange(prevTasks);
-      toast({
-        title: "Erreur",
-        description: (e instanceof Error ? e.message : "") || "Impossible de modifier l'assignation.",
-        variant: "destructive",
-      });
-    }
-  };
-
   const handleToggleBlock = async (task: KanbanTask) => {
     const nextBlocked = !task.is_blocked;
     let reason = "";
