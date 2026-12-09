@@ -87,12 +87,12 @@ export function ImpactScoreInfo(): JSX.Element {
         <meta property="og:title" content={t("impactScore.meta.ogTitle")} />
         <meta property="og:description" content={t("impactScore.meta.ogDescription")} />
         <meta property="og:url" content="https://campussphere.app/cs/impact-score" />
-        <meta property="og:image" content="https://campussphere.app/CS.svg" />
+        <meta property="og:image" content="https://campussphere.app/landing/hero-campus.webp" />
         <meta property="og:site_name" content="CampusSphere" />
         <meta name="twitter:card" content="summary" />
         <meta name="twitter:title" content={t("impactScore.meta.twitterTitle")} />
         <meta name="twitter:description" content={t("impactScore.meta.twitterDescription")} />
-        <meta name="twitter:image" content="https://campussphere.app/CS.svg" />
+        <meta name="twitter:image" content="https://campussphere.app/landing/hero-campus.webp" />
         <script type="application/ld+json">{JSON.stringify(faqSchema)}</script>
       </Helmet>
 

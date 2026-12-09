@@ -1,10 +1,10 @@
 {
   "landing": {
     "meta": {
-      "title": "CampusSphere — La vie étudiante, connectée",
-      "description": "Découvre CampusSphere : connecte-toi aux autres étudiants, partage des ressources, collabore sur tes projets et fais vivre ta communauté de campus.",
-      "ogDescription": "Tout ce qui fait vivre ton campus, au même endroit.",
-      "schemaDescription": "Le réseau social étudiant qui connecte la communauté universitaire."
+      "title": "CampusSphere — L'espace étudiant pensé pour ton campus",
+      "description": "Retrouve ton campus au même endroit : groupes de travail et projets en équipe, cours et anciennes épreuves, événements, Impact Score et révisions IA avec Sphera.",
+      "ogDescription": "Groupes de travail et projets, bibliothèque de cours et anciennes épreuves, événements campus, Impact Score et révisions IA avec Sphera.",
+      "schemaDescription": "L'espace étudiant collaboratif pensé pour la vie universitaire, les projets d'équipe, le partage de cours et les révisions IA avec Sphera."
     },
     "hero": {
       "titleLine1": "Ton campus.",
@@ -228,10 +228,10 @@
   "about": {
     "meta": {
       "title": "À propos — Notre histoire & l’équipe | CampusSphere",
-      "description": "Découvre l’histoire de CampusSphere, l’équipe étudiante derrière la plateforme et notre mission : rendre la vie universitaire plus connectée et collaborative.",
+      "description": "Découvre l’histoire de CampusSphere, l’équipe étudiante derrière la plateforme et notre mission : rassembler entraide académique, vie de campus et révisions IA.",
       "ogTitle": "À propos de CampusSphere — Notre équipe & vision",
-      "ogDescription": "Découvre les coulisses de CampusSphere, la plateforme conçue par des étudiants pour connecter et dynamiser la vie de campus.",
-      "schemaDescription": "Le réseau social académique et collaboratif conçu pour les étudiants."
+      "ogDescription": "Conçue par des étudiants pour rassembler entraide académique, projets d’équipe, vie de campus et révisions IA avec Sphera.",
+      "schemaDescription": "L'espace étudiant collaboratif dédié aux campus universitaires."
     },
     "hero": {
       "titleLine1": "Un espace pensé",
@@ -437,9 +437,9 @@
   "faq": {
     "meta": {
       "title": "Foire Aux Questions (FAQ) | CampusSphere",
-      "description": "Toutes les réponses à tes questions sur CampusSphere et Sphera : inscription, sphères, Impact Score, révisions IA, paiements Mobile Money et sécurité des données.",
+      "description": "Toutes les réponses claires sur CampusSphere et Sphera : inscription, Sphères et projets, bibliothèque de cours, Impact Score, révisions IA et sécurité des données.",
       "ogTitle": "Foire Aux Questions (FAQ) — CampusSphere",
-      "ogDescription": "Trouve rapidement des réponses claires sur CampusSphere, Sphera et le fonctionnement de la plateforme."
+      "ogDescription": "Des réponses claires sur CampusSphere, les Sphères, l’Impact Score, les Impact Partners et Sphera IA."
     },
     "hero": {
       "titleLine1": "Une question sur CampusSphere ?",
@@ -650,11 +650,11 @@
   "impactScore": {
     "meta": {
       "title": "Impact Score : Barème & Paliers | CampusSphere",
-      "description": "Découvre comment fonctionne l’Impact Score sur CampusSphere : partage de ressources (+5 pts), vote d’impact par les pairs (+1 à +5 pts) et 5 paliers de progression.",
+      "description": "Chaque cours partagé, projet livré et coup de main utile fait évoluer ton Impact Score sur CampusSphere. Découvre le barème et les 5 paliers de progression.",
       "ogTitle": "Impact Score — Barème & Paliers | CampusSphere",
-      "ogDescription": "Sur CampusSphere, l’Impact Score récompense l’utilité réelle de tes partages et ton entraide sur le campus.",
+      "ogDescription": "Sur CampusSphere, l’Impact Score récompense l’utilité réelle de tes partages, projets et coups de main sur le campus.",
       "twitterTitle": "Impact Score — CampusSphere",
-      "twitterDescription": "Barème officiel, règles anti-spam et 5 paliers de progression de l’Impact Score CampusSphere."
+      "twitterDescription": "Barème transparent, règles anti-spam et 5 paliers de progression de l’Impact Score CampusSphere."
     },
     "hero": {
       "titleLine1": "L’Impact Score,",
@@ -806,10 +806,10 @@
   },
   "becomePartner": {
     "meta": {
-      "title": "Devenir Impact Partner | CampusSphere",
-      "description": "Rejoignez les Impact Partners de CampusSphere : publiez vos opportunités, organisez vos événements et engagez la communauté étudiante.",
-      "ogTitle": "Devenir Impact Partner — CampusSphere",
-      "ogDescription": "Entreprises, clubs universitaires, associations et institutions : devenez partenaire officiel sur CampusSphere."
+      "title": "Impact Partners — Devenir Partenaire Campus | CampusSphere",
+      "description": "Entreprises, clubs, écoles et organisations : associez votre marque aux étudiants les plus engagés sur CampusSphere grâce au programme Impact Partners.",
+      "ogTitle": "Impact Partners — CampusSphere",
+      "ogDescription": "Publiez vos opportunités, événements et défis auprès des étudiants les plus engagés sur CampusSphere."
     },
     "hero": {
       "titleLine1": "Devenez Impact Partner",

@@ -1,14 +1,16 @@
-# CampusSphere - Le Réseau Social Étudiant & Collaboratif
+# CampusSphere — L'espace étudiant pensé pour ton campus
 
-> CampusSphere (https://campussphere.app) est le réseau social nouvelle génération conçu pour connecter les étudiants au sein de leur université, école ou campus. Il réunit la vie sociale étudiante, la collaboration académique en groupes (« Sphères »), le partage de ressources de cours vérifiées, la gestion d'événements et l'intelligence artificielle d'aide aux révisions (Sphera).
+> CampusSphere (https://campussphere.app) est la plateforme étudiante collaborative dédiée aux campus universitaires. Elle réunit dans un seul espace la communauté du campus, les Sphères de travail et d'équipe (Kanban, livrables, chat), la bibliothèque collaborative de cours et anciennes épreuves, les événements étudiants, l'Impact Score, les Impact Partners et un accès natif à Sphera IA.
 
 ## À propos de CampusSphere
 
-CampusSphere facilite la transition et la vie quotidienne des étudiants du supérieur. La plateforme élimine la dispersion de l'information entre de multiples canaux non officiels en centralisant les discussions de promotion, les événements de campus et les documents d'études.
+CampusSphere remplace les groupes dispersés et les fichiers perdus par un espace pensé pour la réussite et la vie étudiante au quotidien. Conçue par des étudiants, la plateforme connecte les promotions, structure le travail en équipe et met l'IA au service des révisions sans friction.
 
 - Site officiel : https://campussphere.app
-- Landing page publique : https://campussphere.app/cs
-- Assistante IA de révision : https://sphera.campussphere.app
+- Page publique : https://campussphere.app/cs
+- Impact Score : https://campussphere.app/cs/impact-score
+- Devenir Impact Partner : https://campussphere.app/cs/become-partner
+- Compagnon de révision IA (Sphera) : https://sphera.campussphere.app
 - Inscription : https://campussphere.app/register
 - Connexion : https://campussphere.app/login
 - À propos : https://campussphere.app/cs/about
@@ -17,30 +19,37 @@ CampusSphere facilite la transition et la vie quotidienne des étudiants du sup�
 
 ## Fonctionnalités Principales
 
-### 1. Les Sphères (Communautés & Groupes)
-- Espaces collaboratifs dédiés par promotion, filière, campus, association ou centre d'intérêt.
-- Discussions thématiques, entraide entre étudiants, partage de conseils et entraide académique.
+### 1. Sphères & Espaces Projet
+- Groupes collaboratifs dédiés par promotion, filière, matière, club ou projet étudiant.
+- Espace Projet intégré : tableau Kanban, suivi des tâches, hub de livrables et fichiers partagés, ainsi que chat en temps réel.
 
-### 2. Partage de Ressources Académiques
-- Bibliothèque collaborative de supports de cours : polycopiés, fiches de TD, résumés, diaporamas et annales d'examens.
-- Système de vote et modération pour garantir la pertinence des documents.
-- Connexion directe avec Sphera pour générer des quiz et fiches IA en 1 clic à partir de toute ressource.
+### 2. Bibliothèque de Cours & Anciennes Épreuves
+- Partage et téléchargement de supports de cours, TD, résumés et anciennes épreuves d'examens organisés par établissement, filière et niveau.
+- Pont natif vers Sphera : n'importe quel document de la bibliothèque peut être envoyé en un clic dans Sphera pour générer fiches, corrigés, quiz ou cartes mémoire.
 
-### 3. Vie de Campus & Événements
-- Calendrier des événements étudiants, soirées d'intégration, conférences, ateliers et rencontres associatives.
-- Inscriptions, rappels et billetterie intégrée.
+### 3. Impact Score & 5 Paliers
+- Système de valorisation de l'entraide réelle sur le campus : partage de ressources (+5 pts), votes d'impact par les pairs (+1 à +5 pts) et contributions utiles.
+- Progression claire sur 5 paliers avec règles anti-spam transparentes.
 
-### 4. Messagerie & Réseau
-- Messagerie instantanée privée et de groupe.
-- Profil étudiant avec bio, établissement, domaine d'études, compétences et liens réseaux.
+### 4. Vie de Campus, Événements & Impact Partners
+- Calendrier centralisé des conférences, hackathons, ateliers et événements des clubs universitaires.
+- Programme **Impact Partners** : espace dédié aux entreprises, clubs, associations et écoles pour partager stages, opportunités et événements auprès des étudiants les plus engagés.
 
-### 5. Synergie avec Sphera (L'IA de révision)
-- Accès unifié avec le compte CampusSphere (SSO en un clic).
-- Possibilité d'envoyer n'importe quelle ressource partagée sur CampusSphere directement vers Sphera pour créer des quiz, fiches de synthèse et sessions de révision multijoueur.
+### 5. Synergie native avec Sphera IA
+- Compte unifié avec Sphera (https://sphera.campussphere.app) : connexion en un clic sans recréer de compte.
+- Outils Sphera : Fiches de cours par chapitres, Corrigés d'examens (Complet ou Rapide), Quiz d'entraînement, Cartes mémoire, Tuteur IA illimité & surlignage, Cours en audio (MP3), Schéma du cours et Sphera Live (quiz multijoueur en direct).
+
+## Infrastructure & Modèle
+- **Gratuit pour les étudiants** : profil, Sphères, projets, bibliothèque de cours, messagerie et événements.
+- **Bêta ouverte Sphera** : 10 générations IA offertes par semaine + Tuteur IA, surlignage et notes en illimité.
+- **Paiements locaux** : intégration Mobile Money (MTN / Orange) via Campay pour les futures offres premium et pass d'examen.
 
 ## Liens Utiles
-- Page d'accueil : https://campussphere.app/
-- Découvrir l'écosystème : https://campussphere.app/cs
+- Accueil : https://campussphere.app/
+- Découvrir CampusSphere : https://campussphere.app/cs
+- Impact Score : https://campussphere.app/cs/impact-score
+- Impact Partners : https://campussphere.app/cs/become-partner
 - Sphera IA : https://sphera.campussphere.app/
-- Foire aux questions (FAQ) : https://campussphere.app/cs/faq
-- Contact de l'équipe : https://campussphere.app/cs/contact
+- FAQ : https://campussphere.app/cs/faq
+- Politiques & Mentions légales : https://campussphere.app/cs/policies
+- Contact : https://campussphere.app/cs/contact

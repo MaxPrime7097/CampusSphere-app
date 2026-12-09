@@ -169,12 +169,12 @@ export function Contact(): JSX.Element {
         <meta property="og:title" content={t("contact.meta.ogTitle")} />
         <meta property="og:description" content={t("contact.meta.ogDescription")} />
         <meta property="og:url" content="https://campussphere.app/cs/contact" />
-        <meta property="og:image" content="https://campussphere.app/CS.svg" />
+        <meta property="og:image" content="https://campussphere.app/landing/hero-campus.webp" />
         <meta property="og:site_name" content="CampusSphere" />
         <meta name="twitter:card" content="summary" />
         <meta name="twitter:title" content={t("contact.meta.ogTitle")} />
         <meta name="twitter:description" content={t("contact.meta.ogDescription")} />
-        <meta name="twitter:image" content="https://campussphere.app/CS.svg" />
+        <meta name="twitter:image" content="https://campussphere.app/landing/hero-campus.webp" />
         <script type="application/ld+json">
           {JSON.stringify({
             "@context": "https://schema.org",

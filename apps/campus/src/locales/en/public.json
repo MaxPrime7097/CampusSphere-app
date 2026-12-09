@@ -1,10 +1,10 @@
 {
   "landing": {
     "meta": {
-      "title": "CampusSphere — Student life, connected",
-      "description": "Discover CampusSphere: connect with fellow students, share study resources, collaborate on group projects, and bring your campus community to life.",
-      "ogDescription": "Everything that brings your campus to life, in one place.",
-      "schemaDescription": "The student social network connecting the university community."
+      "title": "CampusSphere — The Student Space Built for Your Campus",
+      "description": "Everything on your campus in one place: study groups and team projects, courses and past exam papers, campus events, Impact Score, and AI study tools with Sphera.",
+      "ogDescription": "Study groups and projects, course & past paper library, campus events, Impact Score, and AI revision with Sphera.",
+      "schemaDescription": "The collaborative student space built for university life, team projects, shared study resources, and AI revision with Sphera."
     },
     "hero": {
       "titleLine1": "Your campus.",
@@ -228,10 +228,10 @@
   "about": {
     "meta": {
       "title": "About — Our Story & Team | CampusSphere",
-      "description": "Discover the story behind CampusSphere, the student team building the platform, and our mission to make university life more connected and collaborative.",
+      "description": "Discover the story behind CampusSphere, the student team building the platform, and our mission: bringing peer help, campus life, and AI revision together.",
       "ogTitle": "About CampusSphere — Our Team & Vision",
-      "ogDescription": "Go behind the scenes of CampusSphere, the platform built by students to connect and energize campus life.",
-      "schemaDescription": "The academic and collaborative social network built for students."
+      "ogDescription": "Built by students to unite peer support, team projects, campus life, and AI revision with Sphera.",
+      "schemaDescription": "The collaborative student space built for university campuses."
     },
     "hero": {
       "titleLine1": "A space built",
@@ -437,9 +437,9 @@
   "faq": {
     "meta": {
       "title": "Frequently Asked Questions (FAQ) | CampusSphere",
-      "description": "All the answers to your questions about CampusSphere and Sphera: sign-up, Spheres, Impact Score, AI revision, Mobile Money payments, and data security.",
+      "description": "Clear answers about CampusSphere and Sphera: sign-up, Spheres and team projects, course library, Impact Score, AI study tools, and data security.",
       "ogTitle": "Frequently Asked Questions (FAQ) — CampusSphere",
-      "ogDescription": "Quickly find clear answers about CampusSphere, Sphera, and how the platform works."
+      "ogDescription": "Clear answers about CampusSphere, Spheres, Impact Score, Impact Partners, and Sphera AI."
     },
     "hero": {
       "titleLine1": "Have a question about CampusSphere?",
@@ -650,11 +650,11 @@
   "impactScore": {
     "meta": {
       "title": "Impact Score: Scoring & Tiers | CampusSphere",
-      "description": "Discover how the CampusSphere Impact Score works: sharing resources (+5 pts), peer impact ratings (+1 to +5 pts), and 5 progression tiers.",
+      "description": "Every shared course, delivered project, and helpful answer grows your Impact Score on CampusSphere. Explore the scoring rules and 5 progression tiers.",
       "ogTitle": "Impact Score — Scoring & Tiers | CampusSphere",
-      "ogDescription": "On CampusSphere, the Impact Score rewards the real usefulness of your shared materials and peer support on campus.",
+      "ogDescription": "On CampusSphere, Impact Score rewards the real usefulness of your shared materials, projects, and peer support on campus.",
       "twitterTitle": "Impact Score — CampusSphere",
-      "twitterDescription": "Official scoring system, anti-spam rules, and 5 progression tiers for the CampusSphere Impact Score."
+      "twitterDescription": "Transparent scoring, anti-spam safeguards, and 5 progression tiers for the CampusSphere Impact Score."
     },
     "hero": {
       "titleLine1": "The Impact Score,",
@@ -806,10 +806,10 @@
   },
   "becomePartner": {
     "meta": {
-      "title": "Become an Impact Partner | CampusSphere",
-      "description": "Join CampusSphere Impact Partners: publish opportunities, host campus events, and engage the student community.",
-      "ogTitle": "Become an Impact Partner — CampusSphere",
-      "ogDescription": "Companies, university clubs, associations, and institutions: become an official partner on CampusSphere."
+      "title": "Impact Partners — Become a Campus Partner | CampusSphere",
+      "description": "Companies, clubs, schools, and organizations: connect your brand with the most engaged students on CampusSphere through Impact Partners.",
+      "ogTitle": "Impact Partners — CampusSphere",
+      "ogDescription": "Publish opportunities, campus events, and student challenges directly to engaged campus communities on CampusSphere."
     },
     "hero": {
       "titleLine1": "Become an Impact Partner",

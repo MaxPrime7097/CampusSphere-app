@@ -1,4 +1,10 @@
 {
+  "seo": {
+    "title": "Sphera — Ton compagnon de révision IA | par CampusSphere",
+    "description": "Importe tes cours ou anciennes épreuves : Sphera génère tes fiches de cours, corrigés d'examens, quiz, cartes mémoire, cours en audio et schémas. 10 générations offertes par semaine.",
+    "ogTitle": "Sphera — Ton compagnon de révision IA | par CampusSphere",
+    "ogDescription": "Fiches de cours par chapitres, corrigés d'examens, quiz, cartes mémoire, cours en audio, schémas et Tuteur IA illimité. 10 générations offertes / semaine."
+  },
   "header": {
     "liveBannerNew": "Nouveau",
     "liveBannerText": "Sphera Live : lance un quiz en direct avec ta promo",

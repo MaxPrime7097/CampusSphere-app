@@ -1,48 +1,53 @@
-# Sphera - Assistante IA Académique pour Étudiants
+# Sphera — Ton compagnon de révision IA (par CampusSphere)
 
-> Sphera (par CampusSphere) est une plateforme d'intelligence artificielle dédiée à la réussite académique des étudiants universitaires et du supérieur. Elle permet de générer instantanément des fiches de synthèse, 20 questions de quiz interactifs, 20 flashcards recto/verso, des corrections d'annales d'examen et d'affronter ses camarades en direct via Sphera Live.
+> Sphera (https://sphera.campussphere.app) est le compagnon de révision IA développé par CampusSphere (https://campussphere.app/cs). À partir de tes cours (PDF, Word, photos de cahier ou notes personnelles) et anciennes épreuves, Sphera génère des fiches de cours par chapitres, des corrigés d'examens, des quiz d'entraînement, des cartes mémoire, des cours en audio (MP3) et des schémas visuels, avec un Tuteur IA gratuit et illimité.
 
 ## À propos de Sphera
 
-Sphera est développée par l'écosystème CampusSphere (https://campussphere.app). Elle résout le problème de l'apprentissage passif en appliquant les neurosciences de l'apprentissage : l'Active Recall (rappel actif) et la répétition espacée, en automatisant la création de matériel de révision à partir des cours réels des étudiants.
+Sphera est conçue pour aider les étudiants universitaires à comprendre vite, pratiquer sur leurs vrais supports de cours et arriver prêts aux CC et examens — seul ou en groupe avec Sphera Live.
 
 - Site officiel : https://sphera.campussphere.app
-- Plateforme parente : https://campussphere.app
-- Tarifs : https://sphera.campussphere.app/pricing
-- Blog & Méthodologie : https://sphera.campussphere.app/blogs
-- Sphera Live (Quiz multijoueur) : https://sphera.campussphere.app/sphera-live
+- Plateforme CampusSphere : https://campussphere.app/cs
+- Tarifs & Bêta gratuite : https://sphera.campussphere.app/pricing
+- Sphera Live (Quiz en direct) : https://sphera.campussphere.app/sphera-live
+- Blog & Méthodes : https://sphera.campussphere.app/blogs
 
 ## Fonctionnalités Principales
 
-### 1. Génération Automatique depuis vos Documents
-- Formats acceptés : PDF, DOCX, TXT, polycopiés de cours, diaporamas ou liens de ressources partagées sur CampusSphere.
-- Sorties générées en quelques secondes :
-  - **Fiche de Révision Structurée** : Résumé hiérarchisé, définitions des concepts fondamentaux, formules clés, exemples concrets, pièges classiques d'examen.
-  - **Quiz d'Évaluation (20 questions)** : Questions à choix multiples avec explications détaillées pour chaque bonne et mauvaise réponse.
-  - **Jeu de 20 Flashcards** : Cartes recto/verso ciblées pour la mémorisation rapide et la répétition espacée.
-  - **Chat Q&A IA contextuel** : Posez des questions directement sur le document source pour éclaircir les points d'ombre.
+### 1. Outils phares sur tes documents (PDF, DOCX, images scannées, notes)
+- **Fiches de cours** : Synthèse structurée sur tout le document ou chapitre par chapitre, avec définitions, formules, points clés et export PDF propre.
+- **Corrigés d'examens** : Importe une ancienne épreuve ou un sujet d'entraînement et choisis le mode **Complet** (démarche détaillée étape par étape) ou **Rapide** (réponses directes et méthode).
+- **Quiz d'entraînement** : Questions interactives générées sur le cours ou un chapitre précis, explications immédiates et révision ciblée des erreurs.
+- **Cartes mémoire** : Cartes recto/verso claires pour mémoriser définitions, théorèmes et dates avant les CC et examens.
+- **Tuteur IA & surlignage (Gratuit & illimité)** : Surligne n'importe quel passage du document pour demander une explication simplifiée, un exemple concret ou un exercice, et discute librement avec le tuteur sur ton cours.
 
-### 2. Correction et Analyse d'Annales d'Examen
-- Importez une annale d'examen précédente ou un sujet d'examen blanc.
-- Sphera analyse le sujet, produit un corrigé pas à pas, détaille le barème attendu et fournit des conseils méthodologiques pour maximiser ses points.
+### 2. Formats complémentaires & espace personnel
+- **Cours en audio (MP3)** : Transforme un chapitre ou un cours en audio pour réviser dans les transports ou en marchant.
+- **Schéma du cours** : Visualise les liens entre concepts sur une carte interactive exportable.
+- **Chat autonome & Notes personnelles** : Crée tes propres notes riches (gratuites) et discute avec l'IA sans même importer de document.
 
-### 3. Sphera Live : Quiz Multijoueur en Temps Réel
-- Un mode multijoueur inspiré de Kahoot adapté aux étudiants du supérieur.
-- L'hôte génère ou sélectionne un quiz, un code PIN à 6 caractères est partagé.
-- Les participants rejoignent instantanément depuis leur smartphone ou ordinateur sans installation.
-- Timer visuel, classement en direct (leaderboard), podium de fin de partie avec effets sonores et confettis.
+### 3. Sphera Live — Quiz en direct à plusieurs
+- Crée une partie en direct depuis n'importe quel cours ou thème et partage un code PIN à 6 caractères.
+- Tes camarades rejoignent depuis leur téléphone ou ordinateur sans installation, répondent au chrono et grimpent sur le podium en temps réel.
 
-### 4. Synergie avec CampusSphere
-- Compte unique via authentification unique SSO (Single Sign-On).
-- Les documents et ressources partagés dans les « Sphères » académiques de CampusSphere peuvent être ouverts et transformés directement en sessions de révision dans Sphera.
+### 4. Connexion directe avec CampusSphere
+- Compte unique CampusSphere / Sphera en un clic.
+- Tous les cours et anciennes épreuves partagés dans la bibliothèque CampusSphere peuvent être ouverts directement dans Sphera.
 
-## Tarification
-- **Gratuit** : Accès aux fonctionnalités essentielles, participation illimitée à Sphera Live, quotas mensuels de génération IA.
-- **Formule Pro** : Générations illimitées de fiches, quiz et flashcards, traitement de documents volumineux jusqu'à 50 Mo, priorité sur les modèles IA haute performance (Claude, GPT, Gemini), hébergement illimité de sessions Sphera Live.
+## Accès & Tarification (Bêta ouverte)
+- **Gratuit pendant la bêta ouverte (0 XAF)** : **10 générations IA offertes chaque semaine** (renouvelées automatiquement) :
+  - **1,0 génération** : Fiche de cours, Corrigé d'examen (Complet/Rapide), Cours en audio.
+  - **0,5 génération** : Quiz d'entraînement, Cartes mémoire, Schéma du cours.
+  - **Gratuit & illimité** : Tuteur IA sur le document, surlignage explicatif, chat autonome, notes personnelles et participation à Sphera Live.
+- **Infrastructure** : Vercel, AWS (EC2, S3, Bedrock), Supabase, et paiements Mobile Money via Campay pour les futures offres premium.
 
-## Liens Clés
-- Accueil & Démonstration : https://sphera.campussphere.app/
-- Découvrir Sphera Live : https://sphera.campussphere.app/sphera-live
-- Tarifs et Abonnements : https://sphera.campussphere.app/pricing
-- Blog & Conseils de révision : https://sphera.campussphere.app/blogs
-- Réseau social CampusSphere : https://campussphere.app/
+## Liens Utiles
+- Accueil : https://sphera.campussphere.app/
+- Tarifs & Bêta gratuite : https://sphera.campussphere.app/pricing
+- Sphera Live : https://sphera.campussphere.app/sphera-live
+- Blog & Méthodes : https://sphera.campussphere.app/blogs
+- Mentions légales : https://sphera.campussphere.app/legal-notice
+- Confidentialité : https://sphera.campussphere.app/privacy
+- Conditions d'utilisation : https://sphera.campussphere.app/terms
+- Conditions de vente : https://sphera.campussphere.app/terms-of-sale
+- CampusSphere : https://campussphere.app/cs

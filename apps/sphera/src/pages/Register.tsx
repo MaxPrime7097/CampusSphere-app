@@ -1,4 +1,5 @@
 import React, { useState } from 'react'
+import { Helmet } from 'react-helmet-async'
 import { useNavigate, Link, useLocation } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { registerOnSphera, getCurrentUser, setTokens, clearTokens } from '../services/spheraApi'
@@ -137,6 +138,11 @@ export default function Register() {
 
   return (
     <div className="min-h-screen bg-sphera-bg grid lg:grid-cols-2 overflow-hidden font-sans selection:bg-sphera-green/30">
+      <Helmet>
+        <title>{t('register.metaTitle')}</title>
+        <meta name="description" content={t('register.metaDesc')} />
+        <link rel="canonical" href="https://sphera.campussphere.app/register" />
+      </Helmet>
       
       {/* ── Left Column: Auth Form ──────────────────────────────── */}
       <div className="flex flex-col justify-between p-6 sm:p-12 overflow-y-auto relative z-10">

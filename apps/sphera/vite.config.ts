@@ -26,6 +26,41 @@ function prerenderBlogsPlugin(): Plugin {
         if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
       };
 
+      const applySpheraMeta = (
+        baseHtml: string,
+        title: string,
+        desc: string,
+        url: string,
+        opts?: { image?: string; ogType?: string; jsonLd?: object }
+      ) => {
+        let out = baseHtml
+          .replace(/<title>.*?<\/title>/, `<title>${title}</title>`)
+          .replace(/<meta name="description" content=".*?" \/>/, `<meta name="description" content="${escapeAttr(desc)}" />`)
+          .replace(/<link rel="canonical" href=".*?" \/>/, `<link rel="canonical" href="${url}" />`)
+          .replace(/<meta property="og:title" content=".*?" \/>/, `<meta property="og:title" content="${escapeAttr(title)}" />`)
+          .replace(/<meta property="og:description" content=".*?" \/>/, `<meta property="og:description" content="${escapeAttr(desc)}" />`)
+          .replace(/<meta property="og:url" content=".*?" \/>/, `<meta property="og:url" content="${url}" />`)
+          .replace(/<meta name="twitter:title" content=".*?" \/>/, `<meta name="twitter:title" content="${escapeAttr(title)}" />`)
+          .replace(/<meta name="twitter:description" content=".*?" \/>/, `<meta name="twitter:description" content="${escapeAttr(desc)}" />`)
+          .replace(/<meta name="twitter:url" content=".*?" \/>/, `<meta name="twitter:url" content="${url}" />`);
+
+        if (opts?.image) {
+          out = out
+            .replace(/<meta property="og:image" content=".*?" \/>/, `<meta property="og:image" content="${opts.image}" />`)
+            .replace(/<meta name="twitter:image" content=".*?" \/>/, `<meta name="twitter:image" content="${opts.image}" />`);
+        }
+        if (opts?.ogType) {
+          out = out.replace(/<meta property="og:type" content=".*?" \/>/, `<meta property="og:type" content="${opts.ogType}" />`);
+        }
+        if (opts?.jsonLd) {
+          out = out.replace(
+            /<script type="application\/ld\+json">[\s\S]*?<\/script>/,
+            `<script type="application/ld+json">\n${JSON.stringify(opts.jsonLd, null, 2)}\n</script>`
+          );
+        }
+        return out;
+      };
+
       // ─────────────────────────────────────────────────────────────
       // 1. Pre-render /blogs/index.html
       // ─────────────────────────────────────────────────────────────
@@ -33,7 +68,7 @@ function prerenderBlogsPlugin(): Plugin {
       ensureDir(blogsDir);
 
       const blogsTitle = 'Le Blog Sphera — Méthodes de Révision, IA & Réussite Étudiante';
-      const blogsDesc = 'Guides complets et méthodes scientifiques pour réviser efficacement tes examens : Active Recall, répétition espacée et utilisation intelligente de l\'IA.';
+      const blogsDesc = "Guides pratiques et méthodes concrètes pour réviser tes CC et examens sans stress : mémorisation active, organisation et utilisation intelligente de l'IA.";
       const blogsUrl = 'https://sphera.campussphere.app/blogs';
 
       const blogsJsonLd = {
@@ -45,7 +80,7 @@ function prerenderBlogsPlugin(): Plugin {
         publisher: {
           '@type': 'Organization',
           name: 'CampusSphere',
-          url: 'https://campussphere.app',
+          url: 'https://campussphere.app/cs',
           logo: 'https://sphera.campussphere.app/sphera_logo.svg',
         },
         hasPart: blogPosts.map(p => ({
@@ -71,20 +106,7 @@ function prerenderBlogsPlugin(): Plugin {
         )
         .join('\n');
 
-      const blogsPageHtml = template
-        .replace(/<title>.*?<\/title>/, `<title>${blogsTitle}</title>`)
-        .replace(/<meta name="description" content=".*?" \/>/, `<meta name="description" content="${escapeAttr(blogsDesc)}" />`)
-        .replace(/<link rel="canonical" href=".*?" \/>/, `<link rel="canonical" href="${blogsUrl}" />`)
-        .replace(/<meta property="og:title" content=".*?" \/>/, `<meta property="og:title" content="${escapeAttr(blogsTitle)}" />`)
-        .replace(/<meta property="og:description" content=".*?" \/>/, `<meta property="og:description" content="${escapeAttr(blogsDesc)}" />`)
-        .replace(/<meta property="og:url" content=".*?" \/>/, `<meta property="og:url" content="${blogsUrl}" />`)
-        .replace(/<meta name="twitter:title" content=".*?" \/>/, `<meta name="twitter:title" content="${escapeAttr(blogsTitle)}" />`)
-        .replace(/<meta name="twitter:description" content=".*?" \/>/, `<meta name="twitter:description" content="${escapeAttr(blogsDesc)}" />`)
-        .replace(/<meta name="twitter:url" content=".*?" \/>/, `<meta name="twitter:url" content="${blogsUrl}" />`)
-        .replace(
-          /<script type="application\/ld\+json">[\s\S]*?<\/script>/,
-          `<script type="application/ld+json">\n${JSON.stringify(blogsJsonLd, null, 2)}\n</script>`
-        )
+      const blogsPageHtml = applySpheraMeta(template, blogsTitle, blogsDesc, blogsUrl, { jsonLd: blogsJsonLd })
         .replace(
           /<div id="root"><\/div>/,
           `<div id="root">
@@ -166,9 +188,9 @@ function prerenderBlogsPlugin(): Plugin {
                 </div>
 
                 <div style="margin-top: 4rem; padding: 2.5rem; border-radius: 1.5rem; background: rgba(34, 197, 94, 0.08); border: 1px solid rgba(34, 197, 94, 0.3);">
-                  <h3 style="color: #ffffff; font-size: 1.5rem; margin-top: 0; margin-bottom: 0.75rem;">Passez à la pratique avec Sphera</h3>
+                  <h3 style="color: #ffffff; font-size: 1.5rem; margin-top: 0; margin-bottom: 0.75rem;">Passe à la pratique avec Sphera</h3>
                   <p style="color: #a1a1aa; font-size: 1rem; line-height: 1.6; margin-bottom: 1.5rem;">
-                    Importez vos cours en PDF ou polycopiés et laissez l'IA générer automatiquement vos 20 questions de quiz, 20 flashcards et vos fiches de synthèse.
+                    Importe tes cours ou anciennes épreuves et laisse Sphera générer tes fiches de cours, corrigés d'examens, quiz d'entraînement, cartes mémoire, cours en audio et schémas visuels.
                   </p>
                   <a href="/register" style="display: inline-block; background: #22c55e; color: #000000; font-weight: bold; padding: 0.85rem 1.75rem; border-radius: 0.75rem; text-decoration: none;">
                     Essayer Sphera gratuitement &rarr;
@@ -178,24 +200,11 @@ function prerenderBlogsPlugin(): Plugin {
             </main>
           </div>`;
 
-        const articleHtml = template
-          .replace(/<title>.*?<\/title>/, `<title>${postTitle}</title>`)
-          .replace(/<meta name="description" content=".*?" \/>/, `<meta name="description" content="${escapeAttr(postDesc)}" />`)
-          .replace(/<link rel="canonical" href=".*?" \/>/, `<link rel="canonical" href="${postUrl}" />`)
-          .replace(/<meta property="og:title" content=".*?" \/>/, `<meta property="og:title" content="${escapeAttr(postTitle)}" />`)
-          .replace(/<meta property="og:description" content=".*?" \/>/, `<meta property="og:description" content="${escapeAttr(postDesc)}" />`)
-          .replace(/<meta property="og:url" content=".*?" \/>/, `<meta property="og:url" content="${postUrl}" />`)
-          .replace(/<meta property="og:image" content=".*?" \/>/, `<meta property="og:image" content="${post.imageUrl}" />`)
-          .replace(/<meta property="og:type" content=".*?" \/>/, `<meta property="og:type" content="article" />`)
-          .replace(/<meta name="twitter:title" content=".*?" \/>/, `<meta name="twitter:title" content="${escapeAttr(postTitle)}" />`)
-          .replace(/<meta name="twitter:description" content=".*?" \/>/, `<meta name="twitter:description" content="${escapeAttr(postDesc)}" />`)
-          .replace(/<meta name="twitter:url" content=".*?" \/>/, `<meta name="twitter:url" content="${postUrl}" />`)
-          .replace(/<meta name="twitter:image" content=".*?" \/>/, `<meta name="twitter:image" content="${post.imageUrl}" />`)
-          .replace(
-            /<script type="application\/ld\+json">[\s\S]*?<\/script>/,
-            `<script type="application/ld+json">\n${JSON.stringify(postJsonLd, null, 2)}\n</script>`
-          )
-          .replace(/<div id="root"><\/div>/, postContentHtml);
+        const articleHtml = applySpheraMeta(template, postTitle, postDesc, postUrl, {
+          image: post.imageUrl,
+          ogType: 'article',
+          jsonLd: postJsonLd,
+        }).replace(/<div id="root"><\/div>/, postContentHtml);
 
         // 1) Write to /dist/blogs/${post.slug}/index.html
         const postSlugDir = path.join(blogsDir, post.slug);
@@ -215,112 +224,123 @@ function prerenderBlogsPlugin(): Plugin {
       // ─────────────────────────────────────────────────────────────
       const pricingDir = path.join(distDir, 'pricing');
       ensureDir(pricingDir);
-      const pricingTitle = 'Tarifs Sphera — 10 Générations Gratuites / Semaine & Outils de Révision IA';
-      const pricingDesc = 'Sphera est gratuit pendant la bêta ouverte : 10 générations offertes chaque semaine (fiches de cours, corrigés d\'examens, quiz, cartes mémoire, cours en audio, schémas) et tuteur IA illimité.';
-      const pricingHtml = template
-        .replace(/<title>.*?<\/title>/, `<title>${pricingTitle}</title>`)
-        .replace(/<meta name="description" content=".*?" \/>/, `<meta name="description" content="${escapeAttr(pricingDesc)}" />`)
-        .replace(/<link rel="canonical" href=".*?" \/>/, `<link rel="canonical" href="https://sphera.campussphere.app/pricing" />`)
-        .replace(/<meta property="og:title" content=".*?" \/>/, `<meta property="og:title" content="${escapeAttr(pricingTitle)}" />`)
-        .replace(/<meta property="og:description" content=".*?" \/>/, `<meta property="og:description" content="${escapeAttr(pricingDesc)}" />`)
-        .replace(/<meta property="og:url" content=".*?" \/>/, `<meta property="og:url" content="https://sphera.campussphere.app/pricing" />`)
-        .replace(/<meta name="twitter:title" content=".*?" \/>/, `<meta name="twitter:title" content="${escapeAttr(pricingTitle)}" />`)
-        .replace(/<meta name="twitter:description" content=".*?" \/>/, `<meta name="twitter:description" content="${escapeAttr(pricingDesc)}" />`)
-        .replace(/<meta name="twitter:url" content=".*?" \/>/, `<meta name="twitter:url" content="https://sphera.campussphere.app/pricing" />`)
-        .replace(/<div id="root"><\/div>/, `<div id="root"><main style="max-width: 900px; margin: 0 auto; padding: 6rem 1.5rem; color: #e4e4e7;">
-          <h1 style="font-size: 2.5rem; color: #ffffff; margin-bottom: 1rem;">Tarifs Sphera — 100% Gratuit pendant la Bêta</h1>
-          <p style="font-size: 1.25rem; color: #a1a1aa; margin-bottom: 2rem;">Toutes les fonctionnalités sont disponibles sans limite : fiches de synthèse, quiz de 20 questions, 20 flashcards, correction d'annales et Sphera Live.</p>
+      const pricingTitle = 'Tarifs & Bêta gratuite — Sphera';
+      const pricingDesc = "Profite de 10 générations IA offertes chaque semaine pendant la bêta ouverte (fiches de cours, corrigés d'examens, quiz, cartes mémoire, cours en audio, schémas), plus le Tuteur IA et tes notes en illimité.";
+      const pricingHtml = applySpheraMeta(
+        template,
+        pricingTitle,
+        pricingDesc,
+        'https://sphera.campussphere.app/pricing'
+      ).replace(
+        /<div id="root"><\/div>/,
+        `<div id="root"><main style="max-width: 900px; margin: 0 auto; padding: 6rem 1.5rem; color: #e4e4e7;">
+          <h1 style="font-size: 2.5rem; color: #ffffff; margin-bottom: 1rem;">Tarifs Sphera — 10 générations offertes chaque semaine</h1>
+          <p style="font-size: 1.25rem; color: #a1a1aa; margin-bottom: 2rem;">Pendant la bêta ouverte, accède gratuitement à tous les outils : fiches de cours, corrigés d'examens, quiz d'entraînement, cartes mémoire, cours en audio, schémas visuels, Sphera Live et Tuteur IA illimité.</p>
           <div style="border: 1px solid #22c55e; border-radius: 1.5rem; padding: 2.5rem; text-align: center; background: rgba(34,197,94,0.05); margin-bottom: 2rem;">
             <div style="font-size: 3rem; font-weight: bold; color: #ffffff;">0 XAF</div>
-            <p style="color: #22c55e; font-weight: bold;">Accès complet et illimité pendant la bêta ouverte</p>
+            <p style="color: #22c55e; font-weight: bold;">10 générations offertes / semaine + Tuteur IA &amp; notes illimités</p>
           </div>
           <p><a href="/register" style="display: inline-block; background: #22c55e; color: #000000; font-weight: bold; padding: 0.75rem 1.5rem; border-radius: 0.75rem; text-decoration: none;">Commencer gratuitement</a></p>
-        </main></div>`);
+        </main></div>`
+      );
       fs.writeFileSync(path.join(pricingDir, 'index.html'), pricingHtml, 'utf-8');
       console.log('✓ [prerender-pages] Generated /dist/pricing/index.html');
 
       // ─────────────────────────────────────────────────────────────
-      // 4. Pre-render /privacy/index.html & /terms/index.html
+      // 4. Pre-render Legal & Auth pages
       // ─────────────────────────────────────────────────────────────
-      const privacyDir = path.join(distDir, 'privacy');
-      ensureDir(privacyDir);
-      const privacyTitle = 'Politique de Confidentialité — Sphera by CampusSphere';
-      const privacyDesc = 'Protection de vos données personnelles et utilisation sécurisée de vos documents de cours sur Sphera.';
-      const privacyHtml = template
-        .replace(/<title>.*?<\/title>/, `<title>${privacyTitle}</title>`)
-        .replace(/<meta name="description" content=".*?" \/>/, `<meta name="description" content="${escapeAttr(privacyDesc)}" />`)
-        .replace(/<link rel="canonical" href=".*?" \/>/, `<link rel="canonical" href="https://sphera.campussphere.app/privacy" />`)
-        .replace(/<div id="root"><\/div>/, `<div id="root"><main style="max-width: 800px; margin: 0 auto; padding: 6rem 1.5rem; color: #e4e4e7;">
-          <h1 style="font-size: 2rem; color: #ffffff;">Politique de Confidentialité</h1>
-          <p style="color: #a1a1aa; line-height: 1.6;">Protection rigoureuse des données étudiantes, chiffrement des documents téléversés et respect des réglementations sur la vie privée.</p>
-        </main></div>`);
-      fs.writeFileSync(path.join(privacyDir, 'index.html'), privacyHtml, 'utf-8');
-      console.log('✓ [prerender-pages] Generated /dist/privacy/index.html');
+      const staticPages: Array<{
+        dir: string;
+        url: string;
+        title: string;
+        desc: string;
+        heading: string;
+        body: string;
+      }> = [
+        {
+          dir: 'privacy',
+          url: 'https://sphera.campussphere.app/privacy',
+          title: 'Politique de Confidentialité — Sphera by CampusSphere',
+          desc: 'Comment Sphera protège tes données personnelles et sécurise tes documents de cours importés.',
+          heading: 'Politique de Confidentialité',
+          body: 'Protection des données étudiantes, sécurisation des documents importés et respect de ta vie privée sur Sphera.',
+        },
+        {
+          dir: 'terms',
+          url: 'https://sphera.campussphere.app/terms',
+          title: "Conditions Générales d'Utilisation — Sphera by CampusSphere",
+          desc: "Règles d'utilisation de Sphera, usage responsable de l'IA pour les révisions et engagements de service.",
+          heading: "Conditions Générales d'Utilisation",
+          body: "Règles d'utilisation de la plateforme Sphera, usage responsable de l'IA et engagements envers les étudiants.",
+        },
+        {
+          dir: 'legal-notice',
+          url: 'https://sphera.campussphere.app/legal-notice',
+          title: 'Mentions Légales — Sphera by CampusSphere',
+          desc: 'Mentions légales de Sphera : éditeur CampusSphere, hébergement cloud Vercel, AWS (EC2, S3, Bedrock), Supabase et coordonnées légales.',
+          heading: 'Mentions Légales',
+          body: 'Informations légales, éditeur CampusSphere et hébergement cloud (Vercel, AWS EC2/S3/Bedrock, Supabase).',
+        },
+        {
+          dir: 'terms-of-sale',
+          url: 'https://sphera.campussphere.app/terms-of-sale',
+          title: 'Conditions Générales de Vente (CGV) — Sphera by CampusSphere',
+          desc: "Conditions Générales de Vente de Sphera : abonnements, pass d'examen, paiements Mobile Money via Campay et conditions de rétractation.",
+          heading: 'Conditions Générales de Vente',
+          body: "Conditions d'accès, futures offres premium et paiements Mobile Money sécurisés via Campay pour Sphera.",
+        },
+        {
+          dir: 'login',
+          url: 'https://sphera.campussphere.app/login',
+          title: 'Connexion — Sphera by CampusSphere',
+          desc: 'Connecte-toi à Sphera avec ton compte CampusSphere, Google ou ton email pour retrouver tes cours, fiches, corrigés et quiz.',
+          heading: 'Connexion à Sphera',
+          body: 'Accède à ton espace de révision IA, tes fiches de cours, corrigés, quiz et cartes mémoire.',
+        },
+        {
+          dir: 'register',
+          url: 'https://sphera.campussphere.app/register',
+          title: 'Inscription gratuite — Sphera by CampusSphere',
+          desc: 'Crée ton compte Sphera gratuitement et profite de 10 générations IA par semaine plus le Tuteur IA illimité pour réussir tes examens.',
+          heading: 'Créer un compte Sphera',
+          body: 'Commence gratuitement avec 10 générations IA offertes chaque semaine pendant la bêta ouverte.',
+        },
+      ];
 
-      const termsDir = path.join(distDir, 'terms');
-      ensureDir(termsDir);
-      const termsTitle = "Conditions Générales d'Utilisation — Sphera by CampusSphere";
-      const termsDesc = 'Conditions générales d\'utilisation et règles de la plateforme de révision Sphera.';
-      const termsHtml = template
-        .replace(/<title>.*?<\/title>/, `<title>${termsTitle}</title>`)
-        .replace(/<meta name="description" content=".*?" \/>/, `<meta name="description" content="${escapeAttr(termsDesc)}" />`)
-        .replace(/<link rel="canonical" href=".*?" \/>/, `<link rel="canonical" href="https://sphera.campussphere.app/terms" />`)
-        .replace(/<div id="root"><\/div>/, `<div id="root"><main style="max-width: 800px; margin: 0 auto; padding: 6rem 1.5rem; color: #e4e4e7;">
-          <h1 style="font-size: 2rem; color: #ffffff;">Conditions Générales d'Utilisation</h1>
-          <p style="color: #a1a1aa; line-height: 1.6;">Règles d'utilisation de la plateforme Sphera, utilisation éthique de l'IA et engagements de service pour les étudiants.</p>
-        </main></div>`);
-      fs.writeFileSync(path.join(termsDir, 'index.html'), termsHtml, 'utf-8');
-      console.log('✓ [prerender-pages] Generated /dist/terms/index.html');
-
-      // ─────────────────────────────────────────────────────────────
-      // 4b. Pre-render /legal-notice/index.html & /terms-of-sale/index.html
-      // ─────────────────────────────────────────────────────────────
-      const legalDir = path.join(distDir, 'legal-notice');
-      ensureDir(legalDir);
-      const legalTitle = "Mentions Légales — Sphera by CampusSphere";
-      const legalDesc = "Mentions légales de Sphera : éditeur, hébergement cloud Vercel, AWS (EC2, S3, Bedrock), Supabase et coordonnées légales.";
-      const legalHtml = template
-        .replace(/<title>.*?<\/title>/, `<title>${legalTitle}</title>`)
-        .replace(/<meta name="description" content=".*?" \/>/, `<meta name="description" content="${escapeAttr(legalDesc)}" />`)
-        .replace(/<link rel="canonical" href=".*?" \/>/, `<link rel="canonical" href="https://sphera.campussphere.app/legal-notice" />`)
-        .replace(/<div id="root"><\/div>/, `<div id="root"><main style="max-width: 800px; margin: 0 auto; padding: 6rem 1.5rem; color: #e4e4e7;">
-          <h1 style="font-size: 2rem; color: #ffffff;">Mentions Légales</h1>
-          <p style="color: #a1a1aa; line-height: 1.6;">Informations légales, éditeur CampusSphere et hébergement cloud (Vercel, AWS EC2/S3/Bedrock, Supabase).</p>
-        </main></div>`);
-      fs.writeFileSync(path.join(legalDir, 'index.html'), legalHtml, 'utf-8');
-      console.log('✓ [prerender-pages] Generated /dist/legal-notice/index.html');
-
-      const saleDir = path.join(distDir, 'terms-of-sale');
-      ensureDir(saleDir);
-      const saleTitle = "Conditions Générales de Vente (CGV) — Sphera by CampusSphere";
-      const saleDesc = "Conditions Générales de Vente de Sphera : abonnements d'assistance IA, pass d'examen, paiements Mobile Money et conditions de rétractation.";
-      const saleHtml = template
-        .replace(/<title>.*?<\/title>/, `<title>${saleTitle}</title>`)
-        .replace(/<meta name="description" content=".*?" \/>/, `<meta name="description" content="${escapeAttr(saleDesc)}" />`)
-        .replace(/<link rel="canonical" href=".*?" \/>/, `<link rel="canonical" href="https://sphera.campussphere.app/terms-of-sale" />`)
-        .replace(/<div id="root"><\/div>/, `<div id="root"><main style="max-width: 800px; margin: 0 auto; padding: 6rem 1.5rem; color: #e4e4e7;">
-          <h1 style="font-size: 2rem; color: #ffffff;">Conditions Générales de Vente</h1>
-          <p style="color: #a1a1aa; line-height: 1.6;">Conditions d'accès, abonnements et paiements Mobile Money sécurisés pour l'assistant IA Sphera.</p>
-        </main></div>`);
-      fs.writeFileSync(path.join(saleDir, 'index.html'), saleHtml, 'utf-8');
-      console.log('✓ [prerender-pages] Generated /dist/terms-of-sale/index.html');
+      for (const page of staticPages) {
+        const dirPath = path.join(distDir, page.dir);
+        ensureDir(dirPath);
+        const pageHtml = applySpheraMeta(template, page.title, page.desc, page.url).replace(
+          /<div id="root"><\/div>/,
+          `<div id="root"><main style="max-width: 800px; margin: 0 auto; padding: 6rem 1.5rem; color: #e4e4e7;">
+            <h1 style="font-size: 2rem; color: #ffffff;">${page.heading}</h1>
+            <p style="color: #a1a1aa; line-height: 1.6;">${page.body}</p>
+          </main></div>`
+        );
+        fs.writeFileSync(path.join(dirPath, 'index.html'), pageHtml, 'utf-8');
+        console.log(`✓ [prerender-pages] Generated /dist/${page.dir}/index.html`);
+      }
 
       // ─────────────────────────────────────────────────────────────
       // 5. Pre-render /sphera-live/index.html
       // ─────────────────────────────────────────────────────────────
       const liveDir = path.join(distDir, 'sphera-live');
       ensureDir(liveDir);
-      const liveTitle = 'Sphera Live — Quiz Multijoueur en Temps Réel pour Réviser entre Amis';
-      const liveDesc = 'Défiez vos camarades de promotion en direct sur vos cours universitaires avec Sphera Live.';
-      const liveHtml = template
-        .replace(/<title>.*?<\/title>/, `<title>${liveTitle}</title>`)
-        .replace(/<meta name="description" content=".*?" \/>/, `<meta name="description" content="${escapeAttr(liveDesc)}" />`)
-        .replace(/<link rel="canonical" href=".*?" \/>/, `<link rel="canonical" href="https://sphera.campussphere.app/sphera-live" />`)
-        .replace(/<div id="root"><\/div>/, `<div id="root"><main style="max-width: 800px; margin: 0 auto; padding: 6rem 1.5rem; color: #e4e4e7; text-align: center;">
-          <h1 style="font-size: 2.5rem; color: #ffffff; margin-bottom: 1rem;">Sphera Live — Quiz Multijoueur en Direct</h1>
-          <p style="font-size: 1.15rem; color: #a1a1aa; margin-bottom: 2rem;">Affrontez vos camarades en temps réel sur n'importe quel sujet de cours ou de culture générale.</p>
+      const liveTitle = 'Sphera Live — Quiz en direct pour réviser ensemble';
+      const liveDesc = "Transforme n'importe quel cours en quiz interactif multijoueur : rejoins avec un code sur téléphone, joue en temps réel avec ta classe et retiens mieux ensemble.";
+      const liveHtml = applySpheraMeta(
+        template,
+        liveTitle,
+        liveDesc,
+        'https://sphera.campussphere.app/sphera-live'
+      ).replace(
+        /<div id="root"><\/div>/,
+        `<div id="root"><main style="max-width: 800px; margin: 0 auto; padding: 6rem 1.5rem; color: #e4e4e7; text-align: center;">
+          <h1 style="font-size: 2.5rem; color: #ffffff; margin-bottom: 1rem;">Sphera Live — Quiz en direct pour réviser ensemble</h1>
+          <p style="font-size: 1.15rem; color: #a1a1aa; margin-bottom: 2rem;">Transforme un cours ou un thème en partie multijoueur en temps réel avec ta classe ou tes amis.</p>
           <p><a href="/blogs/sphera-live-quiz-multijoueur-en-direct" style="color: #22c55e; font-weight: bold; font-size: 1.1rem; text-decoration: underline;">Lire le guide complet de Sphera Live &rarr;</a></p>
-        </main></div>`);
+        </main></div>`
+      );
       fs.writeFileSync(path.join(liveDir, 'index.html'), liveHtml, 'utf-8');
       console.log('✓ [prerender-pages] Generated /dist/sphera-live/index.html');
     },
