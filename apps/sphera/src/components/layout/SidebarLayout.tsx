@@ -1,9 +1,10 @@
 import React, { useEffect, useState } from 'react'
 import { Link, Outlet, useLocation } from 'react-router-dom'
-import { Plus, SignOut as LogOut, FileText, ArrowSquareOut as ExternalLink, Lightning as Zap, NotePencil as FilePenLine, CaretLeft as ChevronLeft, CaretRight as ChevronRight, MagnifyingGlass as Search, X, List as Menu, Sliders, Question as HelpCircle, DotsThreeVertical as MoreVertical, BookOpen, Exam, ChatCircle, CalendarCheck } from "@phosphor-icons/react";
+import { Plus, SignOut as LogOut, FileText, ArrowSquareOut as ExternalLink, Lightning as Zap, NotePencil as FilePenLine, CaretLeft as ChevronLeft, CaretRight as ChevronRight, MagnifyingGlass as Search, X, List as Menu, Sliders, Question as HelpCircle, DotsThreeVertical as MoreVertical, BookOpen, Exam, ChatCircle, CalendarCheck, DownloadSimple } from "@phosphor-icons/react";
 import { useTranslation } from 'react-i18next'
 import { HelpCenterModal } from '@cs/ui'
 import { useSpheraAuth } from '../../contexts/SpheraAuthContext'
+import { usePwaInstall, openInstallAppGuide } from '../../hooks/usePwaInstall'
 import {
   getMyQuizSessions,
   getSessions,
@@ -39,6 +40,8 @@ const UserProfileMenu: React.FC<UserProfileMenuProps> = ({
   className = '',
 }) => {
   const { t } = useTranslation('navigation')
+  const { isInstalled, canPromptNative, os } = usePwaInstall()
+  const showInstallItem = !isInstalled && (canPromptNative || os === 'ios')
   if (!isOpen) return null
 
   return (
@@ -120,6 +123,25 @@ const UserProfileMenu: React.FC<UserProfileMenuProps> = ({
               <div className="text-[10px] text-sphera-text-muted truncate">{t('sidebar.campusSphereDesc')}</div>
             </div>
           </a>
+
+          {showInstallItem && (
+            <button
+              type="button"
+              onClick={() => {
+                onClose()
+                openInstallAppGuide()
+              }}
+              className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-xs font-medium text-white hover:bg-sphera-surface-2 hover:text-sphera-green transition-colors text-left group cursor-pointer"
+            >
+              <div className="w-6 h-6 rounded-lg bg-sphera-green/10 text-sphera-green flex items-center justify-center shrink-0">
+                <DownloadSimple className="w-3.5 h-3.5" weight="bold" />
+              </div>
+              <div className="flex-1 truncate">
+                <div className="font-semibold">{t('sidebar.installAppTitle')}</div>
+                <div className="text-[10px] text-sphera-text-muted truncate">{t('sidebar.installAppDesc')}</div>
+              </div>
+            </button>
+          )}
 
           <button
             type="button"
@@ -283,7 +305,7 @@ export function SidebarLayout() {
     <div className="flex h-[100dvh] bg-sphera-bg overflow-hidden font-sans">
       {/* Mobile Top Header (Screens < md) - Hidden inside sessions so we don't have 3 stacked headers */}
       {!isSessionPage && (
-        <div className="md:hidden fixed top-0 left-0 right-0 h-14 bg-sphera-surface-2 border-b border-sphera-border px-4 flex items-center justify-between z-30">
+        <div className="md:hidden fixed top-0 left-0 right-0 min-h-14 safe-pt bg-sphera-surface-2 border-b border-sphera-border px-4 flex items-center justify-between z-30">
           <Link to="/app" className="flex items-center gap-2.5">
             <img src="/sphera_logo.svg" alt="Sphera logo" className="h-7 w-auto dark-logo" />
             <img src="/sphera_logo.svg" alt="Sphera logo" className="h-7 w-auto light-logo" />
@@ -310,7 +332,7 @@ export function SidebarLayout() {
 
       {/* Mobile Drawer Sidebar */}
       <div
-        className={`md:hidden fixed top-0 bottom-0 left-0 w-72 bg-sphera-surface-2 border-r border-sphera-border z-50 flex flex-col transition-transform duration-300 ${
+        className={`md:hidden fixed top-0 bottom-0 left-0 w-72 bg-sphera-surface-2 border-r border-sphera-border z-50 flex flex-col safe-pt safe-pb transition-transform duration-300 ${
           mobileDrawerOpen ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
@@ -866,7 +888,9 @@ export function SidebarLayout() {
       </aside>
 
       {/* Main Content Area */}
-      <main className={`flex-1 ${isSessionPage ? 'h-full flex flex-col min-h-0 overflow-hidden pt-0' : 'overflow-y-auto pt-14 md:pt-0'} bg-sphera-bg relative`}>
+      <main
+        className={`flex-1 ${isSessionPage ? 'h-full flex flex-col min-h-0 overflow-hidden pt-0' : 'overflow-y-auto sphera-mobile-header-offset md:pt-0'} bg-sphera-bg relative safe-pb`}
+      >
         <Outlet />
       </main>
 

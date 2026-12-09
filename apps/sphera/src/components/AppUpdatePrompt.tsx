@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ArrowClockwise, X } from '@phosphor-icons/react';
+import { isCapacitorNative } from '../utils/platform';
 
 const CHECK_INTERVAL_MS = 5 * 60 * 1000;
 const FOCUS_THROTTLE_MS = 90 * 1000;
@@ -13,10 +14,71 @@ export function AppUpdatePrompt() {
 
   const [updateAvailable, setUpdateAvailable] = useState(false);
   const [latestBuildId, setLatestBuildId] = useState(CURRENT_BUILD_ID);
+  const [swNeedRefresh, setSwNeedRefresh] = useState(false);
   const [dismissedBuildId, setDismissedBuildId] = useState<string | null>(null);
   const [isUpdating, setIsUpdating] = useState(false);
 
   const lastCheckAtRef = useRef<number>(0);
+  const registrationRef = useRef<ServiceWorkerRegistration | null>(null);
+  const userTriggeredUpdateRef = useRef(false);
+  const reloadingRef = useRef(false);
+
+  // Register Service Worker natively on Web/PWA (skipped in DEV & Capacitor native shell)
+  useEffect(() => {
+    if (import.meta.env.DEV || isCapacitorNative() || !('serviceWorker' in navigator)) return;
+
+    let cancelled = false;
+    let currentReg: ServiceWorkerRegistration | null = null;
+
+    const watchInstallingWorker = (worker: ServiceWorker | null) => {
+      if (!worker) return;
+      worker.addEventListener('statechange', () => {
+        if (worker.state === 'installed' && navigator.serviceWorker.controller && !cancelled) {
+          setSwNeedRefresh(true);
+        }
+      });
+    };
+
+    const handleUpdateFound = () => {
+      if (currentReg) {
+        watchInstallingWorker(currentReg.installing);
+      }
+    };
+
+    const handleControllerChange = () => {
+      if (userTriggeredUpdateRef.current && !reloadingRef.current) {
+        reloadingRef.current = true;
+        window.location.reload();
+      }
+    };
+
+    navigator.serviceWorker.addEventListener('controllerchange', handleControllerChange);
+
+    navigator.serviceWorker
+      .register('/sw.js', { scope: '/', updateViaCache: 'none' })
+      .then((reg) => {
+        if (cancelled) return;
+        currentReg = reg;
+        registrationRef.current = reg;
+
+        if (reg.waiting && navigator.serviceWorker.controller) {
+          setSwNeedRefresh(true);
+        }
+        if (reg.installing) {
+          watchInstallingWorker(reg.installing);
+        }
+        reg.addEventListener('updatefound', handleUpdateFound);
+      })
+      .catch((error) => {
+        console.warn('[sphera-pwa] Service worker registration error:', error);
+      });
+
+    return () => {
+      cancelled = true;
+      currentReg?.removeEventListener('updatefound', handleUpdateFound);
+      navigator.serviceWorker.removeEventListener('controllerchange', handleControllerChange);
+    };
+  }, []);
 
   const checkVersion = useCallback(async (force = false) => {
     if (import.meta.env.DEV || !CURRENT_BUILD_ID) return;
@@ -88,10 +150,18 @@ export function AppUpdatePrompt() {
   const handleUpdate = async () => {
     if (isUpdating) return;
     setIsUpdating(true);
+    userTriggeredUpdateRef.current = true;
     try {
+      const reg = registrationRef.current;
+      if (reg?.waiting) {
+        reg.waiting.postMessage({ type: 'SKIP_WAITING' });
+      }
       if ('caches' in window) {
         const keys = await caches.keys();
-        await Promise.all(keys.map((key) => caches.delete(key)));
+        // Preserve offline audio cache when refreshing the app shell
+        await Promise.all(
+          keys.filter((key) => key !== 'sphera-audio-v1').map((key) => caches.delete(key)),
+        );
       }
     } catch {
       // Best-effort cache cleanup
@@ -99,12 +169,14 @@ export function AppUpdatePrompt() {
     window.location.reload();
   };
 
-  if (!updateAvailable || dismissedBuildId === latestBuildId) return null;
+  const hasUpdate = updateAvailable || swNeedRefresh;
+  if (!hasUpdate || dismissedBuildId === latestBuildId) return null;
 
   return (
     <div
       role="status"
       aria-live="polite"
+      style={{ paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}
       className="fixed bottom-4 left-3 right-3 sm:left-auto sm:right-5 sm:bottom-5 z-[70] max-w-sm ml-auto"
     >
       <div className="flex items-start gap-3 rounded-2xl border border-white/15 bg-zinc-950/95 backdrop-blur-md p-3.5 shadow-2xl text-zinc-100">

@@ -3,7 +3,24 @@
  * Évite les rechargements intempestifs et le clignotement lors de la navigation
  */
 
+import {
+  clearOfflineRecords,
+  setOfflineRecord,
+} from './offlineStudyStore'
+
 const memoryCache = new Map<string, { data: any; timestamp: number }>()
+
+const PERSISTENT_PREFIXES = [
+  'sessions_list',
+  'annales_list',
+  'quiz_sessions_list',
+  'session_detail_',
+  'planner_',
+]
+
+function shouldPersistOffline(key: string): boolean {
+  return PERSISTENT_PREFIXES.some((prefix) => key.startsWith(prefix))
+}
 
 export function getCached<T>(key: string, maxAgeMs = 120_000): T | null {
   // 1. En mémoire
@@ -33,6 +50,9 @@ export function setCached<T>(key: string, data: T): void {
   try {
     sessionStorage.setItem(`sphera_cache_${key}`, JSON.stringify(item))
   } catch {}
+  if (shouldPersistOffline(key)) {
+    void setOfflineRecord(key, data)
+  }
 }
 
 export function invalidateCache(prefix?: string): void {
@@ -45,6 +65,7 @@ export function invalidateCache(prefix?: string): void {
         }
       })
     } catch {}
+    void clearOfflineRecords()
     return
   }
 
@@ -61,6 +82,7 @@ export function invalidateCache(prefix?: string): void {
       }
     })
   } catch {}
+  void clearOfflineRecords(prefix)
 }
 
 // ────────────────────────────────────────────────────────────────────────────

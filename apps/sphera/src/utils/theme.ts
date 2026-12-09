@@ -21,12 +21,22 @@ export function applyTheme(theme: SpheraTheme): void {
     console.warn('[sphera-theme] Failed to save to localStorage:', err)
   }
 
+  const themeColor = theme === 'clair' ? '#F4FBF7' : '#0d0e10'
+
   if (theme === 'clair') {
     document.documentElement.setAttribute('data-theme', 'clair')
     document.documentElement.classList.remove('dark')
   } else {
     document.documentElement.removeAttribute('data-theme')
     document.documentElement.classList.add('dark')
+  }
+
+  // Keep mobile PWA / browser status bar color synced with active theme
+  if (typeof document !== 'undefined') {
+    const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')
+    if (meta) {
+      meta.setAttribute('content', themeColor)
+    }
   }
 }
 
