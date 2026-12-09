@@ -15,6 +15,23 @@ Ce projet suit le format [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 
 ---
 
+## [2.4.0] - 2026-12-09
+
+### Ajouté
+- **Nouvelle intégration Sphera ↔ Ressources & Sphères (`SpheraResourceLauncher`)** :
+  - Nouvel endpoint `GET /api/sphera/resource-context/` détectant en 1 requête la compatibilité du document, le type d'épreuve (`EXAMS`), le quota hebdomadaire et les sessions/annales déjà créées par l'utilisateur sur ce fichier.
+  - **Ouverture d'un Workspace gratuit (`0 génération`)** depuis une ressource Campus ou un fichier de sphère (`tool_types: []` sur `/api/sphera/generate/from-resource/` et réutilisation automatique des sessions/annales existantes).
+  - **Handoff natif côté Sphera (`/open-resource`)** : chargement natif sans blocage sur Campus pour l'espace d'étude gratuit, la génération directe d'un outil (*Fiche*, *Quiz*, *Flashcards*, *Mindmap*, *Audio*), la correction d'annale (*Complète* / *Rapide*) et le lancement d'un **Sphera Live** multijoueur.
+  - **Bouton principal « Étudier / Corriger avec Sphera » sur `ResourceDetail`** (avec invite douce de connexion pour les visiteurs) et intégration filtrée par rôle & format sur `ResourceCard`, `ResourceTile`, `ResourceFeedCard` et `SphereSpheraTab`.
+
+### Corrigé
+- **Extraction de documents Campus dans Sphera** : résolution systématique de l'extension réelle depuis `storageKey` / `fileUrl` / `fileType` (`resolveExtractableFilename`) dans `/from-resource/`, `/annale/`, `/mindmap/`, `/audio/` et Quiz Live, évitant la lecture en texte brut des PDF dont le titre ne se termine pas par `.pdf`.
+- **Sessions partagées en Sphère** : ajout de `owner_info` (`id`, `username`, `name`, `avatar`) dans les serializers Sphera pour afficher correctement l'auteur dans `SphereSpheraTab`.
+- **SSO, tokens & version** : nettoyage des clés `sphera_access` / `sphera_refresh` lors du changement de session/logout Campus, conservation de `?next=` et `?tool=` côté Sphera, garde anti-flash `/login` pendant l'échange `?sso_code=`, et priorité donnée à `__APP_VERSION__` (issu de `package.json`) sur `VITE_APP_VERSION`.
+- **Nettoyage** : suppression de 11 fichiers legacy morts dans `apps/campus/src/sphera/` (`StudyToolsModal` et anciens viewers inline).
+
+---
+
 ## [2.3.0] - 2026-12-09
 
 ### Ajouté
