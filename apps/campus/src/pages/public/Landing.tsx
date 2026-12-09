@@ -105,9 +105,12 @@ export function Landing() {
         <meta property="og:title" content={t("landing.meta.title")} />
         <meta property="og:description" content={t("landing.meta.ogDescription")} />
         <meta property="og:url" content={canonicalUrl} />
-        <meta property="og:image" content="https://campussphere.app/CS.svg" />
+        <meta property="og:image" content="https://campussphere.app/landing/hero-campus.webp" />
         <meta property="og:site_name" content="CampusSphere" />
         <meta name="twitter:card" content="summary_large_image" />
+        <meta name="twitter:title" content={t("landing.meta.title")} />
+        <meta name="twitter:description" content={t("landing.meta.ogDescription")} />
+        <meta name="twitter:image" content="https://campussphere.app/landing/hero-campus.webp" />
         <script type="application/ld+json">
           {JSON.stringify({
             "@context": "https://schema.org",

@@ -169,12 +169,12 @@ export function Contact(): JSX.Element {
         <meta property="og:title" content={t("contact.meta.ogTitle")} />
         <meta property="og:description" content={t("contact.meta.ogDescription")} />
         <meta property="og:url" content="https://campussphere.app/cs/contact" />
-        <meta property="og:image" content="https://campussphere.app/CS.svg" />
+        <meta property="og:image" content="https://campussphere.app/landing/hero-campus.webp" />
         <meta property="og:site_name" content="CampusSphere" />
         <meta name="twitter:card" content="summary" />
         <meta name="twitter:title" content={t("contact.meta.ogTitle")} />
         <meta name="twitter:description" content={t("contact.meta.ogDescription")} />
-        <meta name="twitter:image" content="https://campussphere.app/CS.svg" />
+        <meta name="twitter:image" content="https://campussphere.app/landing/hero-campus.webp" />
         <script type="application/ld+json">
           {JSON.stringify({
             "@context": "https://schema.org",
@@ -426,7 +426,7 @@ export function Contact(): JSX.Element {
                             <div className="space-y-2">
                               <Label
                                 htmlFor="contact-name"
-                                className="font-poppins text-sm font-semibold text-[#18181b]"
+                                className="font-manrope text-sm font-semibold text-[#18181b]"
                               >
                                 {t("contact.form.nameLabel")}
                               </Label>
@@ -443,7 +443,7 @@ export function Contact(): JSX.Element {
                             <div className="space-y-2">
                               <Label
                                 htmlFor="contact-email"
-                                className="font-poppins text-sm font-semibold text-[#18181b]"
+                                className="font-manrope text-sm font-semibold text-[#18181b]"
                               >
                                 {t("contact.form.emailLabel")}
                               </Label>
@@ -462,7 +462,7 @@ export function Contact(): JSX.Element {
                           <div className="space-y-2">
                             <Label
                               htmlFor="contact-subject"
-                              className="font-poppins text-sm font-semibold text-[#18181b]"
+                              className="font-manrope text-sm font-semibold text-[#18181b]"
                             >
                               {t("contact.form.subjectLabel")}
                             </Label>
@@ -489,7 +489,7 @@ export function Contact(): JSX.Element {
                           <div className="space-y-2">
                             <Label
                               htmlFor="contact-message"
-                              className="font-poppins text-sm font-semibold text-[#18181b]"
+                              className="font-manrope text-sm font-semibold text-[#18181b]"
                             >
                               {t("contact.form.messageLabel")}
                             </Label>
@@ -515,7 +515,7 @@ export function Contact(): JSX.Element {
                             />
                             <Label
                               htmlFor="contact-newsletter"
-                              className="font-nunito text-sm text-[#52525b] font-normal leading-snug cursor-pointer"
+                              className="font-manrope text-sm text-[#52525b] font-normal leading-snug cursor-pointer"
                             >
                               {t("contact.form.newsletterLabel")}
                             </Label>

@@ -154,14 +154,14 @@ export async function renderPdfFromHtml(html: string, docTitle: string): Promise
       const safeHeaderTitle = escapeHtml(docTitle.slice(0, 75));
 
       const headerTemplate = `
-      <div style="width:100%; font-family:Inter,system-ui,sans-serif; font-size:7.5pt; color:#94a3b8; padding:0 15mm; display:flex; justify-content:space-between; align-items:center;">
+      <div style="width:100%; font-family:Manrope,system-ui,sans-serif; font-size:7.5pt; color:#94a3b8; padding:0 15mm; display:flex; justify-content:space-between; align-items:center;">
         <span style="max-width:70%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${safeHeaderTitle}</span>
         <span style="font-weight:700; color:#10b981;">Sphera by CampusSphere</span>
       </div>
     `;
 
       const footerTemplate = `
-      <div style="width:100%; font-family:Inter,system-ui,sans-serif; font-size:7.5pt; color:#94a3b8; padding:0 15mm; display:flex; justify-content:space-between; align-items:center;">
+      <div style="width:100%; font-family:Manrope,system-ui,sans-serif; font-size:7.5pt; color:#94a3b8; padding:0 15mm; display:flex; justify-content:space-between; align-items:center;">
         <span>sphera.campussphere.app</span>
         <span>Page <span class="pageNumber"></span> / <span class="totalPages"></span></span>
       </div>

@@ -17,12 +17,12 @@ export function PoliciesButton() {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button className="font-poppins bg-[#ff9800] hover:bg-[#f57c00] text-white text-sm font-semibold px-5 py-2.5 rounded-full gap-2 h-auto transition-colors">
+        <Button className="font-manrope bg-[#ff9800] hover:bg-[#f57c00] text-white text-sm font-semibold px-5 py-2.5 rounded-full gap-2 h-auto transition-colors">
           {t("policies")}
           <CaretDown size={15} weight="bold" aria-hidden="true" />
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent className="font-nunito font-medium">
+      <DropdownMenuContent className="font-manrope font-medium">
         <DropdownMenuItem onClick={() => navigate("/cs/policies/privacy")}>
           {t("privacyPolicy")}
         </DropdownMenuItem>

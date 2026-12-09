@@ -43,7 +43,7 @@
   "terms": {
     "title": "Conditions d'Utilisation",
     "seoTitle": "Conditions Générales d'Utilisation — Sphera by CampusSphere",
-    "seoDesc": "Consultez les conditions générales d'utilisation de Sphera : règles de la plateforme, utilisation éthique de l'IA et engagements de service.",
+    "seoDesc": "Règles d'utilisation de Sphera, usage responsable de l'IA pour les révisions et engagements de service.",
     "sec1": {
       "title": "1. Acceptation des conditions & Âge Minimum (16 ans)",
       "p1": "En accédant et en utilisant la plateforme Sphera (partie intégrante de l'écosystème CampusSphere), vous acceptez sans réserve les présentes Conditions Générales d'Utilisation. L'utilisation de Sphera est strictement réservée aux étudiants âgés d'au moins <strong>16 ans révolus</strong>. Si vous avez entre 16 et 18 ans, vous confirmez avoir reçu l'accord préalable de vos parents ou représentants légaux."
@@ -84,7 +84,7 @@
   "sale": {
     "title": "Conditions Générales de Vente",
     "seoTitle": "Conditions Générales de Vente (CGV) — Sphera by CampusSphere",
-    "seoDesc": "Consultez les CGV de Sphera : abonnements d'assistance IA, pass d'examen, paiements Mobile Money via l'API Campay et conditions de rétractation.",
+    "seoDesc": "Conditions Générales de Vente de Sphera : abonnements, pass d'examen, paiements Mobile Money via Campay et conditions de rétractation.",
     "sec1": {
       "title": "1. Objet & Éligibilité",
       "p1": "Les présentes Conditions Générales de Vente (CGV) régissent les souscriptions aux offres payantes, Pass Révision / Examen et abonnements de l'assistant d'étude <strong>Sphera</strong>, édité par CampusSphere.",
@@ -123,7 +123,7 @@
   "privacy": {
     "title": "Politique de Confidentialité",
     "seoTitle": "Politique de Confidentialité — Sphera by CampusSphere",
-    "seoDesc": "Consultez la politique de confidentialité de Sphera : protection de vos données personnelles, utilisation sécurisée de vos documents et respect de votre vie privée.",
+    "seoDesc": "Comment Sphera protège tes données personnelles et sécurise tes documents de cours importés.",
     "sec1": {
       "title": "1. Introduction & Écosystème Unifié",
       "p1": "Sphera est l'assistant académique d'intelligence artificielle intégré à <strong>CampusSphere</strong>. La protection de vos données personnelles et la confidentialité de vos supports d'études sont des priorités absolues. Cette politique vous informe sur la collecte, le traitement et la sécurisation de vos données lors de l'utilisation de Sphera."

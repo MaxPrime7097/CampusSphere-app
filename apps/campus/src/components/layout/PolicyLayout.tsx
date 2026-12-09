@@ -74,8 +74,12 @@ export function PolicyLayout({
         <meta property="og:title" content={ogTitle} />
         <meta property="og:description" content={ogDescription} />
         <meta property="og:url" content={canonical} />
-        <meta property="og:image" content="https://campussphere.app/CS.svg" />
+        <meta property="og:image" content="https://campussphere.app/landing/hero-campus.webp" />
         <meta property="og:site_name" content="CampusSphere" />
+        <meta name="twitter:card" content="summary_large_image" />
+        <meta name="twitter:title" content={ogTitle} />
+        <meta name="twitter:description" content={ogDescription} />
+        <meta name="twitter:image" content="https://campussphere.app/landing/hero-campus.webp" />
       </Helmet>
 
       <Header />

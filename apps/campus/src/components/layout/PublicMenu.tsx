@@ -97,7 +97,7 @@ export function PublicMenu(): JSX.Element {
         </DropdownMenuItem>
         <DropdownMenuItem
           onClick={() => handleNavigate("/register")}
-          className="cursor-pointer mt-1 rounded-full px-4 py-2.5 bg-[#ff9800] text-white font-poppins font-semibold justify-center gap-1.5 focus:bg-[#f57c00] focus:text-white"
+          className="cursor-pointer mt-1 rounded-full px-4 py-2.5 bg-[#ff9800] text-white font-manrope font-semibold justify-center gap-1.5 focus:bg-[#f57c00] focus:text-white"
         >
           <span>{t('joinCommunity', { defaultValue: 'Rejoindre CampusSphere' })}</span>
           <ArrowUpRight size={15} weight="duotone" aria-hidden="true" />

@@ -44,7 +44,11 @@ export function BecomePartner(): JSX.Element {
         <meta property="og:type" content="website" />
         <meta property="og:title" content={t("becomePartner.meta.ogTitle")} />
         <meta property="og:description" content={t("becomePartner.meta.ogDescription")} />
-        <meta property="og:image" content="https://campussphere.app/CS.svg" />
+        <meta property="og:image" content="https://campussphere.app/landing/hero-campus.webp" />
+        <meta name="twitter:card" content="summary_large_image" />
+        <meta name="twitter:title" content={t("becomePartner.meta.ogTitle")} />
+        <meta name="twitter:description" content={t("becomePartner.meta.ogDescription")} />
+        <meta name="twitter:image" content="https://campussphere.app/landing/hero-campus.webp" />
         <meta property="og:site_name" content="CampusSphere" />
       </Helmet>
 

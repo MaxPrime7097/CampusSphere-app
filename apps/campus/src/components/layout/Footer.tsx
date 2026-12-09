@@ -23,10 +23,10 @@ export function Footer() {
                 CampusSphere
               </span>
             </a>
-            <p className="font-poppins text-xs font-semibold uppercase tracking-[0.14em] text-[#ff9800] mb-2">
+            <p className="font-manrope text-xs font-semibold uppercase tracking-[0.14em] text-[#ff9800] mb-2">
               Connect. Share. Grow.
             </p>
-            <p className="font-nunito text-sm text-zinc-400 leading-relaxed mb-6">
+            <p className="font-manrope text-sm text-zinc-400 leading-relaxed mb-6">
               {t('footerTagline', {
                 defaultValue:
                   'Tout ce qui fait vivre ton campus, au même endroit : échanges, ressources, projets et opportunités étudiantes.',
@@ -85,10 +85,10 @@ export function Footer() {
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-8 lg:gap-12 flex-1 lg:max-w-[700px]">
             {/* Colonne Plateforme */}
             <div>
-              <h4 className="font-poppins text-xs font-bold uppercase tracking-[0.12em] text-zinc-200 mb-4">
+              <h4 className="font-manrope text-xs font-bold uppercase tracking-[0.12em] text-zinc-200 mb-4">
                 {t('platform', { defaultValue: 'Plateforme' })}
               </h4>
-              <ul className="font-nunito font-semibold space-y-2.5 text-sm text-zinc-400">
+              <ul className="font-manrope font-semibold space-y-2.5 text-sm text-zinc-400">
                 <li>
                   <a href="/cs" className="hover:text-white transition-colors">
                     CampusSphere
@@ -119,10 +119,10 @@ export function Footer() {
 
             {/* Colonne Communauté */}
             <div>
-              <h4 className="font-poppins text-xs font-bold uppercase tracking-[0.12em] text-zinc-200 mb-4">
+              <h4 className="font-manrope text-xs font-bold uppercase tracking-[0.12em] text-zinc-200 mb-4">
                 {t('community', { defaultValue: 'Communauté' })}
               </h4>
-              <ul className="font-nunito font-semibold space-y-2.5 text-sm text-zinc-400">
+              <ul className="font-manrope font-semibold space-y-2.5 text-sm text-zinc-400">
                 <li>
                   <a href="/cs/faq" className="hover:text-white transition-colors">
                     {t('faq', { defaultValue: 'FAQ' })}
@@ -159,10 +159,10 @@ export function Footer() {
 
             {/* Colonne Politiques (toutes regroupées ici) */}
             <div>
-              <h4 className="font-poppins text-xs font-bold uppercase tracking-[0.12em] text-zinc-200 mb-4">
+              <h4 className="font-manrope text-xs font-bold uppercase tracking-[0.12em] text-zinc-200 mb-4">
                 {t('policies', { defaultValue: 'Politiques' })}
               </h4>
-              <ul className="font-nunito font-semibold space-y-2.5 text-sm text-zinc-400">
+              <ul className="font-manrope font-semibold space-y-2.5 text-sm text-zinc-400">
                 <li>
                   <a href="/cs/policies/privacy" className="hover:text-white transition-colors">
                     {t('privacyPolicy', { defaultValue: 'Politique de confidentialité' })}
@@ -219,7 +219,7 @@ export function Footer() {
         </div>
 
         {/* Barre inférieure épurée */}
-        <div className="border-t border-white/10 mt-12 pt-6 text-center text-xs text-zinc-500 font-nunito">
+        <div className="border-t border-white/10 mt-12 pt-6 text-center text-xs text-zinc-500 font-manrope">
           <p className="m-0">
             &copy; 2026 CampusSphere · Connect. Share. Grow.{' '}
             {t('allRightsReserved', { defaultValue: 'Tous droits réservés.' })}

@@ -234,7 +234,7 @@ export function Onboarding() {
   };
 
   return (
-    <div className="cs-pub-font min-h-screen bg-[#f6f4ee] text-[#18181b] flex flex-col font-nunito">
+    <div className="cs-pub-font min-h-screen bg-[#f6f4ee] text-[#18181b] flex flex-col font-manrope">
       <Helmet>
         <title>{t("onboarding.metaTitle")}</title>
       </Helmet>
@@ -249,7 +249,7 @@ export function Onboarding() {
             </span>
           </Link>
           <div className="flex items-center gap-3">
-            <span className="hidden sm:inline font-poppins text-xs font-medium text-zinc-400">
+            <span className="hidden sm:inline font-manrope text-xs font-medium text-zinc-400">
               {t("sidePanel.profileCompletion", { defaultValue: "Finalisation du profil" })}
             </span>
             <AuthLanguageToggle tone="dark" />
@@ -265,14 +265,14 @@ export function Onboarding() {
             <div className="w-12 h-12 mx-auto rounded-2xl bg-[#fff7ed] text-[#ff9800] flex items-center justify-center mb-3.5">
               <GraduationCap size={24} weight="duotone" aria-hidden="true" />
             </div>
-            <h1 className="font-poppins text-2xl sm:text-[1.65rem] font-extrabold text-[#18181b] tracking-tight">
+            <h1 className="font-display text-2xl sm:text-[1.65rem] font-extrabold text-[#18181b] tracking-tight">
               {t("onboarding.title")}
             </h1>
             <p className="text-zinc-500 mt-1.5 text-sm max-w-md mx-auto leading-relaxed">
               {t("onboarding.subtitle")}
             </p>
             {user?.firstName && (
-              <p className="font-poppins text-xs font-semibold text-[#e65100] mt-2">
+              <p className="font-manrope text-xs font-semibold text-[#e65100] mt-2">
                 {t("onboarding.welcomeBack", { name: user.firstName })}
               </p>
             )}
@@ -281,7 +281,7 @@ export function Onboarding() {
           <form onSubmit={handleSubmit} className="space-y-4">
             {/* 1. Date de naissance */}
             <div className="space-y-1.5">
-              <Label className="font-poppins text-xs font-semibold text-[#18181b]">
+              <Label className="font-manrope text-xs font-semibold text-[#18181b]">
                 {t("onboarding.birthDate")} <span className="text-[#ff9800]">*</span>
               </Label>
               <Input
@@ -305,7 +305,7 @@ export function Onboarding() {
 
             {/* 2. Établissement */}
             <div className="space-y-1.5">
-              <Label className="font-poppins text-xs font-semibold text-[#18181b]">
+              <Label className="font-manrope text-xs font-semibold text-[#18181b]">
                 {t("onboarding.university")} <span className="text-[#ff9800]">*</span>
               </Label>
               <UniversityCombobox
@@ -318,7 +318,7 @@ export function Onboarding() {
             {/* Saisie explicite si autre établissement */}
             {formData.university === "other" && (
               <div className="space-y-1.5">
-                <Label className="font-poppins text-xs font-semibold text-[#18181b]">
+                <Label className="font-manrope text-xs font-semibold text-[#18181b]">
                   {t("onboarding.customUniversity")} <span className="text-[#ff9800]">*</span>
                 </Label>
                 <Input
@@ -345,7 +345,7 @@ export function Onboarding() {
 
             {/* 3. Domaine d'études */}
             <div className="space-y-1.5">
-              <Label className="font-poppins text-xs font-semibold text-[#18181b]">
+              <Label className="font-manrope text-xs font-semibold text-[#18181b]">
                 {t("onboarding.fieldOfStudy")}{" "}
                 <span className="text-zinc-400 font-normal">{t("onboarding.optional")}</span>
               </Label>
@@ -363,7 +363,7 @@ export function Onboarding() {
             {/* 4. Filière & Niveau */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="space-y-1.5">
-                <Label className="font-poppins text-xs font-semibold text-[#18181b]">
+                <Label className="font-manrope text-xs font-semibold text-[#18181b]">
                   {t("onboarding.faculty")} <span className="text-[#ff9800]">*</span>
                 </Label>
                 <FacultyCombobox
@@ -378,7 +378,7 @@ export function Onboarding() {
               </div>
 
               <div className="space-y-1.5">
-                <Label className="font-poppins text-xs font-semibold text-[#18181b]">
+                <Label className="font-manrope text-xs font-semibold text-[#18181b]">
                   {t("onboarding.studyYear")} <span className="text-[#ff9800]">*</span>
                 </Label>
                 <StudyLevelCombobox
@@ -394,7 +394,7 @@ export function Onboarding() {
               <button
                 type="submit"
                 disabled={isLoading}
-                className="w-full h-11 rounded-full bg-[#ff9800] hover:bg-[#f57c00] text-white font-poppins text-sm font-semibold shadow-md shadow-[#ff9800]/25 inline-flex items-center justify-center gap-2 transition-all disabled:opacity-60 disabled:pointer-events-none"
+                className="w-full h-11 rounded-full bg-[#ff9800] hover:bg-[#f57c00] text-white font-manrope text-sm font-semibold shadow-md shadow-[#ff9800]/25 inline-flex items-center justify-center gap-2 transition-all disabled:opacity-60 disabled:pointer-events-none"
               >
                 {isLoading ? (
                   <>

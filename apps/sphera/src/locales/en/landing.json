@@ -1,4 +1,10 @@
 {
+  "seo": {
+    "title": "Sphera — Your AI Study Companion | by CampusSphere",
+    "description": "Upload your courses or past exam papers: Sphera generates chapter study sheets, exam solutions, practice quizzes, memory cards, audio lessons, and visual maps. 10 free generations every week.",
+    "ogTitle": "Sphera — Your AI Study Companion | by CampusSphere",
+    "ogDescription": "Chapter study sheets, exam paper solutions, quizzes, memory cards, audio lessons, visual maps, and unlimited AI tutor. 10 free generations / week."
+  },
   "header": {
     "liveBannerNew": "New",
     "liveBannerText": "Sphera Live: host a real-time quiz with your class",

@@ -156,7 +156,7 @@ export function PartnerRegister() {
             <AuthLanguageToggle tone="light" className="lg:hidden" />
             <Link
               to="/cs/become-partner"
-              className="hidden lg:inline-flex items-center gap-1.5 font-poppins text-xs font-semibold text-zinc-500 hover:text-[#18181b] transition-colors"
+              className="hidden lg:inline-flex items-center gap-1.5 font-manrope text-xs font-semibold text-zinc-500 hover:text-[#18181b] transition-colors"
             >
               <ArrowLeft size={14} weight="bold" aria-hidden="true" />
               Espace Partenaires
@@ -166,14 +166,14 @@ export function PartnerRegister() {
 
         <div className="w-full max-w-lg mx-auto my-8">
           <div className="mb-6">
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#ff9800]/10 text-[#e65100] font-poppins text-xs font-semibold mb-3">
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#ff9800]/10 text-[#e65100] font-manrope text-xs font-semibold mb-3">
               <Buildings size={14} weight="duotone" aria-hidden="true" />
               Impact Partner
             </span>
-            <h1 className="font-poppins text-2xl sm:text-3xl font-bold text-[#18181b] tracking-tight">
+            <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#18181b] tracking-tight">
               Créer une page organisation
             </h1>
-            <p className="font-nunito text-sm sm:text-base text-zinc-500 mt-1.5">
+            <p className="font-manrope text-sm sm:text-base text-zinc-500 mt-1.5">
               Lancez votre page publique immédiatement pour partager vos offres, événements et Sphères.
             </p>
           </div>
@@ -189,7 +189,7 @@ export function PartnerRegister() {
 
           {/* Stepper Indicator */}
           <div className="mb-6 space-y-2">
-            <div className="flex items-center justify-between text-xs font-poppins font-semibold">
+            <div className="flex items-center justify-between text-xs font-manrope font-semibold">
               <span className={step === 1 ? "text-[#e65100]" : "text-zinc-500"}>
                 Étape 1/2 · Compte & Organisation
               </span>
@@ -216,7 +216,7 @@ export function PartnerRegister() {
           {step === 1 ? (
             <form onSubmit={handleNextStep} className="space-y-4">
               <div className="space-y-1.5">
-                <Label htmlFor="partner-name" className="font-poppins text-sm font-semibold text-[#18181b]">
+                <Label htmlFor="partner-name" className="font-manrope text-sm font-semibold text-[#18181b]">
                   Nom de l'organisation *
                 </Label>
                 <div className="relative">
@@ -239,7 +239,7 @@ export function PartnerRegister() {
 
               <div className="grid sm:grid-cols-2 gap-4">
                 <div className="space-y-1.5">
-                  <Label htmlFor="partner-type" className="font-poppins text-sm font-semibold text-[#18181b]">
+                  <Label htmlFor="partner-type" className="font-manrope text-sm font-semibold text-[#18181b]">
                     Type d'organisation *
                   </Label>
                   <Select
@@ -265,7 +265,7 @@ export function PartnerRegister() {
                 </div>
 
                 <div className="space-y-1.5">
-                  <Label htmlFor="partner-email" className="font-poppins text-sm font-semibold text-[#18181b]">
+                  <Label htmlFor="partner-email" className="font-manrope text-sm font-semibold text-[#18181b]">
                     Email professionnel *
                   </Label>
                   <div className="relative">
@@ -290,7 +290,7 @@ export function PartnerRegister() {
 
               <div className="grid sm:grid-cols-2 gap-4">
                 <div className="space-y-1.5">
-                  <Label htmlFor="partner-password" className="font-poppins text-sm font-semibold text-[#18181b]">
+                  <Label htmlFor="partner-password" className="font-manrope text-sm font-semibold text-[#18181b]">
                     Mot de passe *
                   </Label>
                   <div className="relative">
@@ -322,7 +322,7 @@ export function PartnerRegister() {
                 </div>
 
                 <div className="space-y-1.5">
-                  <Label htmlFor="partner-confirm" className="font-poppins text-sm font-semibold text-[#18181b]">
+                  <Label htmlFor="partner-confirm" className="font-manrope text-sm font-semibold text-[#18181b]">
                     Confirmer le mot de passe *
                   </Label>
                   <div className="relative">
@@ -356,7 +356,7 @@ export function PartnerRegister() {
 
               <button
                 type="submit"
-                className="w-full h-11 rounded-full bg-[#ff9800] hover:bg-[#f57c00] text-white font-poppins text-sm font-semibold shadow-md shadow-[#ff9800]/25 inline-flex items-center justify-center gap-2 transition-all"
+                className="w-full h-11 rounded-full bg-[#ff9800] hover:bg-[#f57c00] text-white font-manrope text-sm font-semibold shadow-md shadow-[#ff9800]/25 inline-flex items-center justify-center gap-2 transition-all"
               >
                 Continuer
                 <ArrowRight size={16} weight="bold" aria-hidden="true" />
@@ -365,7 +365,7 @@ export function PartnerRegister() {
           ) : (
             <form onSubmit={handleSubmit} className="space-y-4">
               <div className="space-y-1.5">
-                <Label className="font-poppins text-sm font-semibold text-[#18181b]">
+                <Label className="font-manrope text-sm font-semibold text-[#18181b]">
                   Secteur d'activité
                 </Label>
                 <SectorCombobox
@@ -377,7 +377,7 @@ export function PartnerRegister() {
               </div>
 
               <div className="space-y-1.5">
-                <Label className="font-poppins text-sm font-semibold text-[#18181b]">
+                <Label className="font-manrope text-sm font-semibold text-[#18181b]">
                   Ville / Implantation
                 </Label>
                 <PartnerCityCombobox
@@ -389,7 +389,7 @@ export function PartnerRegister() {
               </div>
 
               <div className="space-y-1.5">
-                <Label htmlFor="partner-website" className="font-poppins text-sm font-semibold text-[#18181b]">
+                <Label htmlFor="partner-website" className="font-manrope text-sm font-semibold text-[#18181b]">
                   Site web officiel
                 </Label>
                 <div className="relative">
@@ -410,7 +410,7 @@ export function PartnerRegister() {
               </div>
 
               <div className="space-y-1.5">
-                <Label htmlFor="partner-description" className="font-poppins text-sm font-semibold text-[#18181b]">
+                <Label htmlFor="partner-description" className="font-manrope text-sm font-semibold text-[#18181b]">
                   Présentation de l'organisation
                 </Label>
                 <Textarea
@@ -431,7 +431,7 @@ export function PartnerRegister() {
                     setStep(1);
                   }}
                   disabled={isLoading}
-                  className="h-11 px-5 rounded-full border border-black/15 bg-white hover:bg-zinc-50 text-[#18181b] font-poppins text-sm font-semibold inline-flex items-center justify-center gap-1.5 transition-colors disabled:opacity-60"
+                  className="h-11 px-5 rounded-full border border-black/15 bg-white hover:bg-zinc-50 text-[#18181b] font-manrope text-sm font-semibold inline-flex items-center justify-center gap-1.5 transition-colors disabled:opacity-60"
                 >
                   <ArrowLeft size={16} weight="bold" aria-hidden="true" />
                   Retour
@@ -440,7 +440,7 @@ export function PartnerRegister() {
                 <button
                   type="submit"
                   disabled={isLoading}
-                  className="flex-1 h-11 rounded-full bg-[#ff9800] hover:bg-[#f57c00] text-white font-poppins text-sm font-semibold shadow-md shadow-[#ff9800]/25 inline-flex items-center justify-center gap-2 transition-all disabled:opacity-60 disabled:pointer-events-none"
+                  className="flex-1 h-11 rounded-full bg-[#ff9800] hover:bg-[#f57c00] text-white font-manrope text-sm font-semibold shadow-md shadow-[#ff9800]/25 inline-flex items-center justify-center gap-2 transition-all disabled:opacity-60 disabled:pointer-events-none"
                 >
                   {isLoading ? (
                     <>
@@ -459,13 +459,13 @@ export function PartnerRegister() {
           )}
 
           <div className="mt-5 text-center space-y-2">
-            <p className="font-nunito text-sm text-zinc-500">
+            <p className="font-manrope text-sm text-zinc-500">
               Votre organisation a déjà une page ?{" "}
-              <Link to="/partners/login" className="font-poppins font-semibold text-[#e65100] hover:underline">
+              <Link to="/partners/login" className="font-manrope font-semibold text-[#e65100] hover:underline">
                 Se connecter
               </Link>
             </p>
-            <p className="font-nunito text-xs text-zinc-400">
+            <p className="font-manrope text-xs text-zinc-400">
               Vous êtes étudiant ?{" "}
               <Link to="/register" className="text-zinc-600 hover:text-[#e65100] underline">
                 Créer un compte étudiant
@@ -474,7 +474,7 @@ export function PartnerRegister() {
           </div>
         </div>
 
-        <p className="text-center font-nunito text-xs text-zinc-400 max-w-lg mx-auto leading-relaxed">
+        <p className="text-center font-manrope text-xs text-zinc-400 max-w-lg mx-auto leading-relaxed">
           En créant une page partenaire, vous acceptez nos{" "}
           <Link to="/cs/policies/terms" className="text-zinc-600 hover:text-[#e65100] underline">
             Conditions d’utilisation

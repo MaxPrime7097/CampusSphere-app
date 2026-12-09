@@ -539,12 +539,12 @@ export function FAQ(): JSX.Element {
         <meta property="og:title" content={t("faq.meta.ogTitle")} />
         <meta property="og:description" content={t("faq.meta.ogDescription")} />
         <meta property="og:url" content="https://campussphere.app/cs/faq" />
-        <meta property="og:image" content="https://campussphere.app/CS.svg" />
+        <meta property="og:image" content="https://campussphere.app/landing/hero-campus.webp" />
         <meta property="og:site_name" content="CampusSphere" />
         <meta name="twitter:card" content="summary" />
         <meta name="twitter:title" content={t("faq.meta.ogTitle")} />
         <meta name="twitter:description" content={t("faq.meta.ogDescription")} />
-        <meta name="twitter:image" content="https://campussphere.app/CS.svg" />
+        <meta name="twitter:image" content="https://campussphere.app/landing/hero-campus.webp" />
         <script type="application/ld+json">{JSON.stringify(faqSchema)}</script>
       </Helmet>
 
@@ -746,10 +746,10 @@ export function FAQ(): JSX.Element {
                                   value={item.id}
                                   className="rounded-2xl border border-black/10 bg-[#faf8f5] px-5 transition-colors data-[state=open]:bg-white data-[state=open]:border-[#ff9800]/50 data-[state=open]:shadow-sm"
                                 >
-                                  <AccordionTrigger className="font-poppins text-left text-[0.98rem] sm:text-[1.04rem] font-semibold text-[#18181b] py-4 hover:no-underline hover:text-[#e65100] gap-4">
+                                  <AccordionTrigger className="font-manrope text-left text-[0.98rem] sm:text-[1.04rem] font-semibold text-[#18181b] py-4 hover:no-underline hover:text-[#e65100] gap-4">
                                     <span>{item.q}</span>
                                   </AccordionTrigger>
-                                  <AccordionContent className="font-nunito font-normal text-[0.95rem] text-[#52525b] pb-5 pt-0.5 leading-relaxed">
+                                  <AccordionContent className="font-manrope font-normal text-[0.95rem] text-[#52525b] pb-5 pt-0.5 leading-relaxed">
                                     {item.a}
                                   </AccordionContent>
                                 </AccordionItem>

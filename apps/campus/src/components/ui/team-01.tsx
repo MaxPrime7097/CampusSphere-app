@@ -142,25 +142,25 @@ export function Team01({
                     if (fallback) fallback.classList.remove("hidden");
                   }}
                 />
-                <div className="hidden absolute inset-0 flex items-center justify-center text-3xl font-bold font-poppins text-[#ff9800]">
+                <div className="hidden absolute inset-0 flex items-center justify-center text-3xl font-bold font-manrope text-[#ff9800]">
                   {member.initials}
                 </div>
               </div>
             </div>
 
             {/* Nom, rôle et réseaux */}
-            <h3 className="font-poppins text-xl font-bold text-[#18181b] tracking-tight mb-1">
+            <h3 className="font-display text-xl font-bold text-[#18181b] tracking-tight mb-1">
               {member.name}
             </h3>
             <p
-              className={`font-poppins text-xs font-semibold uppercase tracking-[0.08em] text-[#e65100] ${
+              className={`font-manrope text-xs font-semibold uppercase tracking-[0.08em] text-[#e65100] ${
                 member.description ? "mb-2.5" : "mb-4"
               }`}
             >
               {member.role}
             </p>
             {member.description && (
-              <p className="font-nunito text-sm text-[#52525b] leading-relaxed mb-4 max-w-[280px]">
+              <p className="font-manrope text-sm text-[#52525b] leading-relaxed mb-4 max-w-[280px]">
                 {member.description}
               </p>
             )}

@@ -29,9 +29,7 @@ export default {
         display: ['"Space Grotesk"', 'system-ui', 'sans-serif'],
         manrope: ['Manrope', 'system-ui', 'sans-serif'],
         raleway: ['Raleway', 'sans-serif'],
-        poppins: ['Poppins', 'sans-serif'],
-        nunito: ['"Nunito Sans"', 'sans-serif'],
-        sans: ['Inter', 'sans-serif'],
+        sans: ['Raleway', 'system-ui', 'sans-serif'],
       },
       colors: {
         border: "hsl(var(--border) / <alpha-value>)",

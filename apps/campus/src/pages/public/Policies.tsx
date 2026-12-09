@@ -30,7 +30,9 @@ export function Policies(): JSX.Element {
         <meta property="og:title" content={t("hub.meta.ogTitle")} />
         <meta property="og:description" content={t("hub.meta.ogDescription")} />
         <meta property="og:url" content="https://campussphere.app/cs/policies" />
-        <meta property="og:image" content="https://campussphere.app/CS.svg" />
+        <meta property="og:image" content="https://campussphere.app/landing/hero-campus.webp" />
+        <meta name="twitter:card" content="summary_large_image" />
+        <meta name="twitter:image" content="https://campussphere.app/landing/hero-campus.webp" />
         <meta property="og:site_name" content="CampusSphere" />
       </Helmet>
 
