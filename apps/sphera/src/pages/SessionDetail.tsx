@@ -358,7 +358,7 @@ export default function SessionDetail({ type = 'session' }: { type?: 'session' |
     if (hash && typeof window !== "undefined" && window.history.replaceState) {
       const canonicalUrl = `/${type === "annale" ? "annales" : "sessions"}/${slug ? `${slug}-${hash}` : hash}`
       if (window.location.pathname !== canonicalUrl) {
-        window.history.replaceState(null, "", canonicalUrl)
+        window.history.replaceState(null, "", `${canonicalUrl}${window.location.search}${window.location.hash}`)
       }
     }
 

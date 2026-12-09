@@ -31,6 +31,9 @@ describe("spheraRedirectPath", () => {
     );
     expect(resolveSpheraTargetPath("/sphera/annales/42", "")).toBe("/annales/42");
     expect(resolveSpheraTargetPath("/sphera/plan", "")).toBe("/plan");
+    expect(
+      resolveSpheraTargetPath("/sphera/open-resource", "?resource_id=42&intent=workspace"),
+    ).toBe("/open-resource?resource_id=42&intent=workspace");
   });
 
   it("neutralizes open-redirect payloads via ?next= or /sphera/* subpaths", () => {

@@ -106,6 +106,11 @@ export function getRefreshToken(): string | undefined {
 
 export function setTokens(access?: string | null, refresh?: string | null) {
   try {
+    // Always clear legacy @cs/api-client sphera_* keys on token change/logout so a
+    // stale token never overrides the active Campus user session.
+    localStorage.removeItem("sphera_access");
+    localStorage.removeItem("sphera_refresh");
+
     if (access == null) {
       localStorage.removeItem("access");
       localStorage.removeItem("access_token");

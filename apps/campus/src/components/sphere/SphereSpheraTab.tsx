@@ -2,7 +2,9 @@ import { useState, useEffect } from "react";
 import { FileText, BookOpen, Spinner as Loader2, ArrowRight } from "@phosphor-icons/react";
 import { SpheraIcon } from "@/components/ui/sphera-icon";
 import { Button } from "@/components/ui/button";
-import { StudyToolsModal } from "@/sphera/components/study/StudyToolsModal";
+import { Badge } from "@/components/ui/badge";
+import { SpheraResourceLauncher } from "@/sphera/components/SpheraResourceLauncher";
+import { isSpheraSupportedResource } from "@/sphera/lib/resourceSupport";
 import { getSphereFiles, getSphereStudySessions } from "@/services/api";
 import { useNavigate } from "react-router-dom";
 import { ProjectCopilotWorkspace } from "./ProjectCopilotWorkspace";
@@ -34,6 +36,20 @@ interface SphereFile {
   created_at: string;
 }
 
+interface SharedSphereSession {
+  id: number;
+  resource_title?: string;
+  source_filename?: string;
+  tool_types?: string[];
+  created_at: string;
+  owner_info?: {
+    id?: number;
+    username?: string;
+    name?: string;
+    avatar?: string | null;
+  } | null;
+}
+
 export function SphereSpheraTab({
   sphereId,
   sphereType = "cours",
@@ -45,13 +61,14 @@ export function SphereSpheraTab({
   onTabChange,
 }: SphereSpheraTabProps) {
   const [files, setFiles] = useState<SphereFile[]>([]);
-  const [sharedSessions, setSharedSessions] = useState<any[]>([]);
+  const [sharedSessions, setSharedSessions] = useState<SharedSphereSession[]>([]);
   const [loading, setLoading] = useState(true);
   const navigate = useNavigate();
   const [studyModal, setStudyModal] = useState<{
     open: boolean;
     sphereFileId?: number;
     resourceTitle?: string;
+    fileType?: string;
   }>({ open: false });
 
   const isProject = sphereType === "projet";
@@ -153,39 +170,57 @@ export function SphereSpheraTab({
               {isProject ? "Documents analysables" : "Supports de cours"} ({files.length})
             </p>
           </div>
-          {files.map((file) => (
-            <div
-              key={file.id}
-              className="border rounded-xl bg-card p-3 flex items-center justify-between gap-3 hover:border-emerald-500/40 transition-colors"
-            >
-              <div className="flex items-center gap-3 min-w-0">
-                <div className="w-9 h-9 rounded-lg bg-muted flex items-center justify-center flex-shrink-0">
-                  {getFileIcon(file.file_type, file.title)}
-                </div>
-                <div className="min-w-0">
-                  <p className="text-sm font-medium truncate">{file.title}</p>
-                  <p className="text-xs text-muted-foreground">
-                    {file.file_size > 0 && `${(file.file_size / 1024 / 1024).toFixed(1)} MB · `}
-                    {new Date(file.created_at).toLocaleDateString("fr-FR", {
-                      day: "2-digit",
-                      month: "short",
-                    })}
-                  </p>
-                </div>
-              </div>
-
-              <Button
-                size="sm"
-                className="bg-emerald-600 hover:bg-emerald-700 active:scale-[0.98] text-white gap-1.5 flex-shrink-0 text-xs px-3 transition-all"
-                onClick={() =>
-                  setStudyModal({ open: true, sphereFileId: file.id, resourceTitle: file.title })
-                }
+          {files.map((file) => {
+            const supported = isSpheraSupportedResource({
+              title: file.title,
+              fileUrl: file.file_url,
+              fileType: file.file_type,
+            });
+            return (
+              <div
+                key={file.id}
+                className="border rounded-xl bg-card p-3 flex items-center justify-between gap-3 hover:border-emerald-500/40 transition-colors"
               >
-                <SpheraIcon size="sm" />
-                {isProject ? "Analyser" : "Réviser"}
-              </Button>
-            </div>
-          ))}
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-9 h-9 rounded-lg bg-muted flex items-center justify-center flex-shrink-0">
+                    {getFileIcon(file.file_type, file.title)}
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-sm font-medium truncate">{file.title}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {file.file_size > 0 && `${(file.file_size / 1024 / 1024).toFixed(1)} MB · `}
+                      {new Date(file.created_at).toLocaleDateString("fr-FR", {
+                        day: "2-digit",
+                        month: "short",
+                      })}
+                    </p>
+                  </div>
+                </div>
+
+                {supported ? (
+                  <Button
+                    size="sm"
+                    className="bg-emerald-600 hover:bg-emerald-700 active:scale-[0.98] text-white gap-1.5 flex-shrink-0 text-xs px-3 transition-all"
+                    onClick={() =>
+                      setStudyModal({
+                        open: true,
+                        sphereFileId: file.id,
+                        resourceTitle: file.title,
+                        fileType: file.file_type,
+                      })
+                    }
+                  >
+                    <SpheraIcon size="sm" />
+                    {isProject ? "Analyser" : "Étudier"}
+                  </Button>
+                ) : (
+                  <Badge variant="outline" className="text-[10px] text-muted-foreground shrink-0">
+                    Format non supporté
+                  </Badge>
+                )}
+              </div>
+            );
+          })}
         </div>
       )}
 
@@ -244,12 +279,13 @@ export function SphereSpheraTab({
         </div>
       )}
 
-      {/* Modal Sphera */}
-      <StudyToolsModal
-        isOpen={studyModal.open}
-        onClose={() => setStudyModal({ open: false })}
+      {/* Modal Sphera Launcher */}
+      <SpheraResourceLauncher
+        open={studyModal.open}
+        onOpenChange={(open) => setStudyModal((prev) => ({ ...prev, open }))}
         sphereFileId={studyModal.sphereFileId}
-        resourceTitle={studyModal.resourceTitle}
+        resourceTitle={studyModal.resourceTitle || "Document de sphère"}
+        fileType={studyModal.fileType}
       />
     </div>
   );

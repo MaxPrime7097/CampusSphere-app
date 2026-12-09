@@ -9,7 +9,9 @@ import {
 } from "../../lib/envelope.js";
 import { badRequest, notFound } from "../../lib/errors.js";
 import { currentUser } from "../../middleware/auth.js";
-import { checkGenerationQuota, refundGenerationQuota } from "../../middleware/generationQuota.js";
+import { checkGenerationQuota, refundGenerationQuota, WEEKLY_LIMIT } from "../../middleware/generationQuota.js";
+import { getWeekStartDate } from "../../lib/weekHelper.js";
+import { resourceAccessibleForStudy } from "../../lib/visibility.js";
 import { extractChapterText } from "../../services/ai/chapterExtractor.js";
 import {
   generateAnnale,
@@ -45,9 +47,150 @@ import {
   type QaEntry,
   appendQa,
   shareSchema,
+  isExtractableSource,
+  parseOptionalEntityId,
 } from "./shared.js";
 
 export const spheraSessionsRouter: Router = Router();
+
+// ── Resource context for Campus → Sphera launcher ───────────────────────────
+
+/**
+ * GET /resource-context/?resource_id=... | ?sphere_file_id=...
+ * Returns document metadata, format compatibility, user's weekly quota, and any
+ * existing StudySession / AnnaleSession already created by the user on this document.
+ */
+spheraSessionsRouter.get("/resource-context/", async (req, res) => {
+  const me = currentUser(req);
+  const resourceId = parseOptionalEntityId(req.query.resource_id, "sphera:resource_id");
+  const sphereFileId = parseOptionalEntityId(req.query.sphere_file_id, "sphera:sphere_file_id");
+
+  if ((resourceId !== undefined) === (sphereFileId !== undefined)) {
+    throw badRequest("Fournis exactement une source : resource_id ou sphere_file_id.");
+  }
+
+  let sourceType: "resource" | "sphere_file";
+  let sourceId: number;
+  let title: string;
+  let resourceType: string | null = null;
+  let fileType: string;
+  let formatCheck: { supported: boolean; extension: string; reason: string | null };
+
+  if (resourceId !== undefined) {
+    const resource = await prisma.resource.findFirst({
+      where: {
+        id: resourceId,
+        AND: [await resourceAccessibleForStudy(me.id)],
+      },
+      select: { id: true, title: true, type: true, fileUrl: true, storageKey: true, fileType: true },
+    });
+    if (!resource) throw notFound("Ressource introuvable.");
+    sourceType = "resource";
+    sourceId = resource.id;
+    title = resource.title;
+    resourceType = resource.type;
+    fileType = resource.fileType;
+    formatCheck = isExtractableSource(resource);
+  } else {
+    const sphereFile = await prisma.sphereFile.findUnique({
+      where: { id: sphereFileId },
+      select: { id: true, title: true, fileUrl: true, storageKey: true, fileType: true, sphereId: true },
+    });
+    if (!sphereFile) throw notFound("Fichier de sphère introuvable.");
+    await assertSphereAccess(sphereFile.sphereId, me.id);
+    sourceType = "sphere_file";
+    sourceId = sphereFile.id;
+    title = sphereFile.title;
+    fileType = sphereFile.fileType;
+    formatCheck = isExtractableSource(sphereFile);
+  }
+
+  const weekStart = getWeekStartDate();
+  const [usage, studySessions, annaleSessions] = await Promise.all([
+    prisma.generationUsage.findUnique({
+      where: { userId_weekStartDate: { userId: me.id, weekStartDate: weekStart } },
+      select: { count: true },
+    }),
+    prisma.studySession.findMany({
+      where: sourceType === "resource"
+        ? { ownerId: me.id, resourceId: sourceId }
+        : { ownerId: me.id, sphereFileId: sourceId },
+      select: {
+        id: true,
+        sourceFilename: true,
+        toolTypes: true,
+        updatedAt: true,
+        _count: { select: { artefacts: true } },
+      },
+      orderBy: { updatedAt: "desc" },
+      take: 10,
+    }),
+    sourceType === "resource"
+      ? prisma.annaleSession.findMany({
+          where: { ownerId: me.id, resourceId: sourceId },
+          select: {
+            id: true,
+            sourceFilename: true,
+            mode: true,
+            content: true,
+            updatedAt: true,
+          },
+          orderBy: { updatedAt: "desc" },
+          take: 10,
+        })
+      : Promise.resolve([]),
+  ]);
+
+  const used = Number((usage?.count ?? 0).toFixed(2));
+  const remaining = Math.max(0, Number((WEEKLY_LIMIT - used).toFixed(2)));
+  const resetsOn = new Date(weekStart.getTime() + 7 * 24 * 60 * 60 * 1000).toISOString();
+
+  const existingSessions = [
+    ...studySessions.map((s) => ({
+      id: s.id,
+      kind: "session" as const,
+      title: s.sourceFilename || title,
+      tool_types: s.toolTypes.map((t) => t.toLowerCase()),
+      artefacts_count: s._count.artefacts,
+      mode: null as string | null,
+      is_corrected: false,
+      updated_at: s.updatedAt.toISOString(),
+    })),
+    ...annaleSessions.map((a) => {
+      const contentObj = (a.content && typeof a.content === "object" ? a.content : {}) as Record<string, unknown>;
+      const isCorrected = Array.isArray(contentObj.sections) && contentObj.sections.length > 0;
+      return {
+        id: a.id,
+        kind: "annale" as const,
+        title: a.sourceFilename || title,
+        tool_types: ["annale"],
+        artefacts_count: 0,
+        mode: a.mode.toLowerCase(),
+        is_corrected: isCorrected,
+        updated_at: a.updatedAt.toISOString(),
+      };
+    }),
+  ].sort((a, b) => new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime());
+
+  ok(res, {
+    source_type: sourceType,
+    id: sourceId,
+    title,
+    resource_type: resourceType,
+    is_exam: resourceType === "EXAMS",
+    file_type: fileType,
+    extension: formatCheck.extension,
+    supported: formatCheck.supported,
+    unsupported_reason: formatCheck.reason,
+    quota: {
+      used,
+      remaining,
+      limit: WEEKLY_LIMIT,
+      resetsOn,
+    },
+    existing_sessions: existingSessions,
+  });
+});
 
 // ── Study sessions ──────────────────────────────────────────────────────────
 

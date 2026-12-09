@@ -27,6 +27,7 @@ const SpheraLiveShowcase = lazy(() => import('./pages/SpheraLiveShowcase'));
 const QuizLiveHome = lazy(() => import('./pages/QuizLiveHome'));
 const QuizLiveHost = lazy(() => import('./pages/QuizLiveHost'));
 const QuizLiveJoin = lazy(() => import('./pages/QuizLiveJoin'));
+const OpenResourceHandoff = lazy(() => import('./pages/OpenResourceHandoff'));
 
 function RouteLoader() {
   return (
@@ -110,8 +111,10 @@ function SSOCatcher() {
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const { isAuthenticated, isLoading } = useSpheraAuth();
+  const location = useLocation();
+  const hasPendingSso = new URLSearchParams(location.search).has('sso_code');
 
-  if (isLoading) {
+  if (isLoading || hasPendingSso) {
     return (
       <div className="min-h-screen flex flex-col items-center justify-center gap-6">
         <div className="flex items-center justify-center relative overflow-hidden">
@@ -128,7 +131,14 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
     );
   }
 
-  if (!isAuthenticated) return <Navigate to="/login" replace />;
+  if (!isAuthenticated) {
+    const nextPath = `${location.pathname}${location.search}${location.hash}`;
+    const loginUrl =
+      nextPath && nextPath !== '/' && nextPath !== '/app'
+        ? `/login?next=${encodeURIComponent(nextPath)}`
+        : '/login';
+    return <Navigate to={loginUrl} replace />;
+  }
   return <>{children}</>;
 }
 
@@ -189,6 +199,7 @@ export default function App() {
             <Route path="/chat" element={<ChatPage />} />
             <Route path="/chat/:threadId" element={<ChatPage />} />
             <Route path="/create" element={<CreateSession />} />
+            <Route path="/open-resource" element={<OpenResourceHandoff />} />
             <Route path="/sessions/:id" element={<SessionDetail type="session" />} />
             <Route path="/annales/:id" element={<SessionDetail type="annale" />} />
             <Route path="/live" element={<QuizLiveHome />} />

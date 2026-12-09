@@ -20,6 +20,9 @@ import { CaretLeft as ChevronLeft, Spinner as Loader2 } from "@phosphor-icons/re
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/contexts/AuthContext";
+import { useAccountCapabilities } from "@/hooks/useAccountCapabilities";
+import { SpheraResourceLauncher } from "@/sphera/components/SpheraResourceLauncher";
+import { isExamResource, isSpheraSupportedResource } from "@/sphera/lib/resourceSupport";
 import { useDownloadQueue } from "@/contexts/DownloadQueueContext";
 import { getAccessToken } from "@/services/api/client";
 import { useTranslation } from "react-i18next";
@@ -129,9 +132,11 @@ export function ResourceDetail() {
   const [draftDescription, setDraftDescription] = useState("");
   const [showShareModal, setShowShareModal] = useState(false);
   const [showAuthModal, setShowAuthModal] = useState(false);
+  const [showSpheraLauncher, setShowSpheraLauncher] = useState(false);
   const [isCopyingLink, setIsCopyingLink] = useState(false);
 
   const { user } = useAuth();
+  const capabilities = useAccountCapabilities();
   const [folders, setFolders] = useState<ResourceFolder[]>([]);
   const [currentFolderId, setCurrentFolderId] = useState<string>("none");
 
@@ -161,6 +166,17 @@ export function ResourceDetail() {
     normalizedMime.startsWith("image/") ||
     ["png", "jpg", "jpeg", "gif", "webp", "bmp", "svg"].includes(inferredExtension);
   const isPreviewable = isPdf || isImage;
+  const spheraSupported = Boolean(
+    resource &&
+      isSpheraSupportedResource({
+        title: resource.title,
+        fileUrl: resource.fileUrl,
+        fileType: resource.mimeType || resource.format,
+      }),
+  );
+  const canShowSphera =
+    spheraSupported && (!isAuthenticated || capabilities.modules.spheraSso);
+  const resourceIsExam = Boolean(resource && isExamResource({ type: resource.type }));
 
   const resourceQuery = useQuery({
     queryKey: ["resource", id],
@@ -604,6 +620,8 @@ export function ResourceDetail() {
             folders={folders}
             currentFolderId={currentFolderId}
             onDownload={handleDownload}
+            onOpenSphera={canShowSphera ? () => setShowSpheraLauncher(true) : undefined}
+            isExam={resourceIsExam}
             onSave={handleSaveResource}
             onOpenEdit={() => {
               setDraftTitle(resource.title);
@@ -669,6 +687,17 @@ export function ResourceDetail() {
           onNavigateLogin={() => navigate("/login")}
           onNavigateRegister={() => navigate("/register")}
         />
+
+        {canShowSphera && (
+          <SpheraResourceLauncher
+            open={showSpheraLauncher}
+            onOpenChange={setShowSpheraLauncher}
+            resourceId={resource.id}
+            resourceTitle={resource.title}
+            resourceType={resource.type}
+            fileType={resource.format || resource.mimeType}
+          />
+        )}
       </div>
     </>
   );

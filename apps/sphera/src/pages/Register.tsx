@@ -1,5 +1,5 @@
 import React, { useState } from 'react'
-import { useNavigate, Link } from 'react-router-dom'
+import { useNavigate, Link, useLocation } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { registerOnSphera, getCurrentUser, setTokens, clearTokens } from '../services/spheraApi'
 import { useSpheraAuth } from '../contexts/SpheraAuthContext'
@@ -26,7 +26,13 @@ export default function Register() {
   const [showConfirmPassword, setShowConfirmPassword] = useState(false)
 
   const navigate = useNavigate()
+  const location = useLocation()
   const { setUser } = useSpheraAuth()
+  const rawNext = new URLSearchParams(location.search).get('next') || ''
+  const redirectTarget =
+    rawNext.startsWith('/') && !rawNext.startsWith('//') && !rawNext.startsWith('/\\')
+      ? rawNext
+      : '/app'
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     setFormData(prev => ({ ...prev, [e.target.name]: e.target.value }))
@@ -52,9 +58,13 @@ export default function Register() {
       const res = await registerOnSphera(formData)
       if (res) {
         setUser(res)
-        navigate('/app')
+        navigate(redirectTarget, { replace: true })
       } else {
-        navigate('/login?registered=true')
+        navigate(
+          redirectTarget !== '/app'
+            ? `/login?registered=true&next=${encodeURIComponent(redirectTarget)}`
+            : '/login?registered=true',
+        )
       }
     } catch (err: any) {
       setError(err.message || t('register.defaultError'))
@@ -78,7 +88,7 @@ export default function Register() {
       setTokens(tokens.access, tokens.refresh || "")
       const user = await getCurrentUser()
       setUser(user)
-      navigate("/app")
+      navigate(redirectTarget, { replace: true })
     } catch (err: any) {
       clearTokens()
       const msg = (err?.message || '') as string
@@ -109,7 +119,7 @@ export default function Register() {
       setTokens(tokens.access, tokens.refresh || "")
       const user = await getCurrentUser()
       setUser(user)
-      navigate("/app")
+      navigate(redirectTarget, { replace: true })
     } catch (err: any) {
       clearTokens()
       const msg = (err?.message || '') as string

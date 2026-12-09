@@ -23,7 +23,13 @@ export default function Login() {
   const location = useLocation()
   const { setUser } = useSpheraAuth()
 
-  const isRegisteredSuccess = new URLSearchParams(location.search).get('registered') === 'true'
+  const searchParams = new URLSearchParams(location.search)
+  const isRegisteredSuccess = searchParams.get('registered') === 'true'
+  const rawNext = searchParams.get('next') || ''
+  const redirectTarget =
+    rawNext.startsWith('/') && !rawNext.startsWith('//') && !rawNext.startsWith('/\\')
+      ? rawNext
+      : '/app'
 
   // ─── Classic email/password login ─────────────────────────────
   const handleLogin = async (e: React.FormEvent) => {
@@ -36,7 +42,7 @@ export default function Login() {
       if (rememberMe) {
         localStorage.setItem("sphera_remember_email", email)
       }
-      navigate('/app')
+      navigate(redirectTarget, { replace: true })
     } catch (err: any) {
       setError(err.message || t('login.defaultError'))
     } finally {
@@ -58,7 +64,7 @@ export default function Login() {
       setTokens(tokens.access, tokens.refresh || "")
       const user = await getCurrentUser()
       setUser(user)
-      navigate("/app")
+      navigate(redirectTarget, { replace: true })
     } catch (err: any) {
       clearTokens()
       const msg = (err?.message || '') as string
@@ -89,7 +95,7 @@ export default function Login() {
       setTokens(tokens.access, tokens.refresh || "")
       const user = await getCurrentUser()
       setUser(user)
-      navigate("/app")
+      navigate(redirectTarget, { replace: true })
     } catch (err: any) {
       clearTokens()
       const msg = (err?.message || '') as string

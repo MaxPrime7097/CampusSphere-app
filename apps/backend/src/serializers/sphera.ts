@@ -14,8 +14,16 @@ type SphereRef = { id: number; name: string } | null;
 type SphereFileRef = Pick<SphereFile, "id" | "title" | "fileUrl"> | null;
 type SubjectRef = { id: number; name: string; color: string; examDate: string | null } | null;
 
+type OwnerRef = {
+  id?: number;
+  username: string;
+  firstName?: string | null;
+  lastName?: string | null;
+  avatar?: string | null;
+};
+
 export type SerializableStudySession = StudySession & {
-  owner: { username: string };
+  owner: OwnerRef;
   resource: ResourceRef;
   sphereFile: SphereFileRef;
   sharedSphere: SphereRef;
@@ -23,15 +31,25 @@ export type SerializableStudySession = StudySession & {
 };
 
 export type SerializableAnnaleSession = AnnaleSession & {
-  owner: { username: string };
+  owner: OwnerRef;
   resource: ResourceRef;
   coursResource: ResourceRef;
   sharedSphere: SphereRef;
   subject?: SubjectRef;
 };
 
+function serializeOwnerInfo(owner: OwnerRef, fallbackId: number) {
+  const fullName = `${owner.firstName ?? ""} ${owner.lastName ?? ""}`.trim() || owner.username;
+  return {
+    id: owner.id ?? fallbackId,
+    username: owner.username,
+    name: fullName,
+    avatar: owner.avatar ?? null,
+  };
+}
+
 export const studySessionListInclude = {
-  owner: { select: { username: true } },
+  owner: { select: { id: true, username: true, firstName: true, lastName: true, avatar: true } },
   resource: { select: { id: true, title: true, fileUrl: true } },
   sphereFile: { select: { id: true, title: true, fileUrl: true } },
   sharedSphere: { select: { id: true, name: true } },
@@ -50,7 +68,7 @@ export const studySessionInclude = {
 };
 
 export const annaleSessionInclude = {
-  owner: { select: { username: true } },
+  owner: { select: { id: true, username: true, firstName: true, lastName: true, avatar: true } },
   resource: { select: { id: true, title: true, fileUrl: true } },
   coursResource: { select: { id: true, title: true, fileUrl: true } },
   sharedSphere: { select: { id: true, name: true } },
@@ -87,6 +105,7 @@ export function serializeStudySession(session: SerializableStudySession): Record
     id: session.id,
     owner: session.ownerId,
     owner_username: session.owner.username,
+    owner_info: serializeOwnerInfo(session.owner, session.ownerId),
     resource: session.resourceId,
     resource_title: session.resource?.title ?? session.sourceFilename ?? "",
     resource_file_url: session.resource?.fileUrl ?? session.sphereFile?.fileUrl ?? null,
@@ -124,6 +143,9 @@ export function serializeStudySession(session: SerializableStudySession): Record
 export function serializeStudySessionListItem(session: SerializableStudySession): Record<string, unknown> {
   return {
     id: session.id,
+    owner: session.ownerId,
+    owner_username: session.owner.username,
+    owner_info: serializeOwnerInfo(session.owner, session.ownerId),
     resource: session.resourceId,
     resource_title: session.resource?.title ?? session.sphereFile?.title ?? session.sourceFilename ?? "Document personnel",
     sphere_file: session.sphereFileId,
@@ -202,6 +224,9 @@ export function correctionsCount(content: unknown): number {
 export function serializeAnnaleSessionListItem(session: SerializableAnnaleSession): Record<string, unknown> {
   return {
     id: session.id,
+    owner: session.ownerId,
+    owner_username: session.owner.username,
+    owner_info: serializeOwnerInfo(session.owner, session.ownerId),
     mode: session.mode.toLowerCase(),
     source_filename: session.sourceFilename,
     resource: session.resourceId,

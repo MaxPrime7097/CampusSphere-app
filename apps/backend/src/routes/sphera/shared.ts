@@ -74,6 +74,109 @@ export function parseToolTypes(raw: unknown, allowEmpty = false): ToolType[] {
 export const hasSupportedExtension = (filename: string): boolean =>
   SUPPORTED_EXTENSIONS.some((ext) => filename.toLowerCase().endsWith(ext));
 
+const MIME_TO_EXTENSION: Record<string, string> = {
+  "application/pdf": ".pdf",
+  pdf: ".pdf",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document": ".docx",
+  docx: ".docx",
+  "text/plain": ".txt",
+  txt: ".txt",
+  "text/markdown": ".md",
+  "text/x-markdown": ".md",
+  md: ".md",
+  markdown: ".md",
+  "image/png": ".png",
+  png: ".png",
+  "image/jpeg": ".jpg",
+  "image/jpg": ".jpg",
+  jpg: ".jpg",
+  jpeg: ".jpeg",
+  "image/webp": ".webp",
+  webp: ".webp",
+};
+
+function extractExtensionFromPath(raw?: string | null): string {
+  if (!raw) return "";
+  const cleaned = raw.split("?")[0].split("#")[0].trim().toLowerCase();
+  const lastSegment = cleaned.split("/").pop() || "";
+  const dotIdx = lastSegment.lastIndexOf(".");
+  if (dotIdx <= 0 || dotIdx === lastSegment.length - 1) return "";
+  return lastSegment.slice(dotIdx);
+}
+
+/**
+ * Resolve the true file extension for a Campus Resource or SphereFile so `extractText()`
+ * never misclassifies a PDF/DOCX whose human title lacks a `.pdf` suffix.
+ */
+export function resolveExtractableExtension(source: {
+  title?: string | null;
+  fileUrl?: string | null;
+  storageKey?: string | null;
+  fileType?: string | null;
+}): string {
+  const fromStorage = extractExtensionFromPath(source.storageKey);
+  if (fromStorage) return fromStorage;
+
+  const fromUrl = extractExtensionFromPath(source.fileUrl);
+  if (fromUrl) return fromUrl;
+
+  const fromTitle = extractExtensionFromPath(source.title);
+  if (fromTitle) return fromTitle;
+
+  const normalizedType = (source.fileType ?? "").trim().toLowerCase().replace(/^\./, "");
+  if (normalizedType && MIME_TO_EXTENSION[normalizedType]) {
+    return MIME_TO_EXTENSION[normalizedType];
+  }
+  return "";
+}
+
+export function isExtractableSource(source: {
+  title?: string | null;
+  fileUrl?: string | null;
+  storageKey?: string | null;
+  fileType?: string | null;
+}): { supported: boolean; extension: string; reason: string | null } {
+  if (!source.fileUrl && !source.storageKey) {
+    return {
+      supported: false,
+      extension: "",
+      reason: "Cette ressource n'a pas de fichier téléchargeable associé.",
+    };
+  }
+  const extension = resolveExtractableExtension(source);
+  if (extension && (SUPPORTED_EXTENSIONS as readonly string[]).includes(extension)) {
+    return { supported: true, extension, reason: null };
+  }
+  return {
+    supported: false,
+    extension,
+    reason: extension
+      ? `Le format ${extension.toUpperCase()} n'est pas encore pris en charge par Sphera (PDF, DOCX, TXT, MD et images uniquement).`
+      : "Format de fichier non reconnu par Sphera (PDF, DOCX, TXT, MD et images uniquement).",
+  };
+}
+
+export function resolveExtractableFilename(source: {
+  title?: string | null;
+  fileUrl?: string | null;
+  storageKey?: string | null;
+  fileType?: string | null;
+}): string {
+  const baseTitle = (source.title || "document").trim();
+  const ext = resolveExtractableExtension(source);
+  if (!ext) return baseTitle;
+  return baseTitle.toLowerCase().endsWith(ext) ? baseTitle : `${baseTitle}${ext}`;
+}
+
+export function parseOptionalEntityId(raw: unknown, context: string): number | undefined {
+  if (raw === undefined || raw === null || raw === "") return undefined;
+  const parsed = parseSlugId(String(raw).trim(), { context });
+  if (!parsed || !Number.isInteger(parsed) || parsed < 1) {
+    throw badRequest(`Identifiant invalide (${context}).`);
+  }
+  return parsed;
+}
+
 export function assertSupportedUpload(filename: string): void {
   if (!hasSupportedExtension(filename)) {
     throw badRequest("Seuls les fichiers PDF, DOCX, TXT, MD (Markdown) et images (PNG, JPG, WEBP) sont acceptés.");
@@ -313,22 +416,22 @@ export async function handleSingleToolGeneration(
           id: resourceId,
           AND: [await resourceAccessibleForStudy(me.id)],
         },
-        select: { id: true, title: true, fileUrl: true, storageKey: true },
+        select: { id: true, title: true, fileUrl: true, storageKey: true, fileType: true },
       });
       if (!resource) throw notFound("Ressource introuvable.");
       if (!resource.fileUrl) throw badRequest("Cette ressource n'a pas de fichier associé.");
-      text = await extractText(await readStoredFile(resource), resource.title);
+      text = await extractText(await readStoredFile(resource), resolveExtractableFilename(resource));
       assertUsableText(text);
       link = { resourceId: resource.id };
       sourceFilename = resource.title;
     } else if (sphereFileId) {
       const sphereFile = await prisma.sphereFile.findUnique({
         where: { id: sphereFileId },
-        select: { id: true, title: true, fileUrl: true, storageKey: true, sphereId: true },
+        select: { id: true, title: true, fileUrl: true, storageKey: true, fileType: true, sphereId: true },
       });
       if (!sphereFile) throw notFound("Fichier de sphère introuvable.");
       await assertSphereAccess(sphereFile.sphereId, me.id);
-      text = await extractText(await readStoredFile(sphereFile), sphereFile.title);
+      text = await extractText(await readStoredFile(sphereFile), resolveExtractableFilename(sphereFile));
       assertUsableText(text);
       link = { sphereFileId: sphereFile.id };
       sourceFilename = sphereFile.title;

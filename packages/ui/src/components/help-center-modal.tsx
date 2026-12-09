@@ -227,7 +227,7 @@ export function HelpCenterModal({
   language = "fr",
   isAuthenticated = false,
   user = null,
-  appVersion = "2.1.0",
+  appVersion = "",
   onSubmitFeedback,
   onLoadMyReview,
   onSubmitReview,
@@ -656,7 +656,7 @@ export function HelpCenterModal({
                 <span>
                   {isEn ? "Typical reply time: 24–48h" : "Délai de réponse habituel : 24–48h"}
                 </span>
-                <span className="font-mono opacity-80">v{appVersion}</span>
+                {appVersion && <span className="font-mono opacity-80">v{appVersion}</span>}
               </div>
             </div>
           )}
@@ -832,8 +832,8 @@ export function HelpCenterModal({
 
                   <p className="text-[11px] text-muted-foreground leading-snug">
                     {isEn
-                      ? `App (${brandLabel}), current page and version (v${appVersion}) are attached automatically to help us resolve your request faster.`
-                      : `L'application (${brandLabel}), la page actuelle et la version (v${appVersion}) sont jointes automatiquement pour nous aider à traiter votre retour plus vite.`}
+                      ? `App (${brandLabel}), current page${appVersion ? ` and version (v${appVersion})` : ""} are attached automatically to help us resolve your request faster.`
+                      : `L'application (${brandLabel}), la page actuelle${appVersion ? ` et la version (v${appVersion})` : ""} sont jointes automatiquement pour nous aider à traiter votre retour plus vite.`}
                   </p>
 
                   {feedbackError && (

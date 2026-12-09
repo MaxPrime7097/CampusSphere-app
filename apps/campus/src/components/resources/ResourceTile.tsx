@@ -19,9 +19,11 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { SpheraIcon } from "@/components/ui/sphera-icon";
 import { formatFileSize, cn, getResourceUrl } from "@/lib/utils";
-import { StudyToolsModal } from "@/sphera/components/study/StudyToolsModal";
+import { SpheraResourceLauncher } from "@/sphera/components/SpheraResourceLauncher";
+import { isSpheraSupportedResource } from "@/sphera/lib/resourceSupport";
 import { AddToFolderModal } from "@/components/modals/AddToFolderModal";
 import { useAuth } from "@/contexts/AuthContext";
+import { useAccountCapabilities } from "@/hooks/useAccountCapabilities";
 import { useToast } from "@/hooks/use-toast";
 import type { ResourceCardData, Resource } from "@/types";
 
@@ -103,10 +105,13 @@ export const ResourceTile = React.memo(
     const navigate = useNavigate();
     const { t } = useTranslation("resources");
     const { user } = useAuth();
+    const capabilities = useAccountCapabilities();
     const { toast } = useToast();
     const config = getTypeConfig(resource.type);
     const [studyOpen, setStudyOpen] = useState(false);
     const [folderModalOpen, setFolderModalOpen] = useState(false);
+    const canUseSphera =
+      Boolean(user) && capabilities.modules.spheraSso && isSpheraSupportedResource(resource);
 
     const rawExt = resource.fileUrl?.split("?")[0]?.split(".").pop()?.trim() || "";
     const ext = rawExt && rawExt.length <= 6 && !rawExt.includes("/") ? rawExt.toUpperCase() : "DOC";
@@ -200,18 +205,20 @@ export const ResourceTile = React.memo(
                   <FolderPlus className="h-3.5 w-3.5" />
                 </Button>
 
-                <Button
-                  size="icon"
-                  variant="ghost"
-                  className="h-7 w-7 rounded-full bg-background/80 backdrop-blur-md hover:bg-background border border-border/40 shadow-xs text-muted-foreground hover:text-foreground shrink-0"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setStudyOpen(true);
-                  }}
-                  title={t("card.reviseAi")}
-                >
-                  <SpheraIcon size="sm" />
-                </Button>
+                {canUseSphera && (
+                  <Button
+                    size="icon"
+                    variant="ghost"
+                    className="h-7 w-7 rounded-full bg-background/80 backdrop-blur-md hover:bg-background border border-border/40 shadow-xs text-muted-foreground hover:text-emerald-600 dark:hover:text-emerald-400 shrink-0"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setStudyOpen(true);
+                    }}
+                    title={t("card.reviseAi")}
+                  >
+                    <SpheraIcon size="sm" />
+                  </Button>
+                )}
               </div>
             </div>
           </div>
@@ -273,13 +280,17 @@ export const ResourceTile = React.memo(
           </div>
         </div>
 
-        {/* Modal Réviser avec l'IA */}
-        <StudyToolsModal
-          isOpen={studyOpen}
-          onClose={() => setStudyOpen(false)}
-          resourceId={resource.id}
-          resourceTitle={resource.title}
-        />
+        {/* Modal Étudier avec Sphera */}
+        {canUseSphera && (
+          <SpheraResourceLauncher
+            open={studyOpen}
+            onOpenChange={setStudyOpen}
+            resourceId={resource.id}
+            resourceTitle={resource.title}
+            resourceType={resource.type}
+            fileType={ext !== "DOC" ? ext : undefined}
+          />
+        )}
 
         {/* Modal Ajouter à un dossier */}
         <AddToFolderModal
