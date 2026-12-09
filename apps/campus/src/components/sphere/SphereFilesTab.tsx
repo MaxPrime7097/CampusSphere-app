@@ -18,16 +18,27 @@ import {
   Check,
   FileArrowUp,
   X,
-  Link as LinkIcon,
   PushPin as Pin,
   ClockCounterClockwise,
+  CaretDown,
+  CaretUp,
+  Tag,
 } from "@phosphor-icons/react";
 import { SphereLinksAndTemplatesSection } from "./SphereLinksAndTemplatesSection";
+import { SpheraIcon } from "@/components/ui/sphera-icon";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { OptimizedImage } from "@/components/ui/optimized-image";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -50,33 +61,57 @@ const SphereUploadResourceModal = lazy(() =>
 
 interface SphereFilesTabProps {
   sphereId: string;
+  sphereType?: string;
   resources: any[];
   canModerateMembers: boolean;
   currentUserId: string | null;
   onDeleteFile: (fileId: string | number) => Promise<void>;
   onFileUploaded: () => void;
+  onAuditWithSphera?: (fileId: number) => void;
   isLoading?: boolean;
 }
 
 type FileCategory = "all" | "pdf" | "images" | "docs" | "archives";
+type ProjectRoleFilter = "all" | "brief" | "deliverable" | "reference";
+type FileReviewStatus = "draft" | "review" | "final";
+type FileRoleCategory = "brief" | "deliverable" | "slides" | "reference" | "general";
+
+const REVIEW_STATUS_META: Record<FileReviewStatus, { label: string; cls: string }> = {
+  draft:  { label: "Brouillon",      cls: "bg-muted text-muted-foreground border-border" },
+  review: { label: "En relecture",   cls: "bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/30" },
+  final:  { label: "Validé final ✓", cls: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/30" },
+};
+
+const ROLE_META: Record<string, string> = {
+  brief: "Sujet",
+  deliverable: "Livrable",
+  slides: "Livrable",
+  reference: "Source",
+  general: "Source",
+};
 
 export function SphereFilesTab({
   sphereId,
+  sphereType = "cours",
   resources = [],
   canModerateMembers,
   currentUserId,
   onDeleteFile,
   onFileUploaded,
+  onAuditWithSphera,
   isLoading = false,
 }: SphereFilesTabProps) {
   const { toast } = useToast();
+  const isProjectSphere = sphereType === "projet";
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const versionInputRef = useRef<HTMLInputElement | null>(null);
 
-  const [hubSection, setHubSection] = useState<"files" | "links">("files");
-  const [versionTarget, setVersionTarget] = useState<{ groupId: string; title: string } | null>(null);
+  const [versionTarget, setVersionTarget] = useState<{ groupId: string; title: string; category?: FileRoleCategory } | null>(null);
   const [fileSearchQuery, setFileSearchQuery] = useState("");
   const [categoryFilter, setCategoryFilter] = useState<FileCategory>("all");
+  const [projectRoleFilter, setProjectRoleFilter] = useState<ProjectRoleFilter>("all");
+  const [expandedGroupIds, setExpandedGroupIds] = useState<Set<string>>(new Set());
+  const [optimisticMeta, setOptimisticMeta] = useState<Record<string, { category?: FileRoleCategory; review_status?: FileReviewStatus }>>({});
   const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
   const [isUploadResourceOpen, setIsUploadResourceOpen] = useState(false);
   const [fileToDelete, setFileToDelete] = useState<any | null>(null);
@@ -175,30 +210,149 @@ export function SphereFilesTab({
     }
   };
 
+  const getEffectiveCategory = (res: any): FileRoleCategory => {
+    const override = optimisticMeta[String(res.id)]?.category;
+    if (override) return override;
+    const raw = String(res.category || "general").split(":")[0].toLowerCase();
+    if (raw === "brief" || raw === "deliverable" || raw === "slides" || raw === "reference") return raw;
+    return res.is_pinned ? "brief" : "general";
+  };
+
+  const getEffectiveReviewStatus = (res: any): FileReviewStatus => {
+    const override = optimisticMeta[String(res.id)]?.review_status;
+    if (override) return override;
+    if (res.review_status === "review" || res.review_status === "final") return res.review_status;
+    const suffix = String(res.category || "").split(":")[1]?.toLowerCase();
+    if (suffix === "review" || suffix === "final") return suffix;
+    return "draft";
+  };
+
+  const getProjectBucket = (cat: FileRoleCategory): Exclude<ProjectRoleFilter, "all"> => {
+    if (cat === "brief") return "brief";
+    if (cat === "deliverable" || cat === "slides") return "deliverable";
+    return "reference";
+  };
+
+  // Stack versions sharing the same version_group_id into a single logical document card
+  const stackedGroups = useMemo(() => {
+    const map = new Map<string, any[]>();
+    for (const r of resources) {
+      const gKey = r.version_group_id ? String(r.version_group_id) : `single-${r.id}`;
+      const arr = map.get(gKey) ?? [];
+      arr.push(r);
+      map.set(gKey, arr);
+    }
+    const groups: Array<{ groupId: string; latest: any; versions: any[] }> = [];
+    for (const [groupId, items] of map.entries()) {
+      const sorted = [...items].sort((a, b) => {
+        const vDiff = (b.version_number ?? 1) - (a.version_number ?? 1);
+        if (vDiff !== 0) return vDiff;
+        return new Date(b.created_at || b.createdAt || 0).getTime() - new Date(a.created_at || a.createdAt || 0).getTime();
+      });
+      groups.push({ groupId, latest: sorted[0], versions: sorted });
+    }
+    groups.sort((a, b) => {
+      const aPinned = Number(Boolean(a.latest.is_pinned || optimisticPinnedIds.has(String(a.latest.id))));
+      const bPinned = Number(Boolean(b.latest.is_pinned || optimisticPinnedIds.has(String(b.latest.id))));
+      if (bPinned !== aPinned) return bPinned - aPinned;
+      return new Date(b.latest.created_at || b.latest.createdAt || 0).getTime() - new Date(a.latest.created_at || a.latest.createdAt || 0).getTime();
+    });
+    return groups;
+  }, [resources, optimisticPinnedIds]);
+
   const counts = useMemo(() => {
     let pdf = 0;
     let images = 0;
     let docs = 0;
     let archives = 0;
-    for (const r of resources) {
+    for (const { latest: r } of stackedGroups) {
       const cat = getFileCategory(r.title || "", r.file_type || r.fileType || "");
       if (cat === "pdf") pdf++;
       else if (cat === "images") images++;
       else if (cat === "docs") docs++;
       else if (cat === "archives") archives++;
     }
-    return { all: resources.length, pdf, images, docs, archives };
-  }, [resources]);
+    return { all: stackedGroups.length, pdf, images, docs, archives };
+  }, [stackedGroups]);
 
-  const filteredResources = useMemo(() => {
-    return resources.filter((res) => {
+  const projectCounts = useMemo(() => {
+    let brief = 0;
+    let deliverable = 0;
+    let reference = 0;
+    for (const { latest } of stackedGroups) {
+      const bucket = getProjectBucket(getEffectiveCategory(latest));
+      if (bucket === "brief") brief++;
+      else if (bucket === "deliverable") deliverable++;
+      else reference++;
+    }
+    return { all: stackedGroups.length, brief, deliverable, reference };
+  }, [stackedGroups, optimisticMeta]);
+
+  const filteredGroups = useMemo(() => {
+    return stackedGroups.filter(({ latest: res }) => {
       const title = (res.title || "Fichier").toLowerCase();
       const matchesSearch = !fileSearchQuery.trim() || title.includes(fileSearchQuery.toLowerCase());
       if (!matchesSearch) return false;
+      if (isProjectSphere) {
+        if (projectRoleFilter === "all") return true;
+        return getProjectBucket(getEffectiveCategory(res)) === projectRoleFilter;
+      }
       if (categoryFilter === "all") return true;
       return getFileCategory(res.title || "", res.file_type || res.fileType || "") === categoryFilter;
     });
-  }, [resources, fileSearchQuery, categoryFilter]);
+  }, [stackedGroups, fileSearchQuery, categoryFilter, projectRoleFilter, isProjectSphere, optimisticMeta]);
+
+  const handleUpdateFileMeta = async (
+    res: any,
+    patch: { category?: FileRoleCategory; review_status?: FileReviewStatus }
+  ) => {
+    const key = String(res.id);
+    const prev = optimisticMeta[key];
+    // 0ms optimistic update
+    setOptimisticMeta((cur) => ({
+      ...cur,
+      [key]: { ...cur[key], ...patch },
+    }));
+    try {
+      await updateSphereFile(sphereId, res.id, {
+        ...(patch.category ? { category: patch.category } : {}),
+        ...(patch.review_status ? { review_status: patch.review_status } : {}),
+        ...(patch.category === "brief" ? { is_pinned: true, set_as_rubric: true } : {}),
+      });
+      await onFileUploaded();
+      toast({
+        title: patch.review_status
+          ? `Statut : ${REVIEW_STATUS_META[patch.review_status].label}`
+          : "Catégorie mise à jour",
+      });
+    } catch (e: unknown) {
+      setOptimisticMeta((cur) => {
+        const next = { ...cur };
+        if (prev) next[key] = prev;
+        else delete next[key];
+        return next;
+      });
+      toast({
+        title: "Erreur",
+        description: (e instanceof Error ? e.message : "") || "Mise à jour impossible.",
+        variant: "destructive",
+      });
+    }
+  };
+
+  const isAuditableFile = (fileName: string, fileType: string) => {
+    const cat = getFileCategory(fileName, fileType);
+    return cat === "pdf" || cat === "docs";
+  };
+
+  const toggleExpandVersions = (groupId: string) => {
+    setExpandedGroupIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(groupId)) next.delete(groupId);
+      else next.add(groupId);
+      return next;
+    });
+  };
 
   const handleDirectDrop = async (fileList: FileList | null) => {
     if (!fileList || fileList.length === 0) return;
@@ -264,7 +418,7 @@ export function SphereFilesTab({
     try {
       await uploadSphereFile(sphereId, file, versionTarget.title, {
         version_group_id: versionTarget.groupId,
-        category: "deliverable",
+        category: versionTarget.category || "deliverable",
       });
       toast({ title: "Nouvelle version enregistrée", description: `${versionTarget.title} a été mis à jour.` });
       await handleUploadComplete();
@@ -311,38 +465,9 @@ export function SphereFilesTab({
         }}
       />
 
-      {/* Hub switcher: Files & Versions vs Links & Templates */}
-      <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-muted/50 border border-border/50">
-        <button
-          type="button"
-          onClick={() => setHubSection("files")}
-          className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center gap-1.5 ${
-            hubSection === "files"
-              ? "bg-background text-foreground shadow-2xs"
-              : "text-muted-foreground hover:text-foreground"
-          }`}
-        >
-          <FileText className="h-3.5 w-3.5" />
-          Fichiers & Versions ({resources.length})
-        </button>
-        <button
-          type="button"
-          onClick={() => setHubSection("links")}
-          className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center gap-1.5 ${
-            hubSection === "links"
-              ? "bg-background text-foreground shadow-2xs"
-              : "text-muted-foreground hover:text-foreground"
-          }`}
-        >
-          <LinkIcon className="h-3.5 w-3.5" />
-          Liens & Modèles
-        </button>
-      </div>
+      {/* Always-visible Collaborative Workspaces & Links Strip (no hidden sub-tab, no fake MD templates) */}
+      <SphereLinksAndTemplatesSection sphereId={sphereId} onFileAdded={() => void handleUploadComplete()} />
 
-      {hubSection === "links" ? (
-        <SphereLinksAndTemplatesSection sphereId={sphereId} onFileAdded={() => void handleUploadComplete()} />
-      ) : (
-        <>
       {/* Hidden file input for fast direct upload */}
       <input
         type="file"
@@ -359,14 +484,16 @@ export function SphereFilesTab({
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 bg-card p-3 md:p-4 rounded-xl border shadow-2xs">
         <div>
           <h3 className="font-bold text-base flex items-center gap-2">
-            <span>Bibliothèque de la sphère</span>
+            <span>{isProjectSphere ? "Livrables & Fichiers" : "Bibliothèque de la sphère"}</span>
             <span className="text-xs font-semibold text-muted-foreground bg-muted px-2 py-0.5 rounded-full border">
-              {resources.length}
+              {stackedGroups.length}
             </span>
             {(isRefreshing || isLoading) && <Loader2 className="h-4 w-4 animate-spin text-primary" />}
           </h3>
           <p className="text-xs text-muted-foreground mt-0.5">
-            Documents, fiches de cours, ressources et fichiers partagés avec les membres.
+            {isProjectSphere
+              ? "Versions empilées (v1→v3), statut de relecture et audit Sphera en 1 clic."
+              : "Documents, fiches de cours, ressources et fichiers partagés avec les membres."}
           </p>
         </div>
 
@@ -517,63 +644,91 @@ export function SphereFilesTab({
         </div>
       </div>
 
-      {/* Category filter pills */}
+      {/* Category / Role filter pills */}
       <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none">
-        <button
-          type="button"
-          onClick={() => setCategoryFilter("all")}
-          className={`px-3 py-1 rounded-full text-xs font-medium border transition-colors whitespace-nowrap ${
-            categoryFilter === "all"
-              ? "bg-primary text-primary-foreground border-primary"
-              : "bg-card text-muted-foreground hover:text-foreground border-border"
-          }`}
-        >
-          Tous ({counts.all})
-        </button>
-        <button
-          type="button"
-          onClick={() => setCategoryFilter("pdf")}
-          className={`px-3 py-1 rounded-full text-xs font-medium border transition-colors whitespace-nowrap ${
-            categoryFilter === "pdf"
-              ? "bg-primary text-primary-foreground border-primary"
-              : "bg-card text-muted-foreground hover:text-foreground border-border"
-          }`}
-        >
-          PDF ({counts.pdf})
-        </button>
-        <button
-          type="button"
-          onClick={() => setCategoryFilter("images")}
-          className={`px-3 py-1 rounded-full text-xs font-medium border transition-colors whitespace-nowrap ${
-            categoryFilter === "images"
-              ? "bg-primary text-primary-foreground border-primary"
-              : "bg-card text-muted-foreground hover:text-foreground border-border"
-          }`}
-        >
-          Images ({counts.images})
-        </button>
-        <button
-          type="button"
-          onClick={() => setCategoryFilter("docs")}
-          className={`px-3 py-1 rounded-full text-xs font-medium border transition-colors whitespace-nowrap ${
-            categoryFilter === "docs"
-              ? "bg-primary text-primary-foreground border-primary"
-              : "bg-card text-muted-foreground hover:text-foreground border-border"
-          }`}
-        >
-          Documents ({counts.docs})
-        </button>
-        <button
-          type="button"
-          onClick={() => setCategoryFilter("archives")}
-          className={`px-3 py-1 rounded-full text-xs font-medium border transition-colors whitespace-nowrap ${
-            categoryFilter === "archives"
-              ? "bg-primary text-primary-foreground border-primary"
-              : "bg-card text-muted-foreground hover:text-foreground border-border"
-          }`}
-        >
-          Archives ({counts.archives})
-        </button>
+        {isProjectSphere ? (
+          <>
+            {(
+              [
+                { id: "all", label: `Tous (${projectCounts.all})` },
+                { id: "brief", label: `Sujet & Consignes (${projectCounts.brief})` },
+                { id: "deliverable", label: `Livrables (${projectCounts.deliverable})` },
+                { id: "reference", label: `Sources (${projectCounts.reference})` },
+              ] as const
+            ).map((pill) => (
+              <button
+                key={pill.id}
+                type="button"
+                onClick={() => setProjectRoleFilter(pill.id)}
+                className={`px-3 py-1 rounded-full text-xs font-medium border transition-colors whitespace-nowrap ${
+                  projectRoleFilter === pill.id
+                    ? "bg-primary text-primary-foreground border-primary"
+                    : "bg-card text-muted-foreground hover:text-foreground border-border"
+                }`}
+              >
+                {pill.label}
+              </button>
+            ))}
+          </>
+        ) : (
+          <>
+            <button
+              type="button"
+              onClick={() => setCategoryFilter("all")}
+              className={`px-3 py-1 rounded-full text-xs font-medium border transition-colors whitespace-nowrap ${
+                categoryFilter === "all"
+                  ? "bg-primary text-primary-foreground border-primary"
+                  : "bg-card text-muted-foreground hover:text-foreground border-border"
+              }`}
+            >
+              Tous ({counts.all})
+            </button>
+            <button
+              type="button"
+              onClick={() => setCategoryFilter("pdf")}
+              className={`px-3 py-1 rounded-full text-xs font-medium border transition-colors whitespace-nowrap ${
+                categoryFilter === "pdf"
+                  ? "bg-primary text-primary-foreground border-primary"
+                  : "bg-card text-muted-foreground hover:text-foreground border-border"
+              }`}
+            >
+              PDF ({counts.pdf})
+            </button>
+            <button
+              type="button"
+              onClick={() => setCategoryFilter("images")}
+              className={`px-3 py-1 rounded-full text-xs font-medium border transition-colors whitespace-nowrap ${
+                categoryFilter === "images"
+                  ? "bg-primary text-primary-foreground border-primary"
+                  : "bg-card text-muted-foreground hover:text-foreground border-border"
+              }`}
+            >
+              Images ({counts.images})
+            </button>
+            <button
+              type="button"
+              onClick={() => setCategoryFilter("docs")}
+              className={`px-3 py-1 rounded-full text-xs font-medium border transition-colors whitespace-nowrap ${
+                categoryFilter === "docs"
+                  ? "bg-primary text-primary-foreground border-primary"
+                  : "bg-card text-muted-foreground hover:text-foreground border-border"
+              }`}
+            >
+              Documents ({counts.docs})
+            </button>
+            <button
+              type="button"
+              onClick={() => setCategoryFilter("archives")}
+              className={`px-3 py-1 rounded-full text-xs font-medium border transition-colors whitespace-nowrap ${
+                categoryFilter === "archives"
+                  ? "bg-primary text-primary-foreground border-primary"
+                  : "bg-card text-muted-foreground hover:text-foreground border-border"
+              }`}
+            >
+              Archives ({counts.archives})
+            </button>
+          </>
+        )}
       </div>
 
       {/* Loading Skeletons */}
@@ -587,7 +742,7 @@ export function SphereFilesTab({
             </div>
           ))}
         </div>
-      ) : filteredResources.length === 0 ? (
+      ) : filteredGroups.length === 0 ? (
         /* Empty State */
         <div className="text-center py-12 px-4 border border-dashed rounded-2xl bg-card/50">
           <div className="h-12 w-12 rounded-full bg-muted flex items-center justify-center mx-auto mb-3 text-muted-foreground">
@@ -596,14 +751,14 @@ export function SphereFilesTab({
           <h4 className="font-semibold text-sm">
             {fileSearchQuery
               ? "Aucun fichier ne correspond à votre recherche"
-              : categoryFilter !== "all"
+              : (isProjectSphere ? projectRoleFilter !== "all" : categoryFilter !== "all")
               ? "Aucun fichier dans cette catégorie"
               : "Aucun fichier partagé pour le moment"}
           </h4>
           <p className="text-xs text-muted-foreground mt-1 max-w-sm mx-auto">
             {fileSearchQuery
               ? "Essayez avec d'autres mots-clés ou réinitialisez le filtre de recherche."
-              : "Partagez des documents, synthèses ou supports pour enrichir la sphère."}
+              : "Déposez le sujet du prof, vos livrables ou vos sources pour les centraliser avec l'équipe."}
           </p>
           <div className="mt-4 flex items-center justify-center gap-2">
             {fileSearchQuery ? (
@@ -623,9 +778,9 @@ export function SphereFilesTab({
           </div>
         </div>
       ) : viewMode === "grid" ? (
-        /* Grid View */
+        /* Grid View (with stacked versions & project status/Sphera audit) */
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
-          {filteredResources.map((res: any) => {
+          {filteredGroups.map(({ groupId, latest: res, versions }) => {
             const rawUrl = res.file_url || res.fileUrl || "";
             const fullFileUrl = getFullUrl(rawUrl);
             const fileName = res.title || "Fichier";
@@ -638,10 +793,16 @@ export function SphereFilesTab({
             const canDelete =
               canModerateMembers || String(res.uploaded_by?.id) === String(currentUserId);
             const visual = getFileVisual(fileName, fileType);
+            const effCat = getEffectiveCategory(res);
+            const effStatus = getEffectiveReviewStatus(res);
+            const statusMeta = REVIEW_STATUS_META[effStatus];
+            const isHistoryOpen = expandedGroupIds.has(groupId);
+            const olderVersions = versions.slice(1);
+            const canAudit = Boolean(onAuditWithSphera && isAuditableFile(fileName, fileType));
 
             return (
               <div
-                key={res.id}
+                key={groupId}
                 className="group border rounded-2xl bg-card overflow-hidden hover:border-primary/40 hover:shadow-md transition-all duration-200 flex flex-col justify-between"
               >
                 <div>
@@ -666,21 +827,21 @@ export function SphereFilesTab({
                   ) : (
                     <div
                       onClick={() => fullFileUrl && window.open(fullFileUrl, "_blank", "noopener,noreferrer")}
-                      className="h-28 bg-muted/30 border-b flex items-center justify-center relative cursor-pointer group-hover:bg-muted/50 transition-colors"
+                      className="h-24 bg-muted/30 border-b flex items-center justify-center relative cursor-pointer group-hover:bg-muted/50 transition-colors"
                     >
-                      <div className="p-3 rounded-2xl bg-background border shadow-2xs group-hover:scale-110 transition-transform">
+                      <div className="p-2.5 rounded-2xl bg-background border shadow-2xs group-hover:scale-105 transition-transform">
                         {visual.icon}
                       </div>
-                      <Badge className={`absolute top-2.5 left-2.5 text-[9px] font-bold px-1.5 py-0.5 border ${visual.badgeCls}`}>
+                      <Badge className={`absolute top-2 left-2 text-[9px] font-bold px-1.5 py-0.5 border ${visual.badgeCls}`}>
                         {visual.label}
                       </Badge>
-                      {(res.version_number ?? 1) > 1 && (
-                        <Badge className="absolute top-2.5 right-2.5 text-[9px] font-bold px-1.5 py-0.5 bg-foreground text-background">
-                          v{res.version_number}
+                      {((res.version_number ?? 1) > 1 || versions.length > 1) && (
+                        <Badge className="absolute top-2 right-2 text-[9px] font-bold px-1.5 py-0.5 bg-foreground text-background">
+                          v{res.version_number ?? versions.length}
                         </Badge>
                       )}
                       {fileSize > 0 && (
-                        <span className="absolute bottom-2 right-2.5 text-[10px] text-muted-foreground font-medium bg-background/80 backdrop-blur px-1.5 py-0.5 rounded border">
+                        <span className="absolute bottom-2 right-2 text-[10px] text-muted-foreground font-medium bg-background/80 backdrop-blur px-1.5 py-0.5 rounded border">
                           {(fileSize / 1024 / 1024).toFixed(1)} MB
                         </span>
                       )}
@@ -688,7 +849,7 @@ export function SphereFilesTab({
                   )}
 
                   {/* Card content */}
-                  <div className="p-3">
+                  <div className="p-3 space-y-2">
                     <h4
                       title={fileName}
                       onClick={() => fullFileUrl && window.open(fullFileUrl, "_blank", "noopener,noreferrer")}
@@ -697,8 +858,111 @@ export function SphereFilesTab({
                       {fileName}
                     </h4>
 
+                    {/* Project Role + Deliverable Status Pill (1-click Optimistic UI) */}
+                    {isProjectSphere && (
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <button
+                              type="button"
+                              className={`inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full border transition-all active:scale-95 ${statusMeta.cls}`}
+                              title="Changer le statut ou le rôle du fichier"
+                            >
+                              <span>{ROLE_META[effCat] || "Fichier"}</span>
+                              <span>·</span>
+                              <span>{statusMeta.label}</span>
+                              <CaretDown className="h-2.5 w-2.5 opacity-70" />
+                            </button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="start" className="w-44 p-1">
+                            <DropdownMenuLabel className="text-[10px] text-muted-foreground px-2 py-1">
+                              Statut de livraison
+                            </DropdownMenuLabel>
+                            {(["draft", "review", "final"] as FileReviewStatus[]).map((st) => (
+                              <DropdownMenuItem
+                                key={st}
+                                className="text-xs justify-between cursor-pointer"
+                                onClick={() => void handleUpdateFileMeta(res, { review_status: st })}
+                              >
+                                <span>{REVIEW_STATUS_META[st].label}</span>
+                                {effStatus === st && <Check className="h-3.5 w-3.5 text-emerald-600" />}
+                              </DropdownMenuItem>
+                            ))}
+                            <DropdownMenuSeparator />
+                            <DropdownMenuLabel className="text-[10px] text-muted-foreground px-2 py-1 flex items-center gap-1">
+                              <Tag className="h-3 w-3" /> Rôle dans le projet
+                            </DropdownMenuLabel>
+                            {(
+                              [
+                                { id: "brief", label: "Sujet & Consignes" },
+                                { id: "deliverable", label: "Livrable" },
+                                { id: "reference", label: "Source / Recherche" },
+                              ] as const
+                            ).map((roleOpt) => (
+                              <DropdownMenuItem
+                                key={roleOpt.id}
+                                className="text-xs justify-between cursor-pointer"
+                                onClick={() => void handleUpdateFileMeta(res, { category: roleOpt.id })}
+                              >
+                                <span>{roleOpt.label}</span>
+                                {getProjectBucket(effCat) === roleOpt.id && <Check className="h-3.5 w-3.5 text-emerald-600" />}
+                              </DropdownMenuItem>
+                            ))}
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+
+                        {olderVersions.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => toggleExpandVersions(groupId)}
+                            className="inline-flex items-center gap-1 text-[10px] font-medium px-2 py-0.5 rounded-full bg-muted/60 hover:bg-muted text-muted-foreground hover:text-foreground border border-border/60 transition-colors"
+                          >
+                            <ClockCounterClockwise className="h-3 w-3" />
+                            <span>{versions.length} versions</span>
+                            {isHistoryOpen ? <CaretUp className="h-2.5 w-2.5" /> : <CaretDown className="h-2.5 w-2.5" />}
+                          </button>
+                        )}
+                      </div>
+                    )}
+
+                    {/* Stacked Older Versions Drawer */}
+                    {isHistoryOpen && olderVersions.length > 0 && (
+                      <div className="rounded-lg bg-muted/30 border border-border/60 p-2 space-y-1.5">
+                        <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">
+                          Versions précédentes
+                        </p>
+                        {olderVersions.map((ov: any) => {
+                          const ovUrl = getFullUrl(ov.file_url || ov.fileUrl || "");
+                          return (
+                            <div key={ov.id} className="flex items-center justify-between gap-2 text-[11px]">
+                              <div className="min-w-0 flex items-center gap-1.5">
+                                <Badge variant="outline" className="text-[9px] px-1 py-0 shrink-0">
+                                  v{ov.version_number ?? 1}
+                                </Badge>
+                                <span className="text-muted-foreground truncate">
+                                  {ov.created_at
+                                    ? new Date(ov.created_at).toLocaleDateString("fr-FR", { day: "2-digit", month: "short" })
+                                    : ""}
+                                </span>
+                              </div>
+                              {ovUrl && (
+                                <a
+                                  href={ovUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="text-primary hover:underline shrink-0 text-[10px] font-medium"
+                                >
+                                  Ouvrir
+                                </a>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+
                     {/* Meta info */}
-                    <div className="flex items-center gap-2 mt-2.5 text-[11px] text-muted-foreground">
+                    <div className="flex items-center gap-2 text-[11px] text-muted-foreground">
                       {uploaderAvatar ? (
                         <Avatar className="h-4 w-4">
                           <AvatarImage src={uploaderAvatar} />
@@ -726,7 +990,18 @@ export function SphereFilesTab({
                 {/* Card action footer */}
                 <div className="px-3 py-2 border-t bg-muted/15 flex items-center justify-between gap-1">
                   <div className="flex items-center gap-1">
-                    {fullFileUrl && (
+                    {canAudit ? (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        className="h-7 px-2 text-xs font-semibold text-emerald-700 dark:text-emerald-400 hover:bg-emerald-500/10 gap-1 active:scale-95 transition-all"
+                        onClick={() => onAuditWithSphera?.(Number(res.id))}
+                        title="Auditer ce livrable avec Sphera"
+                      >
+                        <SpheraIcon size="xs" />
+                        <span>Auditer</span>
+                      </Button>
+                    ) : fullFileUrl ? (
                       <Button
                         size="sm"
                         variant="ghost"
@@ -737,7 +1012,7 @@ export function SphereFilesTab({
                           <Eye className="h-3.5 w-3.5 mr-1" /> Ouvrir
                         </a>
                       </Button>
-                    )}
+                    ) : null}
                   </div>
 
                   <div className="flex items-center gap-1">
@@ -750,6 +1025,7 @@ export function SphereFilesTab({
                         setVersionTarget({
                           groupId: res.version_group_id || `file-${res.id}`,
                           title: fileName,
+                          category: effCat,
                         });
                         versionInputRef.current?.click();
                       }}
@@ -830,9 +1106,9 @@ export function SphereFilesTab({
           })}
         </div>
       ) : (
-        /* List View */
+        /* List View (stacked groups) */
         <div className="space-y-2">
-          {filteredResources.map((res: any) => {
+          {filteredGroups.map(({ groupId, latest: res, versions }) => {
             const rawUrl = res.file_url || res.fileUrl || "";
             const fullFileUrl = getFullUrl(rawUrl);
             const fileName = res.title || "Fichier";
@@ -843,10 +1119,12 @@ export function SphereFilesTab({
             const canDelete =
               canModerateMembers || String(res.uploaded_by?.id) === String(currentUserId);
             const visual = getFileVisual(fileName, fileType);
+            const effStatus = getEffectiveReviewStatus(res);
+            const statusMeta = REVIEW_STATUS_META[effStatus];
 
             return (
               <div
-                key={res.id}
+                key={groupId}
                 className="group border rounded-xl bg-card p-3 flex items-center justify-between gap-3 hover:border-primary/40 hover:shadow-2xs transition-all duration-200"
               >
                 <div
@@ -857,13 +1135,23 @@ export function SphereFilesTab({
                     {visual.icon}
                   </div>
                   <div className="min-w-0">
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-1.5 flex-wrap">
                       <p className="text-sm font-semibold truncate hover:text-primary transition-colors">
                         {fileName}
                       </p>
                       <Badge className={`text-[9px] font-bold px-1.5 py-0 border ${visual.badgeCls}`}>
                         {visual.label}
                       </Badge>
+                      {versions.length > 1 && (
+                        <Badge className="text-[9px] font-bold px-1.5 py-0 bg-foreground text-background">
+                          v{res.version_number ?? versions.length}
+                        </Badge>
+                      )}
+                      {isProjectSphere && (
+                        <Badge variant="outline" className={`text-[9px] font-semibold px-1.5 py-0 ${statusMeta.cls}`}>
+                          {statusMeta.label}
+                        </Badge>
+                      )}
                     </div>
                     <p className="text-xs text-muted-foreground mt-0.5">
                       {uploaderName && <span>{uploaderName} · </span>}
@@ -976,8 +1264,6 @@ export function SphereFilesTab({
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-        </>
-      )}
     </div>
   );
 }

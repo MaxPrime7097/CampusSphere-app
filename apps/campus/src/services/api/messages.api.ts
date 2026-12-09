@@ -119,6 +119,37 @@ export async function sendMessage(
   return unwrapItem<any>(response);
 }
 
+export interface LinkPreviewResponse {
+  url: string;
+  title: string | null;
+  description: string | null;
+  image: string | null;
+  site_name: string;
+  provider: string;
+}
+
+const linkPreviewMemoryCache = new Map<string, Promise<LinkPreviewResponse | null>>();
+
+export function getLinkPreview(url: string, token?: string): Promise<LinkPreviewResponse | null> {
+  const key = url.trim();
+  if (!key) return Promise.resolve(null);
+  const existing = linkPreviewMemoryCache.get(key);
+  if (existing) return existing;
+
+  const promise = apiFetch<any>(`api/conversations/link-preview/?url=${encodeURIComponent(key)}`, {
+    token: token || getAccessToken(),
+  })
+    .then((res) => unwrapItem<LinkPreviewResponse>(res))
+    .catch(() => null);
+
+  if (linkPreviewMemoryCache.size > 200) {
+    const firstKey = linkPreviewMemoryCache.keys().next().value;
+    if (firstKey) linkPreviewMemoryCache.delete(firstKey);
+  }
+  linkPreviewMemoryCache.set(key, promise);
+  return promise;
+}
+
 export async function togglePinMessage(
   conversationId: number | string,
   messageId: number | string,

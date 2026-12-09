@@ -1,4 +1,4 @@
-import type { Dispatch, RefObject, SetStateAction } from "react";
+import { useEffect, useState, type Dispatch, type RefObject, type SetStateAction } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import {
@@ -24,6 +24,7 @@ import {
 import { EMOJI_CATEGORIES } from "../chatEmojiData";
 import { formatAudioTime, formatFileSize } from "../chatFormatters";
 import type { Message } from "@/types";
+import { LinkPreviewCard, extractFirstUrl } from "./LinkPreviewCard";
 
 interface MiniChatComposerProps {
   sphereName: string;
@@ -81,9 +82,35 @@ export function MiniChatComposer({
   onSelectEmojiCategory,
 }: MiniChatComposerProps) {
   const { t } = useTranslation("messages");
+  const [detectedUrl, setDetectedUrl] = useState<string | null>(null);
+  const [dismissedUrl, setDismissedUrl] = useState<string | null>(null);
+
+  useEffect(() => {
+    const found = extractFirstUrl(inputContent);
+    if (!found) {
+      setDetectedUrl(null);
+      setDismissedUrl(null);
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setDetectedUrl(found);
+    }, 350);
+    return () => window.clearTimeout(timer);
+  }, [inputContent]);
+
   return (
     <div className="p-3 border-t bg-card flex flex-col gap-2 flex-shrink-0">
       <div className={isExpanded ? "max-w-5xl mx-auto w-full flex flex-col gap-2" : "flex flex-col gap-2"}>
+        {/* Live WhatsApp-style Link Preview before sending */}
+        {detectedUrl && dismissedUrl !== detectedUrl && (
+          <LinkPreviewCard
+            url={detectedUrl}
+            compact
+            showAutoSaveHint
+            onDismiss={() => setDismissedUrl(detectedUrl)}
+          />
+        )}
+
         {/* Replying To Banner */}
         {replyingTo && (
           <div className="flex items-center justify-between px-3 py-1.5 bg-muted/40 rounded-lg border border-border/50 text-xs text-muted-foreground animate-in fade-in">

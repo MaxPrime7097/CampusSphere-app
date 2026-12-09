@@ -281,6 +281,7 @@ export async function updateSphereFile(
   data: Partial<{
     title: string;
     category: "brief" | "deliverable" | "reference" | "slides" | "general";
+    review_status: "draft" | "review" | "final";
     is_pinned: boolean;
     set_as_rubric: boolean;
   }>,
@@ -552,7 +553,14 @@ export async function generateSphereKickoffPlan(
 
 export async function applySphereKickoffPlan(
   sphereId: number | string,
-  data: { artifact_id?: number | null; plan: any; deadline?: string | null; rubric_file_id?: number | null; replace_existing_milestones?: boolean },
+  data: {
+    artifact_id?: number | null;
+    plan: any;
+    deadline?: string | null;
+    rubric_file_id?: number | null;
+    replace_existing_milestones?: boolean;
+    task_assignments?: Record<string, number | null>;
+  },
   token?: string
 ) {
   const response = await apiFetch<any>(`api/sphera/spheres/${sphereId}/copilot/kickoff/apply/`, {

@@ -958,7 +958,7 @@ spheresRouter.post("/:id/files/", singleUpload("file", "sphereFile"), async (req
     file_type: record.fileType,
     version_group_id: record.versionGroupId,
     version_number: record.versionNumber,
-    category: record.category,
+    ...parseFileCategory(record.category),
     is_pinned: record.isPinned,
     uploaded_by: uploaderInfo,
     created_at: record.createdAt.toISOString(),
@@ -990,7 +990,7 @@ spheresRouter.get("/:id/files/", httpCache({ namespace: "spheres", ttlSeconds: 6
       file_type: f.fileType,
       version_group_id: f.versionGroupId,
       version_number: f.versionNumber,
-      category: f.category,
+      ...parseFileCategory(f.category),
       is_pinned: f.isPinned,
       uploaded_by: f.partner
         ? { id: `partner:${f.partner.id}`, name: f.partner.name, avatar: f.partner.logo }
@@ -1006,9 +1006,29 @@ spheresRouter.get("/:id/files/", httpCache({ namespace: "spheres", ttlSeconds: 6
   );
 });
 
+type FileBaseCategory = "brief" | "deliverable" | "reference" | "slides" | "general";
+type FileReviewStatus = "draft" | "review" | "final";
+
+function parseFileCategory(raw?: string | null): { category: FileBaseCategory; review_status: FileReviewStatus } {
+  const val = (raw || "general").trim().toLowerCase();
+  const [basePart, statusPart] = val.split(":");
+  const category: FileBaseCategory =
+    basePart === "brief" || basePart === "deliverable" || basePart === "reference" || basePart === "slides"
+      ? basePart
+      : "general";
+  const review_status: FileReviewStatus =
+    statusPart === "review" || statusPart === "final" ? statusPart : "draft";
+  return { category, review_status };
+}
+
+function encodeFileCategory(category: FileBaseCategory, reviewStatus: FileReviewStatus): string {
+  return reviewStatus === "draft" ? category : `${category}:${reviewStatus}`;
+}
+
 const patchFileSchema = z.object({
   title: z.string().trim().min(1).max(200).optional(),
   category: z.enum(["brief", "deliverable", "reference", "slides", "general"]).optional(),
+  review_status: z.enum(["draft", "review", "final"]).optional(),
   is_pinned: z.boolean().optional(),
   set_as_rubric: z.boolean().optional(),
 });
@@ -1026,12 +1046,19 @@ spheresRouter.patch("/:id/files/:fileId/", async (req, res) => {
   if (!file) throw notFound("File not found.");
 
   const input = patchFileSchema.parse(req.body ?? {});
+  const currentMeta = parseFileCategory(file.category);
+  const nextCategory = input.category ?? currentMeta.category;
+  const nextReviewStatus = input.review_status ?? currentMeta.review_status;
+  const encodedCategory =
+    input.category !== undefined || input.review_status !== undefined
+      ? encodeFileCategory(nextCategory, nextReviewStatus)
+      : undefined;
 
   const updated = await prisma.sphereFile.update({
     where: { id: file.id },
     data: {
       ...(input.title !== undefined ? { title: input.title } : {}),
-      ...(input.category !== undefined ? { category: input.category } : {}),
+      ...(encodedCategory !== undefined ? { category: encodedCategory } : {}),
       ...(input.is_pinned !== undefined ? { isPinned: input.is_pinned } : {}),
     },
   });
@@ -1051,7 +1078,7 @@ spheresRouter.patch("/:id/files/:fileId/", async (req, res) => {
     file_type: updated.fileType,
     version_group_id: updated.versionGroupId,
     version_number: updated.versionNumber,
-    category: updated.category,
+    ...parseFileCategory(updated.category),
     is_pinned: updated.isPinned,
     created_at: updated.createdAt.toISOString(),
   });

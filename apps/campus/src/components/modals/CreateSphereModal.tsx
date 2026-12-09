@@ -336,8 +336,8 @@ export function CreateSphereModal({ children, onSphereCreated, open: controlledO
 
               {/* Cadrage Jour 1 spécifique aux Sphères de Projet */}
               {sphereType === "projet" && (
-                <div className="space-y-3 p-3.5 rounded-xl border border-violet-500/25 bg-violet-500/5">
-                  <p className="text-xs font-semibold text-violet-700 dark:text-violet-300">
+                <div className="space-y-3 p-3.5 rounded-xl border border-border bg-muted/25">
+                  <p className="text-xs font-semibold text-foreground">
                     Cadrage du projet (optionnel, épinglé dès le Jour 1)
                   </p>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

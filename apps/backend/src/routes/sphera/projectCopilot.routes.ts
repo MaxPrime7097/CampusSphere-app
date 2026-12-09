@@ -153,6 +153,7 @@ const applyKickoffSchema = z.object({
   deadline: z.string().nullable().optional(),
   rubric_file_id: z.number().int().positive().nullable().optional(),
   replace_existing_milestones: z.boolean().default(false),
+  task_assignments: z.record(z.string(), z.number().int().positive().nullable()).optional(),
 });
 
 function normalizeDedupKey(value: string): string {
@@ -253,10 +254,19 @@ spheraProjectCopilotRouter.post("/spheres/:sphereId/copilot/kickoff/apply/", asy
     });
     const existingTaskKeys = new Set(existingTasks.map((t) => normalizeDedupKey(t.title)));
 
+    // Validate optional task_assignments against active members of this sphere
+    const activeMembers = await tx.sphereMember.findMany({
+      where: { sphereId, status: "ACTIVE" },
+      select: { userId: true },
+    });
+    const activeMemberIds = new Set(activeMembers.map((m) => m.userId));
+    const assignments = input.task_assignments ?? {};
+
     let tasksCreated = 0;
     let tasksSkipped = 0;
 
-    for (const t of input.plan.tasks) {
+    for (let idx = 0; idx < input.plan.tasks.length; idx += 1) {
+      const t = input.plan.tasks[idx];
       const key = normalizeDedupKey(t.title);
       if (existingTaskKeys.has(key)) {
         tasksSkipped += 1;
@@ -264,6 +274,8 @@ spheraProjectCopilotRouter.post("/spheres/:sphereId/copilot/kickoff/apply/", asy
       }
       const targetMs = resolvedMilestones[t.milestone_index] ?? resolvedMilestones[0] ?? null;
       const descParts = [t.description, t.suggested_role ? `Rôle suggéré : ${t.suggested_role}` : ""].filter(Boolean);
+      const requestedAssignee = assignments[String(idx)] ?? null;
+      const assignedToId = requestedAssignee && activeMemberIds.has(requestedAssignee) ? requestedAssignee : null;
       await tx.task.create({
         data: {
           sphereId,
@@ -273,6 +285,7 @@ spheraProjectCopilotRouter.post("/spheres/:sphereId/copilot/kickoff/apply/", asy
           kanbanStatus: "TODO",
           dueDate: targetMs?.dueDate ?? null,
           milestoneId: targetMs?.id ?? null,
+          assignedToId,
           createdById: me.id,
         },
         select: { id: true },
