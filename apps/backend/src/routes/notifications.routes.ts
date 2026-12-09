@@ -16,11 +16,19 @@
 
 import { Router } from "express";
 import { z } from "zod";
-import { NotificationType, Prisma, type Notification } from "@prisma/client";
+import { NotificationType, Prisma, PushApp, type Notification } from "@prisma/client";
+import { env } from "../config/env.js";
 import { prisma } from "../lib/prisma.js";
 import { list, noContent, ok, paginate, paginationParams } from "../lib/envelope.js";
 import { badRequest, notFound } from "../lib/errors.js";
 import { currentActor, currentUser, requireActor } from "../middleware/auth.js";
+import {
+  fcmEnabled,
+  removePushDevice,
+  upsertFcmDevice,
+  upsertWebPushDevice,
+  webPushEnabled,
+} from "../services/push.js";
 
 export const notificationsRouter: Router = Router();
 
@@ -171,6 +179,9 @@ const SETTING_FIELDS = [
   "in_app_messages",
   "system_updates",
   "marketing_emails",
+  "sphera_study_reminders",
+  "sphera_generation_ready",
+  "sphera_weekly_quota",
 ] as const;
 
 type SettingField = (typeof SETTING_FIELDS)[number];
@@ -228,6 +239,111 @@ notificationsRouter.put("/settings/", async (req, res) => updateSettings(req, re
 
 /** PATCH behaves identically — both are partial, since every field is optional. */
 notificationsRouter.patch("/settings/", async (req, res) => updateSettings(req, res));
+
+// ── Push Device Subscriptions (Web Push VAPID + Capacitor FCM) ──────────────
+
+const subscribeWebSchema = z.object({
+  platform: z.literal("web"),
+  app: z.enum(["sphera", "campus"]).default("sphera"),
+  subscription: z.object({
+    endpoint: z.string().url(),
+    keys: z.object({
+      p256dh: z.string().min(20),
+      auth: z.string().min(10),
+    }),
+  }),
+});
+
+const subscribeFcmSchema = z.object({
+  platform: z.enum(["android", "ios"]),
+  app: z.enum(["sphera", "campus"]).default("sphera"),
+  fcm_token: z.string().min(20),
+});
+
+const subscribePushSchema = z.discriminatedUnion("platform", [
+  subscribeWebSchema,
+  subscribeFcmSchema,
+]);
+
+const unsubscribePushSchema = z.object({
+  endpoint: z.string().url().optional(),
+  fcm_token: z.string().min(10).optional(),
+});
+
+notificationsRouter.get("/push/vapid-key/", (_req, res) => {
+  ok(res, {
+    public_key: env.push.vapidPublicKey || null,
+    web_push_enabled: webPushEnabled,
+    fcm_enabled: fcmEnabled,
+  });
+});
+
+notificationsRouter.get("/push/status/", async (req, res) => {
+  const me = currentUser(req);
+  const appFilter = req.query.app === "campus" ? PushApp.CAMPUS : req.query.app === "sphera" ? PushApp.SPHERA : undefined;
+
+  const devices = await prisma.pushDevice.findMany({
+    where: { userId: me.id, ...(appFilter ? { app: appFilter } : {}) },
+    select: { id: true, platform: true, app: true, lastActiveAt: true },
+    orderBy: { lastActiveAt: "desc" },
+  });
+
+  ok(res, {
+    device_count: devices.length,
+    platforms: Array.from(new Set(devices.map((d) => d.platform.toLowerCase()))),
+    web_push_enabled: webPushEnabled,
+    fcm_enabled: fcmEnabled,
+  });
+});
+
+notificationsRouter.post("/push/subscribe/", async (req, res) => {
+  const me = currentUser(req);
+  const parsed = subscribePushSchema.parse(req.body ?? {});
+  const app = parsed.app === "campus" ? PushApp.CAMPUS : PushApp.SPHERA;
+  const userAgent = typeof req.headers["user-agent"] === "string" ? req.headers["user-agent"] : undefined;
+
+  const device =
+    parsed.platform === "web"
+      ? await upsertWebPushDevice({
+          userId: me.id,
+          app,
+          endpoint: parsed.subscription.endpoint,
+          p256dh: parsed.subscription.keys.p256dh,
+          auth: parsed.subscription.keys.auth,
+          userAgent,
+        })
+      : await upsertFcmDevice({
+          userId: me.id,
+          app,
+          platform: parsed.platform === "ios" ? "IOS" : "ANDROID",
+          fcmToken: parsed.fcm_token,
+          userAgent,
+        });
+
+  ok(
+    res,
+    {
+      id: device.id,
+      app: device.app.toLowerCase(),
+      platform: device.platform.toLowerCase(),
+    },
+    "Appareil enregistré pour les notifications.",
+  );
+});
+
+notificationsRouter.delete("/push/subscribe/", async (req, res) => {
+  const me = currentUser(req);
+  const parsed = unsubscribePushSchema.parse(req.body ?? {});
+  if (!parsed.endpoint && !parsed.fcm_token) {
+    throw badRequest("endpoint ou fcm_token requis.");
+  }
+
+  const removed = await removePushDevice(me.id, {
+    endpoint: parsed.endpoint,
+    fcmToken: parsed.fcm_token,
+  });
+  ok(res, { removed }, "Abonnement push supprimé.");
+});
 
 // ── Bulk read ───────────────────────────────────────────────────────────────
 

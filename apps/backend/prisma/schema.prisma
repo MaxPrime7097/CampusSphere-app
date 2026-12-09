@@ -361,6 +361,7 @@ model User {
   readReceipts        ConversationReadReceipt[]
   notifications       Notification[]
   notificationSetting NotificationSettings?
+  pushDevices         PushDevice[]
   studySessions       StudySession[]
   annaleSessions      AnnaleSession[]
   artefacts           Artefact[]
@@ -1270,12 +1271,46 @@ model NotificationSettings {
   inAppTaskAssignments   Boolean @default(true) @map("in_app_task_assignments")
   inAppMessages          Boolean @default(true) @map("in_app_messages")
 
-  systemUpdates   Boolean @default(true) @map("system_updates")
-  marketingEmails Boolean @default(false) @map("marketing_emails")
+  systemUpdates         Boolean @default(true) @map("system_updates")
+  marketingEmails       Boolean @default(false) @map("marketing_emails")
+  spheraStudyReminders  Boolean @default(true) @map("sphera_study_reminders")
+  spheraGenerationReady Boolean @default(true) @map("sphera_generation_ready")
+  spheraWeeklyQuota     Boolean @default(true) @map("sphera_weekly_quota")
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@map("notification_settings")
+}
+
+enum PushPlatform {
+  WEB
+  ANDROID
+  IOS
+}
+
+enum PushApp {
+  SPHERA
+  CAMPUS
+}
+
+model PushDevice {
+  id           Int          @id @default(autoincrement())
+  userId       Int          @map("user_id")
+  app          PushApp      @default(SPHERA)
+  platform     PushPlatform
+  tokenKey     String       @unique @map("token_key")
+  endpoint     String?
+  p256dh       String?
+  auth         String?
+  fcmToken     String?      @map("fcm_token")
+  userAgent    String?      @map("user_agent")
+  lastActiveAt DateTime     @default(now()) @map("last_active_at")
+  createdAt    DateTime     @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, app])
+  @@map("push_devices")
 }
 
 // ─────────────────────────────────────────────────────────────

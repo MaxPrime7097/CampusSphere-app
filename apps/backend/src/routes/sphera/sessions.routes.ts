@@ -13,6 +13,7 @@ import { checkGenerationQuota, refundGenerationQuota, WEEKLY_LIMIT } from "../..
 import { getWeekStartDate } from "../../lib/weekHelper.js";
 import { resourceAccessibleForStudy } from "../../lib/visibility.js";
 import { extractChapterText } from "../../services/ai/chapterExtractor.js";
+import { deliverSpheraAlert } from "../../services/push.js";
 import {
   generateAnnale,
   generateFromSelection,
@@ -482,6 +483,20 @@ spheraSessionsRouter.post("/sessions/:id/artefacts/", async (req, res) => {
         selectionText: input.selection_text || null,
       },
     });
+
+    // Best-effort push notification when an AI tool finishes (great if user switched apps while waiting)
+    if (input.type !== "note") {
+      const courseLabel = session.sourceFilename || "ton cours";
+      void deliverSpheraAlert({
+        userId: me.id,
+        category: "generationReady",
+        title: `${artefact.title} prêt !`,
+        body: `Ton outil de révision pour ${courseLabel} est disponible sur Sphera.`,
+        url: `/sessions/${session.id}`,
+        tag: `sphera-gen-${session.id}-${input.type}`,
+        emailFallback: false,
+      }).catch(() => {});
+    }
 
     ok(res, artefact);
   } catch (err) {

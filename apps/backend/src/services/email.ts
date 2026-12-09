@@ -31,15 +31,19 @@ import { prisma } from "../lib/prisma.js";
  */
 const PLACEHOLDERS = new Set(["your-email@gmail.com", "your-app-password"]);
 
-export const emailEnabled =
+export const resendEnabled = Boolean(env.email.resendApiKey);
+
+export const smtpEnabled =
   Boolean(env.email.user && env.email.password) &&
   !PLACEHOLDERS.has(env.email.user) &&
   !PLACEHOLDERS.has(env.email.password);
 
+export const emailEnabled = resendEnabled || smtpEnabled;
+
 let transporter: Transporter | null = null;
 
 function getTransport(): Transporter | null {
-  if (!emailEnabled) return null;
+  if (!smtpEnabled) return null;
   transporter ??= nodemailer.createTransport({
     host: env.email.host,
     port: env.email.port,
@@ -71,10 +75,44 @@ function toText(html: string): string {
     .trim();
 }
 
+async function sendViaResend(mail: Mail): Promise<boolean> {
+  try {
+    const res = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${env.email.resendApiKey}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        from: env.email.resendFrom,
+        to: [mail.to],
+        subject: mail.subject,
+        html: mail.html,
+        text: toText(mail.html),
+      }),
+      signal: AbortSignal.timeout(12_000),
+    });
+
+    if (!res.ok) {
+      const body = await res.text().catch(() => "");
+      console.error(`[email][resend] HTTP ${res.status} for "${mail.subject}" -> ${mail.to}: ${body}`);
+      return false;
+    }
+    return true;
+  } catch (error) {
+    console.error(`[email][resend] failed to send "${mail.subject}" to ${mail.to}:`, error);
+    return false;
+  }
+}
+
 async function send(mail: Mail): Promise<boolean> {
+  if (resendEnabled) {
+    return sendViaResend(mail);
+  }
+
   const transport = getTransport();
   if (!transport) {
-    console.log(`[email] skipped (no SMTP credentials configured): "${mail.subject}" -> ${mail.to}`);
+    console.log(`[email] skipped (no RESEND_API_KEY or SMTP credentials configured): "${mail.subject}" -> ${mail.to}`);
     return false;
   }
 
@@ -281,7 +319,7 @@ export async function sendRevisionReminderEmail(params: {
   tasks: Array<{ subjectName: string; label: string; estimatedMinutes: number }>;
   upcomingExams: Array<{ name: string; daysUntilExam: number }>;
 }): Promise<boolean> {
-  const spheraUrl = `${env.frontendUrl.replace(/\/$/, "")}/plan`;
+  const spheraUrl = `${env.spheraUrl.replace(/\/$/, "")}/plan`;
   const examsHtml =
     params.upcomingExams.length > 0
       ? `<div style="background:#fffbeb;border:1px solid #fde68a;border-left:4px solid #d97706;border-radius:8px;padding:12px 14px;margin:16px 0">
@@ -329,9 +367,93 @@ export async function sendRevisionReminderEmail(params: {
   return send({
     to: params.to,
     subject: params.subjectLine,
-    html: layout(params.heading, body, {
+    html: spheraLayout(params.heading, body, {
       label: "Ouvrir mon plan du jour",
       url: spheraUrl,
+    }),
+  });
+}
+
+function spheraLayout(heading: string, body: string, action?: { label: string; url: string }): string {
+  const spheraBase = env.spheraUrl.replace(/\/$/, "");
+  const button = action
+    ? `<p style="margin:24px 0"><a href="${escapeHtml(action.url)}" style="background:#22c55e;color:#090c0a;font-weight:700;padding:12px 22px;border-radius:10px;text-decoration:none;display:inline-block">${escapeHtml(action.label)}</a></p>`
+    : "";
+
+  return `<!doctype html><html><body style="margin:0;padding:24px;background:#0d0e10;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#111">
+  <div style="max-width:560px;margin:0 auto;background:#ffffff;border-radius:14px;padding:32px">
+    <div style="font-size:12px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:#16a34a;margin-bottom:8px">Sphera · Compagnon de révision</div>
+    <h1 style="margin:0 0 16px;font-size:21px;color:#0f172a">${escapeHtml(heading)}</h1>
+    <div style="font-size:15px;line-height:1.6;color:#334155">${body}</div>
+    ${button}
+    <hr style="border:none;border-top:1px solid #e2e8f0;margin:28px 0">
+    <p style="font-size:12px;color:#64748b;margin:0">
+      Sphera by CampusSphere · <a href="${escapeHtml(spheraBase)}/app" style="color:#16a34a">Gérer mes notifications dans Paramètres</a>
+    </p>
+  </div></body></html>`;
+}
+
+export async function sendSpheraActivationEmail(params: {
+  to: string;
+  firstName: string;
+}): Promise<boolean> {
+  const createUrl = `${env.spheraUrl.replace(/\/$/, "")}/create`;
+  const body = `
+    <p>Salut ${escapeHtml(params.firstName || "Spherian")} 👋</p>
+    <p>Ton espace <strong>Sphera</strong> est prêt, et tes <strong>10 générations gratuites de la semaine</strong> t'attendent.</p>
+    <p>Importe un PDF, un document Word ou même une simple photo de ton cahier : en moins d'une minute, Sphera te génère une fiche claire, des flashcards, un quiz d'entraînement et un cours en audio.</p>
+  `;
+  return send({
+    to: params.to,
+    subject: "✨ Importe ton premier cours sur Sphera (30 secondes)",
+    html: spheraLayout("Prêt à tester Sphera sur un vrai cours ?", body, {
+      label: "Importer mon premier cours",
+      url: createUrl,
+    }),
+  });
+}
+
+export async function sendSpheraWeeklyQuotaEmail(params: {
+  to: string;
+  firstName: string;
+}): Promise<boolean> {
+  const appUrl = `${env.spheraUrl.replace(/\/$/, "")}/app`;
+  const body = `
+    <p>Bonjour ${escapeHtml(params.firstName || "Spherian")},</p>
+    <p>Bonne semaine ! Ton compteur gratuit vient d'être rechargé : tu disposes à nouveau de <strong>10 générations offertes</strong> cette semaine sur Sphera (fiches, corrigés d'annales, quiz, flashcards et podcasts audio).</p>
+    <p>Prends 5 minutes aujourd'hui pour préparer ton prochain contrôle ou examen.</p>
+  `;
+  return send({
+    to: params.to,
+    subject: "⚡ Tes 10 générations gratuites Sphera sont rechargées",
+    html: spheraLayout("Nouvelle semaine, 10 générations offertes !", body, {
+      label: "Ouvrir Sphera",
+      url: appUrl,
+    }),
+  });
+}
+
+export async function sendSpheraAlertEmail(params: {
+  to: string;
+  firstName: string;
+  subject: string;
+  heading: string;
+  message: string;
+  ctaLabel?: string;
+  path?: string;
+}): Promise<boolean> {
+  const targetPath = params.path?.startsWith("/") ? params.path : "/app";
+  const url = `${env.spheraUrl.replace(/\/$/, "")}${targetPath}`;
+  const body = `
+    <p>Bonjour ${escapeHtml(params.firstName || "Spherian")},</p>
+    <p>${escapeHtml(params.message)}</p>
+  `;
+  return send({
+    to: params.to,
+    subject: params.subject,
+    html: spheraLayout(params.heading, body, {
+      label: params.ctaLabel || "Ouvrir Sphera",
+      url,
     }),
   });
 }
