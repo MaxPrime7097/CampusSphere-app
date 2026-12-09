@@ -2,7 +2,7 @@
  * Moteur d'impression PDF Haute Définition "Niveau Claude"
  *
  * Utilise le moteur vectoriel CSS Paged Media du navigateur avec :
- * - Typographie éditoriale Inter haute lisibilité
+ * - Typographie éditoriale Space Grotesk & Manrope (alignée sur Sphera)
  * - Rendu mathématique KaTeX vectoriel pur (LaTeX & formules scientifiques)
  * - Callout boxes modernes (Midnight / Indigo / Émeraude / Ambre)
  * - Respect strict des sauts de page (break-inside: avoid)
@@ -142,14 +142,14 @@ function renderTable(rows: string[]): string {
 
 function buildBaseStyle(): string {
   return `
-    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap');
+    @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Manrope:wght@400;500;600;700;800&family=Space+Grotesk:wght@600;700&display=swap');
 
     @page {
       size: A4 portrait;
       margin: 16mm 15mm 18mm 15mm;
       @bottom-right {
         content: "Page " counter(page) " sur " counter(pages);
-        font-family: 'Inter', system-ui, sans-serif;
+        font-family: 'Manrope', system-ui, sans-serif;
         font-size: 8pt;
         color: #94a3b8;
       }
@@ -162,7 +162,7 @@ function buildBaseStyle(): string {
     }
 
     body {
-      font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      font-family: 'Manrope', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       color: #1e293b;
       background: #ffffff;
       line-height: 1.6;
@@ -201,8 +201,9 @@ function buildBaseStyle(): string {
     }
 
     .doc-brand {
+      font-family: 'Space Grotesk', 'Manrope', sans-serif;
       font-size: 9pt;
-      font-weight: 800;
+      font-weight: 700;
       color: #22c55e;
     }
 
@@ -226,12 +227,13 @@ function buildBaseStyle(): string {
     }
 
     .doc-title {
+      font-family: 'Space Grotesk', 'Manrope', sans-serif;
       font-size: 19pt;
-      font-weight: 800;
-      line-height: 1.25;
+      font-weight: 700;
+      line-height: 1.22;
       color: #0f172a;
       margin-bottom: 18px;
-      letter-spacing: -0.02em;
+      letter-spacing: -0.025em;
     }
 
     /* Callout Card (Synthèse - Stylisation Unifiée) */
@@ -260,6 +262,7 @@ function buildBaseStyle(): string {
 
     /* Sections principales */
     .section-title {
+      font-family: 'Space Grotesk', 'Manrope', sans-serif;
       font-size: 11pt;
       font-weight: 700;
       color: #0f172a;

@@ -287,7 +287,7 @@ function buildEditorialStyles(): string {
     * { box-sizing: border-box; margin: 0; padding: 0; }
 
     body {
-      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      font-family: 'Manrope', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
       color: #1e293b;
       background: #ffffff;
       font-size: 9.8pt;
@@ -355,10 +355,11 @@ function buildEditorialStyles(): string {
     }
 
     .hero-title {
+      font-family: 'Space Grotesk', 'Manrope', sans-serif;
       font-size: 17.5pt;
-      font-weight: 800;
+      font-weight: 700;
       line-height: 1.22;
-      letter-spacing: -0.02em;
+      letter-spacing: -0.025em;
       color: #ffffff;
       margin-bottom: 10px;
     }
