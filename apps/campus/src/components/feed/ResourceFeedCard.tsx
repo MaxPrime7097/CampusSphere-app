@@ -31,7 +31,8 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { SpheraIcon } from "@/components/ui/sphera-icon";
-import { StudyToolsModal } from "@/sphera/components/study/StudyToolsModal";
+import { SpheraResourceLauncher } from "@/sphera/components/SpheraResourceLauncher";
+import { isSpheraSupportedResource } from "@/sphera/lib/resourceSupport";
 import { AddToFolderModal } from "@/components/modals/AddToFolderModal";
 import { cn, getResourceUrl, formatFileSize } from "@/lib/utils";
 import { formatRelativeTime } from "@/lib/date";
@@ -40,6 +41,7 @@ import { setStoredResourceRating } from "@/lib/resourceImpact";
 import { getAccessToken } from "@/services/api/client";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/contexts/AuthContext";
+import { useAccountCapabilities } from "@/hooks/useAccountCapabilities";
 import { useDownloadQueue } from "@/contexts/DownloadQueueContext";
 import { normalizeResourceType } from "@/constants/resourceTypes";
 import type { Resource } from "@/types";
@@ -81,6 +83,9 @@ export function ResourceFeedCard({ resource }: ResourceFeedCardProps) {
   const navigate = useNavigate();
   const { toast } = useToast();
   const { user } = useAuth();
+  const capabilities = useAccountCapabilities();
+  const canUseSphera =
+    Boolean(user) && capabilities.modules.spheraSso && isSpheraSupportedResource(resource);
   const downloadQueue = useDownloadQueue();
   const isDownloading = downloadQueue.isDownloadingResource(resource.id);
   const serverImpactRating = resource.userImpactRating ?? (resource as any).user_impact_rating ?? null;
@@ -516,8 +521,8 @@ export function ResourceFeedCard({ resource }: ResourceFeedCardProps) {
             </div>
           </div>
 
-          {/* ─── Bottom Action Bar (Identical 3 Pills to PostCard) ──────────── */}
-          <div className="grid grid-cols-3 gap-2 pt-3">
+          {/* ─── Bottom Action Bar ──────────── */}
+          <div className={cn("grid gap-2 pt-3", canUseSphera ? "grid-cols-3" : "grid-cols-2")}>
             {/* Pill 1: Impact with Option A floating picker */}
             <div
               className="relative w-full"
@@ -596,14 +601,16 @@ export function ResourceFeedCard({ resource }: ResourceFeedCardProps) {
             </div>
 
             {/* Pill 2: Sphera Study */}
-            <Button
-              variant="ghost"
-              className="w-full h-9 sm:h-9.5 px-2 flex items-center justify-center gap-1.5 sm:gap-2 rounded-full text-xs sm:text-sm font-medium bg-muted/50 hover:bg-muted/80 text-muted-foreground hover:text-foreground border border-border/30 transition-all active:scale-95"
-              onClick={handleSpheraStudy}
-            >
-              <SpheraIcon size="sm" />
-              <span>Sphera</span>
-            </Button>
+            {canUseSphera && (
+              <Button
+                variant="ghost"
+                className="w-full h-9 sm:h-9.5 px-2 flex items-center justify-center gap-1.5 sm:gap-2 rounded-full text-xs sm:text-sm font-medium bg-muted/50 hover:bg-emerald-500/10 text-muted-foreground hover:text-emerald-600 dark:hover:text-emerald-400 border border-border/30 transition-all active:scale-95"
+                onClick={handleSpheraStudy}
+              >
+                <SpheraIcon size="sm" />
+                <span>Sphera</span>
+              </Button>
+            )}
 
             {/* Pill 3: Download */}
             <Button
@@ -619,13 +626,17 @@ export function ResourceFeedCard({ resource }: ResourceFeedCardProps) {
         </div>
       </article>
 
-      {/* ─── Sphera Study Modal ──────────────────────────────────────────── */}
-      <StudyToolsModal
-        isOpen={studyOpen}
-        onClose={() => setStudyOpen(false)}
-        resourceId={resource.id}
-        resourceTitle={resource.title}
-      />
+      {/* ─── Sphera Resource Launcher ──────────────────────────────────────── */}
+      {canUseSphera && (
+        <SpheraResourceLauncher
+          open={studyOpen}
+          onOpenChange={setStudyOpen}
+          resourceId={resource.id}
+          resourceTitle={resource.title}
+          resourceType={resource.type}
+          fileType={resource.fileType || (resource as { file_type?: string }).file_type}
+        />
+      )}
 
       {/* ─── Add to Folder Modal ────────────────────────────────────────── */}
       <AddToFolderModal

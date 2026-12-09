@@ -25,6 +25,7 @@ import {
 } from "@/lib/resourceMetadata";
 import { impactRateResource, type ResourceFolder } from "@/services/api";
 import { AddToFolderModal } from "@/components/modals/AddToFolderModal";
+import { SpheraIcon } from "@/components/ui/sphera-icon";
 
 interface ResourceHeaderProps {
   resource: {
@@ -61,6 +62,8 @@ interface ResourceHeaderProps {
   folders: ResourceFolder[];
   currentFolderId: string;
   onDownload?: () => void;
+  onOpenSphera?: () => void;
+  isExam?: boolean;
   onSave: () => void;
   onOpenEdit: () => void;
   onOpenDelete: () => void;
@@ -80,6 +83,8 @@ export function ResourceHeader({
   folders,
   currentFolderId,
   onDownload,
+  onOpenSphera,
+  isExam = false,
   onSave,
   onOpenEdit,
   onOpenDelete,
@@ -439,6 +444,18 @@ export function ResourceHeader({
           </div>
 
           <div className="flex flex-wrap items-center gap-2 md:justify-end">
+            {onOpenSphera && (
+              <Button
+                variant="default"
+                size="sm"
+                onClick={onOpenSphera}
+                className="gap-2 font-semibold shadow-xs bg-emerald-600 hover:bg-emerald-700 text-white"
+              >
+                <SpheraIcon size="sm" />
+                <span>{isExam ? "Corriger avec Sphera" : "Étudier avec Sphera"}</span>
+              </Button>
+            )}
+
             {onDownload && (
               <Button
                 variant="default"
