@@ -143,12 +143,12 @@ const normaliseUsername = (v: string) => v.trim();
 
 const registerSchema = z
   .object({
-    first_name: z.string().min(1).max(100),
-    last_name: z.string().min(1).max(100),
+    first_name: z.string().trim().min(1).max(100),
+    last_name: z.string().trim().max(100).optional().default(""),
     username: z.string().min(3).max(50).regex(USERNAME_RE, "Username may contain letters, digits, dots, dashes and underscores."),
     email: z.string().email(),
     password: z.string().min(8),
-    confirm_password: z.string(),
+    confirm_password: z.string().optional(),
     university: z.string().max(100).optional(),
     faculty: z.string().max(100).optional(),
     study_year: z.string().max(20).optional(),
@@ -156,7 +156,7 @@ const registerSchema = z
     campus: z.string().max(100).optional(),
     town: z.string().max(100).optional(),
   })
-  .refine((d) => d.password === d.confirm_password, {
+  .refine((d) => d.confirm_password === undefined || d.password === d.confirm_password, {
     message: "Passwords do not match.",
     path: ["confirm_password"],
   });

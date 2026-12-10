@@ -15,7 +15,10 @@ const ATTRIBUTION_KEY = 'sphera_growth_attribution_v1';
 const SESSION_HASH_KEY = 'sphera_growth_session_hash_v1';
 const CLAIMED_USER_KEY = 'sphera_growth_claimed_user_v1';
 const MY_REF_CODE_KEY = 'sphera_my_referral_code_v1';
+const MY_GROWTH_SUMMARY_KEY = 'sphera_my_growth_summary_v1';
 const ATTRIBUTION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+
+let memoryGrowthSummary: UserGrowthSummary | null = null;
 
 export interface StoredAttribution {
   refCode?: string;
@@ -166,6 +169,17 @@ export function cacheMyReferralCode(code: string | null): void {
   }
 }
 
+export function clearGrowthCache(): void {
+  memoryGrowthSummary = null;
+  try {
+    localStorage.removeItem(MY_REF_CODE_KEY);
+    localStorage.removeItem(MY_GROWTH_SUMMARY_KEY);
+    localStorage.removeItem(CLAIMED_USER_KEY);
+  } catch {
+    // ignore
+  }
+}
+
 export function buildPublicShareUrl(
   kind: 'session' | 'annale',
   hashId: string | number,
@@ -264,6 +278,22 @@ export async function claimStoredAttributionIfAuthenticated(userId?: number | nu
   }
 }
 
+export function getCachedGrowthSummary(): UserGrowthSummary | null {
+  if (memoryGrowthSummary) return memoryGrowthSummary;
+  try {
+    const raw = localStorage.getItem(MY_GROWTH_SUMMARY_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as UserGrowthSummary | null;
+    if (parsed && parsed.referral_code) {
+      memoryGrowthSummary = parsed;
+      return parsed;
+    }
+  } catch {
+    // ignore
+  }
+  return null;
+}
+
 export async function getMyGrowthSummary(): Promise<UserGrowthSummary | null> {
   const token = getToken();
   if (!token) return null;
@@ -274,7 +304,13 @@ export async function getMyGrowthSummary(): Promise<UserGrowthSummary | null> {
     if (!res.ok) return null;
     const json = (await res.json()) as { data?: UserGrowthSummary };
     if (json.data?.referral_code) {
+      memoryGrowthSummary = json.data;
       cacheMyReferralCode(json.data.referral_code);
+      try {
+        localStorage.setItem(MY_GROWTH_SUMMARY_KEY, JSON.stringify(json.data));
+      } catch {
+        // ignore
+      }
     }
     return json.data ?? null;
   } catch {
