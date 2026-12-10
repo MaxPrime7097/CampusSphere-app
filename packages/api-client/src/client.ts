@@ -9,8 +9,10 @@ export function getApiBase(envApiUrl?: string): string {
   if (typeof window !== "undefined") {
     const metaEnv = (import.meta as any).env;
     if (metaEnv?.VITE_API_URL) return metaEnv.VITE_API_URL;
-    const { hostname } = window.location;
+    const { hostname, protocol } = window.location;
     if (
+      protocol === "capacitor:" ||
+      (protocol === "https:" && hostname === "localhost") ||
       hostname === "www.campussphere.app" ||
       hostname === "campussphere.app" ||
       hostname.includes("campussphere.app") ||

@@ -41,9 +41,9 @@ if (fs.existsSync(rasterIcon)) {
     const sharpMod = await import('sharp');
     const sharp = sharpMod.default || sharpMod;
 
-    // Adaptive foreground: 380x380 logo centered on 1024x1024 transparent canvas (fits inside round mask)
+    // Adaptive foreground: 475x475 logo centered on 1024x1024 transparent canvas (balanced inside round mask)
     const fgLogo = await sharp(rasterIcon)
-      .resize(380, 380, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } })
+      .resize(475, 475, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } })
       .png()
       .toBuffer();
     await sharp({
@@ -60,9 +60,9 @@ if (fs.existsSync(rasterIcon)) {
       .png()
       .toFile(bgPath);
 
-    // Legacy / icon-only: 540x540 logo centered on 1024x1024 dark canvas
+    // Legacy / icon-only: 610x610 logo centered on 1024x1024 dark canvas
     const legacyLogo = await sharp(rasterIcon)
-      .resize(540, 540, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } })
+      .resize(610, 610, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } })
       .png()
       .toBuffer();
     await sharp({
