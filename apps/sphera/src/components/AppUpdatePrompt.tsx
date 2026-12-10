@@ -1,12 +1,25 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ArrowClockwise, X } from '@phosphor-icons/react';
+import { ArrowClockwise, DownloadSimple, X } from '@phosphor-icons/react';
+import { openExternalUrl } from '@cs/mobile';
+import { API_BASE } from '../services/spheraApi';
 import { isCapacitorNative } from '../utils/platform';
 
 const CHECK_INTERVAL_MS = 5 * 60 * 1000;
 const FOCUS_THROTTLE_MS = 90 * 1000;
 const PRELOAD_RELOAD_KEY = 'sphera_preload_reload_at';
 const CURRENT_BUILD_ID = typeof __APP_BUILD_ID__ !== 'undefined' ? __APP_BUILD_ID__ : '';
+const CURRENT_APP_VERSION = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '2.4.0';
+
+function compareSemver(a: string, b: string): number {
+  const pa = a.replace(/^v/i, '').split('.').map((n) => parseInt(n, 10) || 0);
+  const pb = b.replace(/^v/i, '').split('.').map((n) => parseInt(n, 10) || 0);
+  for (let i = 0; i < Math.max(pa.length, pb.length); i += 1) {
+    const diff = (pa[i] ?? 0) - (pb[i] ?? 0);
+    if (diff !== 0) return diff;
+  }
+  return 0;
+}
 
 export function AppUpdatePrompt() {
   const { i18n } = useTranslation();
@@ -14,6 +27,11 @@ export function AppUpdatePrompt() {
 
   const [updateAvailable, setUpdateAvailable] = useState(false);
   const [latestBuildId, setLatestBuildId] = useState(CURRENT_BUILD_ID);
+  const [nativeRelease, setNativeRelease] = useState<{
+    version: string;
+    downloadUrl: string;
+    notes?: string;
+  } | null>(null);
   const [swNeedRefresh, setSwNeedRefresh] = useState(false);
   const [dismissedBuildId, setDismissedBuildId] = useState<string | null>(null);
   const [isUpdating, setIsUpdating] = useState(false);
@@ -147,8 +165,75 @@ export function AppUpdatePrompt() {
     };
   }, [checkVersion]);
 
+  const checkNativeRelease = useCallback(async (force = false) => {
+    if (!isCapacitorNative()) return;
+
+    const now = Date.now();
+    if (!force && now - lastCheckAtRef.current < FOCUS_THROTTLE_MS) return;
+    lastCheckAtRef.current = now;
+
+    try {
+      const res = await fetch(`${API_BASE.replace(/\/$/, '')}/api/health/mobile-release/?t=${now}`, {
+        cache: 'no-store',
+      });
+      if (!res.ok) return;
+      const json = (await res.json()) as {
+        sphera?: {
+          android?: {
+            version?: string;
+            apk_url?: string;
+            play_store_url?: string;
+            release_notes?: string;
+          };
+        };
+      };
+      const android = json?.sphera?.android;
+      if (android?.version && compareSemver(android.version, CURRENT_APP_VERSION) > 0) {
+        setNativeRelease({
+          version: android.version,
+          downloadUrl:
+            android.play_store_url ||
+            android.apk_url ||
+            'https://sphera.campussphere.app/download',
+          notes: android.release_notes || undefined,
+        });
+        setLatestBuildId(`native-${android.version}`);
+        setUpdateAvailable(true);
+      }
+    } catch {
+      // Ignore offline / network errors
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!isCapacitorNative()) return;
+
+    const initialTimer = window.setTimeout(() => {
+      void checkNativeRelease(true);
+    }, 4_000);
+    const intervalId = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        void checkNativeRelease(true);
+      }
+    }, CHECK_INTERVAL_MS);
+    const handleFocus = () => void checkNativeRelease(false);
+
+    window.addEventListener('focus', handleFocus);
+    document.addEventListener('visibilitychange', handleFocus);
+    return () => {
+      window.clearTimeout(initialTimer);
+      window.clearInterval(intervalId);
+      window.removeEventListener('focus', handleFocus);
+      document.removeEventListener('visibilitychange', handleFocus);
+    };
+  }, [checkNativeRelease]);
+
   const handleUpdate = async () => {
     if (isUpdating) return;
+    if (nativeRelease) {
+      await openExternalUrl(nativeRelease.downloadUrl);
+      return;
+    }
     setIsUpdating(true);
     userTriggeredUpdateRef.current = true;
     try {
@@ -186,12 +271,24 @@ export function AppUpdatePrompt() {
 
         <div className="min-w-0 flex-1">
           <p className="text-sm font-semibold leading-tight">
-            {isEn ? 'New version available' : 'Nouvelle version disponible'}
+            {nativeRelease
+              ? isEn
+                ? `Sphera v${nativeRelease.version} available`
+                : `Sphera v${nativeRelease.version} disponible`
+              : isEn
+                ? 'New version available'
+                : 'Nouvelle version disponible'}
           </p>
           <p className="text-xs text-zinc-400 mt-0.5 leading-snug">
-            {isEn
-              ? 'Refresh to get the latest Sphera updates.'
-              : 'Actualisez pour profiter des dernières améliorations de Sphera.'}
+            {nativeRelease?.notes
+              ? nativeRelease.notes
+              : nativeRelease
+                ? isEn
+                  ? 'Download the latest Android update for new features and fixes.'
+                  : 'Télécharge la dernière mise à jour Android pour profiter des nouveautés.'
+                : isEn
+                  ? 'Refresh to get the latest Sphera updates.'
+                  : 'Actualisez pour profiter des dernières améliorations de Sphera.'}
           </p>
           <div className="mt-2.5 flex items-center gap-2">
             <button
@@ -200,14 +297,22 @@ export function AppUpdatePrompt() {
               disabled={isUpdating}
               className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg bg-sphera-green text-black font-semibold text-xs hover:brightness-110 transition disabled:opacity-60 cursor-pointer"
             >
-              <ArrowClockwise className={`h-3.5 w-3.5 ${isUpdating ? 'animate-spin' : ''}`} />
+              {nativeRelease ? (
+                <DownloadSimple className="h-3.5 w-3.5" weight="bold" />
+              ) : (
+                <ArrowClockwise className={`h-3.5 w-3.5 ${isUpdating ? 'animate-spin' : ''}`} />
+              )}
               {isUpdating
                 ? isEn
                   ? 'Updating...'
                   : 'Mise à jour...'
-                : isEn
-                  ? 'Update'
-                  : 'Mettre à jour'}
+                : nativeRelease
+                  ? isEn
+                    ? 'Download update'
+                    : 'Mettre à jour'
+                  : isEn
+                    ? 'Update'
+                    : 'Mettre à jour'}
             </button>
             <button
               type="button"
