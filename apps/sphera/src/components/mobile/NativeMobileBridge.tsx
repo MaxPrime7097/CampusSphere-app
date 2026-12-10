@@ -70,14 +70,19 @@ export function NativeMobileBridge() {
 
         if (parsed.ssoCode) {
           void closeExternalBrowser();
+          const destination =
+            !parsed.path || parsed.path === '/' || parsed.path.startsWith('/login')
+              ? '/app'
+              : parsed.path;
           void exchangeSsoCode(parsed.ssoCode)
             .then(() => getCurrentUser())
             .then((u) => {
               if (u) setUser(u);
+              navigate(destination, { replace: true });
             })
-            .catch(() => {})
-            .finally(() => {
-              navigate(parsed.path, { replace: true });
+            .catch((err) => {
+              console.warn('[sphera-mobile] SSO code exchange failed:', err);
+              navigate('/login', { replace: true });
             });
           return;
         }

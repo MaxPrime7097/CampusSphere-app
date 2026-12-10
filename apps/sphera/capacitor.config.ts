@@ -11,6 +11,7 @@ const config = {
   backgroundColor: '#0D0E10',
   server: {
     androidScheme: 'https',
+    hostname: 'sphera.campussphere.app',
     iosScheme: 'capacitor',
     allowNavigation: [
       'sphera.campussphere.app',
