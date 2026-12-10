@@ -419,6 +419,9 @@ importers:
       '@cs/i18n':
         specifier: workspace:*
         version: link:../../packages/i18n
+      '@cs/mobile':
+        specifier: workspace:*
+        version: link:../../packages/mobile
       '@cs/sso':
         specifier: workspace:*
         version: link:../../packages/sso
@@ -593,6 +596,15 @@ importers:
       tsx:
         specifier: ^4.19.2
         version: 4.23.15
+      typescript:
+        specifier: ^5.6.3
+        version: 5.9.3
+      vitest:
+        specifier: ^2.1.8
+        version: 2.1.9(@types/node@22.20.4)(jsdom@30.1.1)(terser@5.51.2)
+
+  packages/mobile:
+    devDependencies:
       typescript:
         specifier: ^5.6.3
         version: 5.9.3

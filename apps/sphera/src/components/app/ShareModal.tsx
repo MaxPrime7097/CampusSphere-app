@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
-import { X, Copy, Check } from "@phosphor-icons/react";
+import { X, Copy, Check, ShareNetwork } from "@phosphor-icons/react";
 import { useTranslation } from 'react-i18next';
+import { canUseNativeShare, shareContent, triggerHaptic } from '@cs/mobile';
 import { SPHERA_DRAWER_MODAL_BASE, SpheraDrawerHandle } from '../shared/SpheraDrawerModal';
 
 export function ShareModal({ 
@@ -22,6 +23,16 @@ export function ShareModal({
 
   const resolvedTitle = title || t('modals.share.title');
   const resolvedDesc = description || t('modals.share.description');
+  const supportsNativeShare = canUseNativeShare();
+
+  const handleNativeShare = async () => {
+    void triggerHaptic('light');
+    await shareContent({
+      title: resolvedTitle,
+      text: resolvedDesc,
+      url,
+    });
+  };
 
   const handleCopy = async () => {
     try {
@@ -79,6 +90,17 @@ export function ShareModal({
               <X className="w-4 h-4" />
             </Dialog.Close>
           </div>
+
+          {supportsNativeShare && (
+            <button
+              type="button"
+              onClick={() => void handleNativeShare()}
+              className="w-full h-11 rounded-xl bg-sphera-green text-black font-semibold text-sm flex items-center justify-center gap-2 hover:brightness-110 transition cursor-pointer"
+            >
+              <ShareNetwork className="w-4 h-4" weight="bold" />
+              <span>{resolvedTitle}</span>
+            </button>
+          )}
 
           <div className="flex items-center bg-sphera-bg border border-sphera-border rounded-xl p-1 pr-1.5 overflow-hidden">
             <input 

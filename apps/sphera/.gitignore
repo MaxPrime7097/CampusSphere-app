@@ -22,3 +22,10 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Generated Capacitor native shells (built reproducibly via scripts/configure-android-project.mjs)
+android/
+ios/
+*.jks
+*.keystore
+google-services.json

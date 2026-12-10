@@ -5,6 +5,7 @@
  */
 export * from "@cs/types";
 import { getApiBase as resolveSharedApiBase, createSingleFlightRefresh } from "@cs/api-client";
+import { nativeStorage } from "@cs/mobile";
 import i18n from "../i18n";
 import type {
   GenerationQuota,
@@ -35,10 +36,29 @@ export function getRefreshToken(): string | null {
 export function setTokens(access: string, refresh: string) {
   localStorage.setItem('sphera_access', access)
   localStorage.setItem('sphera_refresh', refresh)
+  void nativeStorage.set('sphera_access', access)
+  void nativeStorage.set('sphera_refresh', refresh)
 }
 export function clearTokens() {
   localStorage.removeItem('sphera_access')
   localStorage.removeItem('sphera_refresh')
+  void nativeStorage.remove('sphera_access')
+  void nativeStorage.remove('sphera_refresh')
+}
+export async function hydrateTokensFromNativeStorage(): Promise<boolean> {
+  if (getToken()) return true
+  const [access, refresh] = await Promise.all([
+    nativeStorage.get('sphera_access'),
+    nativeStorage.get('sphera_refresh'),
+  ])
+  if (access) {
+    try {
+      localStorage.setItem('sphera_access', access)
+      if (refresh) localStorage.setItem('sphera_refresh', refresh)
+    } catch {}
+    return true
+  }
+  return false
 }
 
 export class SpheraApiError extends Error {
@@ -480,6 +500,22 @@ export async function registerOnSphera(params: {
 export async function getCurrentUser() {
   return apiFetch<{ success: boolean; data: any }>('api/users/auth/me/', { requireAuth: true })
     .then(r => r?.data ?? r)
+}
+
+export async function createSsoCode(): Promise<string | null> {
+  try {
+    const res = await apiFetch<{
+      success: boolean;
+      data?: { code?: string };
+      code?: string;
+    }>('api/auth/sso/code/', {
+      method: 'POST',
+      body: {},
+    });
+    return res?.data?.code ?? res?.code ?? null;
+  } catch {
+    return null;
+  }
 }
 
 export async function exchangeSsoCode(code: string) {

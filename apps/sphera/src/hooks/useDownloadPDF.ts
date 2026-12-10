@@ -1,19 +1,11 @@
 import { useState } from 'react'
+import { saveAndShareBlob } from '@cs/mobile'
 import { generateFicheHtml, generateAnnaleHtml, printHtmlDocument } from '../utils/printPdfGenerator'
 import { exportPdfFromBackend } from '../services/spheraApi'
 
-function triggerDirectBlobDownload(blob: Blob, filename: string) {
-  const blobUrl = URL.createObjectURL(blob)
-  const link = document.createElement('a')
-  link.href = blobUrl
-  link.download = filename.endsWith('.pdf') ? filename : `${filename}.pdf`
-  link.style.display = 'none'
-  document.body.appendChild(link)
-  link.click()
-  setTimeout(() => {
-    document.body.removeChild(link)
-    URL.revokeObjectURL(blobUrl)
-  }, 1000)
+async function deliverPdfBlob(blob: Blob, filename: string) {
+  const pdfName = filename.endsWith('.pdf') ? filename : `${filename}.pdf`
+  await saveAndShareBlob(blob, pdfName)
 }
 
 export const useDownloadPDF = () => {
@@ -25,7 +17,7 @@ export const useDownloadPDF = () => {
       const f = content?.fiche || content || {}
       try {
         const { blob, filename } = await exportPdfFromBackend('fiche', f, sourceName)
-        triggerDirectBlobDownload(blob, filename)
+        await deliverPdfBlob(blob, filename)
         return
       } catch (backendErr) {
         console.warn('[PDF] Backend Puppeteer indisponible, bascule sur impression navigateur:', backendErr)
@@ -52,7 +44,7 @@ export const useDownloadPDF = () => {
     try {
       try {
         const { blob, filename } = await exportPdfFromBackend('annale', annale, sourceName)
-        triggerDirectBlobDownload(blob, filename)
+        await deliverPdfBlob(blob, filename)
         return
       } catch (backendErr) {
         console.warn('[PDF] Backend Puppeteer indisponible, bascule sur impression navigateur:', backendErr)

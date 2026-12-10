@@ -18,6 +18,7 @@
   "dependencies": {
     "@cs/api-client": "workspace:*",
     "@cs/i18n": "workspace:*",
+    "@cs/mobile": "workspace:*",
     "@cs/sso": "workspace:*",
     "@cs/types": "workspace:*",
     "@cs/ui": "workspace:*",
