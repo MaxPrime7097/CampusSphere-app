@@ -286,6 +286,24 @@ spheraSessionsRouter.patch("/sessions/:id/add-tool/", checkGenerationQuota, asyn
     throw err;
   }
 
+  const toolLabels: Record<string, string> = {
+    fiche: "Ta fiche de révision",
+    quiz: "Ton quiz",
+    flashcards: "Tes flashcards",
+    mindmap: "Ta carte mentale",
+    audio: "Ton podcast audio",
+  };
+  const courseLabel = session.sourceFilename || "ton cours";
+  void deliverSpheraAlert({
+    userId: me.id,
+    category: "generationReady",
+    title: `${toolLabels[raw] ?? "Ton outil Sphera"} est prêt !`,
+    body: `Nouvel outil généré pour ${courseLabel} sur Sphera.`,
+    url: `/sessions/${session.id}`,
+    tag: `sphera-tool-${session.id}-${raw}`,
+    emailFallback: false,
+  }).catch(() => {});
+
   ok(res, serializeStudySession(updated as SerializableStudySession));
 });
 
@@ -359,6 +377,16 @@ spheraSessionsRouter.post("/sessions/:id/create-from-selection/", async (req, re
     });
 
     const count = newItems.length;
+
+    void deliverSpheraAlert({
+      userId: me.id,
+      category: "generationReady",
+      title: tool_type === "quiz" ? "Nouvelles questions de quiz prêtes !" : "Nouvelles flashcards prêtes !",
+      body: `${count} élément${count > 1 ? "s" : ""} ajouté${count > 1 ? "s" : ""} à ${defaultTitle}.`,
+      url: `/sessions/${session.id}`,
+      tag: `sphera-sel-${session.id}-${tool_type}`,
+      emailFallback: false,
+    }).catch(() => {});
 
     ok(res, {
       created_items: newItems,
@@ -578,6 +606,16 @@ spheraSessionsRouter.post("/sessions/:id/fiche/regenerate/", async (req, res) =>
       },
       include: studySessionInclude,
     });
+
+    void deliverSpheraAlert({
+      userId: me.id,
+      category: "generationReady",
+      title: "Ta fiche régénérée est prête ✨",
+      body: `La nouvelle fiche pour ${session.sourceFilename || "ton cours"} est disponible sur Sphera.`,
+      url: `/sessions/${session.id}`,
+      tag: `sphera-fiche-${session.id}`,
+      emailFallback: false,
+    }).catch(() => {});
 
     ok(res, {
       fiche: newFiche,

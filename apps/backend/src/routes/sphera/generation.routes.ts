@@ -180,6 +180,18 @@ spheraGenerationRouter.post("/generate/from-resource/", async (req, res) => {
     throw err;
   }
 
+  if (quotaCost > 0) {
+    void deliverSpheraAlert({
+      userId: me.id,
+      category: "generationReady",
+      title: "Ton cours est prêt sur Sphera ✨",
+      body: `${sourceFilename} a été transformé en matériel de révision.`,
+      url: `/sessions/${session.id}`,
+      tag: `sphera-session-${session.id}`,
+      emailFallback: false,
+    }).catch(() => {});
+  }
+
   res.status(201).json({
     success: true,
     data: serializeStudySession(session as SerializableStudySession),
@@ -426,6 +438,16 @@ spheraGenerationRouter.post("/generate/annale/", singleUpload("file", "resource"
       },
       include: annaleSessionInclude,
     });
+
+    void deliverSpheraAlert({
+      userId: me.id,
+      category: "generationReady",
+      title: "Ton corrigé d'annale est prêt ✨",
+      body: `La correction (${mode}) de ${sourceFilename} est disponible sur Sphera.`,
+      url: `/annales/${session.id}`,
+      tag: `sphera-annale-${session.id}`,
+      emailFallback: false,
+    }).catch(() => {});
 
     created(res, serializeAnnaleSession(session as SerializableAnnaleSession));
   } catch (err) {

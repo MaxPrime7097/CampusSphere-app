@@ -497,9 +497,54 @@ export async function registerOnSphera(params: {
   return res?.data?.user
 }
 
-export async function getCurrentUser() {
-  return apiFetch<{ success: boolean; data: any }>('api/users/auth/me/', { requireAuth: true })
-    .then(r => r?.data ?? r)
+interface AuthUserRecord {
+  id: number;
+  username: string;
+  email: string;
+  first_name?: string;
+  last_name?: string;
+  avatar?: string | null;
+  is_profile_complete?: boolean;
+  [key: string]: unknown;
+}
+
+function extractValidUser(payload: unknown): AuthUserRecord | null {
+  const candidate =
+    payload && typeof payload === 'object' && 'data' in payload
+      ? (payload as { data?: unknown }).data
+      : payload
+  if (!candidate || typeof candidate !== 'object') return null
+  const record = candidate as Partial<AuthUserRecord>
+  if (!record.id && !record.username && !record.email) return null
+  return record as AuthUserRecord
+}
+
+export async function getCurrentUser(): Promise<AuthUserRecord | null> {
+  const res = await apiFetch<{ success?: boolean; authenticated?: boolean; data?: unknown }>(
+    'api/users/auth/me/',
+    { requireAuth: true },
+  )
+  const user = extractValidUser(res)
+  if (user) return user
+
+  // `/api/users/auth/me/` is dual-mode and returns HTTP 200 `{ authenticated: false, data: null }`
+  // when the 1h access token expires (instead of 401), bypassing apiFetch's 401 auto-refresh.
+  // Explicitly refresh once and retry so the real user profile always loads cleanly.
+  if (getRefreshToken()) {
+    const refreshed = await refreshAccessTokenOnce()
+    if (refreshed && refreshed !== 'TEMPORARY_ERROR') {
+      const retryRes = await apiFetch<{ success?: boolean; authenticated?: boolean; data?: unknown }>(
+        'api/users/auth/me/',
+        { requireAuth: true },
+      )
+      return extractValidUser(retryRes)
+    }
+    if (refreshed === 'TEMPORARY_ERROR') {
+      throw new SpheraApiError('Temporary refresh error', 503)
+    }
+  }
+
+  return null
 }
 
 export async function createSsoCode(): Promise<string | null> {

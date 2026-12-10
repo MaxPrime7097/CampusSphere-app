@@ -243,6 +243,25 @@ export async function sendNotificationEmail(notificationId: number): Promise<boo
   if (!emailAllowed(notification.type, settings)) return false;
 
   const data = (notification.data ?? {}) as Record<string, unknown>;
+  const isSpheraNotif =
+    String(data.kind ?? "").startsWith("sphera_") ||
+    String(data.app ?? "").toLowerCase() === "sphera";
+
+  if (isSpheraNotif) {
+    const rawPath = typeof data.url === "string" && data.url.startsWith("/") ? data.url : "/app";
+    const targetUrl = `${env.spheraUrl.replace(/\/$/, "")}${rawPath}`;
+    return send({
+      to: notification.recipient.email,
+      subject: notification.title.toLowerCase().includes("sphera")
+        ? notification.title
+        : `Sphera · ${notification.title}`,
+      html: spheraLayout(notification.title, `<p>${escapeHtml(notification.message)}</p>`, {
+        label: "Ouvrir Sphera",
+        url: targetUrl,
+      }),
+    });
+  }
+
   return send({
     to: notification.recipient.email,
     subject: subjectFor(notification.type, notification.title, data),

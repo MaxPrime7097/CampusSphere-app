@@ -24,6 +24,25 @@ import { SPHERA_DRAWER_MODAL_BASE, SpheraDrawerHandle } from '../shared/SpheraDr
 import { APP_VERSION } from '../../lib/appVersion'
 import { usePushNotifications } from '../../hooks/usePushNotifications'
 import { openInstallAppGuide } from '../../hooks/usePwaInstall'
+import { useSpheraAuth } from '../../contexts/SpheraAuthContext'
+
+interface SettingsMemoryCache {
+  userId: number | null
+  prefs: SpheraPreferencesData | null
+  profile: SpheraProfileData | null
+  stats: SpheraStatsData | null
+  quota: GenerationQuota | null
+  memory: LearningMemorySnapshot | null
+}
+
+const settingsCache: SettingsMemoryCache = {
+  userId: null,
+  prefs: null,
+  profile: null,
+  stats: null,
+  quota: null,
+  memory: null,
+}
 
 interface SpheraSettingsModalProps {
   isOpen: boolean
@@ -39,6 +58,7 @@ export const SpheraSettingsModal: React.FC<SpheraSettingsModalProps> = ({
   initialTab = 'profile',
 }) => {
   const { t } = useTranslation('settings')
+  const { user: authUser } = useSpheraAuth()
   const [activeTab, setActiveTab] = useState<TabType>(initialTab)
   const {
     pushState,
@@ -89,59 +109,115 @@ export const SpheraSettingsModal: React.FC<SpheraSettingsModalProps> = ({
       desc: t('tabs.appearance.desc'),
     },
   }
-  const [prefs, setPrefs] = useState<SpheraPreferencesData | null>(null)
-  const [profile, setProfile] = useState<SpheraProfileData | null>(null)
-  const [stats, setStats] = useState<SpheraStatsData | null>(null)
-  const [quota, setQuota] = useState<GenerationQuota | null>(null)
-  const [memory, setMemory] = useState<LearningMemorySnapshot | null>(null)
+  const cachedForCurrentUser = settingsCache.userId === (authUser?.id ?? null)
+  const fallbackProfile: SpheraProfileData | null = authUser
+    ? {
+        id: authUser.id,
+        username: authUser.username,
+        first_name: authUser.first_name || '',
+        last_name: authUser.last_name || '',
+        full_name: `${authUser.first_name || ''} ${authUser.last_name || ''}`.trim() || authUser.username,
+        avatar: authUser.avatar || null,
+        university: '',
+        faculty: '',
+        study_year: '',
+        edit_url: 'https://campussphere.app/settings/profile',
+      }
+    : null
+
+  const [prefs, setPrefs] = useState<SpheraPreferencesData | null>(() =>
+    cachedForCurrentUser ? settingsCache.prefs : null,
+  )
+  const [profile, setProfile] = useState<SpheraProfileData | null>(() =>
+    cachedForCurrentUser ? (settingsCache.profile ?? fallbackProfile) : fallbackProfile,
+  )
+  const [stats, setStats] = useState<SpheraStatsData | null>(() =>
+    cachedForCurrentUser ? settingsCache.stats : null,
+  )
+  const [quota, setQuota] = useState<GenerationQuota | null>(() =>
+    cachedForCurrentUser ? settingsCache.quota : null,
+  )
+  const [memory, setMemory] = useState<LearningMemorySnapshot | null>(() =>
+    cachedForCurrentUser ? settingsCache.memory : null,
+  )
   const [newMemoryNote, setNewMemoryNote] = useState('')
-  const [isLoading, setIsLoading] = useState(true)
+  const [isRefreshing, setIsRefreshing] = useState(false)
   const [isSaving, setIsSaving] = useState(false)
   const [saveSuccess, setSaveSuccess] = useState(false)
 
-  // Sync tab with initialTab when opening
+  // Sync tab with initialTab when opening & refresh slices independently without blocking the UI
   useEffect(() => {
-    if (isOpen) {
-      setActiveTab(initialTab)
-      loadData()
-    }
-  }, [isOpen, initialTab])
+    if (!isOpen) return
+    setActiveTab(initialTab)
 
-  const loadData = async () => {
-    setIsLoading(true)
-    try {
-      const [prefsRes, profRes, statsRes, quotaRes, memRes] = await Promise.allSettled([
-        getSpheraPreferences(),
-        getSpheraProfile(),
-        getSpheraStats(),
-        getQuota(),
-        getChatLearningMemory(),
-      ])
-
-      if (prefsRes.status === 'fulfilled' && prefsRes.value.data) {
-        setPrefs(prefsRes.value.data)
-        if (prefsRes.value.data.theme === 'clair' || prefsRes.value.data.theme === 'sombre') {
-          applyTheme(prefsRes.value.data.theme)
-        }
-      }
-      if (profRes.status === 'fulfilled' && profRes.value.data) {
-        setProfile(profRes.value.data)
-      }
-      if (statsRes.status === 'fulfilled' && statsRes.value.data) {
-        setStats(statsRes.value.data)
-      }
-      if (quotaRes.status === 'fulfilled' && quotaRes.value.data) {
-        setQuota(quotaRes.value.data)
-      }
-      if (memRes.status === 'fulfilled' && memRes.value.data) {
-        setMemory(memRes.value.data)
-      }
-    } catch (err) {
-      console.warn('[sphera-settings] Error loading settings data:', err)
-    } finally {
-      setIsLoading(false)
+    const currentUserId = authUser?.id ?? null
+    if (settingsCache.userId !== currentUserId) {
+      settingsCache.userId = currentUserId
+      settingsCache.prefs = null
+      settingsCache.profile = null
+      settingsCache.stats = null
+      settingsCache.quota = null
+      settingsCache.memory = null
+      setPrefs(null)
+      setProfile(fallbackProfile)
+      setStats(null)
+      setQuota(null)
+      setMemory(null)
     }
-  }
+
+    let cancelled = false
+    setIsRefreshing(true)
+
+    const tasks = [
+      getSpheraPreferences()
+        .then((res) => {
+          if (cancelled || !res.data) return
+          settingsCache.prefs = res.data
+          setPrefs(res.data)
+          if (res.data.theme === 'clair' || res.data.theme === 'sombre') {
+            applyTheme(res.data.theme)
+          }
+        })
+        .catch(() => {}),
+      getSpheraProfile()
+        .then((res) => {
+          if (cancelled || !res.data) return
+          settingsCache.profile = res.data
+          setProfile(res.data)
+        })
+        .catch(() => {}),
+      getSpheraStats()
+        .then((res) => {
+          if (cancelled || !res.data) return
+          settingsCache.stats = res.data
+          setStats(res.data)
+        })
+        .catch(() => {}),
+      getQuota()
+        .then((res) => {
+          if (cancelled || !res.data) return
+          settingsCache.quota = res.data
+          setQuota(res.data)
+        })
+        .catch(() => {}),
+      getChatLearningMemory()
+        .then((res) => {
+          if (cancelled || !res.data) return
+          settingsCache.memory = res.data
+          setMemory(res.data)
+        })
+        .catch(() => {}),
+    ]
+
+    void Promise.allSettled(tasks).finally(() => {
+      if (!cancelled) setIsRefreshing(false)
+    })
+
+    return () => {
+      cancelled = true
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, initialTab, authUser?.id])
 
   const handleUpdateMemory = async (patch: { enabled?: boolean; learningNotes?: string[] }) => {
     if (!memory) return
@@ -155,7 +231,10 @@ export const SpheraSettingsModal: React.FC<SpheraSettingsModalProps> = ({
     setSaveSuccess(false)
     try {
       const res = await updateChatLearningMemory(patch)
-      if (res?.data) setMemory(res.data)
+      if (res?.data) {
+        settingsCache.memory = res.data
+        setMemory(res.data)
+      }
       window.dispatchEvent(new CustomEvent('sphera:memory-updated'))
       setSaveSuccess(true)
       setTimeout(() => setSaveSuccess(false), 2500)
@@ -189,6 +268,7 @@ export const SpheraSettingsModal: React.FC<SpheraSettingsModalProps> = ({
     try {
       const res = await updateSpheraPreferences(updates)
       if (res.data) {
+        settingsCache.prefs = res.data
         setPrefs(res.data)
       }
       setSaveSuccess(true)
@@ -330,6 +410,9 @@ export const SpheraSettingsModal: React.FC<SpheraSettingsModalProps> = ({
               </div>
 
               <div className="flex items-center gap-3">
+                {isRefreshing && !isSaving && (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin text-sphera-text-muted/60" />
+                )}
                 {isSaving && (
                   <span className="flex items-center gap-1.5 text-xs text-sphera-text-muted animate-pulse">
                     <Loader2 className="w-3.5 h-3.5 animate-spin text-sphera-green" />
@@ -355,12 +438,6 @@ export const SpheraSettingsModal: React.FC<SpheraSettingsModalProps> = ({
 
             {/* Scrollable Content Body */}
             <div className="flex-1 overflow-y-auto p-5 md:p-6 space-y-6 custom-scrollbar">
-              {isLoading ? (
-                <div className="py-16 flex flex-col items-center justify-center gap-3 text-sphera-text-muted">
-                  <Loader2 className="w-8 h-8 animate-spin text-sphera-green" />
-                  <span className="text-xs">Chargement de vos paramètres...</span>
-                </div>
-              ) : (
                 <>
                   {/* ── TAB 1: MON PROFIL (Lecture seule) ── */}
                   {activeTab === 'profile' && (() => {
@@ -1262,7 +1339,6 @@ export const SpheraSettingsModal: React.FC<SpheraSettingsModalProps> = ({
                   )
                 })()}
               </>
-            )}
           </div>
         </div>
       </Dialog.Content>

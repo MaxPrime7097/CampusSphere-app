@@ -41,6 +41,26 @@ interface CapacitorPluginRegistry {
     impact: (options: { style: 'LIGHT' | 'MEDIUM' | 'HEAVY' }) => Promise<void>;
     notification: (options: { type: 'SUCCESS' | 'WARNING' | 'ERROR' }) => Promise<void>;
   };
+  MediaSession?: {
+    setMetadata: (options: {
+      title?: string;
+      artist?: string;
+      album?: string;
+      artwork: Array<{ src: string; sizes?: string; type?: string }>;
+    }) => Promise<void>;
+    setPlaybackState: (options: {
+      playbackState: 'none' | 'paused' | 'playing';
+    }) => Promise<void>;
+    setPositionState: (options: {
+      duration?: number;
+      playbackRate?: number;
+      position?: number;
+    }) => Promise<void>;
+    setActionHandler: (
+      options: { action: string },
+      handler: ((details: { action?: string; seekTime?: number | null }) => void) | null,
+    ) => Promise<void> | void;
+  };
   Preferences?: {
     get: (options: { key: string }) => Promise<{ value: string | null }>;
     set: (options: { key: string; value: string }) => Promise<void>;
@@ -50,6 +70,15 @@ interface CapacitorPluginRegistry {
     checkPermissions: () => Promise<{ receive: 'prompt' | 'granted' | 'denied' }>;
     requestPermissions: () => Promise<{ receive: 'prompt' | 'granted' | 'denied' }>;
     register: () => Promise<void>;
+    createChannel?: (channel: {
+      id: string;
+      name: string;
+      description?: string;
+      importance?: number;
+      visibility?: number;
+      sound?: string;
+      vibration?: boolean;
+    }) => Promise<void>;
     addListener: (
       eventName: 'registration' | 'registrationError' | 'pushNotificationReceived' | 'pushNotificationActionPerformed',
       listenerFunc: (data: any) => void,
@@ -590,6 +619,20 @@ export async function initNativePush(handlers: {
   }
 
   try {
+    if (platform === 'android' && typeof push.createChannel === 'function') {
+      await Promise.resolve(
+        push.createChannel({
+          id: 'sphera_default',
+          name: 'Sphera',
+          description: 'Rappels de révision et notifications de générations Sphera',
+          importance: 4,
+          visibility: 1,
+          sound: 'default',
+          vibration: true,
+        }),
+      ).catch(() => {});
+    }
+
     let perm = await Promise.resolve(push.checkPermissions());
     if (perm.receive === 'prompt') {
       perm = await Promise.resolve(push.requestPermissions());
@@ -608,6 +651,97 @@ export async function initNativePush(handlers: {
         .catch(() => {});
     }
   };
+}
+
+// ─── Native Media Session (Android Lockscreen Controls & Foreground Audio) ──
+
+export interface NativeMediaMetadata {
+  title: string;
+  artist: string;
+  album: string;
+  artwork: Array<{ src: string; sizes?: string; type?: string }>;
+}
+
+export interface NativeMediaActionHandlers {
+  play?: () => void;
+  pause?: () => void;
+  stop?: () => void;
+  seekbackward?: () => void;
+  seekforward?: () => void;
+  seekto?: (seekTime: number) => void;
+}
+
+export function hasNativeMediaSession(): boolean {
+  return isNativePlatform() && getNativePlatform() === 'android' && Boolean(plugins().MediaSession);
+}
+
+export async function syncNativeMediaMetadata(meta: NativeMediaMetadata): Promise<void> {
+  const ms = plugins().MediaSession;
+  if (!hasNativeMediaSession() || !ms) return;
+  try {
+    await Promise.resolve(ms.setMetadata(meta));
+  } catch {
+    // Ignore artwork fetch or plugin errors
+  }
+}
+
+export async function syncNativeMediaPlaybackState(
+  playbackState: 'none' | 'paused' | 'playing',
+): Promise<void> {
+  const ms = plugins().MediaSession;
+  if (!hasNativeMediaSession() || !ms) return;
+  try {
+    await Promise.resolve(ms.setPlaybackState({ playbackState }));
+  } catch {
+    // Ignore
+  }
+}
+
+export async function syncNativeMediaPosition(options: {
+  duration: number;
+  position: number;
+  playbackRate: number;
+}): Promise<void> {
+  const ms = plugins().MediaSession;
+  if (!hasNativeMediaSession() || !ms) return;
+  if (!Number.isFinite(options.duration) || options.duration <= 0) return;
+  try {
+    await Promise.resolve(
+      ms.setPositionState({
+        duration: options.duration,
+        position: Math.max(0, Math.min(options.position, options.duration)),
+        playbackRate: options.playbackRate || 1,
+      }),
+    );
+  } catch {
+    // Ignore
+  }
+}
+
+export function bindNativeMediaSessionHandlers(handlers: NativeMediaActionHandlers): void {
+  const ms = plugins().MediaSession;
+  if (!hasNativeMediaSession() || !ms) return;
+
+  const register = (action: string, cb: ((details: { seekTime?: number | null }) => void) | null) => {
+    try {
+      void Promise.resolve(ms.setActionHandler({ action }, cb)).catch(() => {});
+    } catch {
+      // Ignore unsupported actions
+    }
+  };
+
+  if (handlers.play) register('play', () => handlers.play?.());
+  if (handlers.pause) register('pause', () => handlers.pause?.());
+  if (handlers.stop) register('stop', () => handlers.stop?.());
+  if (handlers.seekbackward) register('seekbackward', () => handlers.seekbackward?.());
+  if (handlers.seekforward) register('seekforward', () => handlers.seekforward?.());
+  if (handlers.seekto) {
+    register('seekto', (details) => {
+      if (typeof details?.seekTime === 'number' && Number.isFinite(details.seekTime)) {
+        handlers.seekto?.(details.seekTime);
+      }
+    });
+  }
 }
 
 // ─── Incoming Android Share Target Bridge (WhatsApp / Files → Sphera) ───────

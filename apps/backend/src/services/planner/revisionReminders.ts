@@ -192,8 +192,10 @@ export async function sendDailyRevisionReminders(now = new Date()): Promise<numb
       title: payload.title,
       message: payload.message,
       recipientId: userId,
+      skipEmail: true,
       data: {
         kind: "sphera_revision_reminder",
+        app: "sphera",
         reminder_date: todayStr,
         plan_id: String(plan.id),
         url: "/plan",

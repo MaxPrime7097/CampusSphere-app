@@ -29,7 +29,6 @@ export function ShareModal({
     void triggerHaptic('light');
     await shareContent({
       title: resolvedTitle,
-      text: resolvedDesc,
       url,
     });
   };

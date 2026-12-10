@@ -31,6 +31,8 @@ interface CreateNotificationInput {
   recipientId: number;
   data?: Prisma.InputJsonObject;
   sender?: NotificationSender | null;
+  /** Skip the generic CampusSphere email dispatch when the caller handles its own email cascade. */
+  skipEmail?: boolean;
 }
 
 /**
@@ -82,9 +84,11 @@ export async function createNotification(input: CreateNotificationInput): Promis
 
     // Best-effort, deliberately not awaited: API_CONTRACT §4 requires that email
     // never delay the response that produced the notification.
-    void sendNotificationEmail(created.id).catch((error: unknown) => {
-      console.error("[notifications] email delivery failed", error);
-    });
+    if (!input.skipEmail) {
+      void sendNotificationEmail(created.id).catch((error: unknown) => {
+        console.error("[notifications] email delivery failed", error);
+      });
+    }
 
     return { id: created.id };
   } catch (error) {

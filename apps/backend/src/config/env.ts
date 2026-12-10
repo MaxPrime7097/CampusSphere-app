@@ -86,7 +86,7 @@ export const env = {
     "CORS_ALLOWED_ORIGINS",
     "http://localhost:5173,http://localhost:5174,http://localhost:8080,https://localhost,capacitor://localhost,https://campussphere.app,https://www.campussphere.app,https://sphera.campussphere.app",
   ),
-  frontendUrl: str("FRONTEND_URL", "http://localhost:8080"),
+  frontendUrl: str("FRONTEND_URL", isProduction ? "https://campussphere.app" : "http://localhost:8080"),
   spheraUrl: str("SPHERA_URL", "https://sphera.campussphere.app"),
 
   supabase: {

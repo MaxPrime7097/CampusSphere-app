@@ -10,6 +10,7 @@ import { keyFromUrl, storage } from "../../services/storage.js";
 import { extractText, SUPPORTED_EXTENSIONS } from "../../services/extraction.js";
 import { refundGenerationQuota, reserveGenerationQuota, WEEKLY_LIMIT } from "../../middleware/generationQuota.js";
 import { synthesizeSpeech, sanitizeDialogueTurns, type DialogueTurn } from "../../services/ttsProvider.js";
+import { deliverSpheraAlert } from "../../services/push.js";
 import {
   generateTool,
   isToolType,
@@ -453,6 +454,16 @@ export async function handleSingleToolGeneration(
       },
       include: studySessionInclude,
     });
+
+    void deliverSpheraAlert({
+      userId: me.id,
+      category: "generationReady",
+      title: tool === "audio" ? "Ton podcast audio est prêt 🎧" : "Ta carte mentale est prête 🧠",
+      body: `${sourceFilename} est disponible dans ton espace Sphera.`,
+      url: `/sessions/${session.id}`,
+      tag: `sphera-${tool}-${session.id}`,
+      emailFallback: false,
+    }).catch(() => {});
 
     created(res, serializeStudySession(session as SerializableStudySession));
   } catch (err) {

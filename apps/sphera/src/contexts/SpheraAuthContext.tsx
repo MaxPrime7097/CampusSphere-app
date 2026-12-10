@@ -33,18 +33,42 @@ interface SpheraAuthContextType {
 
 const SpheraAuthContext = createContext<SpheraAuthContextType | undefined>(undefined)
 
+const CACHED_USER_KEY = 'sphera_cached_user'
+
+function readCachedUser(): SpheraUser | null {
+  try {
+    const raw = localStorage.getItem(CACHED_USER_KEY)
+    if (!raw) return null
+    const parsed = JSON.parse(raw) as SpheraUser | null
+    if (parsed && (parsed.id || parsed.username || parsed.email)) return parsed
+  } catch {}
+  return null
+}
+
+function writeCachedUser(u: SpheraUser | null) {
+  try {
+    if (u && (u.id || u.username || u.email)) {
+      localStorage.setItem(CACHED_USER_KEY, JSON.stringify(u))
+    } else {
+      localStorage.removeItem(CACHED_USER_KEY)
+    }
+  } catch {}
+}
+
 // ─── Provider ───────────────────────────────────────────────────
 export const SpheraAuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const queryClient = useQueryClient()
-  const [user, setUserState] = useState<SpheraUser | null>(null)
+  const [user, setUserState] = useState<SpheraUser | null>(() => (getToken() ? readCachedUser() : null))
   const [isLoading, setIsLoading] = useState(true)
   // Track whether a concurrent setUser() call (from SSOCatcher or Login) has
   // already set the user so boot() doesn't overwrite with null on error.
   const userSetExternallyRef = useRef(false)
 
   const setUser = (u: SpheraUser | null) => {
+    const valid = u && (u.id || u.username || u.email) ? u : null
     userSetExternallyRef.current = true
-    setUserState(u)
+    writeCachedUser(valid)
+    setUserState(valid)
   }
 
   useEffect(() => {
@@ -83,22 +107,34 @@ export const SpheraAuthProvider: React.FC<{ children: React.ReactNode }> = ({ ch
           const u = await getCurrentUser()
           // Check again: a concurrent login might have completed while we awaited.
           if (!userSetExternallyRef.current) {
-            setUserState(u)
+            if (u) {
+              writeCachedUser(u)
+              setUserState(u)
+            } else {
+              // Refresh failed & user is genuinely unauthenticated
+              clearTokens()
+              writeCachedUser(null)
+              invalidateCache()
+              queryClient.clear()
+              setUserState(null)
+            }
           }
         } catch (err: any) {
           // Only clear tokens on genuine authentication errors (401 / 403).
           // Network errors, timeouts, server 5xx, etc. must NOT log the user out —
-          // that is what causes the random ejections reported by users.
+          // keep cached user profile so offline/flaky mode still shows real name & avatar.
           const status = Number(err?.status);
           const isAuthError = err?.isAuthError === true || status === 401 || status === 403;
           if (isAuthError) {
             clearTokens()
+            writeCachedUser(null)
             invalidateCache()
             queryClient.clear()
             if (!userSetExternallyRef.current) setUserState(null)
+          } else if (!userSetExternallyRef.current) {
+            const cached = readCachedUser()
+            if (cached) setUserState(cached)
           }
-          // If it's a network/server error, keep the user logged in — they'll
-          // get a proper 401 on their next request and the interceptor will retry.
         }
       }
 
@@ -108,9 +144,39 @@ export const SpheraAuthProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     boot()
   }, [queryClient])
 
+  // Auto-refresh profile & stale queries whenever the student returns to the app/tab
+  useEffect(() => {
+    let lastResumeAt = Date.now()
+    const handleResume = () => {
+      if (document.visibilityState !== 'visible') return
+      const now = Date.now()
+      if (now - lastResumeAt < 30_000) return
+      lastResumeAt = now
+
+      if (getToken()) {
+        void getCurrentUser()
+          .then((u) => {
+            if (u) {
+              writeCachedUser(u)
+              setUserState(u)
+            }
+          })
+          .catch(() => {})
+        void queryClient.invalidateQueries({ queryKey: ['sphera'] })
+      }
+    }
+    document.addEventListener('visibilitychange', handleResume)
+    window.addEventListener('online', handleResume)
+    return () => {
+      document.removeEventListener('visibilitychange', handleResume)
+      window.removeEventListener('online', handleResume)
+    }
+  }, [queryClient])
+
   const logout = () => {
     podcastStore.close()
     clearTokens()
+    writeCachedUser(null)
     invalidateCache()
     queryClient.clear()
     setUserState(null)

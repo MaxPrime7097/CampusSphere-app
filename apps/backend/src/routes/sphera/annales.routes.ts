@@ -7,6 +7,7 @@ import { badRequest } from "../../lib/errors.js";
 import { resolveSphereId } from "../../lib/sphereLookup.js";
 import { currentUser } from "../../middleware/auth.js";
 import { extractText } from "../../services/extraction.js";
+import { deliverSpheraAlert } from "../../services/push.js";
 import { checkGenerationQuota, refundGenerationQuota } from "../../middleware/generationQuota.js";
 import {
   generateAnnale,
@@ -124,6 +125,16 @@ spheraAnnalesRouter.post("/annales/:id/correct/", checkGenerationQuota, async (r
       },
       include: annaleSessionInclude,
     });
+
+    void deliverSpheraAlert({
+      userId: me.id,
+      category: "generationReady",
+      title: "Ton corrigé d'annale est prêt ✨",
+      body: `La correction (${mode}) de ${session.sourceFilename || "ton annale"} est disponible sur Sphera.`,
+      url: `/annales/${session.id}`,
+      tag: `sphera-annale-${session.id}`,
+      emailFallback: false,
+    }).catch(() => {});
 
     ok(res, serializeAnnaleSession(updated as SerializableAnnaleSession));
   } catch (err) {

@@ -85,8 +85,10 @@ export async function sendSpheraActivationNudges(now = new Date()): Promise<numb
       title: "Importe ton premier cours sur Sphera",
       message: "Un PDF ou une photo de ton cahier suffit pour générer ta première fiche, quiz et audio gratuit.",
       recipientId: user.id,
+      skipEmail: true,
       data: {
         kind: "sphera_activation_nudge",
+        app: "sphera",
         url: "/create",
       },
     });
@@ -183,8 +185,10 @@ export async function sendSpheraWeeklyQuotaReminders(now = new Date()): Promise<
       title: "Tes 10 générations gratuites sont rechargées ⚡",
       message: "Nouvelle semaine : prépare tes fiches, quiz, flashcards et podcasts audio sur Sphera.",
       recipientId: user.id,
+      skipEmail: true,
       data: {
         kind: "sphera_weekly_quota",
+        app: "sphera",
         week_key: weekKey,
         url: "/app",
       },
