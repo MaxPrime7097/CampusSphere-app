@@ -15,17 +15,9 @@ jobs:
       - run:
           name: Setup pnpm 9.15.9
           command: |
-            mkdir -p "$HOME/bin"
-            if command -v corepack >/dev/null 2>&1; then
-              corepack enable --install-directory "$HOME/bin"
-              echo 'export PATH="$HOME/bin:$PATH"' >> "$BASH_ENV"
-              export PATH="$HOME/bin:$PATH"
-              corepack prepare pnpm@9.15.9 --activate
-            else
-              npm install -g --prefix "$HOME/.local" pnpm@9.15.9
-              echo 'export PATH="$HOME/.local/bin:$PATH"' >> "$BASH_ENV"
-              export PATH="$HOME/.local/bin:$PATH"
-            fi
+            npm install -g --prefix "$HOME/.local" pnpm@9.15.9
+            echo 'export PATH="$HOME/.local/bin:$PATH"' >> "$BASH_ENV"
+            export PATH="$HOME/.local/bin:$PATH"
             pnpm --version
       - restore_cache:
           keys:
@@ -86,17 +78,10 @@ jobs:
       - run:
           name: Setup pnpm 9.15.9
           command: |
-            mkdir -p "$HOME/bin"
-            if command -v corepack >/dev/null 2>&1; then
-              corepack enable --install-directory "$HOME/bin"
-              echo 'export PATH="$HOME/bin:$PATH"' >> "$BASH_ENV"
-              export PATH="$HOME/bin:$PATH"
-              corepack prepare pnpm@9.15.9 --activate
-            else
-              npm install -g --prefix "$HOME/.local" pnpm@9.15.9
-              echo 'export PATH="$HOME/.local/bin:$PATH"' >> "$BASH_ENV"
-              export PATH="$HOME/.local/bin:$PATH"
-            fi
+            npm install -g --prefix "$HOME/.local" pnpm@9.15.9
+            echo 'export PATH="$HOME/.local/bin:$PATH"' >> "$BASH_ENV"
+            export PATH="$HOME/.local/bin:$PATH"
+            pnpm --version
       - restore_cache:
           keys:
             - pnpm-store-v1-{{ checksum "pnpm-lock.yaml" }}
@@ -110,22 +95,25 @@ jobs:
           name: Build Sphera Production Web Bundle
           command: pnpm --filter @cs/sphera build
       - run:
-          name: Scaffold & Configure Capacitor Android Shell
-          working_directory: apps/sphera
+          name: Install Capacitor & Plugins (CI-only for Android shell)
           command: |
-            npm install --no-save \
+            pnpm --filter @cs/sphera add \
               @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6 \
               @capacitor/app@6 @capacitor/browser@6 @capacitor/camera@6 \
               @capacitor/filesystem@6 @capacitor/haptics@6 @capacitor/keyboard@6 \
               @capacitor/network@6 @capacitor/preferences@6 @capacitor/push-notifications@6 \
               @capacitor/share@6 @capacitor/splash-screen@6 @capacitor/status-bar@6
-            npx cap add android
+      - run:
+          name: Scaffold & Configure Capacitor Android Shell
+          working_directory: apps/sphera
+          command: |
+            pnpm exec cap add android
             node scripts/configure-android-project.mjs
             if [ -n "${SPHERA_GOOGLE_SERVICES_JSON_BASE64:-}" ]; then
               echo "$SPHERA_GOOGLE_SERVICES_JSON_BASE64" | base64 -d > android/app/google-services.json
               echo "✓ Decoded Firebase google-services.json"
             fi
-            npx cap sync android
+            pnpm exec cap sync android
       - run:
           name: Compile Signed Android APK & Play Store AAB
           working_directory: apps/sphera/android
