@@ -1,7 +1,15 @@
 import React, { createContext, useContext, useEffect, useState, useRef } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { getCurrentUser, clearTokens, getToken, setTokens, logoutFromSphera } from '../services/spheraApi'
+import {
+  getCurrentUser,
+  clearTokens,
+  getToken,
+  setTokens,
+  logoutFromSphera,
+  hydrateTokensFromNativeStorage,
+} from '../services/spheraApi'
 import { attemptSilentSso } from '@cs/sso'
+import { isNativePlatform } from '@cs/mobile'
 import { invalidateCache } from '../utils/sessionCache'
 import { podcastStore } from '../utils/podcastPlayerStore'
 
@@ -41,11 +49,16 @@ export const SpheraAuthProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
   useEffect(() => {
     const boot = async () => {
+      // 0. Inside Capacitor native shell, restore persisted JWT tokens first
+      if (isNativePlatform()) {
+        await hydrateTokensFromNativeStorage()
+      }
+
       // 1. Check if we already have a Sphera token
       let token = getToken()
 
-      // 2. If not, try silent SSO from CampusSphere
-      if (!token) {
+      // 2. If not, try silent SSO from CampusSphere (web browsers only — iframes don't work in native WebView)
+      if (!token && !isNativePlatform()) {
         try {
           const ssoResult = await attemptSilentSso()
           if (ssoResult) {

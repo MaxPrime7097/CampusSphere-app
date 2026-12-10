@@ -11,6 +11,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import { execSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -20,6 +21,61 @@ const androidDir = path.join(appRoot, 'android');
 if (!fs.existsSync(androidDir)) {
   console.error('[configure-android] android/ directory not found. Run `npx cap add android` first.');
   process.exit(1);
+}
+
+// 0. Generate real Sphera launcher icons & dark splash screen (replaces default Capacitor icon)
+const sourceIcon = path.join(appRoot, 'public', 'web-app-manifest-512x512.png');
+const assetsDir = path.join(appRoot, 'assets');
+if (fs.existsSync(sourceIcon)) {
+  fs.mkdirSync(assetsDir, { recursive: true });
+  fs.copyFileSync(sourceIcon, path.join(assetsDir, 'icon-only.png'));
+  fs.copyFileSync(sourceIcon, path.join(assetsDir, 'icon-foreground.png'));
+  fs.copyFileSync(sourceIcon, path.join(assetsDir, 'splash.png'));
+  fs.copyFileSync(sourceIcon, path.join(assetsDir, 'splash-dark.png'));
+
+  let generatedWithTool = false;
+  try {
+    execSync(
+      'pnpm exec capacitor-assets generate --android --iconBackgroundColor #0D0E10 --iconBackgroundColorDark #0D0E10 --splashBackgroundColor #0D0E10 --splashBackgroundColorDark #0D0E10',
+      { cwd: appRoot, stdio: 'inherit' },
+    );
+    generatedWithTool = true;
+    console.log('✓ Generated Sphera adaptive icons & splash screens via @capacitor/assets');
+  } catch (err) {
+    console.warn('[configure-android] @capacitor/assets unavailable, applying direct PNG fallback:', err?.message || err);
+  }
+
+  // Guaranteed fallback: never leave default Capacitor blue icons in mipmap-*
+  if (!generatedWithTool) {
+    const resDir = path.join(androidDir, 'app', 'src', 'main', 'res');
+    const densities = ['mipmap-mdpi', 'mipmap-hdpi', 'mipmap-xhdpi', 'mipmap-xxhdpi', 'mipmap-xxxhdpi'];
+    for (const dir of densities) {
+      const fullDir = path.join(resDir, dir);
+      if (!fs.existsSync(fullDir)) continue;
+      for (const file of ['ic_launcher.png', 'ic_launcher_round.png', 'ic_launcher_foreground.png']) {
+        fs.copyFileSync(sourceIcon, path.join(fullDir, file));
+      }
+    }
+    const bgXml = path.join(resDir, 'values', 'ic_launcher_background.xml');
+    if (fs.existsSync(bgXml)) {
+      fs.writeFileSync(
+        bgXml,
+        `<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <color name="ic_launcher_background">#0D0E10</color>\n</resources>\n`,
+        'utf8',
+      );
+    }
+    console.log('✓ Applied Sphera PNG launcher icons across all Android mipmap densities');
+  }
+
+  // Ensure dark Sphera status/splash colors in values/colors.xml
+  const colorsXmlPath = path.join(androidDir, 'app', 'src', 'main', 'res', 'values', 'colors.xml');
+  if (fs.existsSync(colorsXmlPath)) {
+    fs.writeFileSync(
+      colorsXmlPath,
+      `<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <color name="colorPrimary">#0D0E10</color>\n    <color name="colorPrimaryDark">#0D0E10</color>\n    <color name="colorAccent">#22C55E</color>\n</resources>\n`,
+      'utf8',
+    );
+  }
 }
 
 const pkg = JSON.parse(fs.readFileSync(path.join(appRoot, 'package.json'), 'utf8'));

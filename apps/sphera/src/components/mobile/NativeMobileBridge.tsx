@@ -16,7 +16,6 @@ import { useSpheraAuth } from '../../contexts/SpheraAuthContext';
 import {
   exchangeSsoCode,
   getCurrentUser,
-  hydrateTokensFromNativeStorage,
 } from '../../services/spheraApi';
 import { registerNativeFcmToken } from '../../services/pushNotifications';
 import { setPendingUploadFile } from '../../store/fileStore';
@@ -40,28 +39,18 @@ export function NativeMobileBridge() {
   const { isAuthenticated, setUser } = useSpheraAuth();
   const lastBackPressRef = useRef<number>(0);
 
-  // 1. Native shell startup: status bar, splash screen, token hydration
+  // 1. Native shell startup: status bar & splash screen hide
   useEffect(() => {
     if (!isNativePlatform()) return;
 
     const theme = getSavedTheme();
     void syncNativeStatusBar(theme === 'clair' ? 'light' : 'dark');
-    void hydrateTokensFromNativeStorage().then((restored) => {
-      if (restored && !isAuthenticated) {
-        void getCurrentUser()
-          .then((u) => {
-            if (u) setUser(u);
-          })
-          .catch(() => {});
-      }
-    });
 
     const splashTimer = window.setTimeout(() => {
       void hideNativeSplash();
     }, 150);
 
     return () => window.clearTimeout(splashTimer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // 2. App Links, `sphera://` deep links, and Android hardware back button

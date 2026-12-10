@@ -81,7 +81,7 @@ export function AppUpdatePrompt() {
   }, []);
 
   const checkVersion = useCallback(async (force = false) => {
-    if (import.meta.env.DEV || !CURRENT_BUILD_ID) return;
+    if (import.meta.env.DEV || isCapacitorNative() || !CURRENT_BUILD_ID) return;
 
     const now = Date.now();
     if (!force && now - lastCheckAtRef.current < FOCUS_THROTTLE_MS) return;
@@ -107,7 +107,7 @@ export function AppUpdatePrompt() {
   }, []);
 
   useEffect(() => {
-    if (import.meta.env.DEV) return;
+    if (import.meta.env.DEV || isCapacitorNative()) return;
 
     const initialTimer = window.setTimeout(() => {
       void checkVersion(true);
