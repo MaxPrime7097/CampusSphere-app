@@ -57,6 +57,15 @@ export function Hero() {
                 <span>{t('hero.ctaLive')}</span>
               </Link>
             </div>
+            <div className="mt-4 flex justify-center">
+              <Link
+                to="/demo"
+                className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-medium text-sphera-text-muted hover:text-sphera-green transition-colors group"
+              >
+                <span>{t('hero.ctaDemo')}</span>
+                <ArrowRight className="w-3.5 h-3.5 text-sphera-green transition-transform group-hover:translate-x-0.5" />
+              </Link>
+            </div>
           </Reveal>
 
           {/* Quiet factual trust row (no pill clutter) */}
