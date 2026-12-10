@@ -13,9 +13,9 @@ interface CapacitorPluginRegistry {
     addListener: (
       eventName: 'backButton' | 'appUrlOpen' | 'appStateChange',
       listenerFunc: (data: any) => void,
-    ) => Promise<{ remove: () => Promise<void> }>;
+    ) => Promise<{ remove: () => Promise<void> }> | { remove: () => Promise<void> };
     exitApp: () => Promise<void>;
-    getLaunchUrl: () => Promise<{ url?: string } | undefined>;
+    getLaunchUrl: () => Promise<{ url?: string } | undefined> | { url?: string } | undefined;
   };
   Browser?: {
     open: (options: { url: string; presentationStyle?: 'fullscreen' | 'popover' }) => Promise<void>;
@@ -53,7 +53,7 @@ interface CapacitorPluginRegistry {
     addListener: (
       eventName: 'registration' | 'registrationError' | 'pushNotificationReceived' | 'pushNotificationActionPerformed',
       listenerFunc: (data: any) => void,
-    ) => Promise<{ remove: () => Promise<void> }>;
+    ) => Promise<{ remove: () => Promise<void> }> | { remove: () => Promise<void> };
   };
   Share?: {
     share: (options: {
@@ -415,6 +415,17 @@ export async function openExternalUrl(
   window.open(url, '_blank', 'noopener,noreferrer');
 }
 
+export async function closeExternalBrowser(): Promise<void> {
+  const browser = plugins().Browser;
+  if (isNativePlatform() && browser) {
+    try {
+      await browser.close();
+    } catch {
+      // ignore if already closed
+    }
+  }
+}
+
 // ─── App Links, Deep Links & Hardware Back Button ───────────────────────────
 
 export interface ParsedDeepLink {
@@ -490,28 +501,42 @@ export function subscribeNativeAppEvents(handlers: {
   const app = plugins().App;
   if (!isNativePlatform() || !app) return () => {};
 
-  const removers: Array<Promise<{ remove: () => Promise<void> }>> = [];
+  type ListenerResult = Promise<{ remove?: () => unknown }> | { remove?: () => unknown };
+  const removers: ListenerResult[] = [];
 
   if (handlers.onUrlOpen) {
     const cb = handlers.onUrlOpen;
-    removers.push(app.addListener('appUrlOpen', (event) => event?.url && cb(event.url)));
+    try {
+      removers.push(app.addListener('appUrlOpen', (event) => event?.url && cb(event.url)));
+    } catch {
+      // ignore plugin registration failure
+    }
     // Check cold-start launch URL once
-    void app
-      .getLaunchUrl()
-      .then((launch) => {
-        if (launch?.url) cb(launch.url);
-      })
-      .catch(() => {});
+    try {
+      void Promise.resolve(app.getLaunchUrl())
+        .then((launch) => {
+          if (launch?.url) cb(launch.url);
+        })
+        .catch(() => {});
+    } catch {
+      // ignore
+    }
   }
 
   if (handlers.onBackButton) {
     const cb = handlers.onBackButton;
-    removers.push(app.addListener('backButton', (event) => cb(Boolean(event?.canGoBack))));
+    try {
+      removers.push(app.addListener('backButton', (event) => cb(Boolean(event?.canGoBack))));
+    } catch {
+      // ignore
+    }
   }
 
   return () => {
     for (const p of removers) {
-      void p.then((handle) => handle.remove()).catch(() => {});
+      void Promise.resolve(p)
+        .then((handle) => handle?.remove?.())
+        .catch(() => {});
     }
   };
 }
@@ -537,35 +562,40 @@ export async function initNativePush(handlers: {
   const platform = getNativePlatform();
   if (!isNativePlatform() || !push || platform === 'web') return () => {};
 
-  const removers: Array<Promise<{ remove: () => Promise<void> }>> = [];
+  type ListenerResult = Promise<{ remove?: () => unknown }> | { remove?: () => unknown };
+  const removers: ListenerResult[] = [];
 
-  removers.push(
-    push.addListener('registration', (tokenData: { value?: string }) => {
-      if (tokenData?.value) {
-        void handlers.onToken(tokenData.value, platform);
-      }
-    }),
-  );
-
-  if (handlers.onNotificationTap) {
-    const onTap = handlers.onNotificationTap;
+  try {
     removers.push(
-      push.addListener('pushNotificationActionPerformed', (action: any) => {
-        const url = action?.notification?.data?.url;
-        if (typeof url === 'string' && url.startsWith('/')) {
-          onTap(url);
+      push.addListener('registration', (tokenData: { value?: string }) => {
+        if (tokenData?.value) {
+          void handlers.onToken(tokenData.value, platform);
         }
       }),
     );
+
+    if (handlers.onNotificationTap) {
+      const onTap = handlers.onNotificationTap;
+      removers.push(
+        push.addListener('pushNotificationActionPerformed', (action: any) => {
+          const url = action?.notification?.data?.url;
+          if (typeof url === 'string' && url.startsWith('/')) {
+            onTap(url);
+          }
+        }),
+      );
+    }
+  } catch {
+    // ignore listener errors
   }
 
   try {
-    let perm = await push.checkPermissions();
+    let perm = await Promise.resolve(push.checkPermissions());
     if (perm.receive === 'prompt') {
-      perm = await push.requestPermissions();
+      perm = await Promise.resolve(push.requestPermissions());
     }
     if (perm.receive === 'granted') {
-      await push.register();
+      await Promise.resolve(push.register());
     }
   } catch {
     // Permission denied or FCM not configured yet
@@ -573,7 +603,9 @@ export async function initNativePush(handlers: {
 
   return () => {
     for (const p of removers) {
-      void p.then((handle) => handle.remove()).catch(() => {});
+      void Promise.resolve(p)
+        .then((handle) => handle?.remove?.())
+        .catch(() => {});
     }
   };
 }

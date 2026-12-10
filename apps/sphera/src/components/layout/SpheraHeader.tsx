@@ -3,7 +3,7 @@ import { Link, useLocation } from 'react-router-dom'
 import { LanguageSwitcher } from '@cs/i18n'
 import { useTranslation } from 'react-i18next'
 import { useSpheraAuth } from '../../contexts/SpheraAuthContext'
-import { SignOut as LogOut, List as Menu, X, Lightning as Zap, ArrowRight, ArrowUpRight } from '@phosphor-icons/react'
+import { SignOut as LogOut, List as Menu, X, Lightning as Zap, ArrowRight, ArrowUpRight, DeviceMobile } from '@phosphor-icons/react'
 import { QuotaIndicator } from '../app/QuotaIndicator'
 
 export function SpheraHeader() {
@@ -13,7 +13,7 @@ export function SpheraHeader() {
   const [menuOpen, setMenuOpen] = useState(false)
   const [bannerDismissed, setBannerDismissed] = useState<boolean>(() => {
     try {
-      return typeof window !== 'undefined' && sessionStorage.getItem('sphera_live_banner_dismissed') === '1'
+      return typeof window !== 'undefined' && sessionStorage.getItem('sphera_mobile_banner_dismissed') === '1'
     } catch {
       return false
     }
@@ -24,7 +24,7 @@ export function SpheraHeader() {
   const dismissBanner = () => {
     setBannerDismissed(true)
     try {
-      sessionStorage.setItem('sphera_live_banner_dismissed', '1')
+      sessionStorage.setItem('sphera_mobile_banner_dismissed', '1')
     } catch {
       // ignore storage errors
     }
@@ -46,15 +46,15 @@ export function SpheraHeader() {
         <div className="w-full border-b border-sphera-green/20 bg-[#0f1712] px-4 py-2 text-center relative">
           <div className="container mx-auto max-w-7xl flex items-center justify-center pr-8">
             <Link
-              to="/sphera-live"
+              to="/download"
               className="inline-flex flex-wrap items-center justify-center gap-2 text-xs sm:text-sm text-sphera-text hover:text-white transition-colors group"
             >
               <span className="inline-flex items-center gap-1 rounded-full bg-sphera-green/15 border border-sphera-green/30 text-sphera-green font-semibold text-[10px] px-2 py-0.5 uppercase tracking-wider">
-                <Zap className="w-3 h-3" weight="fill" /> {t('header.liveBannerNew')}
+                <DeviceMobile className="w-3 h-3" weight="fill" /> {t('header.mobileBannerNew')}
               </span>
-              <span className="text-sphera-text/90">{t('header.liveBannerText')}</span>
+              <span className="text-sphera-text/90">{t('header.mobileBannerText')}</span>
               <span className="text-sphera-green font-semibold inline-flex items-center gap-1 group-hover:translate-x-0.5 transition-transform">
-                {t('header.liveBannerAction')} <ArrowRight className="w-3.5 h-3.5" />
+                {t('header.mobileBannerAction')} <ArrowRight className="w-3.5 h-3.5" />
               </span>
             </Link>
           </div>
@@ -97,6 +97,10 @@ export function SpheraHeader() {
             >
               <Zap className="w-3.5 h-3.5" weight="fill" />
               {t('header.spheraLive')}
+            </Link>
+            <Link to="/download" className={`${navLinkClass('/download')} inline-flex items-center gap-1.5`}>
+              <DeviceMobile className="w-3.5 h-3.5" weight="bold" />
+              {t('header.downloadApp')}
             </Link>
             <Link to="/pricing" className={navLinkClass('/pricing')}>
               {t('header.pricing')}
@@ -182,6 +186,13 @@ export function SpheraHeader() {
                     className="flex items-center gap-2 rounded-xl px-3 py-2.5 text-sm font-semibold text-sphera-green hover:bg-sphera-surface-2 transition-colors"
                   >
                     <Zap className="w-4 h-4" weight="fill" /> {t('header.spheraLive')}
+                  </Link>
+                  <Link
+                    to="/download"
+                    onClick={closeMenu}
+                    className="flex items-center gap-2 rounded-xl px-3 py-2.5 text-sm font-medium text-sphera-text hover:bg-sphera-surface-2 transition-colors"
+                  >
+                    <DeviceMobile className="w-4 h-4 text-sphera-green" weight="bold" /> {t('header.downloadApp')}
                   </Link>
                   <Link
                     to="/pricing"

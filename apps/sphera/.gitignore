@@ -29,3 +29,4 @@ ios/
 *.jks
 *.keystore
 google-services.json
+assets/

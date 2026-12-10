@@ -1,7 +1,9 @@
 // Force Vite HMR reload
-import React, { Suspense, lazy, useEffect } from 'react';
+import React, { Component, Suspense, lazy, useEffect } from 'react';
 import { Routes, Route, Navigate, useNavigate, useLocation, Outlet } from 'react-router-dom';
 import { Helmet } from 'react-helmet-async';
+import { isNativePlatform } from '@cs/mobile';
+import { isStandaloneMode } from './utils/platform';
 import { useSpheraAuth } from './contexts/SpheraAuthContext';
 import Landing from './pages/Landing';
 import Login from './pages/Login';
@@ -146,8 +148,79 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
   return <>{children}</>;
 }
 
+class AppErrorBoundary extends Component<
+  { children: React.ReactNode },
+  { hasError: boolean; message: string }
+> {
+  constructor(props: { children: React.ReactNode }) {
+    super(props);
+    this.state = { hasError: false, message: '' };
+  }
+
+  static getDerivedStateFromError(error: unknown) {
+    const message = error instanceof Error ? error.message : String(error || 'Erreur inattendue');
+    return { hasError: true, message };
+  }
+
+  componentDidCatch(error: unknown) {
+    console.error('[sphera] Uncaught render error:', error);
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="min-h-screen bg-sphera-bg text-white flex flex-col items-center justify-center p-6 text-center gap-4">
+          <img src="/sphera_logo.svg" alt="Sphera" className="w-14 h-auto" />
+          <h1 className="font-display text-xl font-bold">Une erreur est survenue</h1>
+          <p className="text-xs text-sphera-text-muted max-w-sm leading-relaxed">
+            Sphera a rencontré un problème d&apos;affichage. Clique ci-dessous pour relancer l&apos;application.
+          </p>
+          {this.state.message && (
+            <code className="text-[11px] font-mono text-zinc-400 bg-sphera-surface border border-sphera-border rounded-lg px-3 py-1.5 max-w-sm break-words">
+              {this.state.message}
+            </code>
+          )}
+          <button
+            type="button"
+            onClick={() => window.location.replace('/login')}
+            className="sphera-primary-btn text-sm px-6 py-2.5 cursor-pointer"
+          >
+            Relancer Sphera
+          </button>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
+/**
+ * Inside the native mobile APK or installed PWA, users already chose Sphera:
+ * send them directly to `/app` (if logged in) or `/login` (if logged out)
+ * instead of showing the marketing landing page.
+ */
+function HomeRoute() {
+  const { isAuthenticated, isLoading } = useSpheraAuth();
+  const isAppShell = isNativePlatform() || isStandaloneMode();
+
+  if (!isAppShell) {
+    return <Landing />;
+  }
+
+  if (isLoading) {
+    return (
+      <div className="min-h-screen bg-sphera-bg flex flex-col items-center justify-center gap-5">
+        <img src="/sphera_logo.svg" alt="Sphera" className="w-16 h-auto animate-pulse" />
+      </div>
+    );
+  }
+
+  return <Navigate to={isAuthenticated ? '/app' : '/login'} replace />;
+}
+
 export default function App() {
   return (
+    <AppErrorBoundary>
     <div className="flex flex-col min-h-screen">
       <ScrollToTop />
       {/* SEO meta tags */}
@@ -183,7 +256,7 @@ export default function App() {
         <Suspense fallback={<RouteLoader />}>
         <Routes>
           {/* Public */}
-          <Route path="/" element={<Landing />} />
+          <Route path="/" element={<HomeRoute />} />
           <Route path="/download" element={<DownloadApp />} />
           <Route path="/sphera-live" element={<SpheraLiveShowcase />} />
           <Route path="/pricing" element={<Pricing />} />
@@ -224,5 +297,6 @@ export default function App() {
         </Suspense>
       </div>
     </div>
+    </AppErrorBoundary>
   );
 }

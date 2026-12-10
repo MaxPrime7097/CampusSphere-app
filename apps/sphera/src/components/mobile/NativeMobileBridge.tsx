@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
+  closeExternalBrowser,
   decodeSharedFilePayload,
   exitNativeApp,
   hideNativeSplash,
@@ -16,7 +17,6 @@ import { useSpheraAuth } from '../../contexts/SpheraAuthContext';
 import {
   exchangeSsoCode,
   getCurrentUser,
-  hydrateTokensFromNativeStorage,
 } from '../../services/spheraApi';
 import { registerNativeFcmToken } from '../../services/pushNotifications';
 import { setPendingUploadFile } from '../../store/fileStore';
@@ -39,29 +39,24 @@ export function NativeMobileBridge() {
   const location = useLocation();
   const { isAuthenticated, setUser } = useSpheraAuth();
   const lastBackPressRef = useRef<number>(0);
+  const pathnameRef = useRef<string>(location.pathname);
 
-  // 1. Native shell startup: status bar, splash screen, token hydration
+  useEffect(() => {
+    pathnameRef.current = location.pathname;
+  }, [location.pathname]);
+
+  // 1. Native shell startup: status bar & splash screen hide
   useEffect(() => {
     if (!isNativePlatform()) return;
 
     const theme = getSavedTheme();
     void syncNativeStatusBar(theme === 'clair' ? 'light' : 'dark');
-    void hydrateTokensFromNativeStorage().then((restored) => {
-      if (restored && !isAuthenticated) {
-        void getCurrentUser()
-          .then((u) => {
-            if (u) setUser(u);
-          })
-          .catch(() => {});
-      }
-    });
 
     const splashTimer = window.setTimeout(() => {
       void hideNativeSplash();
     }, 150);
 
     return () => window.clearTimeout(splashTimer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // 2. App Links, `sphera://` deep links, and Android hardware back button
@@ -74,6 +69,7 @@ export function NativeMobileBridge() {
         if (!parsed) return;
 
         if (parsed.ssoCode) {
+          void closeExternalBrowser();
           void exchangeSsoCode(parsed.ssoCode)
             .then(() => getCurrentUser())
             .then((u) => {
@@ -89,7 +85,7 @@ export function NativeMobileBridge() {
         navigate(parsed.path);
       },
       onBackButton: (canGoBack) => {
-        if (canGoBack && !ROOT_EXIT_PATHS.has(location.pathname)) {
+        if (canGoBack && !ROOT_EXIT_PATHS.has(pathnameRef.current)) {
           navigate(-1);
           return;
         }
@@ -101,7 +97,7 @@ export function NativeMobileBridge() {
         }
       },
     });
-  }, [location.pathname, navigate, setUser]);
+  }, [navigate, setUser]);
 
   // 3. Android Share Target (`ACTION_SEND` forwarded by MainActivity.java)
   useEffect(() => {

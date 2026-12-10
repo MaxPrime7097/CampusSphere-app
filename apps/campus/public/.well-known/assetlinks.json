@@ -1,11 +1,13 @@
 [
   {
-    "relation": ["delegate_permission/common.handle_all_urls"],
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
     "target": {
       "namespace": "android_app",
       "package_name": "app.campussphere.campus",
       "sha256_cert_fingerprints": [
-        "REPLACE_WITH_CAMPUS_RELEASE_KEYSTORE_SHA256"
+        "8A:6E:F4:B4:34:EE:D5:04:E2:00:0E:BB:3A:A3:F8:0F:49:FA:B7:B5:6E:7B:C0:4E:00:91:58:BB:8D:8F:95:6C"
       ]
     }
   }

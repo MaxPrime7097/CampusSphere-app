@@ -40,14 +40,33 @@ export function sendSsoNone(targetWindow: Window, targetOrigin: string): void {
   targetWindow.postMessage({ type: SSO_NONE_TYPE }, safeOrigin);
 }
 
+function isCapacitorWebView(): boolean {
+  if (typeof window === "undefined") return false;
+  const cap = (window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor;
+  if (cap && typeof cap.isNativePlatform === "function") {
+    try {
+      return Boolean(cap.isNativePlatform());
+    } catch {
+      return false;
+    }
+  }
+  return window.location.protocol === "capacitor:";
+}
+
+function isLocalDevWeb(): boolean {
+  if (typeof window === "undefined") return false;
+  if (isCapacitorWebView()) return false;
+  return isLocalHostname(window.location.hostname);
+}
+
 export function attemptSilentSso(): Promise<{ access: string; refresh: string } | null> {
   return new Promise((resolve) => {
-    if (typeof window === "undefined" || typeof document === "undefined") {
+    if (typeof window === "undefined" || typeof document === "undefined" || isCapacitorWebView()) {
       resolve(null);
       return;
     }
 
-    const isLocal = isLocalHostname(window.location.hostname);
+    const isLocal = isLocalDevWeb();
     const myOrigin = window.location.origin;
     const bridgeUrl = isLocal
       ? `http://localhost:5173/sso/bridge?origin=${encodeURIComponent(myOrigin)}`
@@ -103,8 +122,8 @@ export function openSsoPopup(
       return;
     }
 
-    const isLocal = isLocalHostname(window.location.hostname);
-    const myOrigin = window.location.origin;
+    const isLocal = isLocalDevWeb();
+    const myOrigin = isCapacitorWebView() ? SPHERA_ORIGINS[0] : window.location.origin;
     let popupUrl = isLocal
       ? `http://localhost:5173/sso/popup?origin=${encodeURIComponent(myOrigin)}`
       : `https://campussphere.app/sso/popup?origin=${encodeURIComponent(myOrigin)}`;

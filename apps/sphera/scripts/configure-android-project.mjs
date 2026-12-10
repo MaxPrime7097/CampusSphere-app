@@ -11,6 +11,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import { execSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -20,6 +21,124 @@ const androidDir = path.join(appRoot, 'android');
 if (!fs.existsSync(androidDir)) {
   console.error('[configure-android] android/ directory not found. Run `npx cap add android` first.');
   process.exit(1);
+}
+
+// 0. Generate real Sphera launcher icons & dark splash screen (replaces default Capacitor icon)
+// Android Adaptive Icons mask down to a ~66dp circle inside a 108dp canvas (~61% diameter,
+// ~43% inscribed square). Sizing the foreground logo to 400x400 inside 1024x1024 (~39%)
+// guarantees the entire Sphera logo fits cleanly inside every circular/squircle launcher.
+const vectorIcon = path.join(appRoot, 'public', 'sphera_logo.svg');
+const rasterIcon = path.join(appRoot, 'public', 'web-app-manifest-512x512.png');
+const sourceIcon = fs.existsSync(vectorIcon) ? vectorIcon : rasterIcon;
+const assetsDir = path.join(appRoot, 'assets');
+if (fs.existsSync(sourceIcon)) {
+  fs.mkdirSync(assetsDir, { recursive: true });
+
+  let paddedWithSharp = false;
+  try {
+    const sharpMod = await import('sharp');
+    const sharp = sharpMod.default || sharpMod;
+
+    // Adaptive foreground: 400x400 logo centered on 1024x1024 transparent canvas (fits inside round mask)
+    const fgLogo = await sharp(sourceIcon, { density: 300 })
+      .resize(400, 400, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } })
+      .png()
+      .toBuffer();
+    await sharp({
+      create: { width: 1024, height: 1024, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } },
+    })
+      .composite([{ input: fgLogo, gravity: 'center' }])
+      .png()
+      .toFile(path.join(assetsDir, 'icon-foreground.png'));
+
+    // Adaptive background: solid dark Sphera studio surface (#0D0E10)
+    await sharp({
+      create: { width: 1024, height: 1024, channels: 4, background: { r: 13, g: 14, b: 16, alpha: 1 } },
+    })
+      .png()
+      .toFile(path.join(assetsDir, 'icon-background.png'));
+
+    // Legacy / icon-only: 560x560 logo centered on 1024x1024 dark canvas
+    const legacyLogo = await sharp(sourceIcon, { density: 300 })
+      .resize(560, 560, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } })
+      .png()
+      .toBuffer();
+    await sharp({
+      create: { width: 1024, height: 1024, channels: 4, background: { r: 13, g: 14, b: 16, alpha: 1 } },
+    })
+      .composite([{ input: legacyLogo, gravity: 'center' }])
+      .png()
+      .toFile(path.join(assetsDir, 'icon-only.png'));
+
+    // Splash screens: 420x420 logo centered on 2732x2732 dark canvas
+    const splashLogo = await sharp(sourceIcon, { density: 300 })
+      .resize(420, 420, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } })
+      .png()
+      .toBuffer();
+    for (const splashName of ['splash.png', 'splash-dark.png']) {
+      await sharp({
+        create: { width: 2732, height: 2732, channels: 4, background: { r: 13, g: 14, b: 16, alpha: 1 } },
+      })
+        .composite([{ input: splashLogo, gravity: 'center' }])
+        .png()
+        .toFile(path.join(assetsDir, splashName));
+    }
+    paddedWithSharp = true;
+    console.log('✓ Prepared 400px safe-zone padded Sphera adaptive icons & splash assets with sharp');
+  } catch (err) {
+    console.warn('[configure-android] sharp unavailable for padding, copying raw icon:', err?.message || err);
+  }
+
+  if (!paddedWithSharp && fs.existsSync(rasterIcon)) {
+    fs.copyFileSync(rasterIcon, path.join(assetsDir, 'icon-only.png'));
+    fs.copyFileSync(rasterIcon, path.join(assetsDir, 'icon-foreground.png'));
+    fs.copyFileSync(rasterIcon, path.join(assetsDir, 'splash.png'));
+    fs.copyFileSync(rasterIcon, path.join(assetsDir, 'splash-dark.png'));
+  }
+
+  let generatedWithTool = false;
+  try {
+    execSync(
+      'pnpm exec capacitor-assets generate --android --iconBackgroundColor #0D0E10 --iconBackgroundColorDark #0D0E10 --splashBackgroundColor #0D0E10 --splashBackgroundColorDark #0D0E10',
+      { cwd: appRoot, stdio: 'inherit' },
+    );
+    generatedWithTool = true;
+    console.log('✓ Generated Sphera adaptive icons & splash screens via @capacitor/assets');
+  } catch (err) {
+    console.warn('[configure-android] @capacitor/assets unavailable, applying direct PNG fallback:', err?.message || err);
+  }
+
+  // Guaranteed fallback: never leave default Capacitor blue icons in mipmap-*
+  if (!generatedWithTool) {
+    const resDir = path.join(androidDir, 'app', 'src', 'main', 'res');
+    const densities = ['mipmap-mdpi', 'mipmap-hdpi', 'mipmap-xhdpi', 'mipmap-xxhdpi', 'mipmap-xxxhdpi'];
+    for (const dir of densities) {
+      const fullDir = path.join(resDir, dir);
+      if (!fs.existsSync(fullDir)) continue;
+      for (const file of ['ic_launcher.png', 'ic_launcher_round.png', 'ic_launcher_foreground.png']) {
+        fs.copyFileSync(sourceIcon, path.join(fullDir, file));
+      }
+    }
+    const bgXml = path.join(resDir, 'values', 'ic_launcher_background.xml');
+    if (fs.existsSync(bgXml)) {
+      fs.writeFileSync(
+        bgXml,
+        `<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <color name="ic_launcher_background">#0D0E10</color>\n</resources>\n`,
+        'utf8',
+      );
+    }
+    console.log('✓ Applied Sphera PNG launcher icons across all Android mipmap densities');
+  }
+
+  // Ensure dark Sphera status/splash colors in values/colors.xml
+  const colorsXmlPath = path.join(androidDir, 'app', 'src', 'main', 'res', 'values', 'colors.xml');
+  if (fs.existsSync(colorsXmlPath)) {
+    fs.writeFileSync(
+      colorsXmlPath,
+      `<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <color name="colorPrimary">#0D0E10</color>\n    <color name="colorPrimaryDark">#0D0E10</color>\n    <color name="colorAccent">#22C55E</color>\n</resources>\n`,
+      'utf8',
+    );
+  }
 }
 
 const pkg = JSON.parse(fs.readFileSync(path.join(appRoot, 'package.json'), 'utf8'));
@@ -50,6 +169,7 @@ const intentFiltersBlock = `
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="https" android:host="sphera.campussphere.app" android:pathPrefix="/app" />
+                <data android:scheme="https" android:host="sphera.campussphere.app" android:pathPrefix="/login" />
                 <data android:scheme="https" android:host="sphera.campussphere.app" android:pathPrefix="/sessions" />
                 <data android:scheme="https" android:host="sphera.campussphere.app" android:pathPrefix="/annales" />
                 <data android:scheme="https" android:host="sphera.campussphere.app" android:pathPrefix="/plan" />
@@ -237,11 +357,13 @@ const signingSnippet = `
 `;
 
 if (!gradle.includes('SPHERA_KEYSTORE_PATH')) {
-  gradle = gradle.replace('buildTypes {', `${signingSnippet}\n    buildTypes {`);
+  // 1. Attach signingConfig to buildTypes.release BEFORE inserting signingConfigs.release
   gradle = gradle.replace(
-    /release\s*\{/,
-    `release {\n            if (System.getenv("SPHERA_KEYSTORE_PATH")) {\n                signingConfig signingConfigs.release\n            }`,
+    /(buildTypes\s*\{\s*[\r\n]+\s*release\s*\{)/,
+    `$1\n            if (System.getenv("SPHERA_KEYSTORE_PATH")) {\n                signingConfig signingConfigs.release\n            }`,
   );
+  // 2. Insert signingConfigs block right above buildTypes
+  gradle = gradle.replace('buildTypes {', `${signingSnippet}\n    buildTypes {`);
 }
 
 fs.writeFileSync(gradlePath, gradle, 'utf8');

@@ -22,12 +22,13 @@ const config = {
   },
   android: {
     allowMixedContent: false,
-    captureInput: true,
+    captureInput: false,
     webContentsDebuggingEnabled: false,
   },
   plugins: {
     SplashScreen: {
-      launchAutoHide: false,
+      launchAutoHide: true,
+      launchShowDuration: 600,
       backgroundColor: '#0D0E10',
       androidScaleType: 'CENTER_CROP',
       showSpinner: false,
@@ -37,8 +38,8 @@ const config = {
       backgroundColor: '#0D0E10',
     },
     Keyboard: {
-      resize: 'body',
-      resizeOnFullScreen: true,
+      resize: 'native',
+      resizeOnFullScreen: false,
     },
     PushNotifications: {
       presentationOptions: ['badge', 'sound', 'alert'],
