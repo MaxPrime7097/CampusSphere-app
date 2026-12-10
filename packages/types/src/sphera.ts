@@ -180,6 +180,8 @@ export interface AnnaleSessionListItem {
 export interface GenerationQuota {
   used: number;
   remaining: number;
+  weeklyRemaining?: number;
+  bonus?: number;
   limit: number;
   resets_at?: string;
   resetsOn?: string;

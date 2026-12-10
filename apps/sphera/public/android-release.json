@@ -1,8 +1,8 @@
 {
-  "version": "2.4.0",
-  "apkUrl": "",
-  "sizeMb": null,
-  "releasedAt": null,
+  "version": "2.4.9",
+  "apkUrl": "https://csxljdrlvzkdweecjbei.supabase.co/storage/v1/object/sign/sphera-android/sphera-release.apk?token=eyJraWQiOiJmZGNlODk0Yi1hMjIwLTRmODUtODQwZi0yZDY4OGFiMTU1YmEiLCJhbGciOiJIUzI1NiJ9.eyJ1cmwiOiJzcGhlcmEtYW5kcm9pZC9zcGhlcmEtcmVsZWFzZS5hcGsiLCJzY29wZSI6ImRvd25sb2FkIiwiaWF0IjoxNzk2OTAwMzQzLCJleHAiOjE4Mjg0MzYzNDN9.Mh9k8V7zmLpLes9KpTjykqqlsQjDXCm_FCuOZeHfvnk",
+  "sizeMb": 13.20,
+  "releasedAt": "2026-12-10T12:00:00Z",
   "playStoreUrl": "",
   "minAndroidSdk": 24
 }

@@ -11,6 +11,7 @@ import { extractText, SUPPORTED_EXTENSIONS } from "../../services/extraction.js"
 import { refundGenerationQuota, reserveGenerationQuota, WEEKLY_LIMIT } from "../../middleware/generationQuota.js";
 import { synthesizeSpeech, sanitizeDialogueTurns, type DialogueTurn } from "../../services/ttsProvider.js";
 import { deliverSpheraAlert } from "../../services/push.js";
+import { grantFirstGenerationReferralBonus } from "../../services/growth.js";
 import {
   generateTool,
   isToolType,
@@ -455,6 +456,7 @@ export async function handleSingleToolGeneration(
       include: studySessionInclude,
     });
 
+    void grantFirstGenerationReferralBonus(me.id).catch(() => {});
     void deliverSpheraAlert({
       userId: me.id,
       category: "generationReady",

@@ -25,6 +25,7 @@ import { APP_VERSION } from '../../lib/appVersion'
 import { usePushNotifications } from '../../hooks/usePushNotifications'
 import { openInstallAppGuide } from '../../hooks/usePwaInstall'
 import { useSpheraAuth } from '../../contexts/SpheraAuthContext'
+import { ReferralCard } from '../growth/ReferralCard'
 
 interface SettingsMemoryCache {
   userId: number | null
@@ -986,9 +987,16 @@ export const SpheraSettingsModal: React.FC<SpheraSettingsModalProps> = ({
                     <div className="p-5 rounded-xl border border-sphera-border bg-sphera-surface-2 space-y-4">
                       <div className="flex items-center justify-between">
                         <h4 className="text-sm font-semibold text-white">Consommation hebdomadaire</h4>
-                        <span className="text-sm font-bold text-sphera-green">
-                          {Number(quota?.used ?? 0).toFixed((quota?.used ?? 0) % 1 === 0 ? 0 : 1)} / {quota?.limit ?? 10} générations
-                        </span>
+                        <div className="flex items-center gap-2">
+                          {(quota?.bonus ?? 0) > 0 && (
+                            <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-sphera-green/15 text-sphera-green border border-sphera-green/35">
+                              +{quota?.bonus} bonus
+                            </span>
+                          )}
+                          <span className="text-sm font-bold text-sphera-green">
+                            {Number(quota?.used ?? 0).toFixed((quota?.used ?? 0) % 1 === 0 ? 0 : 1)} / {quota?.limit ?? 10} générations
+                          </span>
+                        </div>
                       </div>
 
                       {/* Progress Bar */}
@@ -1016,6 +1024,9 @@ export const SpheraSettingsModal: React.FC<SpheraSettingsModalProps> = ({
                         </span>
                       </div>
                     </div>
+
+                    {/* Parrainage & Générations Bonus */}
+                    <ReferralCard />
 
                     {/* Quota Rules Card */}
                     <div className="p-5 rounded-xl border border-sphera-border bg-sphera-surface space-y-3">

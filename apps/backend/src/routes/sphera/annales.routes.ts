@@ -8,6 +8,7 @@ import { resolveSphereId } from "../../lib/sphereLookup.js";
 import { currentUser } from "../../middleware/auth.js";
 import { extractText } from "../../services/extraction.js";
 import { deliverSpheraAlert } from "../../services/push.js";
+import { grantFirstGenerationReferralBonus } from "../../services/growth.js";
 import { checkGenerationQuota, refundGenerationQuota } from "../../middleware/generationQuota.js";
 import {
   generateAnnale,
@@ -126,6 +127,7 @@ spheraAnnalesRouter.post("/annales/:id/correct/", checkGenerationQuota, async (r
       include: annaleSessionInclude,
     });
 
+    void grantFirstGenerationReferralBonus(me.id).catch(() => {});
     void deliverSpheraAlert({
       userId: me.id,
       category: "generationReady",

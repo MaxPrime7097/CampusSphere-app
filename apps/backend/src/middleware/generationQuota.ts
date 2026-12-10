@@ -11,11 +11,56 @@ export interface QuotaReservationResult {
   ok: boolean;
   currentCount: number;
   remaining: number;
+  bonusRemaining: number;
+  resetsOn: string;
+}
+
+export interface EffectiveQuotaSnapshot {
+  used: number;
+  limit: number;
+  weeklyRemaining: number;
+  bonus: number;
+  remaining: number;
   resetsOn: string;
 }
 
 function nextMondayIso(weekStart: Date): string {
   return new Date(weekStart.getTime() + 7 * 24 * 60 * 60 * 1000).toISOString();
+}
+
+export async function getEffectiveQuota(userId: number): Promise<EffectiveQuotaSnapshot> {
+  const weekStart = getWeekStartDate();
+  const resetsOn = nextMondayIso(weekStart);
+
+  const [usage, user] = await Promise.all([
+    prisma.generationUsage.findUnique({
+      where: {
+        userId_weekStartDate: {
+          userId,
+          weekStartDate: weekStart,
+        },
+      },
+      select: { count: true },
+    }),
+    prisma.user.findUnique({
+      where: { id: userId },
+      select: { bonusGenerations: true },
+    }),
+  ]);
+
+  const used = Number((usage?.count ?? 0).toFixed(2));
+  const weeklyRemaining = Math.max(0, Number((WEEKLY_LIMIT - used).toFixed(2)));
+  const bonus = Math.max(0, Number((user?.bonusGenerations ?? 0).toFixed(2)));
+  const remaining = Number((weeklyRemaining + bonus).toFixed(2));
+
+  return {
+    used,
+    limit: WEEKLY_LIMIT,
+    weeklyRemaining,
+    bonus,
+    remaining,
+    resetsOn,
+  };
 }
 
 /**
@@ -33,30 +78,19 @@ export async function checkGenerationQuota(req: Request, res: Response, next: Ne
     return;
   }
 
-  const weekStart = getWeekStartDate();
-
   try {
-    const usage = await prisma.generationUsage.findUnique({
-      where: {
-        userId_weekStartDate: {
-          userId: user.id,
-          weekStartDate: weekStart,
-        },
-      },
-    });
-
-    const currentCount = usage?.count ?? 0;
-    if (currentCount >= WEEKLY_LIMIT) {
+    const snapshot = await getEffectiveQuota(user.id);
+    if (snapshot.remaining <= FLOAT_EPSILON) {
       res.status(429).json({
         success: false,
         error: "weekly_limit_reached",
-        message: `Tu as utilisé tes ${WEEKLY_LIMIT} générations Sphera cette semaine. Ça revient lundi prochain !`,
-        resetsOn: nextMondayIso(weekStart),
+        message: `Tu as utilisé tes ${WEEKLY_LIMIT} générations Sphera cette semaine. Invite un ami pour gagner +3 générations bonus ou reviens lundi prochain !`,
+        resetsOn: snapshot.resetsOn,
       });
       return;
     }
 
-    res.locals.remainingQuota = Math.max(0, WEEKLY_LIMIT - currentCount);
+    res.locals.remainingQuota = snapshot.remaining;
   } catch (error) {
     console.error("[sphera-quota] checkGenerationQuota DB check failed (failing closed):", error);
     res.status(503).json({
@@ -86,7 +120,7 @@ export async function reserveGenerationQuota(
   const resetsOn = nextMondayIso(weekStart);
 
   if (!userId || amount <= 0) {
-    return { ok: true, currentCount: 0, remaining: WEEKLY_LIMIT, resetsOn };
+    return { ok: true, currentCount: 0, remaining: WEEKLY_LIMIT, bonusRemaining: 0, resetsOn };
   }
 
   try {
@@ -96,18 +130,7 @@ export async function reserveGenerationQuota(
         skipDuplicates: true,
       });
 
-      const updated = await tx.generationUsage.updateMany({
-        where: {
-          userId,
-          weekStartDate: weekStart,
-          count: { lte: WEEKLY_LIMIT - amount + FLOAT_EPSILON },
-        },
-        data: {
-          count: { increment: amount },
-        },
-      });
-
-      const current = await tx.generationUsage.findUnique({
+      const currentUsage = await tx.generationUsage.findUnique({
         where: {
           userId_weekStartDate: {
             userId,
@@ -116,15 +139,89 @@ export async function reserveGenerationQuota(
         },
         select: { count: true },
       });
+      const userRecord = await tx.user.findUnique({
+        where: { id: userId },
+        select: { bonusGenerations: true },
+      });
 
-      const currentCount = current?.count ?? 0;
-      const remaining = Math.max(0, Number((WEEKLY_LIMIT - currentCount).toFixed(4)));
+      const currentCount = currentUsage?.count ?? 0;
+      const weeklyLeft = Math.max(0, WEEKLY_LIMIT - currentCount);
+      const bonusLeft = Math.max(0, userRecord?.bonusGenerations ?? 0);
 
-      if (updated.count === 1) {
-        return { ok: true, currentCount, remaining, resetsOn };
+      if (weeklyLeft + bonusLeft + FLOAT_EPSILON < amount) {
+        return {
+          ok: false,
+          currentCount,
+          remaining: Number((weeklyLeft + bonusLeft).toFixed(4)),
+          bonusRemaining: Number(bonusLeft.toFixed(4)),
+          resetsOn,
+        };
       }
 
-      return { ok: false, currentCount, remaining, resetsOn };
+      // Consume free weekly quota first, then permanent referral bonus credits
+      const fromWeekly = Math.min(amount, weeklyLeft);
+      const fromBonus = Math.max(0, Number((amount - fromWeekly).toFixed(4)));
+
+      if (fromWeekly > FLOAT_EPSILON) {
+        const weeklyUpdated = await tx.generationUsage.updateMany({
+          where: {
+            userId,
+            weekStartDate: weekStart,
+            count: { lte: WEEKLY_LIMIT - fromWeekly + FLOAT_EPSILON },
+          },
+          data: {
+            count: { increment: fromWeekly },
+          },
+        });
+        if (weeklyUpdated.count !== 1) {
+          return {
+            ok: false,
+            currentCount,
+            remaining: Number((weeklyLeft + bonusLeft).toFixed(4)),
+            bonusRemaining: Number(bonusLeft.toFixed(4)),
+            resetsOn,
+          };
+        }
+      }
+
+      if (fromBonus > FLOAT_EPSILON) {
+        const bonusUpdated = await tx.user.updateMany({
+          where: {
+            id: userId,
+            bonusGenerations: { gte: fromBonus - FLOAT_EPSILON },
+          },
+          data: {
+            bonusGenerations: { decrement: fromBonus },
+          },
+        });
+        if (bonusUpdated.count !== 1) {
+          if (fromWeekly > FLOAT_EPSILON) {
+            await tx.generationUsage.updateMany({
+              where: { userId, weekStartDate: weekStart },
+              data: { count: { decrement: fromWeekly } },
+            });
+          }
+          return {
+            ok: false,
+            currentCount,
+            remaining: Number((weeklyLeft + bonusLeft).toFixed(4)),
+            bonusRemaining: Number(bonusLeft.toFixed(4)),
+            resetsOn,
+          };
+        }
+      }
+
+      const nextCount = Number((currentCount + fromWeekly).toFixed(4));
+      const nextBonus = Math.max(0, Number((bonusLeft - fromBonus).toFixed(4)));
+      const nextWeeklyLeft = Math.max(0, Number((WEEKLY_LIMIT - nextCount).toFixed(4)));
+
+      return {
+        ok: true,
+        currentCount: nextCount,
+        remaining: Number((nextWeeklyLeft + nextBonus).toFixed(4)),
+        bonusRemaining: nextBonus,
+        resetsOn,
+      };
     });
   } catch (error) {
     console.error("[sphera-quota] reserveGenerationQuota failed (failing closed):", error);

@@ -10,6 +10,7 @@ export type AdminSectionKey =
   | "resources"
   | "logs"
   | "sphera"
+  | "ambassadors"
   | "contact";
 
 export interface AdminNavigationItem {

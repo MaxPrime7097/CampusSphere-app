@@ -14,6 +14,7 @@ import { getWeekStartDate } from "../../lib/weekHelper.js";
 import { resourceAccessibleForStudy } from "../../lib/visibility.js";
 import { extractChapterText } from "../../services/ai/chapterExtractor.js";
 import { deliverSpheraAlert } from "../../services/push.js";
+import { grantFirstGenerationReferralBonus } from "../../services/growth.js";
 import {
   generateAnnale,
   generateFromSelection,
@@ -294,6 +295,7 @@ spheraSessionsRouter.patch("/sessions/:id/add-tool/", checkGenerationQuota, asyn
     audio: "Ton podcast audio",
   };
   const courseLabel = session.sourceFilename || "ton cours";
+  void grantFirstGenerationReferralBonus(me.id).catch(() => {});
   void deliverSpheraAlert({
     userId: me.id,
     category: "generationReady",
@@ -378,6 +380,7 @@ spheraSessionsRouter.post("/sessions/:id/create-from-selection/", async (req, re
 
     const count = newItems.length;
 
+    void grantFirstGenerationReferralBonus(me.id).catch(() => {});
     void deliverSpheraAlert({
       userId: me.id,
       category: "generationReady",
@@ -514,6 +517,7 @@ spheraSessionsRouter.post("/sessions/:id/artefacts/", async (req, res) => {
 
     // Best-effort push notification when an AI tool finishes (great if user switched apps while waiting)
     if (input.type !== "note") {
+      void grantFirstGenerationReferralBonus(me.id).catch(() => {});
       const courseLabel = session.sourceFilename || "ton cours";
       void deliverSpheraAlert({
         userId: me.id,
@@ -607,6 +611,7 @@ spheraSessionsRouter.post("/sessions/:id/fiche/regenerate/", async (req, res) =>
       include: studySessionInclude,
     });
 
+    void grantFirstGenerationReferralBonus(me.id).catch(() => {});
     void deliverSpheraAlert({
       userId: me.id,
       category: "generationReady",

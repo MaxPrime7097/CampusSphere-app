@@ -14,7 +14,10 @@ import {
   ClipboardText,
   Sparkle,
   ChatCircle,
+  Camera,
+  Lightning,
 } from "@phosphor-icons/react";
+import { captureDocumentPhoto, isNativePlatform } from '@cs/mobile'
 import { useSpheraAuth } from '../contexts/SpheraAuthContext'
 import {
   deleteSession,
@@ -38,6 +41,9 @@ import {
 } from '../components/app/ChatComposer'
 import { useSessionsQuery, useAnnalesQuery, useChatThreadsQuery, invalidateSpheraSessions } from '../hooks/useSpheraQueries'
 import { encodeHashId } from '../lib/hashids'
+import { buildPublicShareUrl, trackGrowthEvent } from '../utils/growthAttribution'
+import { WelcomeOnboardingModal } from '../components/growth/WelcomeOnboardingModal'
+import { ReferralCard } from '../components/growth/ReferralCard'
 
 // Force Vite HMR reload
 export default function Dashboard() {
@@ -47,7 +53,9 @@ export default function Dashboard() {
   
   // Upload & Chat State
   const fileInputRef = useRef<HTMLInputElement>(null)
+  const cameraInputRef = useRef<HTMLInputElement>(null)
   const [error, setError] = useState<string | null>(null)
+  const [showOnboarding, setShowOnboarding] = useState(false)
   const [isPasteModalOpen, setIsPasteModalOpen] = useState(false)
   const [chatPrompt, setChatPrompt] = useState('')
   const [chatMode, setChatMode] = useState<ChatMode>('tutor')
@@ -109,6 +117,40 @@ export default function Dashboard() {
 
   const isLoadingAll = (isLoadingSessions || isLoadingAnnales || isLoadingChats)
   const showSkeleton = isLoadingAll && allItems.length === 0
+
+  React.useEffect(() => {
+    if (isLoadingAll || !user?.id || allItems.length > 0) return
+    const key = `sphera_onboarding_done_${user.id}`
+    try {
+      if (!localStorage.getItem(key)) {
+        setShowOnboarding(true)
+      }
+    } catch {
+      // ignore
+    }
+  }, [isLoadingAll, user?.id, allItems.length])
+
+  const dismissOnboarding = () => {
+    setShowOnboarding(false)
+    if (user?.id) {
+      try {
+        localStorage.setItem(`sphera_onboarding_done_${user.id}`, '1')
+      } catch {
+        // ignore
+      }
+    }
+  }
+
+  const handleScanPhotoClick = async () => {
+    if (isNativePlatform()) {
+      const photo = await captureDocumentPhoto('CAMERA')
+      if (photo) {
+        handleFileSelect(photo)
+      }
+      return
+    }
+    cameraInputRef.current?.click()
+  }
   const filteredItems = React.useMemo(
     () => (recentFilter === 'all' ? allItems : allItems.filter((item) => item._type === recentFilter)),
     [allItems, recentFilter]
@@ -179,8 +221,10 @@ export default function Dashboard() {
         else await shareSession(item.id)
       }
       const hashId = encodeHashId(item.id) || item.id
-      const sharePath = isChat ? `/chat/${hashId}` : isAnnale ? `/annales/${hashId}` : `/sessions/${hashId}`
-      const url = `${window.location.origin}${sharePath}`
+      const url = isChat
+        ? `${window.location.origin}/chat/${hashId}`
+        : buildPublicShareUrl(isAnnale ? 'annale' : 'session', hashId)
+      void trackGrowthEvent('share_click')
       setShareModalData({
         url,
         title: item.title || item.resource_title || (isChat ? 'Discussion partagée' : isAnnale ? 'Annale partagée' : 'Session partagée')
@@ -231,9 +275,9 @@ export default function Dashboard() {
         {/* Proactive Daily Revision Planner Widget */}
         <TodayWidget />
 
-        {/* ─── Action Cards (Télécharger / Coller) ─────────────── */}
+        {/* ─── Action Cards (Télécharger / Scanner Photo / Coller) ─── */}
         <div className="max-w-2xl mx-auto mb-4 px-4 sm:px-0">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             
             {/* Card 1: Télécharger */}
             <div
@@ -281,7 +325,40 @@ export default function Dashboard() {
               />
             </div>
 
-            {/* Card 2: Coller */}
+            {/* Card 2: Scanner un cahier (Photo) */}
+            <div
+              onClick={() => void handleScanPhotoClick()}
+              className="relative bg-sphera-surface-2 border border-sphera-border hover:border-sphera-green/40 hover:bg-sphera-surface rounded-2xl p-5 transition-all cursor-pointer group flex flex-col justify-between shadow-sm hover:shadow-lg"
+            >
+              <div className="flex items-center justify-between mb-4">
+                <div className="w-10 h-10 rounded-xl bg-sphera-surface border border-sphera-border group-hover:border-sphera-green/40 flex items-center justify-center text-sphera-green transition-all shadow-sm">
+                  <Camera className="w-5 h-5 group-hover:scale-110 transition-transform" />
+                </div>
+                <span className="text-[10px] font-mono uppercase tracking-wider px-2 py-0.5 rounded-full bg-sphera-green/15 text-sphera-green font-semibold">
+                  Rapide
+                </span>
+              </div>
+
+              <div>
+                <h3 className="text-sm font-semibold text-white group-hover:text-sphera-green transition-colors mb-0.5">
+                  Scanner un cahier
+                </h3>
+                <p className="text-xs text-sphera-text-muted">
+                  Photo de cahier ou polycopié
+                </p>
+              </div>
+
+              <input
+                ref={cameraInputRef}
+                type="file"
+                className="hidden"
+                accept="image/*"
+                capture="environment"
+                onChange={(e) => e.target.files?.[0] && handleFileSelect(e.target.files[0])}
+              />
+            </div>
+
+            {/* Card 3: Coller */}
             <div
               onClick={() => setIsPasteModalOpen(true)}
               className="relative bg-sphera-surface-2 border border-sphera-border hover:border-sphera-green/40 hover:bg-sphera-surface rounded-2xl p-5 transition-all cursor-pointer group flex flex-col justify-between shadow-sm hover:shadow-lg"
@@ -419,17 +496,53 @@ export default function Dashboard() {
               ))}
             </div>
           ) : displayedItems.length === 0 ? (
-            <div className="text-center p-10 bg-sphera-surface-2 rounded-2xl border border-sphera-border mx-4 sm:mx-0">
-              <BookOpen className="w-11 h-11 text-sphera-green/50 mx-auto mb-3" />
-              <p className="text-white font-medium mb-1">
-                {recentFilter === 'all' ? 'Aucune activité récente' : 'Aucun élément dans cette catégorie'}
-              </p>
-              <p className="text-sm text-sphera-text-muted">
-                {recentFilter === 'all'
-                  ? 'Importez un cours, une annale ou posez une question pour commencer vos révisions !'
-                  : 'Essayez un autre filtre ou créez un nouveau contenu ci-dessus.'}
-              </p>
-            </div>
+            recentFilter === 'all' ? (
+              <div className="space-y-4 mx-4 sm:mx-0">
+                <div className="p-6 sm:p-8 bg-sphera-surface-2 rounded-2xl border border-sphera-border flex flex-col sm:flex-row items-start sm:items-center justify-between gap-5">
+                  <div className="space-y-1.5">
+                    <span className="inline-flex items-center gap-1.5 text-[11px] font-mono uppercase tracking-wider text-sphera-green font-semibold">
+                      <Lightning className="w-3.5 h-3.5" weight="fill" />
+                      Démarre en 30 secondes
+                    </span>
+                    <h3 className="text-base sm:text-lg font-bold text-white">
+                      Pas de cours sous la main ? Teste Sphera en 1 clic
+                    </h3>
+                    <p className="text-xs sm:text-sm text-sphera-text-muted max-w-lg">
+                      Explore un exemple interactif complet (fiche, quiz, flashcards et podcast audio) sans consommer ton quota, ou prends ton cahier en photo.
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+                    <Link
+                      to="/demo"
+                      className="h-10 px-4 rounded-xl bg-sphera-green text-black font-semibold text-xs inline-flex items-center gap-1.5 hover:brightness-110 transition"
+                    >
+                      <Lightning className="w-4 h-4" weight="fill" />
+                      <span>Voir la démo (0 quota)</span>
+                    </Link>
+                    <button
+                      type="button"
+                      onClick={() => void handleScanPhotoClick()}
+                      className="h-10 px-4 rounded-xl bg-sphera-surface border border-sphera-border hover:border-sphera-green/40 text-white font-medium text-xs inline-flex items-center gap-1.5 transition cursor-pointer"
+                    >
+                      <Camera className="w-4 h-4 text-sphera-green" />
+                      <span>Photo cahier</span>
+                    </button>
+                  </div>
+                </div>
+
+                <ReferralCard compact />
+              </div>
+            ) : (
+              <div className="text-center p-10 bg-sphera-surface-2 rounded-2xl border border-sphera-border mx-4 sm:mx-0">
+                <BookOpen className="w-11 h-11 text-sphera-green/50 mx-auto mb-3" />
+                <p className="text-white font-medium mb-1">
+                  Aucun élément dans cette catégorie
+                </p>
+                <p className="text-sm text-sphera-text-muted">
+                  Essayez un autre filtre ou créez un nouveau contenu ci-dessus.
+                </p>
+              </div>
+            )
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4 px-4 sm:px-0">
               {displayedItems.map(item => {
@@ -559,6 +672,15 @@ export default function Dashboard() {
         onConfirm={handleDeleteConfirm}
         title={itemToDelete?.type === 'annale' ? "Supprimer l'annale ?" : itemToDelete?.type === 'chat' ? "Supprimer la discussion ?" : "Supprimer la session ?"}
         description="Cette action est irréversible. Toutes les données associées seront définitivement supprimées."
+      />
+
+      <WelcomeOnboardingModal
+        isOpen={showOnboarding}
+        firstName={user?.first_name || user?.username}
+        onDismiss={dismissOnboarding}
+        onFileCaptured={handleFileSelect}
+        onOpenImport={() => navigate('/create')}
+        onOpenDemo={() => navigate('/demo')}
       />
 
       <ShareModal

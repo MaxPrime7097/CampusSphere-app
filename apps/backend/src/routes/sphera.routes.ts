@@ -14,16 +14,19 @@ import { spheraSessionsRouter } from "./sphera/sessions.routes.js";
 import { spheraChatRouter } from "./sphera/chat.routes.js";
 import { spheraAnnalesRouter } from "./sphera/annales.routes.js";
 import { spheraProjectCopilotRouter } from "./sphera/projectCopilot.routes.js";
+import { spheraGrowthAuthRouter, spheraGrowthPublicRouter } from "./sphera/growth.routes.js";
 
 export const spheraRouter: Router = Router();
 spheraRouter.use(autoInvalidate("sphera"));
 
-// Public guest generation gate (must remain mounted before requireAuth)
+// Public guest generation gate + public viral sharing & growth telemetry (must remain before requireAuth)
 spheraRouter.use(spheraGuestRouter);
+spheraRouter.use(spheraGrowthPublicRouter);
 
 // Everything below requires a token.
 spheraRouter.use(requireAuth);
 
+spheraRouter.use(spheraGrowthAuthRouter);
 spheraRouter.use(spheraAccountRouter);
 spheraRouter.use(spheraGenerationRouter);
 spheraRouter.use(spheraSessionsRouter);

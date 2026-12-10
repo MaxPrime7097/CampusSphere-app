@@ -7,7 +7,7 @@ import { QuestionDisplay } from '../components/quiz-live/QuestionDisplay';
 import { Leaderboard } from '../components/quiz-live/Leaderboard';
 import { getQuizSessionByCode, getQuizParticipants } from '../services/spheraApi';
 import { useSpheraAuth } from '../contexts/SpheraAuthContext';
-import { Spinner as Loader2, SignIn as LogIn, ArrowLeft, SpeakerHigh as Volume2, SpeakerSimpleX as VolumeX } from "@phosphor-icons/react";
+import { Spinner as Loader2, SignIn as LogIn, ArrowLeft, SpeakerHigh as Volume2, SpeakerSimpleX as VolumeX, Sparkle, ArrowRight, DownloadSimple } from "@phosphor-icons/react";
 import { Helmet } from 'react-helmet-async';
 import confetti from 'canvas-confetti';
 import { playSound, preloadSounds, toggleMute, getMuteState } from '../utils/audioManager';
@@ -370,11 +370,41 @@ export default function QuizLiveJoin() {
         )}
 
         {phase === 'finished' && (
-          <div className="w-full flex flex-col items-center">
-            <div className="mb-12 text-center">
+          <div className="w-full flex flex-col items-center gap-8">
+            <div className="text-center">
               <h2 className="text-4xl font-live font-bold text-white mb-2">{t('join.quizFinishedTitle')}</h2>
             </div>
             <Leaderboard entries={leaderboard} highlightUserId={user?.id} />
+            {!user && (
+              <div className="w-full max-w-2xl rounded-2xl border border-sphera-green/35 bg-gradient-to-br from-sphera-green/12 via-sphera-surface to-sphera-surface-2 p-6 text-center space-y-4">
+                <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-sphera-green/15 text-sphera-green text-xs font-semibold">
+                  <Sparkle className="w-3.5 h-3.5" weight="fill" />
+                  <span>10 générations gratuites chaque semaine</span>
+                </div>
+                <h3 className="font-display text-xl font-bold text-white">
+                  Tu as aimé ce quiz ? Crée les tiens à partir de tes cours en 30s
+                </h3>
+                <p className="text-xs sm:text-sm text-sphera-text-muted max-w-md mx-auto">
+                  Importe un PDF ou une photo de ton cahier sur Sphera pour générer fiches, quiz, flashcards et podcasts audio gratuits.
+                </p>
+                <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
+                  <Link
+                    to="/register?utm_source=sphera_live"
+                    className="h-11 px-5 rounded-xl bg-sphera-green text-black font-semibold text-sm inline-flex items-center gap-2 hover:brightness-110 transition"
+                  >
+                    <span>Créer mon compte gratuit</span>
+                    <ArrowRight className="w-4 h-4" weight="bold" />
+                  </Link>
+                  <Link
+                    to="/download?utm_source=sphera_live"
+                    className="h-11 px-4 rounded-xl bg-sphera-surface border border-sphera-border hover:border-sphera-green/40 text-white font-medium text-sm inline-flex items-center gap-2 transition"
+                  >
+                    <DownloadSimple className="w-4 h-4 text-sphera-green" />
+                    <span>Télécharger l&apos;app</span>
+                  </Link>
+                </div>
+              </div>
+            )}
           </div>
         )}
 

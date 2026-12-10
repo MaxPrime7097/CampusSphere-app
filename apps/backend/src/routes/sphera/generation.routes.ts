@@ -9,6 +9,7 @@ import { singleUpload } from "../../middleware/upload.js";
 import { storage } from "../../services/storage.js";
 import { extractText } from "../../services/extraction.js";
 import { deliverSpheraAlert } from "../../services/push.js";
+import { grantFirstGenerationReferralBonus } from "../../services/growth.js";
 import { checkGenerationQuota, refundGenerationQuota, WEEKLY_LIMIT } from "../../middleware/generationQuota.js";
 import { generateAnnale, MIN_SOURCE_CHARS } from "../../services/ai/index.js";
 import {
@@ -181,6 +182,7 @@ spheraGenerationRouter.post("/generate/from-resource/", async (req, res) => {
   }
 
   if (quotaCost > 0) {
+    void grantFirstGenerationReferralBonus(me.id).catch(() => {});
     void deliverSpheraAlert({
       userId: me.id,
       category: "generationReady",
@@ -259,6 +261,7 @@ spheraGenerationRouter.post("/generate/from-upload/", singleUpload("file", "reso
     });
 
     if (tools.length > 0) {
+      void grantFirstGenerationReferralBonus(me.id).catch(() => {});
       void deliverSpheraAlert({
         userId: me.id,
         category: "generationReady",
@@ -439,6 +442,7 @@ spheraGenerationRouter.post("/generate/annale/", singleUpload("file", "resource"
       include: annaleSessionInclude,
     });
 
+    void grantFirstGenerationReferralBonus(me.id).catch(() => {});
     void deliverSpheraAlert({
       userId: me.id,
       category: "generationReady",

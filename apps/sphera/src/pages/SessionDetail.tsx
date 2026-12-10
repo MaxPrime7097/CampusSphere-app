@@ -20,6 +20,7 @@ import { TextSelectionToolbar, type SelectionActionType } from '../components/ap
 import { isTextEnglish } from '../utils/detectLanguage'
 import { getCached, setCached, getOngoingGenerations, addOngoingGeneration, removeOngoingGeneration } from '../utils/sessionCache'
 import { useSessionDetailQuery, invalidateSessionDetail, updateSessionDetailCache } from '../hooks/useSpheraQueries'
+import { buildPublicShareUrl, trackGrowthEvent } from '../utils/growthAttribution'
 
 export default function SessionDetail({ type = 'session' }: { type?: 'session' | 'annale' }) {
   const { t } = useTranslation('study')
@@ -333,6 +334,7 @@ export default function SessionDetail({ type = 'session' }: { type?: 'session' |
         await shareFn(id as string)
         setSession({ ...session, is_shared: true })
       }
+      void trackGrowthEvent('share_click')
       setIsShareModalOpen(true)
     } catch (e: any) {
       showFeedback(e?.message || t('sessionDetail.shareError'), 'error')
@@ -1255,7 +1257,12 @@ export default function SessionDetail({ type = 'session' }: { type?: 'session' |
       <ShareModal 
         isOpen={isShareModalOpen} 
         setIsOpen={setIsShareModalOpen} 
-        url={window.location.href}
+        url={(() => {
+          const isAnnaleDoc = type === 'annale' || session?.mode !== undefined || session?.sections !== undefined || session?.content?.sections !== undefined || session?.content?.isAnnaleWorkspace !== undefined
+          const targetId = session?.id ? (encodeHashId(session.id) || session.id) : (id || '')
+          return targetId ? buildPublicShareUrl(isAnnaleDoc ? 'annale' : 'session', targetId) : window.location.href
+        })()}
+        title={session?.title || session?.source_filename || undefined}
       />
       
       <DeleteConfirmModal 

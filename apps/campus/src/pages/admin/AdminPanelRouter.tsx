@@ -10,6 +10,7 @@ import { AdminLogsPage } from "@/admin/pages/AdminLogsPage";
 import { AdminVerificationPage } from "@/admin/pages/AdminVerificationPage";
 import { AdminContactMessagesPage } from "@/admin/pages/AdminContactMessagesPage";
 import { AdminSpheraPage } from "@/admin/pages/AdminSpheraPage";
+import { AdminAmbassadorsPage } from "@/admin/pages/AdminAmbassadorsPage";
 import { AdminDashboard } from "./AdminDashboard";
 
 export function AdminPanelRouter() {
@@ -48,6 +49,7 @@ export function AdminPanelRouter() {
         <Route path="verification" element={<AdminVerificationPage />} />
         <Route path="resources" element={<AdminResourcesPage />} />
         <Route path="sphera" element={<AdminSpheraPage />} />
+        <Route path="ambassadors" element={<AdminAmbassadorsPage />} />
         <Route path="logs" element={<AdminLogsPage />} />
         <Route path="contact" element={<AdminContactMessagesPage />} />
         <Route path="*" element={<Navigate to="/admin/dashboard" replace />} />

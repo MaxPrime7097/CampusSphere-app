@@ -5,7 +5,7 @@ import { prisma } from "../../lib/prisma.js";
 import { ok } from "../../lib/envelope.js";
 import { notFound } from "../../lib/errors.js";
 import { currentUser } from "../../middleware/auth.js";
-import { WEEKLY_LIMIT } from "../../middleware/generationQuota.js";
+import { getEffectiveQuota, WEEKLY_LIMIT } from "../../middleware/generationQuota.js";
 import { getWeekStartDate } from "../../lib/weekHelper.js";
 import { invalidatePreferencesCache } from "../../services/ai/userContext.js";
 
@@ -21,27 +21,23 @@ const quotaHandler = async (req: Request, res: Response) => {
   const resetsOn = new Date(weekStart.getTime() + 7 * 24 * 60 * 60 * 1000);
 
   try {
-    const usage = await prisma.generationUsage.findUnique({
-      where: {
-        userId_weekStartDate: {
-          userId: me.id,
-          weekStartDate: weekStart,
-        },
-      },
-    });
-    const used = usage?.count ?? 0;
+    const snapshot = await getEffectiveQuota(me.id);
 
     ok(res, {
-      used,
-      remaining: Math.max(0, WEEKLY_LIMIT - used),
-      limit: WEEKLY_LIMIT,
-      resetsOn: resetsOn.toISOString(),
+      used: snapshot.used,
+      remaining: snapshot.remaining,
+      weeklyRemaining: snapshot.weeklyRemaining,
+      bonus: snapshot.bonus,
+      limit: snapshot.limit,
+      resetsOn: snapshot.resetsOn,
     });
   } catch (error) {
     console.warn("[sphera-quota] Warning: GenerationUsage lookup failed, returning default quota:", error);
     ok(res, {
       used: 0,
       remaining: WEEKLY_LIMIT,
+      weeklyRemaining: WEEKLY_LIMIT,
+      bonus: 0,
       limit: WEEKLY_LIMIT,
       resetsOn: resetsOn.toISOString(),
     });

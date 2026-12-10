@@ -8,6 +8,7 @@ import { SpheraAuthSidePanel, SpheraAuthLanguageToggle } from '../components/aut
 import { openSsoPopup } from '@cs/sso'
 import { isNativePlatform, openExternalUrl } from '@cs/mobile'
 import { GoogleIcon } from '../components/icons/GoogleIcon'
+import { ReferralInviteBanner } from '../components/growth/ReferralInviteBanner'
 import { Eye, EyeSlash as EyeOff, Spinner as Loader2, User, Envelope as Mail, Lock, WarningCircle as AlertCircle } from "@phosphor-icons/react";
 
 export default function Register() {
@@ -57,7 +58,16 @@ export default function Register() {
 
     setLoading(true)
     try {
-      const res = await registerOnSphera(formData)
+      const normalizedBase = (formData.first_name || formData.email.split('@')[0] || 'spherian')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+        .replace(/[^a-z0-9]/g, '')
+        .slice(0, 14) || 'spherian'
+      const resolvedUsername =
+        formData.username.trim() || `${normalizedBase}${Math.floor(100 + Math.random() * 900)}`
+      const payload = { ...formData, username: resolvedUsername }
+      const res = await registerOnSphera(payload)
       if (res) {
         setUser(res)
         navigate(redirectTarget, { replace: true })
@@ -196,6 +206,9 @@ export default function Register() {
             </p>
           </div>
 
+          {/* Sponsored Referral / Ambassador Banner */}
+          <ReferralInviteBanner />
+
           {/* Error Message */}
           {error && (
             <div className="mb-6 p-3 rounded-xl bg-red-500/10 border border-red-500/30 text-red-400 text-xs flex items-center gap-2.5">
@@ -307,7 +320,7 @@ export default function Register() {
 
             <div>
               <label className="block text-xs font-semibold text-sphera-text-muted mb-1">
-                {t('register.usernameLabel')}
+                {t('register.usernameLabel')} <span className="font-normal opacity-70">(optionnel)</span>
               </label>
               <div className="relative">
                 <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-sphera-text-muted text-xs font-mono font-bold">
@@ -316,7 +329,6 @@ export default function Register() {
                 <input
                   type="text"
                   name="username"
-                  required
                   value={formData.username}
                   onChange={handleChange}
                   className="w-full bg-sphera-surface border border-sphera-border rounded-xl pl-10 pr-3.5 py-2 text-white text-sm focus:outline-none focus:border-sphera-green focus:ring-1 focus:ring-sphera-green transition-all placeholder:text-neutral-600"

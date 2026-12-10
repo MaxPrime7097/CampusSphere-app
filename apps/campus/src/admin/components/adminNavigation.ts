@@ -1,5 +1,5 @@
 import type { AdminNavigationItem } from "../types/common";
-import { SquaresFour as LayoutDashboard, UsersThree as Users, ShieldCheck, Sphere, FileText, ShieldWarning as ShieldAlert, Pulse as Activity, Envelope as Mail, Sparkle as Sparkles, Buildings } from "@phosphor-icons/react";
+import { SquaresFour as LayoutDashboard, UsersThree as Users, ShieldCheck, Sphere, FileText, ShieldWarning as ShieldAlert, Pulse as Activity, Envelope as Mail, Sparkle as Sparkles, Buildings, Megaphone } from "@phosphor-icons/react";
 
 export const ADMIN_NAVIGATION: AdminNavigationItem[] = [
   {
@@ -58,6 +58,14 @@ export const ADMIN_NAVIGATION: AdminNavigationItem[] = [
     to: "/admin/sphera",
     description: "AWS Bedrock & Quotas",
     icon: Sparkles,
+    group: "Communauté & Contenu",
+  },
+  {
+    key: "ambassadors",
+    label: "Ambassadeurs & Growth",
+    to: "/admin/ambassadors",
+    description: "Funnel, Influenceurs & Parrainages",
+    icon: Megaphone,
     group: "Communauté & Contenu",
   },
   {
