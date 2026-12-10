@@ -2,7 +2,7 @@ import React from 'react'
 import { Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { LanguageSwitcher } from '@cs/i18n'
-import { ArrowUpRight, Lightning as Zap } from '@phosphor-icons/react'
+import { ArrowUpRight, DeviceMobile, Lightning as Zap } from '@phosphor-icons/react'
 
 export function SpheraFooter() {
   const { t } = useTranslation('landing')
@@ -48,6 +48,15 @@ export function SpheraFooter() {
                 >
                   <Zap className="w-3.5 h-3.5" weight="fill" />
                   {t('footer.spheraLive')}
+                </Link>
+              </li>
+              <li>
+                <Link
+                  to="/download"
+                  className="inline-flex items-center gap-1.5 text-sphera-text-muted hover:text-white transition-colors"
+                >
+                  <DeviceMobile className="w-3.5 h-3.5 text-sphera-green" weight="bold" />
+                  {t('footer.downloadApp')}
                 </Link>
               </li>
               <li>
