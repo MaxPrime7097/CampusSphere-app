@@ -26,13 +26,15 @@
     "quotaTargetedCost": "0.5 gen",
     "quotaFreeLabel": "Unlimited AI tutor & Personal notes",
     "quotaFreeCost": "Free",
+    "quotaReferralLabel": "Student referral (permanent bonus / active friend)",
+    "quotaReferralCost": "+3 gens (up to 5/mo)",
     "features": [
       "Chapter course summaries & Exam paper solutions (Detailed / Fast)",
       "Practice quizzes & Memory cards (full course, chapter, or custom topic)",
-      "Downloadable MP3 audio lessons & Visual course maps",
-      "Interactive reader, 1-click AI highlight, readable scans/photos & pasted notes",
-      "Full access to Sphera Live (real-time group quizzes)",
-      "Public sharing, PDF / MP3 / Image exports & 14-week study streak"
+      "Lockscreen audio lessons (MP3) & Visual course maps",
+      "Android & iPhone mobile app, notebook photo scanner & offline study",
+      "Zero-login public WhatsApp sharing for classmates + Sphera Live",
+      "+3 permanent bonus generations for every referred friend's first course"
     ],
     "cta": "Start for free"
   },

@@ -52,11 +52,11 @@ export default function Pricing() {
         <meta property="og:description" content={t('seo.ogDescription')} />
         <meta property="og:url" content="https://sphera.campussphere.app/pricing" />
         <meta property="og:type" content="website" />
-        <meta property="og:image" content="https://sphera.campussphere.app/sphera_preview.webp" />
+        <meta property="og:image" content="https://sphera.campussphere.app/sphera_preview.png" />
         <meta name="twitter:card" content="summary_large_image" />
         <meta name="twitter:title" content={t('seo.twitterTitle')} />
         <meta name="twitter:description" content={t('seo.twitterDescription')} />
-        <meta name="twitter:image" content="https://sphera.campussphere.app/sphera_preview.webp" />
+        <meta name="twitter:image" content="https://sphera.campussphere.app/sphera_preview.png" />
       </Helmet>
 
       <SpheraHeader />
@@ -124,6 +124,12 @@ export default function Pricing() {
                       <span className="text-sphera-text">{t('card.quotaFreeLabel')}</span>
                       <span className="font-mono font-semibold text-emerald-400 shrink-0">
                         {t('card.quotaFreeCost')}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between gap-3 pt-1.5 border-t border-sphera-border/60">
+                      <span className="text-sphera-text">{t('card.quotaReferralLabel')}</span>
+                      <span className="font-mono font-semibold text-sphera-green shrink-0">
+                        {t('card.quotaReferralCost')}
                       </span>
                     </div>
                   </div>

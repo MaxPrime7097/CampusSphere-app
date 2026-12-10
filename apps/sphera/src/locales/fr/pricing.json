@@ -26,13 +26,15 @@
     "quotaTargetedCost": "0.5 gén",
     "quotaFreeLabel": "Tuteur IA illimité & Notes personnelles",
     "quotaFreeCost": "Gratuit",
+    "quotaReferralLabel": "Parrainage étudiant (bonus permanent / ami activé)",
+    "quotaReferralCost": "+3 gén (max 5/mois)",
     "features": [
       "Fiches de cours par chapitres & Corrigés d'examens (Complet / Rapide)",
       "Quiz d'entraînement & Cartes mémoire (cours entier, chapitre ou notion)",
-      "Cours en audio téléchargeables en MP3 & Schémas de cours visuels",
-      "Lecteur interactif, surlignage IA, scans/photos lisibles & notes collées",
-      "Accès complet à Sphera Live (quiz en direct entre camarades)",
-      "Partage par lien, exports PDF / MP3 / Image & suivi sur 14 semaines"
+      "Cours en audio écran verrouillé (MP3) & Schémas de cours visuels",
+      "App mobile Android & iPhone, scan photo de cahier & révision hors-ligne",
+      "Partage public sur WhatsApp sans compte pour tes camarades + Sphera Live",
+      "+3 générations bonus permanentes offertes pour chaque ami parrainé"
     ],
     "cta": "Commencer gratuitement"
   },

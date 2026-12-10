@@ -272,14 +272,14 @@ export default function App() {
         />
         <meta property="og:url" content="https://sphera.campussphere.app/" />
         <meta property="og:type" content="website" />
-        <meta property="og:image" content="https://sphera.campussphere.app/sphera_preview.webp" />
+        <meta property="og:image" content="https://sphera.campussphere.app/sphera_preview.png" />
         <meta name="twitter:card" content="summary_large_image" />
         <meta name="twitter:title" content="Sphera — Assistante IA de Révision · CampusSphere" />
         <meta
           name="twitter:description"
           content="Ton assistante IA pour réviser, générer des quiz, flashcards, corriger d’anciennes épreuves et jouer sur Sphera Live."
         />
-        <meta name="twitter:image" content="https://sphera.campussphere.app/sphera_preview.webp" />
+        <meta name="twitter:image" content="https://sphera.campussphere.app/sphera_preview.png" />
       </Helmet>
       <GrowthAttributionTracker />
       <SSOCatcher />

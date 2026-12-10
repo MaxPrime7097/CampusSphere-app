@@ -7,6 +7,7 @@ import { Hero } from '../components/landing/Hero'
 import { HowItWorks } from '../components/landing/HowItWorks'
 import { Features } from '../components/landing/Features'
 import { SpheraLiveSection } from '../components/landing/SpheraLiveSection'
+import { MobileAppSection } from '../components/landing/MobileAppSection'
 import { SocialProof } from '../components/landing/SocialProof'
 import { CampusSphereSection } from '../components/landing/CampusSphereSection'
 import { FAQ } from '../components/landing/FAQ'
@@ -24,11 +25,11 @@ export default function Landing() {
         <meta property="og:url" content="https://sphera.campussphere.app/" />
         <meta property="og:title" content={t('seo.ogTitle')} />
         <meta property="og:description" content={t('seo.ogDescription')} />
-        <meta property="og:image" content="https://sphera.campussphere.app/sphera_preview.webp" />
+        <meta property="og:image" content="https://sphera.campussphere.app/sphera_preview.png" />
         <meta name="twitter:card" content="summary_large_image" />
         <meta name="twitter:title" content={t('seo.ogTitle')} />
         <meta name="twitter:description" content={t('seo.ogDescription')} />
-        <meta name="twitter:image" content="https://sphera.campussphere.app/sphera_preview.webp" />
+        <meta name="twitter:image" content="https://sphera.campussphere.app/sphera_preview.png" />
       </Helmet>
 
       <SpheraHeader />
@@ -38,6 +39,7 @@ export default function Landing() {
         <HowItWorks />
         <Features />
         <SpheraLiveSection />
+        <MobileAppSection />
         <SocialProof />
         <CampusSphereSection />
         <FAQ />
