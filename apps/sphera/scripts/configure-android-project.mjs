@@ -237,11 +237,13 @@ const signingSnippet = `
 `;
 
 if (!gradle.includes('SPHERA_KEYSTORE_PATH')) {
-  gradle = gradle.replace('buildTypes {', `${signingSnippet}\n    buildTypes {`);
+  // 1. Attach signingConfig to buildTypes.release BEFORE inserting signingConfigs.release
   gradle = gradle.replace(
-    /release\s*\{/,
-    `release {\n            if (System.getenv("SPHERA_KEYSTORE_PATH")) {\n                signingConfig signingConfigs.release\n            }`,
+    /(buildTypes\s*\{\s*[\r\n]+\s*release\s*\{)/,
+    `$1\n            if (System.getenv("SPHERA_KEYSTORE_PATH")) {\n                signingConfig signingConfigs.release\n            }`,
   );
+  // 2. Insert signingConfigs block right above buildTypes
+  gradle = gradle.replace('buildTypes {', `${signingSnippet}\n    buildTypes {`);
 }
 
 fs.writeFileSync(gradlePath, gradle, 'utf8');
