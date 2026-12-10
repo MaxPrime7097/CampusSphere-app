@@ -14,19 +14,15 @@ import { Eye, EyeSlash as EyeOff, Spinner as Loader2, User, Envelope as Mail, Lo
 export default function Register() {
   const { t } = useTranslation('auth')
   const [formData, setFormData] = useState({
-    first_name: '',
-    last_name: '',
-    username: '',
+    full_name: '',
     email: '',
     password: '',
-    confirm_password: ''
   })
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
   const [ssoLoading, setSsoLoading] = useState(false)
   const [googleLoading, setGoogleLoading] = useState(false)
   const [showPassword, setShowPassword] = useState(false)
-  const [showConfirmPassword, setShowConfirmPassword] = useState(false)
 
   const navigate = useNavigate()
   const location = useLocation()
@@ -46,28 +42,36 @@ export default function Register() {
     e.preventDefault()
     setError(null)
 
-    if (formData.password !== formData.confirm_password) {
-      setError(t('register.passwordMismatch'))
+    if (formData.password.length < 8) {
+      setError(t('register.passwordTooShort'))
       return
     }
 
-    if (formData.password.length < 6) {
-      setError(t('register.passwordTooShort'))
+    const parts = formData.full_name.trim().split(/\s+/).filter(Boolean)
+    const first_name = parts[0] || ''
+    const last_name = parts.slice(1).join(' ')
+    if (!first_name) {
+      setError('Indique ton prénom pour créer ton compte.')
       return
     }
 
     setLoading(true)
     try {
-      const normalizedBase = (formData.first_name || formData.email.split('@')[0] || 'spherian')
+      const normalizedBase = (first_name || formData.email.split('@')[0] || 'spherian')
         .normalize('NFD')
         .replace(/[\u0300-\u036f]/g, '')
         .toLowerCase()
         .replace(/[^a-z0-9]/g, '')
         .slice(0, 14) || 'spherian'
-      const resolvedUsername =
-        formData.username.trim() || `${normalizedBase}${Math.floor(100 + Math.random() * 900)}`
-      const payload = { ...formData, username: resolvedUsername }
-      const res = await registerOnSphera(payload)
+      const resolvedUsername = `${normalizedBase}${Math.floor(1000 + Math.random() * 9000)}`
+      const res = await registerOnSphera({
+        first_name,
+        last_name,
+        username: resolvedUsername,
+        email: formData.email.trim(),
+        password: formData.password,
+        confirm_password: formData.password,
+      })
       if (res) {
         setUser(res)
         navigate(redirectTarget, { replace: true })
@@ -274,65 +278,25 @@ export default function Register() {
             </div>
           </div>
 
-          {/* ── Form Inputs ────────────────────────────────────── */}
-          <form onSubmit={handleRegister} className="space-y-3">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label className="block text-xs font-semibold text-sphera-text-muted mb-1">
-                  {t('register.firstNameLabel')}
-                </label>
-                <div className="relative">
-                  <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-sphera-text-muted">
-                    <User className="w-4 h-4" />
-                  </div>
-                  <input
-                    type="text"
-                    name="first_name"
-                    required
-                    value={formData.first_name}
-                    onChange={handleChange}
-                    className="w-full bg-sphera-surface border border-sphera-border rounded-xl pl-10 pr-3.5 py-2 text-white text-sm focus:outline-none focus:border-sphera-green focus:ring-1 focus:ring-sphera-green transition-all placeholder:text-neutral-600"
-                    placeholder={t('register.firstNamePlaceholder')}
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-sphera-text-muted mb-1">
-                  {t('register.lastNameLabel')}
-                </label>
-                <div className="relative">
-                  <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-sphera-text-muted">
-                    <User className="w-4 h-4" />
-                  </div>
-                  <input
-                    type="text"
-                    name="last_name"
-                    required
-                    value={formData.last_name}
-                    onChange={handleChange}
-                    className="w-full bg-sphera-surface border border-sphera-border rounded-xl pl-10 pr-3.5 py-2 text-white text-sm focus:outline-none focus:border-sphera-green focus:ring-1 focus:ring-sphera-green transition-all placeholder:text-neutral-600"
-                    placeholder={t('register.lastNamePlaceholder')}
-                  />
-                </div>
-              </div>
-            </div>
-
+          {/* ── Form Inputs (3 champs express : Nom complet, Email, Mot de passe) ── */}
+          <form onSubmit={handleRegister} className="space-y-3.5">
             <div>
               <label className="block text-xs font-semibold text-sphera-text-muted mb-1">
-                {t('register.usernameLabel')} <span className="font-normal opacity-70">(optionnel)</span>
+                {t('register.firstNameLabel')} &amp; {t('register.lastNameLabel')}
               </label>
               <div className="relative">
-                <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-sphera-text-muted text-xs font-mono font-bold">
-                  @
+                <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-sphera-text-muted">
+                  <User className="w-4 h-4" />
                 </div>
                 <input
                   type="text"
-                  name="username"
-                  value={formData.username}
+                  name="full_name"
+                  required
+                  autoComplete="name"
+                  value={formData.full_name}
                   onChange={handleChange}
-                  className="w-full bg-sphera-surface border border-sphera-border rounded-xl pl-10 pr-3.5 py-2 text-white text-sm focus:outline-none focus:border-sphera-green focus:ring-1 focus:ring-sphera-green transition-all placeholder:text-neutral-600"
-                  placeholder={t('register.usernamePlaceholder')}
+                  className="w-full bg-sphera-surface border border-sphera-border rounded-xl pl-10 pr-3.5 py-2.5 text-white text-sm focus:outline-none focus:border-sphera-green focus:ring-1 focus:ring-sphera-green transition-all placeholder:text-neutral-600"
+                  placeholder="Ex : Sarah Mballa"
                 />
               </div>
             </div>
@@ -349,69 +313,42 @@ export default function Register() {
                   type="email"
                   name="email"
                   required
+                  autoComplete="email"
                   value={formData.email}
                   onChange={handleChange}
-                  className="w-full bg-sphera-surface border border-sphera-border rounded-xl pl-10 pr-3.5 py-2 text-white text-sm focus:outline-none focus:border-sphera-green focus:ring-1 focus:ring-sphera-green transition-all placeholder:text-neutral-600"
+                  className="w-full bg-sphera-surface border border-sphera-border rounded-xl pl-10 pr-3.5 py-2.5 text-white text-sm focus:outline-none focus:border-sphera-green focus:ring-1 focus:ring-sphera-green transition-all placeholder:text-neutral-600"
                   placeholder={t('register.emailPlaceholder')}
                 />
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label className="block text-xs font-semibold text-sphera-text-muted mb-1">
-                  {t('register.passwordLabel')}
-                </label>
-                <div className="relative">
-                  <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-sphera-text-muted">
-                    <Lock className="w-4 h-4" />
-                  </div>
-                  <input
-                    type={showPassword ? "text" : "password"}
-                    name="password"
-                    required
-                    value={formData.password}
-                    onChange={handleChange}
-                    className="w-full bg-sphera-surface border border-sphera-border rounded-xl pl-10 pr-10 py-2 text-white text-sm focus:outline-none focus:border-sphera-green focus:ring-1 focus:ring-sphera-green transition-all placeholder:text-neutral-600"
-                    placeholder={t('register.passwordPlaceholder')}
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowPassword(!showPassword)}
-                    className="absolute inset-y-0 right-0 pr-3 flex items-center text-sphera-text-muted hover:text-white transition-colors"
-                    tabIndex={-1}
-                  >
-                    {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                  </button>
+            <div>
+              <label className="block text-xs font-semibold text-sphera-text-muted mb-1">
+                {t('register.passwordLabel')}
+              </label>
+              <div className="relative">
+                <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-sphera-text-muted">
+                  <Lock className="w-4 h-4" />
                 </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-sphera-text-muted mb-1">
-                  {t('register.confirmPasswordLabel')}
-                </label>
-                <div className="relative">
-                  <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-sphera-text-muted">
-                    <Lock className="w-4 h-4" />
-                  </div>
-                  <input
-                    type={showConfirmPassword ? "text" : "password"}
-                    name="confirm_password"
-                    required
-                    value={formData.confirm_password}
-                    onChange={handleChange}
-                    className="w-full bg-sphera-surface border border-sphera-border rounded-xl pl-10 pr-10 py-2 text-white text-sm focus:outline-none focus:border-sphera-green focus:ring-1 focus:ring-sphera-green transition-all placeholder:text-neutral-600"
-                    placeholder={t('register.confirmPasswordPlaceholder')}
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-                    className="absolute inset-y-0 right-0 pr-3 flex items-center text-sphera-text-muted hover:text-white transition-colors"
-                    tabIndex={-1}
-                  >
-                    {showConfirmPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                  </button>
-                </div>
+                <input
+                  type={showPassword ? "text" : "password"}
+                  name="password"
+                  required
+                  minLength={8}
+                  autoComplete="new-password"
+                  value={formData.password}
+                  onChange={handleChange}
+                  className="w-full bg-sphera-surface border border-sphera-border rounded-xl pl-10 pr-10 py-2.5 text-white text-sm focus:outline-none focus:border-sphera-green focus:ring-1 focus:ring-sphera-green transition-all placeholder:text-neutral-600"
+                  placeholder="8 caractères minimum"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword(!showPassword)}
+                  className="absolute inset-y-0 right-0 pr-3 flex items-center text-sphera-text-muted hover:text-white transition-colors"
+                  tabIndex={-1}
+                >
+                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
               </div>
             </div>
 

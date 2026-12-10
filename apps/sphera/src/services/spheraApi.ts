@@ -275,7 +275,12 @@ async function apiFetch<T>(
 
   if (!res.ok) {
     // Si expiration du token (401) et que nous n'avons pas déjà réessayé, tente de rafraîchir
-    if (res.status === 401 && !_retry) {
+    // (jamais sur /login, /register ou /refresh, ni sans session locale existante).
+    const isAuthEndpoint =
+      path.includes('auth/login') ||
+      path.includes('auth/register') ||
+      path.includes('auth/refresh');
+    if (res.status === 401 && !_retry && !isAuthEndpoint && (requireAuth || Boolean(token || getRefreshToken()))) {
       const newAccess = await refreshAccessTokenOnce();
       if (newAccess && newAccess !== "TEMPORARY_ERROR") {
         // Re-tente la requête avec le nouveau token (setTokens déjà appelé dans performRefreshRaw)

@@ -12,6 +12,7 @@ import { attemptSilentSso } from '@cs/sso'
 import { isNativePlatform } from '@cs/mobile'
 import { invalidateCache } from '../utils/sessionCache'
 import { podcastStore } from '../utils/podcastPlayerStore'
+import { clearGrowthCache } from '../utils/growthAttribution'
 
 interface SpheraUser {
   id: number
@@ -177,6 +178,7 @@ export const SpheraAuthProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     podcastStore.close()
     clearTokens()
     writeCachedUser(null)
+    clearGrowthCache()
     invalidateCache()
     queryClient.clear()
     setUserState(null)

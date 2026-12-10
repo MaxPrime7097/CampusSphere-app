@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react'
 import { Link, Outlet, useLocation } from 'react-router-dom'
-import { Plus, SignOut as LogOut, FileText, ArrowSquareOut as ExternalLink, Lightning as Zap, NotePencil as FilePenLine, CaretLeft as ChevronLeft, CaretRight as ChevronRight, MagnifyingGlass as Search, X, List as Menu, Sliders, Question as HelpCircle, DotsThreeVertical as MoreVertical, BookOpen, Exam, ChatCircle, CalendarCheck, DownloadSimple } from "@phosphor-icons/react";
+import { Plus, SignOut as LogOut, FileText, ArrowSquareOut as ExternalLink, Lightning as Zap, NotePencil as FilePenLine, CaretLeft as ChevronLeft, CaretRight as ChevronRight, MagnifyingGlass as Search, X, List as Menu, Sliders, Question as HelpCircle, DotsThreeVertical as MoreVertical, BookOpen, Exam, ChatCircle, CalendarCheck, DownloadSimple, Gift } from "@phosphor-icons/react";
 import { useTranslation } from 'react-i18next'
 import { HelpCenterModal } from '@cs/ui'
 import { openExternalUrl } from '@cs/mobile'
@@ -26,6 +26,7 @@ interface UserProfileMenuProps {
   isOpen: boolean
   onClose: () => void
   onOpenSettings: () => void
+  onOpenInvite: () => void
   onOpenHelp: () => void
   user: any
   logout: () => void
@@ -36,6 +37,7 @@ const UserProfileMenu: React.FC<UserProfileMenuProps> = ({
   isOpen,
   onClose,
   onOpenSettings,
+  onOpenInvite,
   onOpenHelp,
   user,
   logout,
@@ -107,6 +109,28 @@ const UserProfileMenu: React.FC<UserProfileMenuProps> = ({
             <div className="flex-1 truncate">
               <div className="font-semibold">{t('sidebar.settingsTitle')}</div>
               <div className="text-[10px] text-sphera-text-muted truncate">{t('sidebar.settingsDesc')}</div>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              onClose()
+              onOpenInvite()
+            }}
+            className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-xs font-medium text-white hover:bg-sphera-surface-2 hover:text-sphera-green transition-colors text-left group cursor-pointer"
+          >
+            <div className="w-6 h-6 rounded-lg bg-sphera-green/15 text-sphera-green flex items-center justify-center shrink-0">
+              <Gift className="w-3.5 h-3.5" weight="duotone" />
+            </div>
+            <div className="flex-1 truncate">
+              <div className="font-semibold flex items-center gap-1.5">
+                <span>Inviter un ami</span>
+                <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-sphera-green/15 text-sphera-green border border-sphera-green/30">
+                  +3
+                </span>
+              </div>
+              <div className="text-[10px] text-sphera-text-muted truncate">Gagnez 3 générations bonus chacun</div>
             </div>
           </button>
 
@@ -249,7 +273,13 @@ export function SidebarLayout() {
   const [isSearchModalOpen, setIsSearchModalOpen] = useState(false)
   const [isUserMenuOpen, setIsUserMenuOpen] = useState(false)
   const [isSettingsModalOpen, setIsSettingsModalOpen] = useState(false)
+  const [settingsInitialTab, setSettingsInitialTab] = useState<'profile' | 'quota'>('profile')
   const [isHelpModalOpen, setIsHelpModalOpen] = useState(false)
+
+  const openSettingsAt = (tab: 'profile' | 'quota') => {
+    setSettingsInitialTab(tab)
+    setIsSettingsModalOpen(true)
+  }
   const [isCollapsed, setIsCollapsed] = useState<boolean>(() => {
     return localStorage.getItem('sphera_sidebar_collapsed') === 'true'
   })
@@ -496,7 +526,8 @@ export function SidebarLayout() {
           <UserProfileMenu
             isOpen={isUserMenuOpen}
             onClose={() => setIsUserMenuOpen(false)}
-            onOpenSettings={() => setIsSettingsModalOpen(true)}
+            onOpenSettings={() => openSettingsAt('profile')}
+            onOpenInvite={() => openSettingsAt('quota')}
             onOpenHelp={() => setIsHelpModalOpen(true)}
             user={user}
             logout={logout}
@@ -834,7 +865,8 @@ export function SidebarLayout() {
           <UserProfileMenu
             isOpen={isUserMenuOpen}
             onClose={() => setIsUserMenuOpen(false)}
-            onOpenSettings={() => setIsSettingsModalOpen(true)}
+            onOpenSettings={() => openSettingsAt('profile')}
+            onOpenInvite={() => openSettingsAt('quota')}
             onOpenHelp={() => setIsHelpModalOpen(true)}
             user={user}
             logout={logout}
@@ -912,6 +944,7 @@ export function SidebarLayout() {
       <SpheraSettingsModal
         isOpen={isSettingsModalOpen}
         onClose={() => setIsSettingsModalOpen(false)}
+        initialTab={settingsInitialTab}
       />
 
       {/* Shared Help, Feedback & Rating Modal */}
