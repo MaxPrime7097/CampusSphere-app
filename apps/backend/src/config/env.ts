@@ -123,14 +123,6 @@ export const env = {
     fcmPrivateKey: (process.env.FCM_PRIVATE_KEY || "").replace(/\\n/g, "\n"),
   },
 
-  /** Mobile APK / Play Store release metadata served to native shells & /download. */
-  mobileRelease: {
-    spheraAndroidVersion: process.env.SPHERA_ANDROID_LATEST_VERSION || "",
-    spheraAndroidApkUrl: process.env.SPHERA_ANDROID_APK_URL || "",
-    spheraAndroidPlayUrl: process.env.SPHERA_ANDROID_PLAY_URL || "",
-    spheraAndroidNotes: process.env.SPHERA_ANDROID_RELEASE_NOTES || "",
-  },
-
   ai: {
     anthropicApiKey: process.env.ANTHROPIC_API_KEY || null,
     geminiApiKey: process.env.GEMINI_API_KEY || null,

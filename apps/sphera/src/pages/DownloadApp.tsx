@@ -16,7 +16,6 @@ import {
   WifiSlash,
 } from '@phosphor-icons/react';
 import { usePwaInstall } from '../hooks/usePwaInstall';
-import { API_BASE } from '../services/spheraApi';
 import { SpheraHeader } from '../components/layout/SpheraHeader';
 import { SpheraFooter } from '../components/layout/SpheraFooter';
 import { Reveal } from '../components/public/SpheraMotion';
@@ -43,7 +42,6 @@ export default function DownloadApp() {
   const [installingPwa, setInstallingPwa] = useState(false);
 
   useEffect(() => {
-    // 1. Static release file bundled with Vercel
     fetch(`/android-release.json?t=${Date.now()}`, { cache: 'no-store' })
       .then((res) => (res.ok ? res.json() : null))
       .then((data: Partial<AndroidReleaseManifest> | null) => {
@@ -56,31 +54,6 @@ export default function DownloadApp() {
           playStoreUrl: data.playStoreUrl || prev.playStoreUrl,
         }));
       })
-      .catch(() => {});
-
-    // 2. Live backend release metadata (allows updating APK URL instantly from server env)
-    fetch(`${API_BASE.replace(/\/$/, '')}/api/health/mobile-release/?t=${Date.now()}`, {
-      cache: 'no-store',
-    })
-      .then((res) => (res.ok ? res.json() : null))
-      .then(
-        (
-          json: {
-            sphera?: {
-              android?: { version?: string; apk_url?: string; play_store_url?: string };
-            };
-          } | null,
-        ) => {
-          const android = json?.sphera?.android;
-          if (!android) return;
-          setRelease((prev) => ({
-            ...prev,
-            version: android.version || prev.version,
-            apkUrl: android.apk_url || prev.apkUrl,
-            playStoreUrl: android.play_store_url || prev.playStoreUrl,
-          }));
-        },
-      )
       .catch(() => {});
   }, []);
 

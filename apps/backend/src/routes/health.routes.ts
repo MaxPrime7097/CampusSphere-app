@@ -8,7 +8,6 @@
 
 import fs from "fs";
 import { Router } from "express";
-import { env } from "../config/env.js";
 import { databaseReachable } from "../lib/prisma.js";
 import { redisPing } from "../lib/redis.js";
 
@@ -51,20 +50,6 @@ healthRouter.get("/health/ready/", async (_req, res) => {
     redis,
     timestamp: new Date().toISOString(),
     version: APP_VERSION,
-  });
-});
-
-healthRouter.get("/health/mobile-release/", (_req, res) => {
-  res.status(200).json({
-    sphera: {
-      android: {
-        version: env.mobileRelease.spheraAndroidVersion || APP_VERSION,
-        apk_url: env.mobileRelease.spheraAndroidApkUrl || "",
-        play_store_url: env.mobileRelease.spheraAndroidPlayUrl || "",
-        release_notes: env.mobileRelease.spheraAndroidNotes || "",
-      },
-    },
-    timestamp: new Date().toISOString(),
   });
 });
 
