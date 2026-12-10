@@ -6,6 +6,7 @@ import { registerOnSphera, getCurrentUser, setTokens, clearTokens } from '../ser
 import { useSpheraAuth } from '../contexts/SpheraAuthContext'
 import { SpheraAuthSidePanel, SpheraAuthLanguageToggle } from '../components/auth/SpheraAuthSidePanel'
 import { openSsoPopup } from '@cs/sso'
+import { isNativePlatform, openExternalUrl } from '@cs/mobile'
 import { GoogleIcon } from '../components/icons/GoogleIcon'
 import { Eye, EyeSlash as EyeOff, Spinner as Loader2, User, Envelope as Mail, Lock, WarningCircle as AlertCircle } from "@phosphor-icons/react";
 
@@ -74,10 +75,25 @@ export default function Register() {
     }
   }
 
+  const buildNativeSsoUrl = (provider?: 'google') => {
+    const params = new URLSearchParams({
+      origin: 'https://sphera.campussphere.app',
+      native_callback: 'sphera',
+    })
+    if (provider) params.set('provider', provider)
+    if (redirectTarget !== '/app') params.set('next', redirectTarget)
+    return `https://campussphere.app/sso/popup?${params.toString()}`
+  }
+
   // ─── 1-Click CampusSphere SSO ─────────────────────────────────
   const handleCampusSphereSSO = async () => {
     setSsoLoading(true)
     setError(null)
+    if (isNativePlatform()) {
+      await openExternalUrl(buildNativeSsoUrl())
+      window.setTimeout(() => setSsoLoading(false), 1200)
+      return
+    }
 
     try {
       const tokens = await openSsoPopup()
@@ -109,6 +125,11 @@ export default function Register() {
   const handleGoogleSSO = async () => {
     setGoogleLoading(true)
     setError(null)
+    if (isNativePlatform()) {
+      await openExternalUrl(buildNativeSsoUrl('google'))
+      window.setTimeout(() => setGoogleLoading(false), 1200)
+      return
+    }
 
     try {
       const tokens = await openSsoPopup({ provider: 'google' })

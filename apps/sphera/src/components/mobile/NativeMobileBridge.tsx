@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
+  closeExternalBrowser,
   decodeSharedFilePayload,
   exitNativeApp,
   hideNativeSplash,
@@ -68,6 +69,7 @@ export function NativeMobileBridge() {
         if (!parsed) return;
 
         if (parsed.ssoCode) {
+          void closeExternalBrowser();
           void exchangeSsoCode(parsed.ssoCode)
             .then(() => getCurrentUser())
             .then((u) => {

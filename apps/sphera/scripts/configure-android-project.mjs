@@ -24,9 +24,12 @@ if (!fs.existsSync(androidDir)) {
 }
 
 // 0. Generate real Sphera launcher icons & dark splash screen (replaces default Capacitor icon)
-// Android Adaptive Icons crop the outer ~34% into a circle/squircle, so we pad the Sphera logo
-// to ~56% inside a 1024x1024 foreground canvas so the entire logo stays crisp and never clips!
-const sourceIcon = path.join(appRoot, 'public', 'web-app-manifest-512x512.png');
+// Android Adaptive Icons mask down to a ~66dp circle inside a 108dp canvas (~61% diameter,
+// ~43% inscribed square). Sizing the foreground logo to 400x400 inside 1024x1024 (~39%)
+// guarantees the entire Sphera logo fits cleanly inside every circular/squircle launcher.
+const vectorIcon = path.join(appRoot, 'public', 'sphera_logo.svg');
+const rasterIcon = path.join(appRoot, 'public', 'web-app-manifest-512x512.png');
+const sourceIcon = fs.existsSync(vectorIcon) ? vectorIcon : rasterIcon;
 const assetsDir = path.join(appRoot, 'assets');
 if (fs.existsSync(sourceIcon)) {
   fs.mkdirSync(assetsDir, { recursive: true });
@@ -36,9 +39,10 @@ if (fs.existsSync(sourceIcon)) {
     const sharpMod = await import('sharp');
     const sharp = sharpMod.default || sharpMod;
 
-    // Adaptive foreground: 560x560 logo centered on 1024x1024 transparent canvas (fits 66% Android safe zone)
-    const fgLogo = await sharp(sourceIcon)
-      .resize(560, 560, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } })
+    // Adaptive foreground: 400x400 logo centered on 1024x1024 transparent canvas (fits inside round mask)
+    const fgLogo = await sharp(sourceIcon, { density: 300 })
+      .resize(400, 400, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } })
+      .png()
       .toBuffer();
     await sharp({
       create: { width: 1024, height: 1024, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } },
@@ -54,9 +58,10 @@ if (fs.existsSync(sourceIcon)) {
       .png()
       .toFile(path.join(assetsDir, 'icon-background.png'));
 
-    // Legacy / icon-only: 640x640 logo centered on 1024x1024 dark canvas
-    const legacyLogo = await sharp(sourceIcon)
-      .resize(640, 640, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } })
+    // Legacy / icon-only: 560x560 logo centered on 1024x1024 dark canvas
+    const legacyLogo = await sharp(sourceIcon, { density: 300 })
+      .resize(560, 560, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } })
+      .png()
       .toBuffer();
     await sharp({
       create: { width: 1024, height: 1024, channels: 4, background: { r: 13, g: 14, b: 16, alpha: 1 } },
@@ -65,9 +70,10 @@ if (fs.existsSync(sourceIcon)) {
       .png()
       .toFile(path.join(assetsDir, 'icon-only.png'));
 
-    // Splash screens: 480x480 logo centered on 2732x2732 dark canvas
-    const splashLogo = await sharp(sourceIcon)
-      .resize(480, 480, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } })
+    // Splash screens: 420x420 logo centered on 2732x2732 dark canvas
+    const splashLogo = await sharp(sourceIcon, { density: 300 })
+      .resize(420, 420, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } })
+      .png()
       .toBuffer();
     for (const splashName of ['splash.png', 'splash-dark.png']) {
       await sharp({
@@ -78,16 +84,16 @@ if (fs.existsSync(sourceIcon)) {
         .toFile(path.join(assetsDir, splashName));
     }
     paddedWithSharp = true;
-    console.log('✓ Prepared safe-zone padded Sphera adaptive icons & splash assets with sharp');
+    console.log('✓ Prepared 400px safe-zone padded Sphera adaptive icons & splash assets with sharp');
   } catch (err) {
     console.warn('[configure-android] sharp unavailable for padding, copying raw icon:', err?.message || err);
   }
 
-  if (!paddedWithSharp) {
-    fs.copyFileSync(sourceIcon, path.join(assetsDir, 'icon-only.png'));
-    fs.copyFileSync(sourceIcon, path.join(assetsDir, 'icon-foreground.png'));
-    fs.copyFileSync(sourceIcon, path.join(assetsDir, 'splash.png'));
-    fs.copyFileSync(sourceIcon, path.join(assetsDir, 'splash-dark.png'));
+  if (!paddedWithSharp && fs.existsSync(rasterIcon)) {
+    fs.copyFileSync(rasterIcon, path.join(assetsDir, 'icon-only.png'));
+    fs.copyFileSync(rasterIcon, path.join(assetsDir, 'icon-foreground.png'));
+    fs.copyFileSync(rasterIcon, path.join(assetsDir, 'splash.png'));
+    fs.copyFileSync(rasterIcon, path.join(assetsDir, 'splash-dark.png'));
   }
 
   let generatedWithTool = false;
@@ -163,6 +169,7 @@ const intentFiltersBlock = `
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="https" android:host="sphera.campussphere.app" android:pathPrefix="/app" />
+                <data android:scheme="https" android:host="sphera.campussphere.app" android:pathPrefix="/login" />
                 <data android:scheme="https" android:host="sphera.campussphere.app" android:pathPrefix="/sessions" />
                 <data android:scheme="https" android:host="sphera.campussphere.app" android:pathPrefix="/annales" />
                 <data android:scheme="https" android:host="sphera.campussphere.app" android:pathPrefix="/plan" />

@@ -415,6 +415,17 @@ export async function openExternalUrl(
   window.open(url, '_blank', 'noopener,noreferrer');
 }
 
+export async function closeExternalBrowser(): Promise<void> {
+  const browser = plugins().Browser;
+  if (isNativePlatform() && browser) {
+    try {
+      await browser.close();
+    } catch {
+      // ignore if already closed
+    }
+  }
+}
+
 // ─── App Links, Deep Links & Hardware Back Button ───────────────────────────
 
 export interface ParsedDeepLink {

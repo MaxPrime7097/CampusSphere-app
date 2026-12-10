@@ -28,8 +28,57 @@ function getOpenerOrigin(): string {
   return SPHERA_ORIGINS[0];
 }
 
+const NATIVE_CALLBACK_STORAGE_KEY = "cs_sso_native_callback";
+
+function getNativeCallback(): "sphera" | null {
+  const params = new URLSearchParams(window.location.search);
+  const fromUrl = params.get("native_callback");
+  if (fromUrl === "sphera") {
+    try {
+      sessionStorage.setItem(NATIVE_CALLBACK_STORAGE_KEY, "sphera");
+    } catch {
+      /* ignore */
+    }
+    return "sphera";
+  }
+  try {
+    if (sessionStorage.getItem(NATIVE_CALLBACK_STORAGE_KEY) === "sphera") {
+      return "sphera";
+    }
+  } catch {
+    /* ignore */
+  }
+  return null;
+}
+
+function clearNativeCallback() {
+  try {
+    sessionStorage.removeItem(NATIVE_CALLBACK_STORAGE_KEY);
+  } catch {
+    /* ignore */
+  }
+}
+
 async function sendTokensAndClose(access: string, refresh: string | null) {
   const origin = getOpenerOrigin();
+  const nativeCallback = getNativeCallback();
+
+  // Native mobile APK flow: exchange via single-use opaque code and hand back to `sphera://`
+  if (nativeCallback === "sphera") {
+    clearNativeCallback();
+    const next = new URLSearchParams(window.location.search).get("next") || "";
+    try {
+      const code = await createSsoCode();
+      const cbParams = new URLSearchParams({ sso_code: code });
+      if (next.startsWith("/")) cbParams.set("next", next);
+      window.location.href = `sphera://auth/callback?${cbParams.toString()}`;
+      return;
+    } catch {
+      window.location.href = "sphera://auth/callback";
+      return;
+    }
+  }
+
   if (window.opener && !window.opener.closed) {
     try {
       sendSsoTokens(window.opener, origin, { access, refresh });
@@ -63,7 +112,12 @@ export function SSOPopup() {
     setGoogleLoading(true);
     try {
       const origin = getOpenerOrigin();
-      const redirectTo = `${window.location.origin}/sso/popup?origin=${encodeURIComponent(origin)}`;
+      const nativeCallback = getNativeCallback();
+      const cbParams = new URLSearchParams({ origin });
+      if (nativeCallback) cbParams.set("native_callback", nativeCallback);
+      const next = new URLSearchParams(window.location.search).get("next");
+      if (next && next.startsWith("/")) cbParams.set("next", next);
+      const redirectTo = `${window.location.origin}/sso/popup?${cbParams.toString()}`;
       const { error } = await supabase.auth.signInWithOAuth({
         provider: "google",
         options: {
