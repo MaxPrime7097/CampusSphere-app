@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { parseIncomingDeepLink } from './index';
+import { describe, expect, it, vi } from 'vitest';
+import { parseIncomingDeepLink, subscribeNativeAppEvents } from './index';
 
 describe('@cs/mobile parseIncomingDeepLink', () => {
   it('parses HTTPS App Links and extracts sso_code cleanly', () => {
@@ -43,5 +43,35 @@ describe('@cs/mobile parseIncomingDeepLink', () => {
   it('rejects untrusted external hosts', () => {
     expect(parseIncomingDeepLink('https://evil.example.com/phish?sso_code=123')).toBeNull();
     expect(parseIncomingDeepLink('not-a-url')).toBeNull();
+  });
+});
+
+describe('@cs/mobile subscribeNativeAppEvents', () => {
+  it('cleans up cleanly when Capacitor plugin addListener returns a synchronous handle (not a Promise)', () => {
+    const removeSpy = vi.fn();
+    const fakeWindow = {
+      location: { protocol: 'https:' },
+      Capacitor: {
+        isNativePlatform: () => true,
+        getPlatform: () => 'android',
+        Plugins: {
+          App: {
+            addListener: vi.fn(() => ({ remove: removeSpy })),
+            getLaunchUrl: vi.fn(() => undefined),
+          },
+        },
+      },
+    };
+    const prevWindow = (globalThis as any).window;
+    (globalThis as any).window = fakeWindow;
+    try {
+      const unsubscribe = subscribeNativeAppEvents({
+        onUrlOpen: () => {},
+        onBackButton: () => {},
+      });
+      expect(() => unsubscribe()).not.toThrow();
+    } finally {
+      (globalThis as any).window = prevWindow;
+    }
   });
 });

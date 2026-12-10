@@ -38,6 +38,11 @@ export function NativeMobileBridge() {
   const location = useLocation();
   const { isAuthenticated, setUser } = useSpheraAuth();
   const lastBackPressRef = useRef<number>(0);
+  const pathnameRef = useRef<string>(location.pathname);
+
+  useEffect(() => {
+    pathnameRef.current = location.pathname;
+  }, [location.pathname]);
 
   // 1. Native shell startup: status bar & splash screen hide
   useEffect(() => {
@@ -78,7 +83,7 @@ export function NativeMobileBridge() {
         navigate(parsed.path);
       },
       onBackButton: (canGoBack) => {
-        if (canGoBack && !ROOT_EXIT_PATHS.has(location.pathname)) {
+        if (canGoBack && !ROOT_EXIT_PATHS.has(pathnameRef.current)) {
           navigate(-1);
           return;
         }
@@ -90,7 +95,7 @@ export function NativeMobileBridge() {
         }
       },
     });
-  }, [location.pathname, navigate, setUser]);
+  }, [navigate, setUser]);
 
   // 3. Android Share Target (`ACTION_SEND` forwarded by MainActivity.java)
   useEffect(() => {
