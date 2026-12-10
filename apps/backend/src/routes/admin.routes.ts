@@ -31,6 +31,7 @@ import { currentUser, requireAdmin, requireAuth } from "../middleware/auth.js";
 import { WEEKLY_LIMIT } from "../middleware/generationQuota.js";
 import { getWeekStartDate } from "../lib/weekHelper.js";
 import { BEDROCK_PROVIDERS_FOR_BUDGET } from "../services/ai/providers.js";
+import { normalizeRefCode } from "../services/growth.js";
 
 export const adminRouter: Router = Router();
 
@@ -1225,5 +1226,343 @@ adminRouter.get("/sphera-stats", spheraDetailedStatsHandler);
 adminRouter.get("/sphera-stats/", spheraDetailedStatsHandler);
 adminRouter.get("/v1/sphera-stats", spheraDetailedStatsHandler);
 adminRouter.get("/v1/sphera-stats/", spheraDetailedStatsHandler);
+
+// ── Growth, Funnel Analytics & Campus Ambassadors (Option B) ────────────────
+
+const createAmbassadorSchema = z.object({
+  code: z.string().trim().min(2).max(32),
+  name: z.string().trim().min(2).max(120),
+  campus: z.string().trim().max(120).optional().default(""),
+  city: z.string().trim().max(80).optional().default(""),
+  channel: z.enum(["tiktok", "instagram", "whatsapp", "youtube", "campus", "other"]).optional().default("tiktok"),
+  handle: z.string().trim().max(80).optional().default(""),
+  notes: z.string().trim().max(500).optional().default(""),
+  user_id: z.coerce.number().int().positive().nullable().optional(),
+});
+
+const updateAmbassadorSchema = z.object({
+  name: z.string().trim().min(2).max(120).optional(),
+  campus: z.string().trim().max(120).optional(),
+  city: z.string().trim().max(80).optional(),
+  channel: z.enum(["tiktok", "instagram", "whatsapp", "youtube", "campus", "other"]).optional(),
+  handle: z.string().trim().max(80).optional(),
+  notes: z.string().trim().max(500).optional(),
+  is_active: z.boolean().optional(),
+});
+
+async function adminGrowthOverviewHandler(req: Request, res: Response) {
+  const rawDays = Number(req.query.days ?? 30);
+  const days = Number.isFinite(rawDays) && rawDays > 0 ? Math.min(365, Math.trunc(rawDays)) : 30;
+  const since = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+  const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+  const spheraBase = env.spheraUrl.replace(/\/$/, "");
+
+  const [
+    eventCounts,
+    signupsInPeriod,
+    activatedUsersInPeriod,
+    active7dUsers,
+    platformBreakdown,
+    sourceBreakdown,
+    rewardStats,
+    topReferrersRaw,
+    ambassadors,
+  ] = await Promise.all([
+    prisma.acquisitionEvent.groupBy({
+      by: ["eventType"],
+      where: { createdAt: { gte: since } },
+      _count: { id: true },
+    }),
+    prisma.user.count({ where: { dateJoined: { gte: since } } }),
+    prisma.acquisitionEvent.groupBy({
+      by: ["userId"],
+      where: { eventType: "first_generation", createdAt: { gte: since }, userId: { not: null } },
+    }),
+    prisma.studySession.groupBy({
+      by: ["ownerId"],
+      where: { updatedAt: { gte: sevenDaysAgo } },
+    }),
+    prisma.user.groupBy({
+      by: ["signupPlatform"],
+      where: { dateJoined: { gte: since }, signupPlatform: { not: null } },
+      _count: { id: true },
+    }),
+    prisma.user.groupBy({
+      by: ["utmSource"],
+      where: { dateJoined: { gte: since } },
+      _count: { id: true },
+    }),
+    prisma.referralReward.aggregate({
+      where: { status: "GRANTED", createdAt: { gte: since } },
+      _count: { id: true },
+      _sum: { bonusAmount: true },
+    }),
+    prisma.referralReward.groupBy({
+      by: ["referrerUserId"],
+      where: { status: "GRANTED" },
+      _count: { id: true },
+      _sum: { bonusAmount: true },
+      orderBy: { _count: { id: "desc" } },
+      take: 10,
+    }),
+    prisma.ambassador.findMany({
+      orderBy: { createdAt: "desc" },
+    }),
+  ]);
+
+  const countByEvent = new Map<string, number>();
+  for (const row of eventCounts) {
+    countByEvent.set(row.eventType, row._count.id);
+  }
+
+  const visits = countByEvent.get("visit") ?? 0;
+  const shareViews = countByEvent.get("share_view") ?? 0;
+  const downloadClicks = countByEvent.get("download_click") ?? 0;
+  const shareClicks = countByEvent.get("share_click") ?? 0;
+  const activatedCount = activatedUsersInPeriod.length;
+  const activationRate = signupsInPeriod > 0 ? Number(((activatedCount / signupsInPeriod) * 100).toFixed(1)) : 0;
+
+  // Per-ambassador performance
+  const ambassadorIds = ambassadors.map((a) => a.id);
+  const [ambEventRows, ambSignupsRows, ambActivatedRows] = ambassadorIds.length
+    ? await Promise.all([
+        prisma.acquisitionEvent.groupBy({
+          by: ["ambassadorId", "eventType"],
+          where: { ambassadorId: { in: ambassadorIds }, createdAt: { gte: since } },
+          _count: { id: true },
+        }),
+        prisma.user.groupBy({
+          by: ["ambassadorId"],
+          where: { ambassadorId: { in: ambassadorIds }, dateJoined: { gte: since } },
+          _count: { id: true },
+        }),
+        prisma.acquisitionEvent.groupBy({
+          by: ["ambassadorId", "userId"],
+          where: {
+            ambassadorId: { in: ambassadorIds },
+            eventType: "first_generation",
+            createdAt: { gte: since },
+            userId: { not: null },
+          },
+        }),
+      ])
+    : [[], [], []];
+
+  const ambStatsMap = new Map<
+    number,
+    { visits: number; downloadClicks: number; shareViews: number; signups: number; activated: number }
+  >();
+  for (const id of ambassadorIds) {
+    ambStatsMap.set(id, { visits: 0, downloadClicks: 0, shareViews: 0, signups: 0, activated: 0 });
+  }
+  for (const row of ambEventRows) {
+    if (!row.ambassadorId) continue;
+    const entry = ambStatsMap.get(row.ambassadorId);
+    if (!entry) continue;
+    if (row.eventType === "visit") entry.visits += row._count.id;
+    if (row.eventType === "download_click") entry.downloadClicks += row._count.id;
+    if (row.eventType === "share_view") entry.shareViews += row._count.id;
+  }
+  for (const row of ambSignupsRows) {
+    if (!row.ambassadorId) continue;
+    const entry = ambStatsMap.get(row.ambassadorId);
+    if (entry) entry.signups = row._count.id;
+  }
+  for (const row of ambActivatedRows) {
+    if (!row.ambassadorId) continue;
+    const entry = ambStatsMap.get(row.ambassadorId);
+    if (entry) entry.activated += 1;
+  }
+
+  const referrerIds = topReferrersRaw.map((r) => r.referrerUserId);
+  const referrerUsers = referrerIds.length
+    ? await prisma.user.findMany({
+        where: { id: { in: referrerIds } },
+        select: { id: true, firstName: true, lastName: true, username: true, referralCode: true, university: true },
+      })
+    : [];
+  const referrerUserMap = new Map(referrerUsers.map((u) => [u.id, u]));
+
+  const topReferrers = topReferrersRaw.map((r) => {
+    const u = referrerUserMap.get(r.referrerUserId);
+    return {
+      user_id: r.referrerUserId,
+      name: u ? `${u.firstName} ${u.lastName}`.trim() || u.username : `User #${r.referrerUserId}`,
+      username: u?.username ?? "",
+      referral_code: u?.referralCode ?? "",
+      university: u?.university ?? "",
+      activated_referrals: r._count.id,
+      bonus_earned: Number((r._sum.bonusAmount ?? 0).toFixed(1)),
+    };
+  });
+
+  const ambassadorItems = ambassadors.map((a) => {
+    const st = ambStatsMap.get(a.id) ?? { visits: 0, downloadClicks: 0, shareViews: 0, signups: 0, activated: 0 };
+    const convRate = st.visits > 0 ? Number(((st.signups / st.visits) * 100).toFixed(1)) : 0;
+    const actRate = st.signups > 0 ? Number(((st.activated / st.signups) * 100).toFixed(1)) : 0;
+    return {
+      id: a.id,
+      code: a.code,
+      name: a.name,
+      campus: a.campus,
+      city: a.city,
+      channel: a.channel,
+      handle: a.handle,
+      notes: a.notes,
+      is_active: a.isActive,
+      user_id: a.userId,
+      created_at: a.createdAt.toISOString(),
+      tracked_url: `${spheraBase}/?ref=${encodeURIComponent(a.code)}&utm_source=${encodeURIComponent(a.channel)}`,
+      download_url: `${spheraBase}/download?ref=${encodeURIComponent(a.code)}&utm_source=${encodeURIComponent(a.channel)}`,
+      stats: {
+        visits: st.visits,
+        share_views: st.shareViews,
+        download_clicks: st.downloadClicks,
+        signups: st.signups,
+        activated: st.activated,
+        conversion_rate: convRate,
+        activation_rate: actRate,
+      },
+    };
+  });
+
+  adminOk(
+    res,
+    {
+      period_days: days,
+      funnel: {
+        visits,
+        share_views: shareViews,
+        download_clicks: downloadClicks,
+        share_clicks: shareClicks,
+        signups: signupsInPeriod,
+        activated_first_gen: activatedCount,
+        activation_rate: activationRate,
+        active_7d_students: active7dUsers.length,
+      },
+      referrals: {
+        rewarded_referrals: rewardStats._count.id,
+        total_bonus_generations_granted: Number(((rewardStats._sum.bonusAmount ?? 0) * 2).toFixed(1)),
+        top_referrers: topReferrers,
+      },
+      platforms: platformBreakdown.map((p) => ({
+        platform: p.signupPlatform || "unknown",
+        count: p._count.id,
+      })),
+      sources: sourceBreakdown
+        .map((s) => ({
+          source: s.utmSource || "direct",
+          count: s._count.id,
+        }))
+        .sort((a, b) => b.count - a.count)
+        .slice(0, 10),
+      ambassadors: ambassadorItems,
+    },
+    {},
+    "Tableau de bord Growth & Ambassadeurs chargé.",
+  );
+}
+
+adminRouter.get("/v1/growth/overview", adminGrowthOverviewHandler);
+adminRouter.get("/v1/growth/overview/", adminGrowthOverviewHandler);
+
+adminRouter.post("/v1/ambassadors/", async (req, res) => {
+  const actor = currentUser(req);
+  const input = createAmbassadorSchema.parse(req.body ?? {});
+  const normalizedCode = normalizeRefCode(input.code);
+  if (!normalizedCode) {
+    throw badRequest("Le code ambassadeur doit contenir entre 2 et 32 caractères alphanumériques.");
+  }
+
+  const existing = await prisma.ambassador.findUnique({ where: { code: normalizedCode }, select: { id: true } });
+  if (existing) {
+    throw badRequest(`Le code ambassadeur « ${normalizedCode} » existe déjà.`);
+  }
+
+  const created = await prisma.ambassador.create({
+    data: {
+      code: normalizedCode,
+      name: input.name,
+      campus: input.campus,
+      city: input.city,
+      channel: input.channel,
+      handle: input.handle,
+      notes: input.notes,
+      userId: input.user_id ?? null,
+    },
+  });
+
+  await audit(actor.id, "ambassador_created", "ambassador", created.id, {
+    code: created.code,
+    name: created.name,
+    channel: created.channel,
+  });
+
+  const spheraBase = env.spheraUrl.replace(/\/$/, "");
+  adminOk(
+    res,
+    {
+      id: created.id,
+      code: created.code,
+      name: created.name,
+      campus: created.campus,
+      city: created.city,
+      channel: created.channel,
+      handle: created.handle,
+      notes: created.notes,
+      is_active: created.isActive,
+      tracked_url: `${spheraBase}/?ref=${encodeURIComponent(created.code)}&utm_source=${encodeURIComponent(created.channel)}`,
+      download_url: `${spheraBase}/download?ref=${encodeURIComponent(created.code)}&utm_source=${encodeURIComponent(created.channel)}`,
+      created_at: created.createdAt.toISOString(),
+    },
+    {},
+    "Ambassadeur créé avec succès.",
+  );
+});
+
+adminRouter.patch("/v1/ambassadors/:id/", async (req, res) => {
+  const actor = currentUser(req);
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id < 1) throw badRequest("Identifiant ambassadeur invalide.");
+
+  const existing = await prisma.ambassador.findUnique({ where: { id } });
+  if (!existing) throw notFound("Ambassadeur introuvable.");
+
+  const input = updateAmbassadorSchema.parse(req.body ?? {});
+  const updated = await prisma.ambassador.update({
+    where: { id },
+    data: {
+      ...(input.name !== undefined ? { name: input.name } : {}),
+      ...(input.campus !== undefined ? { campus: input.campus } : {}),
+      ...(input.city !== undefined ? { city: input.city } : {}),
+      ...(input.channel !== undefined ? { channel: input.channel } : {}),
+      ...(input.handle !== undefined ? { handle: input.handle } : {}),
+      ...(input.notes !== undefined ? { notes: input.notes } : {}),
+      ...(input.is_active !== undefined ? { isActive: input.is_active } : {}),
+    },
+  });
+
+  await audit(actor.id, "ambassador_updated", "ambassador", updated.id, {
+    code: updated.code,
+    is_active: updated.isActive,
+  });
+
+  adminOk(res, { id: updated.id, code: updated.code, is_active: updated.isActive }, {}, "Ambassadeur mis à jour.");
+});
+
+adminRouter.delete("/v1/ambassadors/:id/", async (req, res) => {
+  const actor = currentUser(req);
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id < 1) throw badRequest("Identifiant ambassadeur invalide.");
+
+  const existing = await prisma.ambassador.findUnique({ where: { id } });
+  if (!existing) throw notFound("Ambassadeur introuvable.");
+
+  await prisma.ambassador.delete({ where: { id } });
+  await audit(actor.id, "ambassador_deleted", "ambassador", id, { code: existing.code });
+
+  adminOk(res, { deleted: true, id }, {}, "Ambassadeur supprimé.");
+});
+
 
 

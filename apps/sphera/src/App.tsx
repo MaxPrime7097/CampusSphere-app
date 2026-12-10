@@ -15,6 +15,12 @@ import { MobileExperiencePrompts } from './components/mobile/MobileExperiencePro
 import { PushSoftAskBanner } from './components/mobile/PushSoftAskBanner';
 import { NativeMobileBridge } from './components/mobile/NativeMobileBridge';
 import { podcastStore } from './utils/podcastPlayerStore';
+import {
+  captureAttributionFromUrl,
+  claimStoredAttributionIfAuthenticated,
+  getMyGrowthSummary,
+  trackGrowthEvent,
+} from './utils/growthAttribution';
 
 const GuestResult = lazy(() => import('./pages/GuestResult'));
 const SessionDetail = lazy(() => import('./pages/SessionDetail'));
@@ -34,6 +40,7 @@ const QuizLiveHost = lazy(() => import('./pages/QuizLiveHost'));
 const QuizLiveJoin = lazy(() => import('./pages/QuizLiveJoin'));
 const OpenResourceHandoff = lazy(() => import('./pages/OpenResourceHandoff'));
 const DownloadApp = lazy(() => import('./pages/DownloadApp'));
+const PublicSharedView = lazy(() => import('./pages/PublicSharedView'));
 
 function RouteLoader() {
   return (
@@ -62,6 +69,33 @@ function ScrollToTop() {
       podcastStore.close();
     }
   }, [pathname]);
+
+  return null;
+}
+
+function GrowthAttributionTracker() {
+  const location = useLocation();
+  const { isAuthenticated, user } = useSpheraAuth();
+
+  // Capture ?ref= & ?utm_* on any navigation and log a deduplicated visit event
+  useEffect(() => {
+    const captured = captureAttributionFromUrl();
+    if (
+      captured?.refCode ||
+      captured?.utmSource ||
+      location.pathname === '/' ||
+      location.pathname === '/download'
+    ) {
+      void trackGrowthEvent('visit', { path: location.pathname });
+    }
+  }, [location.pathname, location.search]);
+
+  // Claim stored attribution and warm the user's personal referral code once signed in
+  useEffect(() => {
+    if (!isAuthenticated || !user?.id) return;
+    void claimStoredAttributionIfAuthenticated(user.id);
+    void getMyGrowthSummary();
+  }, [isAuthenticated, user?.id]);
 
   return null;
 }
@@ -247,6 +281,7 @@ export default function App() {
         />
         <meta name="twitter:image" content="https://sphera.campussphere.app/sphera_preview.webp" />
       </Helmet>
+      <GrowthAttributionTracker />
       <SSOCatcher />
       <NativeMobileBridge />
       <AppUpdatePrompt />
@@ -258,6 +293,9 @@ export default function App() {
           {/* Public */}
           <Route path="/" element={<HomeRoute />} />
           <Route path="/download" element={<DownloadApp />} />
+          <Route path="/demo" element={<PublicSharedView kind="demo" />} />
+          <Route path="/s/:id" element={<PublicSharedView kind="session" />} />
+          <Route path="/a/:id" element={<PublicSharedView kind="annale" />} />
           <Route path="/sphera-live" element={<SpheraLiveShowcase />} />
           <Route path="/pricing" element={<Pricing />} />
           <Route path="/blogs" element={<Blogs />} />

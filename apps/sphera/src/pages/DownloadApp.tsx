@@ -19,6 +19,7 @@ import { usePwaInstall } from '../hooks/usePwaInstall';
 import { SpheraHeader } from '../components/layout/SpheraHeader';
 import { SpheraFooter } from '../components/layout/SpheraFooter';
 import { Reveal } from '../components/public/SpheraMotion';
+import { trackGrowthEvent } from '../utils/growthAttribution';
 
 interface AndroidReleaseManifest {
   version: string;
@@ -129,6 +130,7 @@ export default function DownloadApp() {
                         href={release.playStoreUrl}
                         target="_blank"
                         rel="noopener noreferrer"
+                        onClick={() => void trackGrowthEvent('download_click')}
                         className="sphera-primary-btn w-full py-3 px-5 text-sm flex items-center justify-center gap-2"
                       >
                         <DownloadSimple className="w-4 h-4" weight="bold" />
@@ -138,6 +140,7 @@ export default function DownloadApp() {
                       <a
                         href={release.apkUrl}
                         download
+                        onClick={() => void trackGrowthEvent('download_click')}
                         className="sphera-primary-btn w-full py-3 px-5 text-sm flex items-center justify-center gap-2"
                       >
                         <DownloadSimple className="w-4 h-4" weight="bold" />

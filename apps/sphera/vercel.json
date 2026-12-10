@@ -60,5 +60,29 @@
       ]
     }
   ],
-  "rewrites": [{ "source": "/(.*)", "destination": "/index.html" }]
+  "rewrites": [
+    {
+      "source": "/s/:id",
+      "has": [
+        {
+          "type": "header",
+          "key": "user-agent",
+          "value": ".*(WhatsApp|TelegramBot|facebookexternalhit|Facebot|Twitterbot|LinkedInBot|Slackbot|Discordbot|Snapchat).*"
+        }
+      ],
+      "destination": "https://api.campussphere.app/api/sphera/public/og/s/:id"
+    },
+    {
+      "source": "/a/:id",
+      "has": [
+        {
+          "type": "header",
+          "key": "user-agent",
+          "value": ".*(WhatsApp|TelegramBot|facebookexternalhit|Facebot|Twitterbot|LinkedInBot|Slackbot|Discordbot|Snapchat).*"
+        }
+      ],
+      "destination": "https://api.campussphere.app/api/sphera/public/og/a/:id"
+    },
+    { "source": "/(.*)", "destination": "/index.html" }
+  ]
 }

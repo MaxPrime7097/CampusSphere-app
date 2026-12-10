@@ -8,6 +8,7 @@ import { SpheraAuthSidePanel, SpheraAuthLanguageToggle } from '../components/aut
 import { openSsoPopup } from '@cs/sso'
 import { isNativePlatform, openExternalUrl } from '@cs/mobile'
 import { GoogleIcon } from '../components/icons/GoogleIcon'
+import { ReferralInviteBanner } from '../components/growth/ReferralInviteBanner'
 import { Eye, EyeSlash as EyeOff, Spinner as Loader2, Envelope as Mail, Lock, CheckCircle as CheckCircle2, WarningCircle as AlertCircle } from "@phosphor-icons/react";
 
 export default function Login() {
@@ -171,6 +172,9 @@ export default function Login() {
               {t('login.subtitle')}
             </p>
           </div>
+
+          {/* Sponsored Referral / Ambassador Banner */}
+          <ReferralInviteBanner />
 
           {/* Success message from registration */}
           {isRegisteredSuccess && (

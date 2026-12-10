@@ -162,7 +162,7 @@ export async function renderPdfFromHtml(html: string, docTitle: string): Promise
 
       const footerTemplate = `
       <div style="width:100%; font-family:Manrope,system-ui,sans-serif; font-size:7.5pt; color:#94a3b8; padding:0 15mm; display:flex; justify-content:space-between; align-items:center;">
-        <span>sphera.campussphere.app</span>
+        <span>Généré gratuitement avec Sphera · sphera.campussphere.app</span>
         <span>Page <span class="pageNumber"></span> / <span class="totalPages"></span></span>
       </div>
     `;

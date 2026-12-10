@@ -176,6 +176,9 @@ const intentFiltersBlock = `
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="https" android:host="sphera.campussphere.app" android:pathPrefix="/app" />
+                <data android:scheme="https" android:host="sphera.campussphere.app" android:pathPrefix="/s/" />
+                <data android:scheme="https" android:host="sphera.campussphere.app" android:pathPrefix="/a/" />
+                <data android:scheme="https" android:host="sphera.campussphere.app" android:pathPrefix="/demo" />
                 <data android:scheme="https" android:host="sphera.campussphere.app" android:pathPrefix="/login" />
                 <data android:scheme="https" android:host="sphera.campussphere.app" android:pathPrefix="/sessions" />
                 <data android:scheme="https" android:host="sphera.campussphere.app" android:pathPrefix="/annales" />

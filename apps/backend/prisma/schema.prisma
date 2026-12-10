@@ -322,6 +322,23 @@ model User {
 
   dataExportRequestedAt DateTime? @map("data_export_requested_at")
 
+  // Growth, Referral & Campus Ambassadors attribution
+  referralCode     String? @unique @map("referral_code")
+  referredByUserId Int?    @map("referred_by_user_id")
+  ambassadorId     Int?    @map("ambassador_id")
+  bonusGenerations Float   @default(0) @map("bonus_generations")
+  utmSource        String? @map("utm_source")
+  utmMedium        String? @map("utm_medium")
+  utmCampaign      String? @map("utm_campaign")
+  signupPlatform   String? @map("signup_platform")
+
+  referredBy             User?            @relation("UserReferrals", fields: [referredByUserId], references: [id], onDelete: SetNull)
+  referrals              User[]           @relation("UserReferrals")
+  ambassador             Ambassador?      @relation("AmbassadorReferredUsers", fields: [ambassadorId], references: [id], onDelete: SetNull)
+  ambassadorProfile      Ambassador?      @relation("UserAmbassadorProfile")
+  referralRewardsGiven   ReferralReward[] @relation("ReferrerRewards")
+  referralRewardReceived ReferralReward?  @relation("InviteeReward")
+
   partnerFollows      PartnerFollow[]
   partnersVerified    ImpactPartner[]           @relation("ImpactPartnerVerifier")
 
@@ -386,6 +403,8 @@ model User {
   @@index([university])
   @@index([faculty])
   @@index([role, isActive])
+  @@index([referredByUserId])
+  @@index([ambassadorId])
   @@map("users")
 }
 
@@ -1847,4 +1866,68 @@ model PartnerConversationReceipt {
   @@unique([conversationId, partnerId])
   @@map("partner_conversation_receipts")
 }
+
+// ── Growth, Campus Ambassadors & Viral Referral Attribution ───────────────────
+
+model Ambassador {
+  id        Int      @id @default(autoincrement())
+  code      String   @unique
+  name      String
+  campus    String   @default("")
+  city      String   @default("")
+  channel   String   @default("tiktok")
+  handle    String   @default("")
+  notes     String   @default("")
+  isActive  Boolean  @default(true) @map("is_active")
+  userId    Int?     @unique @map("user_id")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  user          User?              @relation("UserAmbassadorProfile", fields: [userId], references: [id], onDelete: SetNull)
+  referredUsers User[]             @relation("AmbassadorReferredUsers")
+  events        AcquisitionEvent[]
+
+  @@index([isActive])
+  @@index([channel])
+  @@map("ambassadors")
+}
+
+model ReferralReward {
+  id             Int      @id @default(autoincrement())
+  referrerUserId Int      @map("referrer_user_id")
+  inviteeUserId  Int      @unique @map("invitee_user_id")
+  bonusAmount    Float    @default(3) @map("bonus_amount")
+  status         String   @default("GRANTED")
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  referrer User @relation("ReferrerRewards", fields: [referrerUserId], references: [id], onDelete: Cascade)
+  invitee  User @relation("InviteeReward", fields: [inviteeUserId], references: [id], onDelete: Cascade)
+
+  @@index([referrerUserId, createdAt])
+  @@map("referral_rewards")
+}
+
+model AcquisitionEvent {
+  id           Int      @id @default(autoincrement())
+  eventType    String   @map("event_type")
+  refCode      String?  @map("ref_code")
+  ambassadorId Int?     @map("ambassador_id")
+  userId       Int?     @map("user_id")
+  sessionHash  String?  @map("session_hash")
+  utmSource    String?  @map("utm_source")
+  utmMedium    String?  @map("utm_medium")
+  utmCampaign  String?  @map("utm_campaign")
+  platform     String?  @map("platform")
+  path         String?  @map("path")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  ambassador Ambassador? @relation(fields: [ambassadorId], references: [id], onDelete: SetNull)
+
+  @@index([eventType, createdAt])
+  @@index([ambassadorId, eventType])
+  @@index([refCode, eventType])
+  @@index([userId, eventType])
+  @@map("acquisition_events")
+}
+
 
