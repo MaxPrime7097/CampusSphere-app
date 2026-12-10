@@ -65,9 +65,10 @@ export function useSessionsQuery(enabled = true) {
         return Array.isArray(d) ? d : Array.isArray(res) ? (res as any) : []
       }),
     initialData: () => getCached<any[]>('sessions_list') || undefined,
+    initialDataUpdatedAt: 0,
     enabled,
     networkMode: 'offlineFirst',
-    staleTime: 5 * 60 * 1000,
+    staleTime: 60 * 1000,
   })
 }
 
@@ -81,9 +82,10 @@ export function useAnnalesQuery(enabled = true) {
         return Array.isArray(d) ? d : Array.isArray(res) ? (res as any) : []
       }),
     initialData: () => getCached<any[]>('annales_list') || undefined,
+    initialDataUpdatedAt: 0,
     enabled,
     networkMode: 'offlineFirst',
-    staleTime: 5 * 60 * 1000,
+    staleTime: 60 * 1000,
   })
 }
 
@@ -97,9 +99,10 @@ export function useQuizSessionsQuery(enabled = true) {
         return Array.isArray(d) ? d : Array.isArray(res) ? (res as any) : []
       }),
     initialData: () => getCached<any[]>('quiz_sessions_list') || undefined,
+    initialDataUpdatedAt: 0,
     enabled,
     networkMode: 'offlineFirst',
-    staleTime: 5 * 60 * 1000,
+    staleTime: 60 * 1000,
   })
 }
 
@@ -135,8 +138,9 @@ export function useQuotaQuery(enabled = true) {
       } catch {}
       return undefined
     },
+    initialDataUpdatedAt: 0,
     enabled,
-    staleTime: 2 * 60 * 1000, // 2 minutes
+    staleTime: 60 * 1000,
   })
 }
 
@@ -166,9 +170,10 @@ export function useSessionDetailQuery(id: string | number | undefined, type: 'se
       if (!id) return undefined
       return getCached(`session_detail_${id}`) || undefined
     },
+    initialDataUpdatedAt: 0,
     enabled: Boolean(id),
     networkMode: 'offlineFirst',
-    staleTime: 5 * 60 * 1000,
+    staleTime: 60 * 1000,
     // Poll every 3 seconds if an ongoing AI generation is in progress in the background!
     refetchInterval: hasOngoing ? 3000 : false,
   })
