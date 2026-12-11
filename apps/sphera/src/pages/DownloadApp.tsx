@@ -72,6 +72,11 @@ export default function DownloadApp() {
         <title>{t('download.seoTitle')}</title>
         <meta name="description" content={t('download.seoDesc')} />
         <link rel="canonical" href="https://sphera.campussphere.app/download" />
+        <meta property="og:title" content={t('download.seoTitle')} />
+        <meta property="og:description" content={t('download.seoDesc')} />
+        <meta property="og:image" content="https://sphera.campussphere.app/sphera_preview.png" />
+        <meta name="twitter:card" content="summary_large_image" />
+        <meta name="twitter:image" content="https://sphera.campussphere.app/sphera_preview.png" />
       </Helmet>
 
       <SpheraHeader />
@@ -93,6 +98,22 @@ export default function DownloadApp() {
             <p className="text-base sm:text-lg text-sphera-text-muted max-w-2xl mx-auto leading-relaxed">
               {t('download.heroSubtitle')}
             </p>
+
+            <div className="mt-10 relative max-w-xl mx-auto group">
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-6 rounded-full bg-[radial-gradient(ellipse_at_center,rgba(34,197,94,0.18)_0%,transparent_72%)] blur-3xl opacity-85"
+              />
+              <img
+                src="/previews/mobile-preview.webp"
+                alt={t('download.seoTitle')}
+                width={1200}
+                height={978}
+                loading="eager"
+                decoding="async"
+                className="relative z-10 w-full h-auto block select-none drop-shadow-[0_24px_50px_rgba(0,0,0,0.7)] transition-transform duration-700 ease-out group-hover:scale-[1.015]"
+              />
+            </div>
           </Reveal>
 
           {/* Platform Cards (Android + iPhone) */}

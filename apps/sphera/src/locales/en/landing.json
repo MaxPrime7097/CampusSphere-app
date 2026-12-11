@@ -72,6 +72,9 @@
     "tutorDesc": "Highlight any confusing line to get a clear 1-click explanation, or chat freely with your AI tutor — 100% free.",
     "moreEyebrow": "More ways to learn",
     "moreTitle": "Extra study formats built right into your workspace",
+    "tryLiveDemo": "Try the live demo without signing up",
+    "zoomHint": "Zoom",
+    "closePreview": "Close preview",
     "extras": {
       "audioTitle": "Audio lessons",
       "audioBadge": "MP3 included",
@@ -84,9 +87,12 @@
       "mapDesc": "See every chapter and how concepts connect at a glance, in diagram or structured outline view, exportable as an image.",
       "mapRoot": "Economic Policy",
       "mapNodes": ["Monetary", "Fiscal", "Targets"],
-      "comfortTitle": "Personal notes, tracking & comfort",
+      "comfortTitle": "Personal notes & Markdown",
       "comfortBadge": "Included free",
-      "comfortDesc": "Write your own notes for free, track your 14-week study streak, pick your explanation style (Academic, Supportive, or Socratic), and switch between Dark and Light themes."
+      "comfortDesc": "Write and organize your own notes right alongside your PDF lecture, with Markdown preview, instant export, and automatic saving.",
+      "plannerTitle": "Revision planner",
+      "plannerBadge": "Smart schedule",
+      "plannerDesc": "Add your subjects, exam dates, and study pace: Sphera automatically schedules Summaries, Cards, and Quizzes day by day."
     },
     "preview": {
       "sheetHeader": "Course summary · Thermodynamics Y2",

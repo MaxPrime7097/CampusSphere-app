@@ -55,7 +55,26 @@ export function MobileAppSection() {
                 {t('mobileSection.description')}
               </p>
 
-              <div className="flex flex-wrap items-center gap-3 pt-1">
+              <div className="space-y-3 pt-1">
+                {highlights.map((item, idx) => {
+                  const Icon = item.icon
+                  return (
+                    <div key={idx} className="flex items-start gap-3">
+                      <div className="w-9 h-9 rounded-xl bg-sphera-green/12 border border-sphera-green/25 text-sphera-green flex items-center justify-center shrink-0 mt-0.5">
+                        <Icon className="w-4 h-4" weight="duotone" />
+                      </div>
+                      <div className="min-w-0">
+                        <h3 className="text-sm font-semibold text-white">{item.title}</h3>
+                        <p className="text-xs text-sphera-text-muted mt-0.5 leading-relaxed">
+                          {item.desc}
+                        </p>
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-3 pt-2">
                 <Link
                   to="/download"
                   className="sphera-primary-btn text-sm px-5 py-3 inline-flex items-center gap-2 group"
@@ -74,26 +93,20 @@ export function MobileAppSection() {
               </div>
             </div>
 
-            <div className="lg:col-span-6 grid grid-cols-1 gap-3.5">
-              {highlights.map((item, idx) => {
-                const Icon = item.icon
-                return (
-                  <div
-                    key={idx}
-                    className="p-4 sm:p-5 rounded-2xl border border-sphera-border/80 bg-sphera-surface/80 flex items-start gap-4"
-                  >
-                    <div className="w-10 h-10 rounded-xl bg-sphera-green/12 border border-sphera-green/25 text-sphera-green flex items-center justify-center shrink-0">
-                      <Icon className="w-5 h-5" weight="duotone" />
-                    </div>
-                    <div className="min-w-0">
-                      <h3 className="text-sm font-semibold text-white">{item.title}</h3>
-                      <p className="text-xs sm:text-sm text-sphera-text-muted mt-1 leading-relaxed">
-                        {item.desc}
-                      </p>
-                    </div>
-                  </div>
-                )
-              })}
+            <div className="lg:col-span-6 relative group flex items-center justify-center">
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-4 rounded-full bg-[radial-gradient(ellipse_at_center,rgba(34,197,94,0.2)_0%,rgba(34,197,94,0.04)_52%,transparent_75%)] blur-3xl opacity-85"
+              />
+              <img
+                src="/previews/mobile-preview.webp"
+                alt={t('mobileSection.title')}
+                width={1200}
+                height={978}
+                loading="lazy"
+                decoding="async"
+                className="relative z-10 w-full max-w-[540px] h-auto block select-none drop-shadow-[0_28px_56px_rgba(0,0,0,0.7)] transition-transform duration-700 ease-out group-hover:scale-[1.02]"
+              />
             </div>
           </div>
         </Reveal>

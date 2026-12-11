@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React from 'react'
 import { Link } from 'react-router-dom'
 import { Helmet } from 'react-helmet-async'
 import { useTranslation } from 'react-i18next'
@@ -8,7 +8,6 @@ import { Reveal } from '../components/public/SpheraMotion'
 import {
   Lightning as Zap,
   Trophy,
-  Clock,
   Sparkle as Sparkles,
   Play,
   SignIn as LogIn,
@@ -22,19 +21,10 @@ import {
   DeviceMobile as Smartphone,
   Flame,
   CheckCircle,
-  XCircle,
 } from '@phosphor-icons/react'
 
 export default function SpheraLiveShowcase() {
   const { t } = useTranslation('showcase')
-  const [pickedOption, setPickedOption] = useState<'A' | 'B' | 'C' | 'D' | null>(null)
-
-  const demoOptions: { id: 'A' | 'B' | 'C' | 'D'; label: string; correct?: boolean }[] = [
-    { id: 'A', label: '2015' },
-    { id: 'B', label: '2018', correct: true },
-    { id: 'C', label: '2020' },
-    { id: 'D', label: '2022' },
-  ]
 
   const featureItems = [
     { icon: Smartphone, title: t('features.f1Title'), desc: t('features.f1Desc') },
@@ -53,7 +43,11 @@ export default function SpheraLiveShowcase() {
         <link rel="canonical" href="https://sphera.campussphere.app/sphera-live" />
         <meta property="og:title" content={t('seo.title')} />
         <meta property="og:description" content={t('seo.description')} />
-        <meta property="og:image" content="https://sphera.campussphere.app/sphera_preview.png" />
+        <meta property="og:image" content="https://sphera.campussphere.app/sphera_live_preview.png" />
+        <meta name="twitter:card" content="summary_large_image" />
+        <meta name="twitter:title" content={t('seo.title')} />
+        <meta name="twitter:description" content={t('seo.description')} />
+        <meta name="twitter:image" content="https://sphera.campussphere.app/sphera_live_preview.png" />
       </Helmet>
 
       <SpheraHeader />
@@ -125,147 +119,23 @@ export default function SpheraLiveShowcase() {
           </div>
         </section>
 
-        {/* ── Interactive Live Preview Card ────────────── */}
+        {/* ── Real Sphera Live Desktop + Mobile Preview ── */}
         <section className="pb-20 relative max-w-5xl mx-auto px-4 sm:px-6">
           <Reveal>
-            <div className="relative rounded-3xl border border-sphera-green/30 bg-[#121518] p-5 sm:p-9 shadow-[0_28px_80px_-24px_rgba(0,0,0,0.85)] overflow-hidden">
-              {/* Header Simulation */}
-              <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pb-6 border-b border-sphera-border">
-                <div className="flex items-center gap-3.5">
-                  <div className="w-11 h-11 rounded-2xl bg-sphera-green/15 border border-sphera-green/35 flex items-center justify-center text-sphera-green">
-                    <Zap className="w-6 h-6" weight="fill" />
-                  </div>
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <span className="text-[11px] font-mono font-semibold text-sphera-green uppercase tracking-wider">
-                        {t('mockup.waitingRoom')}
-                      </span>
-                      <span className="w-1.5 h-1.5 rounded-full bg-sphera-green" />
-                    </div>
-                    <h2 className="text-lg sm:text-xl font-display font-bold text-white">
-                      {t('mockup.quizTitle')}
-                    </h2>
-                  </div>
-                </div>
-
-                <div className="bg-sphera-bg border border-sphera-green/30 px-4 py-2 rounded-2xl text-left sm:text-right w-full sm:w-auto flex sm:flex-col justify-between items-center sm:items-end">
-                  <span className="text-[10px] text-sphera-text-muted uppercase font-mono tracking-wider">
-                    {t('mockup.joinCodeLabel')}
-                  </span>
-                  <span className="font-mono text-xl font-bold text-sphera-green tracking-[0.22em]">
-                    LIVE26
-                  </span>
-                </div>
-              </div>
-
-              {/* Interactive Question Screen */}
-              <div className="my-7 bg-sphera-bg rounded-2xl border border-sphera-border p-5 sm:p-7">
-                <div className="flex justify-between items-center mb-4">
-                  <span className="text-xs font-mono uppercase text-sphera-text-muted tracking-wider font-semibold">
-                    {t('mockup.questionLabel')}
-                  </span>
-                  <div className="flex items-center gap-1.5 bg-sphera-surface px-3 py-1 rounded-full border border-sphera-border">
-                    <Clock className="w-3.5 h-3.5 text-amber-400" />
-                    <span className="text-xs font-mono font-semibold text-amber-300">
-                      {t('mockup.timeRemaining')}
-                    </span>
-                  </div>
-                </div>
-
-                <div className="w-full bg-sphera-surface h-1.5 rounded-full mb-6 overflow-hidden">
-                  <div className="bg-gradient-to-r from-sphera-green to-amber-400 h-full w-[42%] rounded-full" />
-                </div>
-
-                <h3 className="font-display text-lg sm:text-2xl font-bold text-white mb-6 leading-snug">
-                  {t('mockup.sampleQuestion')}
-                </h3>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  {demoOptions.map((opt) => {
-                    const isPicked = pickedOption === opt.id
-                    const hasAnswered = pickedOption !== null
-                    let btnStyle =
-                      'bg-sphera-surface border-sphera-border text-white hover:border-sphera-green/50'
-                    if (hasAnswered && opt.correct) {
-                      btnStyle = 'bg-sphera-green/15 border-sphera-green text-white font-bold'
-                    } else if (hasAnswered && isPicked && !opt.correct) {
-                      btnStyle = 'bg-red-500/10 border-red-500/70 text-red-200'
-                    }
-
-                    return (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        onClick={() => setPickedOption(opt.id)}
-                        className={`p-4 rounded-xl border text-sm font-medium flex items-center justify-between gap-3 transition-all text-left cursor-pointer ${btnStyle}`}
-                      >
-                        <div className="flex items-center gap-3">
-                          <span className="w-7 h-7 rounded-lg bg-white/[0.06] font-mono font-bold flex items-center justify-center text-xs">
-                            {opt.id}
-                          </span>
-                          <span>{opt.label}</span>
-                        </div>
-                        {hasAnswered && opt.correct && (
-                          <CheckCircle className="w-5 h-5 text-sphera-green shrink-0" weight="fill" />
-                        )}
-                        {hasAnswered && isPicked && !opt.correct && (
-                          <XCircle className="w-5 h-5 text-red-400 shrink-0" weight="fill" />
-                        )}
-                      </button>
-                    )
-                  })}
-                </div>
-
-                <div className="mt-4">
-                  {pickedOption ? (
-                    <p
-                      className={`text-xs sm:text-sm font-medium ${
-                        pickedOption === 'B' ? 'text-sphera-green' : 'text-amber-300'
-                      }`}
-                    >
-                      {pickedOption === 'B'
-                        ? t('mockup.correctFeedback')
-                        : t('mockup.wrongFeedback')}
-                    </p>
-                  ) : (
-                    <p className="font-mono text-xs text-sphera-text-muted">{t('mockup.tryHint')}</p>
-                  )}
-                </div>
-              </div>
-
-              {/* Podium Strip */}
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
-                {[
-                  { rank: '1', label: t('mockup.topScorer'), name: 'Nadia K. · 6 840 pts', top: true },
-                  { rank: '2', label: t('mockup.secondPlace'), name: 'Boris M. · 6 210 pts', top: false },
-                  { rank: '3', label: t('mockup.thirdPlace'), name: 'Amina T. · 5 980 pts', top: false },
-                ].map((item) => (
-                  <div
-                    key={item.rank}
-                    className={`p-4 rounded-2xl border flex items-center gap-3 ${
-                      item.top
-                        ? 'bg-sphera-green/[0.08] border-sphera-green/35'
-                        : 'bg-sphera-surface border-sphera-border'
-                    }`}
-                  >
-                    <div
-                      className={`w-9 h-9 rounded-xl flex items-center justify-center font-bold font-mono text-sm ${
-                        item.top
-                          ? 'bg-sphera-green text-black'
-                          : 'bg-white/[0.06] text-sphera-text-muted'
-                      }`}
-                    >
-                      {item.rank}
-                    </div>
-                    <div>
-                      <span className="text-[11px] font-mono text-sphera-text-muted block">
-                        {item.label}
-                      </span>
-                      <span className="text-sm font-bold text-white">{item.name}</span>
-                    </div>
-                  </div>
-                ))}
-              </div>
+            <div className="relative group">
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute -inset-x-6 top-1/2 -translate-y-1/2 h-[72%] rounded-full bg-[radial-gradient(ellipse_at_center,rgba(34,197,94,0.18)_0%,rgba(34,197,94,0.04)_48%,transparent_72%)] blur-3xl opacity-85"
+              />
+              <img
+                src="/sphera_live_preview.webp"
+                alt={t('mockup.quizTitle')}
+                width={1500}
+                height={991}
+                loading="eager"
+                decoding="async"
+                className="relative z-10 w-full h-auto block select-none drop-shadow-[0_28px_60px_rgba(0,0,0,0.7)] transition-transform duration-700 ease-out group-hover:scale-[1.01]"
+              />
             </div>
           </Reveal>
         </section>

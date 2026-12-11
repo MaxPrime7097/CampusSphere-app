@@ -72,6 +72,9 @@
     "tutorDesc": "Surligne un passage que tu ne comprends pas pour l'expliquer en 1 clic, ou discute librement avec le tuteur — 100% gratuit.",
     "moreEyebrow": "Et pour réviser autrement",
     "moreTitle": "Des formats complémentaires intégrés dans ton espace",
+    "tryLiveDemo": "Tester en vrai sans compte",
+    "zoomHint": "Agrandir",
+    "closePreview": "Fermer l'aperçu",
     "extras": {
       "audioTitle": "Cours en audio",
       "audioBadge": "MP3 inclus",
@@ -84,9 +87,12 @@
       "mapDesc": "Vois tous les chapitres et les liens entre les notions d'un seul coup d'œil, en vue visuelle ou en plan structuré, exportable en image.",
       "mapRoot": "Politique Économique",
       "mapNodes": ["Monétaire", "Budgétaire", "Objectifs"],
-      "comfortTitle": "Notes personnelles, suivi & confort",
+      "comfortTitle": "Notes personnelles & Markdown",
       "comfortBadge": "Inclus & gratuit",
-      "comfortDesc": "Prends tes propres notes gratuitement, suis ta régularité sur 14 semaines, choisis le style d'explication (Académique, Bienveillant ou Socratique) et passe en mode Sombre ou Clair."
+      "comfortDesc": "Rédige et structure tes propres notes directement à côté de ton polycopié PDF, avec aperçu Markdown, export instantané et sauvegarde automatique.",
+      "plannerTitle": "Planificateur de révision",
+      "plannerBadge": "Planning intelligent",
+      "plannerDesc": "Renseigne tes matières, tes dates d'examens et ton rythme : Sphera répartit automatiquement Fiches, Cartes et Quiz jour par jour."
     },
     "preview": {
       "sheetHeader": "Fiche de cours · Thermodynamique L2",

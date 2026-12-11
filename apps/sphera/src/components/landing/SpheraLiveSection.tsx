@@ -72,119 +72,22 @@ export function SpheraLiveSection() {
             </div>
           </Reveal>
 
-          {/* Right Live Session Card */}
+          {/* Right: Real Sphera Live Desktop + Mobile Preview */}
           <Reveal delay={120} className="lg:col-span-6">
-            <div className="rounded-3xl border border-sphera-green/25 bg-[#121518] p-5 sm:p-6 shadow-[0_24px_70px_-24px_rgba(0,0,0,0.85)]">
-              {/* Room Header */}
-              <div className="flex items-center justify-between gap-3 border-b border-sphera-border pb-4 mb-5">
-                <div className="flex items-center gap-3">
-                  <div className="w-9 h-9 rounded-xl bg-sphera-green/15 border border-sphera-green/35 flex items-center justify-center text-sphera-green">
-                    <Zap className="w-5 h-5" weight="fill" />
-                  </div>
-                  <div>
-                    <span className="text-[11px] font-mono uppercase tracking-wider text-sphera-green block">
-                      {t('liveSection.mockup.waitingRoom')}
-                    </span>
-                    <h3 className="text-sm font-bold text-white">
-                      {t('liveSection.mockup.roomTitle')}
-                    </h3>
-                  </div>
-                </div>
-
-                <div className="bg-sphera-bg border border-sphera-border px-3 py-1.5 rounded-xl text-right">
-                  <span className="text-[10px] text-sphera-text-muted block uppercase font-mono">
-                    {t('liveSection.mockup.pinCode')}
-                  </span>
-                  <span className="font-mono text-sm sm:text-base font-bold text-sphera-green tracking-[0.2em]">
-                    LIVE26
-                  </span>
-                </div>
-              </div>
-
-              {/* Question Card */}
-              <div className="bg-sphera-bg rounded-2xl border border-sphera-border p-4 sm:p-5 mb-4">
-                <div className="flex items-center justify-between text-xs text-sphera-text-muted mb-3 font-mono">
-                  <span>{t('liveSection.mockup.questionProgress')}</span>
-                  <span className="text-sphera-green font-semibold">
-                    {t('liveSection.mockup.timeRemaining')}
-                  </span>
-                </div>
-
-                <p className="text-sm sm:text-base font-bold text-white mb-4 leading-snug">
-                  {t('liveSection.mockup.sampleQuestion')}
-                </p>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs font-medium">
-                  <div className="p-2.5 rounded-xl bg-sphera-surface border border-sphera-border text-sphera-text-muted flex items-center gap-2">
-                    <span className="w-5 h-5 rounded bg-white/5 font-mono text-[10px] flex items-center justify-center">
-                      A
-                    </span>
-                    {t('liveSection.mockup.optionA')}
-                  </div>
-                  <div className="p-2.5 rounded-xl bg-sphera-green/15 border border-sphera-green text-white font-semibold flex items-center gap-2">
-                    <span className="w-5 h-5 rounded bg-sphera-green text-black font-mono font-bold text-[10px] flex items-center justify-center">
-                      B
-                    </span>
-                    {t('liveSection.mockup.optionB')}
-                  </div>
-                  <div className="p-2.5 rounded-xl bg-sphera-surface border border-sphera-border text-sphera-text-muted flex items-center gap-2">
-                    <span className="w-5 h-5 rounded bg-white/5 font-mono text-[10px] flex items-center justify-center">
-                      C
-                    </span>
-                    {t('liveSection.mockup.optionC')}
-                  </div>
-                  <div className="p-2.5 rounded-xl bg-sphera-surface border border-sphera-border text-sphera-text-muted flex items-center gap-2">
-                    <span className="w-5 h-5 rounded bg-white/5 font-mono text-[10px] flex items-center justify-center">
-                      D
-                    </span>
-                    {t('liveSection.mockup.optionD')}
-                  </div>
-                </div>
-              </div>
-
-              {/* Compact Leaderboard */}
-              <div className="bg-sphera-bg rounded-2xl border border-sphera-border p-4">
-                <div className="flex items-center justify-between text-xs text-sphera-text-muted mb-3">
-                  <span className="font-mono uppercase text-[11px] tracking-wider text-white flex items-center gap-1.5">
-                    <Trophy className="w-3.5 h-3.5 text-amber-400" weight="fill" />
-                    {t('liveSection.mockup.liveLeaderboard')}
-                  </span>
-                  <span className="font-mono text-[11px]">
-                    {t('liveSection.mockup.connectedParticipants')}
-                  </span>
-                </div>
-
-                <div className="space-y-2 text-xs">
-                  {[
-                    { rank: '1', name: 'Nadia K.', pts: '3 420 pts', top: true },
-                    { rank: '2', name: 'Boris M.', pts: '3 180 pts', top: false },
-                    { rank: '3', name: 'Amina T.', pts: '2 950 pts', top: false },
-                  ].map((row) => (
-                    <div
-                      key={row.rank}
-                      className={`flex items-center justify-between px-3 py-2 rounded-xl border ${
-                        row.top
-                          ? 'bg-sphera-green/[0.08] border-sphera-green/35'
-                          : 'bg-sphera-surface border-sphera-border/70'
-                      }`}
-                    >
-                      <div className="flex items-center gap-2.5">
-                        <span
-                          className={`w-5 h-5 rounded-full font-mono font-bold text-[11px] flex items-center justify-center ${
-                            row.top
-                              ? 'bg-sphera-green text-black'
-                              : 'bg-white/[0.06] text-sphera-text-muted'
-                          }`}
-                        >
-                          {row.rank}
-                        </span>
-                        <span className="font-semibold text-white">{row.name}</span>
-                      </div>
-                      <span className="font-mono font-semibold text-sphera-green">{row.pts}</span>
-                    </div>
-                  ))}
-                </div>
-              </div>
+            <div className="relative group">
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute -inset-x-4 top-1/2 -translate-y-1/2 h-[72%] rounded-full bg-[radial-gradient(ellipse_at_center,rgba(34,197,94,0.18)_0%,rgba(34,197,94,0.04)_50%,transparent_75%)] blur-3xl opacity-85"
+              />
+              <img
+                src="/sphera_live_preview.webp"
+                alt={t('liveSection.mockup.roomTitle')}
+                width={1500}
+                height={991}
+                loading="lazy"
+                decoding="async"
+                className="relative z-10 w-full h-auto block select-none drop-shadow-[0_28px_60px_rgba(0,0,0,0.7)] transition-transform duration-700 ease-out group-hover:scale-[1.015]"
+              />
             </div>
           </Reveal>
         </div>
