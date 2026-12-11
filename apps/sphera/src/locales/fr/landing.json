@@ -39,12 +39,37 @@
     "proofBeta": "10 générations offertes / semaine",
     "proofSso": "Tuteur IA illimité & connexion CampusSphere 1 clic",
     "windowBadge": "Espace d'étude IA",
-    "previewAlt": "Interface Sphera — espace de révision avec fiches de cours, corrigés d'examens, quiz, cartes mémoire et tuteur IA"
+    "previewAlt": "Interface Sphera — espace de révision avec fiches de cours, corrigés d'examens, quiz, cartes mémoire et tuteur IA",
+    "marqueeLabel": "Adapté à toutes tes matières et formats",
+    "marqueeItems": [
+      "PDF & Polycopiés",
+      "Photos de cahiers",
+      "Anciennes épreuves",
+      "Médecine & Santé",
+      "Droit & Sciences Po",
+      "Informatique & IA",
+      "Ingénierie & Prépa",
+      "Économie & Gestion",
+      "BTS · Licence · Master",
+      "Mode hors-ligne",
+      "Podcasts MP3",
+      "Sphera Live"
+    ]
   },
   "howItWorks": {
     "eyebrow": "Comment ça marche",
     "title": "De ton cours brut à une session prête à réviser",
     "subtitle": "Trois étapes simples, sans prise de tête, pour arrêter de relire passivement et vraiment retenir.",
+    "flow": {
+      "input1": "PDF & Polycopiés",
+      "input2": "Photo de cahier",
+      "input3": "Ancienne épreuve",
+      "coreTitle": "Sphera IA",
+      "coreSub": "Fidèle à ton cours",
+      "output1": "Fiches & PDF",
+      "output2": "Quiz & Cartes",
+      "output3": "Audio & Live"
+    },
     "step1Title": "Importe ou colle ton cours",
     "step1Desc": "Dépose un PDF, un fichier Word, un polycopié scanné, une photo de tableau, colle tes notes ou importe un lien CampusSphere.",
     "step1Meta": "PDF · Word · Photos · Notes",

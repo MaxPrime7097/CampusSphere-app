@@ -39,12 +39,37 @@
     "proofBeta": "10 free generations / week",
     "proofSso": "Unlimited AI tutor & 1-click CampusSphere login",
     "windowBadge": "AI Study Workspace",
-    "previewAlt": "Sphera workspace — study sheets, exam paper solutions, practice quizzes, memory cards, and AI course tutor"
+    "previewAlt": "Sphera workspace — study sheets, exam paper solutions, practice quizzes, memory cards, and AI course tutor",
+    "marqueeLabel": "Built for every major and study format",
+    "marqueeItems": [
+      "PDF & Handouts",
+      "Notebook photos",
+      "Past exam papers",
+      "Medicine & Health",
+      "Law & Political Science",
+      "Computer Science",
+      "Engineering & Math",
+      "Economics & Business",
+      "Undergrad & Master's",
+      "Offline mobile reading",
+      "MP3 Audio lessons",
+      "Sphera Live"
+    ]
   },
   "howItWorks": {
     "eyebrow": "How it works",
     "title": "From raw lecture notes to an exam-ready study session",
     "subtitle": "Three simple steps, zero setup friction, built to help you stop re-reading passively and actually remember.",
+    "flow": {
+      "input1": "PDF & Handouts",
+      "input2": "Notebook photo",
+      "input3": "Past exam paper",
+      "coreTitle": "Sphera AI",
+      "coreSub": "Grounded in your course",
+      "output1": "Summaries & PDF",
+      "output2": "Quizzes & Cards",
+      "output3": "Audio & Live"
+    },
     "step1Title": "Upload or paste your course",
     "step1Desc": "Drop a PDF, Word file, scanned handout, board photo, paste your notes directly, or import a CampusSphere link.",
     "step1Meta": "PDF · Word · Photos · Notes",
