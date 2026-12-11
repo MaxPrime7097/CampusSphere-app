@@ -54,12 +54,60 @@
       "Mode hors-ligne",
       "Podcasts MP3",
       "Sphera Live"
-    ]
+    ],
+    "artifacts": {
+      "pdfTitle": "Thermodynamique_L2.pdf",
+      "pdfMeta": "42 pages → 1 fiche claire · 28s",
+      "flashcardTag": "Cliquer pour retourner",
+      "flashcardQ": "Loi de la conservation ?",
+      "flashcardA": "ΔU = Q + W (1er principe)",
+      "audioTag": "Podcast MP3 · 08:14",
+      "audioText": "« En clair, l'entropie mesure… »",
+      "scoreTag": "Quiz maîtrisé",
+      "scoreValue": "18 / 20"
+    }
   },
   "howItWorks": {
-    "eyebrow": "Comment ça marche",
+    "eyebrow": "Le constat",
     "title": "De ton cours brut à une session prête à réviser",
     "subtitle": "Trois étapes simples, sans prise de tête, pour arrêter de relire passivement et vraiment retenir.",
+    "manifesto": {
+      "kicker": "Acte I · Le déclic",
+      "line1": "80 pages de polycopié. 23h la veille du partiel.",
+      "line2Prefix": "Relire trois fois ne suffit plus.",
+      "line2Highlight": "Transforme ton cours.",
+      "sub": "Teste ci-dessous en 1 clic ce que Sphera fait d'un vrai paragraphe brut — sans même créer de compte."
+    },
+    "workshop": {
+      "rawBadge": "Polycopié brut · Page 14 / 80",
+      "rawTitle": "Chapitre 3 — Transmission synaptique",
+      "rawParagraph": "Lorsqu'un potentiel d'action atteint le bouton terminal de l'axone présynaptique, la dépolarisation membranaire provoque l'ouverture de canaux calciques voltage-dépendants. L'entrée massive d'ions Ca²⁺ déclenche l'exocytose des vésicules synaptiques libérant les neurotransmetteurs dans la fente synaptique.",
+      "rawHint": "Choisis une transformation →",
+      "tabSheet": "Fiche claire",
+      "tabQuiz": "Quiz tactile",
+      "tabCard": "Flashcard",
+      "tabAudio": "Podcast audio",
+      "sheetBadge": "Synthèse · 12 sec",
+      "sheetTitle": "En 3 étapes clés",
+      "sheetB1": "Arrivée du potentiel d'action → ouverture des canaux Ca²⁺.",
+      "sheetB2": "Entrée d'ions Ca²⁺ → fusion des vésicules synaptiques (exocytose).",
+      "sheetB3": "Libération des neurotransmetteurs dans la fente synaptique.",
+      "quizBadge": "Clique une réponse",
+      "quizQ": "Quel ion déclenche l'exocytose des vésicules synaptiques ?",
+      "quizOptA": "Ion sodium (Na⁺)",
+      "quizOptB": "Ion calcium (Ca²⁺)",
+      "quizOptC": "Ion potassium (K⁺)",
+      "quizRight": "Exact ! L'entrée de Ca²⁺ déclenche la fusion des vésicules.",
+      "quizWrong": "Presque — c'est l'ion calcium (Ca²⁺) qui déclenche l'exocytose.",
+      "cardFront": "Quel mécanisme libère les neurotransmetteurs dans la fente ?",
+      "cardBack": "L'exocytose des vésicules synaptiques, déclenchée par l'entrée de Ca²⁺.",
+      "cardHint": "Touche la carte pour la retourner",
+      "audioBadge": "Dialogue 2 étudiants · MP3",
+      "audioSpeakerA": "Lina · Explicatrice",
+      "audioLineA": "« Imagine le Ca²⁺ comme la clé qui ouvre la porte des vésicules au bout du neurone… »",
+      "audioSpeakerB": "Yann · Curieux",
+      "audioLineB": "« Ah ok ! Sans calcium, les neurotransmetteurs restent coincés dedans ! »"
+    },
     "flow": {
       "input1": "PDF & Polycopiés",
       "input2": "Photo de cahier",
@@ -100,6 +148,9 @@
     "tryLiveDemo": "Tester en vrai sans compte",
     "zoomHint": "Agrandir",
     "closePreview": "Fermer l'aperçu",
+    "deckHint": "Clique sur une carte pour la mettre au premier plan",
+    "deckPrev": "Précédent",
+    "deckNext": "Suivant",
     "extras": {
       "audioTitle": "Cours en audio",
       "audioBadge": "MP3 inclus",
@@ -232,7 +283,10 @@
     "card2Title": "WhatsApp → Sphera en 1 geste",
     "card2Desc": "Partage un PDF directement depuis ton groupe WhatsApp de promo vers Sphera et envoie tes fiches en retour sans mur de connexion.",
     "card3Title": "Podcast audio écran verrouillé",
-    "card3Desc": "Écoute tes chapitres expliqués en dialogue dans les transports avec contrôles Play/Pause/±15s et cache hors-ligne."
+    "card3Desc": "Écoute tes chapitres expliqués en dialogue dans les transports avec contrôles Play/Pause/±15s et cache hors-ligne.",
+    "scene1Tab": "En amphi",
+    "scene2Tab": "Sur WhatsApp",
+    "scene3Tab": "Dans le taxi"
   },
   "liveSection": {
     "badge": "Quiz en direct · Multijoueur",

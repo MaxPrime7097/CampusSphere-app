@@ -1,5 +1,6 @@
 import React from 'react'
 import { Link } from 'react-router-dom'
+import { motion } from 'motion/react'
 import {
   ArrowRight,
   Clock,
@@ -10,7 +11,54 @@ import {
   Users,
 } from '@phosphor-icons/react'
 import { useTranslation } from 'react-i18next'
-import { Reveal } from '../public/SpheraMotion'
+
+const EDITORIAL_EASE = [0.22, 1, 0.36, 1] as const
+
+interface LiveCursorProps {
+  name: string
+  tag: string
+  color: string
+  className: string
+  animateX: number[]
+  animateY: number[]
+  duration: number
+}
+
+function LiveStudentCursor({
+  name,
+  tag,
+  color,
+  className,
+  animateX,
+  animateY,
+  duration,
+}: LiveCursorProps) {
+  return (
+    <motion.div
+      aria-hidden="true"
+      animate={{ x: animateX, y: animateY }}
+      transition={{ duration, repeat: Infinity, repeatType: 'mirror', ease: 'easeInOut' }}
+      className={`pointer-events-none hidden sm:flex items-start gap-1 absolute z-20 ${className}`}
+    >
+      <svg width="16" height="18" viewBox="0 0 16 18" fill="none" className="shrink-0 drop-shadow">
+        <path
+          d="M1.2 1.2L14.2 7.2L8.4 9.5L6.1 15.6L1.2 1.2Z"
+          fill={color}
+          stroke="#090b0d"
+          strokeWidth="1.4"
+          strokeLinejoin="round"
+        />
+      </svg>
+      <div
+        style={{ backgroundColor: color }}
+        className="mt-2.5 rounded-full px-2.5 py-1 text-[11px] font-mono font-bold text-[#090b0d] shadow-lg whitespace-nowrap flex items-center gap-1.5"
+      >
+        <span>{name}</span>
+        <span className="opacity-75">{tag}</span>
+      </div>
+    </motion.div>
+  )
+}
 
 export function SpheraLiveSection() {
   const { t } = useTranslation('landing')
@@ -23,16 +71,22 @@ export function SpheraLiveSection() {
   ]
 
   return (
-    <section className="py-20 md:py-28 border-t border-white/[0.06] bg-[#0b0d0f] relative overflow-hidden">
+    <section className="sphera-stage-dark py-24 md:py-32 border-t border-white/[0.06] relative overflow-hidden">
       <div
         aria-hidden="true"
-        className="absolute right-0 top-1/2 -translate-y-1/2 w-[680px] h-[540px] bg-[radial-gradient(circle,rgba(34,197,94,0.12)_0%,transparent_68%)] blur-3xl pointer-events-none"
+        className="absolute right-0 top-1/2 -translate-y-1/2 w-[680px] h-[540px] bg-[radial-gradient(circle,rgba(34,197,94,0.13)_0%,transparent_68%)] blur-3xl pointer-events-none"
       />
 
       <div className="container mx-auto max-w-6xl px-4 sm:px-6 relative z-10">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-12 items-center">
           {/* Left Narrative */}
-          <Reveal className="lg:col-span-6 space-y-6">
+          <motion.div
+            initial={{ opacity: 0, y: 20 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: true, amount: 0.3 }}
+            transition={{ duration: 0.6, ease: EDITORIAL_EASE }}
+            className="lg:col-span-5 space-y-6"
+          >
             <div className="inline-flex items-center gap-2.5 rounded-full border border-sphera-green/30 bg-sphera-green/[0.08] px-3.5 py-1.5 font-mono text-[11px] uppercase tracking-[0.18em] text-sphera-green">
               <span className="relative flex h-2 w-2">
                 <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-sphera-green opacity-75" />
@@ -42,7 +96,7 @@ export function SpheraLiveSection() {
               <span>{t('liveSection.badge')}</span>
             </div>
 
-            <h2 className="font-display text-3xl sm:text-4xl md:text-5xl font-bold text-white tracking-[-0.025em] leading-[1.06]">
+            <h2 className="font-display text-3xl sm:text-4xl md:text-5xl font-bold text-white tracking-[-0.03em] leading-[1.06]">
               {t('liveSection.titlePrefix')}{' '}
               <span className="text-sphera-green">{t('liveSection.titleHighlight')}</span>
               {t('liveSection.titleSuffix')}
@@ -52,11 +106,11 @@ export function SpheraLiveSection() {
               {t('liveSection.description')}
             </p>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-5 pt-2 border-t border-white/[0.07]">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-5 gap-y-4 pt-3 border-t border-white/[0.08]">
               {bullets.map((b, idx) => {
                 const Icon = b.icon
                 return (
-                  <div key={idx} className="flex items-start gap-3 pt-1">
+                  <div key={idx} className="flex items-start gap-2.5">
                     <div className="w-8 h-8 rounded-lg bg-sphera-green/10 border border-sphera-green/25 text-sphera-green flex items-center justify-center shrink-0 mt-0.5">
                       <Icon className="w-4 h-4" />
                     </div>
@@ -82,17 +136,23 @@ export function SpheraLiveSection() {
               </Link>
               <Link
                 to="/sphera-live"
-                className="rounded-xl border border-white/[0.1] bg-white/[0.03] hover:border-sphera-green/45 hover:bg-white/[0.07] text-white text-sm px-6 py-3 font-semibold transition-colors"
+                className="rounded-xl border border-white/[0.12] bg-white/[0.03] hover:border-sphera-green/45 hover:bg-white/[0.08] text-white text-sm px-6 py-3 font-semibold transition-colors"
               >
                 {t('liveSection.learnMore')}
               </Link>
             </div>
-          </Reveal>
+          </motion.div>
 
-          {/* Right: Real Sphera Live Desktop + Mobile Preview with Live Sonar Rings */}
-          <Reveal delay={120} className="lg:col-span-6">
-            <div className="relative group flex items-center justify-center py-4">
-              {/* Subtle concentric sonar waves */}
+          {/* Right: Real Sphera Live Preview + Figma-style Multiplayer Cursors */}
+          <motion.div
+            initial={{ opacity: 0, y: 24, scale: 0.96 }}
+            whileInView={{ opacity: 1, y: 0, scale: 1 }}
+            viewport={{ once: true, amount: 0.25 }}
+            transition={{ type: 'spring', stiffness: 200, damping: 24 }}
+            className="lg:col-span-7"
+          >
+            <div className="relative group flex items-center justify-center py-8 sm:py-10">
+              {/* Subtle sonar waves */}
               <div
                 aria-hidden="true"
                 className="pointer-events-none absolute inset-0 flex items-center justify-center"
@@ -103,6 +163,35 @@ export function SpheraLiveSection() {
                   style={{ animationDelay: '2.25s' }}
                 />
               </div>
+
+              {/* Live Figma-style student cursors orbiting the match */}
+              <LiveStudentCursor
+                name="Nadia K."
+                tag="+980 pts"
+                color="#22c55e"
+                className="left-2 top-3"
+                animateX={[0, 26, -8, 14]}
+                animateY={[0, 14, 24, 4]}
+                duration={7}
+              />
+              <LiveStudentCursor
+                name="Boris M."
+                tag="×5"
+                color="#38bdf8"
+                className="right-6 top-1"
+                animateX={[0, -24, 10, -14]}
+                animateY={[0, 18, -6, 12]}
+                duration={6.2}
+              />
+              <LiveStudentCursor
+                name="Amina T."
+                tag="#1"
+                color="#fbbf24"
+                className="left-10 bottom-2"
+                animateX={[0, 28, 10, -12]}
+                animateY={[0, -14, -4, -18]}
+                duration={7.8}
+              />
 
               <div
                 aria-hidden="true"
@@ -115,10 +204,10 @@ export function SpheraLiveSection() {
                 height={991}
                 loading="lazy"
                 decoding="async"
-                className="relative z-10 w-full h-auto block select-none drop-shadow-[0_32px_68px_rgba(0,0,0,0.75)] transition-transform duration-700 ease-out group-hover:scale-[1.02]"
+                className="relative z-10 w-full h-auto block select-none drop-shadow-[0_32px_68px_rgba(0,0,0,0.78)] transition-transform duration-700 ease-out group-hover:scale-[1.02]"
               />
             </div>
-          </Reveal>
+          </motion.div>
         </div>
       </div>
     </section>

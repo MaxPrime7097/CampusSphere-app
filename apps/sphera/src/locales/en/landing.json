@@ -54,12 +54,60 @@
       "Offline mobile reading",
       "MP3 Audio lessons",
       "Sphera Live"
-    ]
+    ],
+    "artifacts": {
+      "pdfTitle": "Thermodynamics_Y2.pdf",
+      "pdfMeta": "42 pages → 1 crisp sheet · 28s",
+      "flashcardTag": "Click to flip",
+      "flashcardQ": "First Law of Thermo?",
+      "flashcardA": "ΔU = Q + W (Energy conserved)",
+      "audioTag": "MP3 Podcast · 08:14",
+      "audioText": "\"Think of entropy simply as…\"",
+      "scoreTag": "Quiz mastered",
+      "scoreValue": "18 / 20"
+    }
   },
   "howItWorks": {
-    "eyebrow": "How it works",
+    "eyebrow": "The shift",
     "title": "From raw lecture notes to an exam-ready study session",
     "subtitle": "Three simple steps, zero setup friction, built to help you stop re-reading passively and actually remember.",
+    "manifesto": {
+      "kicker": "Act I · The turning point",
+      "line1": "80-page lecture handout. 11 PM before the exam.",
+      "line2Prefix": "Re-reading three times won't save you.",
+      "line2Highlight": "Transform your course.",
+      "sub": "Click below to watch Sphera transform a real dense lecture paragraph live — zero account needed."
+    },
+    "workshop": {
+      "rawBadge": "Raw handout · Page 14 / 80",
+      "rawTitle": "Chapter 3 — Synaptic Transmission",
+      "rawParagraph": "When an action potential reaches the presynaptic axon terminal, membrane depolarization opens voltage-gated calcium channels. The rapid influx of Ca²⁺ ions triggers exocytosis of synaptic vesicles, releasing neurotransmitters into the synaptic cleft.",
+      "rawHint": "Pick a transformation →",
+      "tabSheet": "Study sheet",
+      "tabQuiz": "Live quiz",
+      "tabCard": "Flashcard",
+      "tabAudio": "Audio lesson",
+      "sheetBadge": "Summary · 12 sec",
+      "sheetTitle": "In 3 clear steps",
+      "sheetB1": "Action potential arrives → voltage-gated Ca²⁺ channels open.",
+      "sheetB2": "Ca²⁺ ions rush in → synaptic vesicles fuse (exocytosis).",
+      "sheetB3": "Neurotransmitters release into the synaptic cleft.",
+      "quizBadge": "Click an answer",
+      "quizQ": "Which ion triggers exocytosis of synaptic vesicles?",
+      "quizOptA": "Sodium ion (Na⁺)",
+      "quizOptB": "Calcium ion (Ca²⁺)",
+      "quizOptC": "Potassium ion (K⁺)",
+      "quizRight": "Spot on! Ca²⁺ influx triggers vesicle fusion.",
+      "quizWrong": "Close — it's calcium (Ca²⁺) that triggers exocytosis.",
+      "cardFront": "Which process releases neurotransmitters into the cleft?",
+      "cardBack": "Exocytosis of synaptic vesicles, triggered by Ca²⁺ influx.",
+      "cardHint": "Tap the card to flip it",
+      "audioBadge": "2-student dialogue · MP3",
+      "audioSpeakerA": "Lina · Explainer",
+      "audioLineA": "\"Picture Ca²⁺ like the key that unlocks the vesicles right at the tip of the neuron…\"",
+      "audioSpeakerB": "Yann · Curious",
+      "audioLineB": "\"Oh got it! Without calcium, the neurotransmitters stay locked inside!\""
+    },
     "flow": {
       "input1": "PDF & Handouts",
       "input2": "Notebook photo",
@@ -100,6 +148,9 @@
     "tryLiveDemo": "Try the live demo without signing up",
     "zoomHint": "Zoom",
     "closePreview": "Close preview",
+    "deckHint": "Click any card to bring it to the front",
+    "deckPrev": "Previous",
+    "deckNext": "Next",
     "extras": {
       "audioTitle": "Audio lessons",
       "audioBadge": "MP3 included",
@@ -232,7 +283,10 @@
     "card2Title": "WhatsApp → Sphera in 1 tap",
     "card2Desc": "Share a PDF straight from your class WhatsApp group into Sphera and share study sheets back with zero login wall.",
     "card3Title": "Lockscreen audio podcasts",
-    "card3Desc": "Listen to your chapters explained as a natural dialogue on the go with Play/Pause/±15s lockscreen controls and offline caching."
+    "card3Desc": "Listen to your chapters explained as a natural dialogue on the go with Play/Pause/±15s lockscreen controls and offline caching.",
+    "scene1Tab": "In lecture",
+    "scene2Tab": "On WhatsApp",
+    "scene3Tab": "On the commute"
   },
   "liveSection": {
     "badge": "Live group quizzes",

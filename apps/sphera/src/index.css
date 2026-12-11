@@ -625,3 +625,43 @@
 .sphera-sonar-ring {
   animation: sphera-sonar 4.5s cubic-bezier(0.16, 1, 0.3, 1) infinite;
 }
+
+/* ── Editorial Dual-Surface System (Obsidian Studio <-> Warm Ivory Paper) ── */
+.sphera-stage-dark {
+  background-color: #090b0d;
+  color: #f4f5f4;
+}
+
+.sphera-stage-paper {
+  background-color: #f5f3ec;
+  color: #121513;
+}
+
+/* Guarantee crisp contrast on obsidian editorial sections even when user chose Light app theme */
+[data-theme="clair"] .sphera-stage-dark,
+[data-theme="clair"] .sphera-stage-dark .text-white {
+  color: #f5f6f5 !important;
+}
+
+[data-theme="clair"] .sphera-stage-dark .text-sphera-text-muted {
+  color: #9ba39e !important;
+}
+
+[data-theme="clair"] .sphera-stage-paper,
+[data-theme="clair"] .sphera-stage-paper .sphera-ink {
+  color: #121513 !important;
+}
+
+.sphera-ink {
+  color: #121513;
+}
+
+.sphera-ink-muted {
+  color: #525b55;
+}
+
+.sphera-paper-card {
+  background-color: #ffffff;
+  border: 1px solid rgba(18, 21, 19, 0.09);
+  box-shadow: 0 22px 60px -28px rgba(18, 21, 19, 0.16);
+}
