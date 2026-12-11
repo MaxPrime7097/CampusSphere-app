@@ -53,7 +53,7 @@ export default function SpheraLiveShowcase() {
         <link rel="canonical" href="https://sphera.campussphere.app/sphera-live" />
         <meta property="og:title" content={t('seo.title')} />
         <meta property="og:description" content={t('seo.description')} />
-        <meta property="og:image" content="https://sphera.campussphere.app/sphera_preview.webp" />
+        <meta property="og:image" content="https://sphera.campussphere.app/sphera_preview.png" />
       </Helmet>
 
       <SpheraHeader />

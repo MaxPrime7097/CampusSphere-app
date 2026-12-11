@@ -89,39 +89,22 @@ export function Hero() {
           </Reveal>
         </div>
 
-        {/* ── Real Sphera Studio Workspace Frame ── */}
-        <Reveal delay={240} className="mt-12 md:mt-16 max-w-5xl mx-auto">
+        {/* ── Real Sphera Studio Desktop + Mobile Preview ── */}
+        <Reveal delay={240} className="mt-10 md:mt-14 max-w-5xl mx-auto">
           <div className="relative group">
-            <div className="absolute -inset-px rounded-2xl md:rounded-[26px] bg-gradient-to-b from-sphera-green/35 via-white/10 to-transparent opacity-80 pointer-events-none" />
-            <div className="relative rounded-2xl md:rounded-[25px] bg-[#121417] p-1.5 sm:p-2 shadow-[0_32px_90px_-24px_rgba(0,0,0,0.85),0_0_60px_-20px_rgba(34,197,94,0.2)]">
-              {/* Minimal Window Chrome */}
-              <div className="h-10 sm:h-11 px-3.5 sm:px-4 flex items-center justify-between border-b border-white/[0.06] bg-[#0e1013] rounded-t-xl md:rounded-t-[19px]">
-                <div className="flex items-center gap-3">
-                  <div className="flex items-center gap-1.5">
-                    <span className="w-2.5 h-2.5 rounded-full bg-white/15" />
-                    <span className="w-2.5 h-2.5 rounded-full bg-white/15" />
-                    <span className="w-2.5 h-2.5 rounded-full bg-white/15" />
-                  </div>
-                  <div className="hidden sm:flex items-center gap-2 px-2.5 py-1 rounded-md bg-white/[0.03] border border-white/[0.06] text-[11px] font-mono text-sphera-text-muted">
-                    <span className="w-1.5 h-1.5 rounded-full bg-sphera-green" />
-                    sphera.campussphere.app
-                  </div>
-                </div>
-                <span className="font-mono text-[11px] text-sphera-green/90">
-                  {t('hero.windowBadge')}
-                </span>
-              </div>
-
-              {/* Screenshot */}
-              <div className="relative overflow-hidden rounded-b-xl md:rounded-b-[19px] bg-[#0d0e10]">
-                <img
-                  src="/sphera_preview.webp"
-                  alt={t('hero.previewAlt')}
-                  className="w-full h-auto object-cover block select-none transition-transform duration-700 ease-out group-hover:scale-[1.01]"
-                  loading="eager"
-                />
-              </div>
-            </div>
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute -inset-x-6 top-1/2 -translate-y-1/2 h-[72%] rounded-full bg-[radial-gradient(ellipse_at_center,rgba(34,197,94,0.16)_0%,rgba(34,197,94,0.04)_45%,transparent_72%)] blur-3xl opacity-85"
+            />
+            <img
+              src="/sphera_preview.webp"
+              alt={t('hero.previewAlt')}
+              width={1600}
+              height={1101}
+              className="relative z-10 w-full h-auto block select-none drop-shadow-[0_28px_60px_rgba(0,0,0,0.65)] transition-transform duration-700 ease-out group-hover:scale-[1.01]"
+              loading="eager"
+              decoding="async"
+            />
           </div>
         </Reveal>
       </div>
