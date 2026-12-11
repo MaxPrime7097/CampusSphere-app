@@ -399,9 +399,10 @@ export default defineConfig({
         'sphera_logo.svg',
       ],
       workbox: {
-        // Avoid precaching all hashed chunks / index.html upfront to prevent HTTP/2 burst drops
-        // and stale deployment screens; rely on targeted runtime caching for offline reading & audio.
-        globPatterns: [],
+        // Precache ONLY the lightweight SPA shell (`index.html`) to avoid HTTP/2 burst drops
+        // while guaranteeing an instant fallback for deep SPA navigations (e.g. /chat, /course/:id)
+        // when offline or on slow mobile networks — preventing Workbox `no-response` errors.
+        globPatterns: ['index.html'],
         importScripts: ['/sw-push.js'],
         cleanupOutdatedCaches: true,
         clientsClaim: true,
@@ -409,11 +410,17 @@ export default defineConfig({
         navigateFallback: null,
         runtimeCaching: [
           {
-            urlPattern: ({ request }) => request.mode === 'navigate',
+            urlPattern: ({ request, sameOrigin, url }) =>
+              sameOrigin &&
+              request.mode === 'navigate' &&
+              !url.pathname.startsWith('/api/'),
             handler: 'NetworkFirst',
             options: {
               cacheName: 'sphera-pages-v1',
-              networkTimeoutSeconds: 4,
+              networkTimeoutSeconds: 8,
+              precacheFallback: {
+                fallbackURL: '/index.html',
+              },
               expiration: {
                 maxEntries: 20,
                 maxAgeSeconds: 7 * 24 * 60 * 60,
