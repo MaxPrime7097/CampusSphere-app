@@ -62,6 +62,10 @@ export default function BlogDetail() {
     return <Navigate to="/blogs" replace />
   }
 
+  const absoluteImageUrl = post.imageUrl.startsWith('http')
+    ? post.imageUrl
+    : `https://sphera.campussphere.app${post.imageUrl}`
+
   const relatedPosts = blogPosts.filter((p) => p.id !== post.id).slice(0, 3)
 
   const articleJsonLd = {
@@ -73,7 +77,7 @@ export default function BlogDetail() {
     },
     headline: post.title,
     description: post.excerpt,
-    image: [post.imageUrl],
+    image: [absoluteImageUrl],
     datePublished: post.isoDate || '2026-09-12T08:00:00+01:00',
     dateModified: post.isoDate || '2026-09-12T08:00:00+01:00',
     author: {
@@ -103,13 +107,13 @@ export default function BlogDetail() {
           <meta property="og:url" content={`https://sphera.campussphere.app/blogs/${post.slug}`} />
           <meta property="og:title" content={`${post.title} | Blog Sphera`} />
           <meta property="og:description" content={post.excerpt} />
-          <meta property="og:image" content={post.imageUrl} />
+          <meta property="og:image" content={absoluteImageUrl} />
 
           <meta name="twitter:card" content="summary_large_image" />
           <meta name="twitter:url" content={`https://sphera.campussphere.app/blogs/${post.slug}`} />
           <meta name="twitter:title" content={`${post.title} | Blog Sphera`} />
           <meta name="twitter:description" content={post.excerpt} />
-          <meta name="twitter:image" content={post.imageUrl} />
+          <meta name="twitter:image" content={absoluteImageUrl} />
 
           <script type="application/ld+json">{JSON.stringify(articleJsonLd)}</script>
         </Helmet>

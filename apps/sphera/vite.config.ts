@@ -89,7 +89,7 @@ function prerenderBlogsPlugin(): Plugin {
           headline: p.title,
           description: p.excerpt,
           url: `https://sphera.campussphere.app/blogs/${p.slug}`,
-          image: p.imageUrl,
+          image: p.imageUrl.startsWith('http') ? p.imageUrl : `https://sphera.campussphere.app${p.imageUrl}`,
           datePublished: p.isoDate || '2026-09-12T08:00:00+01:00',
         })),
       };
@@ -134,6 +134,10 @@ function prerenderBlogsPlugin(): Plugin {
         const postTitle = `${post.title} | Blog Sphera`;
         const postDesc = post.excerpt;
 
+        const postAbsoluteImage = post.imageUrl.startsWith('http')
+          ? post.imageUrl
+          : `https://sphera.campussphere.app${post.imageUrl}`;
+
         const postJsonLd = {
           '@context': 'https://schema.org',
           '@type': 'BlogPosting',
@@ -143,7 +147,7 @@ function prerenderBlogsPlugin(): Plugin {
           },
           headline: post.title,
           description: post.excerpt,
-          image: [post.imageUrl],
+          image: [postAbsoluteImage],
           datePublished: post.isoDate || '2026-09-12T08:00:00+01:00',
           dateModified: post.isoDate || '2026-09-12T08:00:00+01:00',
           author: {
@@ -202,7 +206,7 @@ function prerenderBlogsPlugin(): Plugin {
           </div>`;
 
         const articleHtml = applySpheraMeta(template, postTitle, postDesc, postUrl, {
-          image: post.imageUrl,
+          image: postAbsoluteImage,
           ogType: 'article',
           jsonLd: postJsonLd,
         }).replace(/<div id="root"><\/div>/, postContentHtml);

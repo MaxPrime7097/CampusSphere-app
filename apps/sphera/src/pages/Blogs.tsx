@@ -81,7 +81,9 @@ export default function Blogs(): JSX.Element {
       headline: post.title,
       description: post.excerpt,
       url: `https://sphera.campussphere.app/blogs/${post.slug}`,
-      image: post.imageUrl,
+      image: post.imageUrl.startsWith('http')
+        ? post.imageUrl
+        : `https://sphera.campussphere.app${post.imageUrl}`,
       datePublished: post.isoDate || '2026-09-12T08:00:00+01:00',
     })),
   }
