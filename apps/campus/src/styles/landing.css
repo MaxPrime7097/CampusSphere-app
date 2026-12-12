@@ -1113,51 +1113,39 @@
 .lp-sphera-checks svg { color: var(--cs-green); flex-shrink: 0; }
 .lp-sphera-note { margin-top: 18px; font-size: 0.8125rem; color: var(--cs-text-light-muted); }
 .lp-sphera-frame {
-  border-radius: 18px;
-  overflow: hidden;
-  background: #111317;
-  border: 1px solid rgba(34, 197, 94, 0.25);
-  box-shadow:
-    0 24px 60px -16px rgba(0, 0, 0, 0.7),
-    0 0 0 1px rgba(255, 255, 255, 0.05) inset;
-  transition: transform 0.4s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.3s ease, box-shadow 0.4s ease;
+  position: relative;
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+  overflow: visible;
+  transition: transform 0.4s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.lp-sphera-frame::before {
+  content: '';
+  position: absolute;
+  inset: 8% -4%;
+  border-radius: 9999px;
+  background: radial-gradient(ellipse at center, rgba(34, 197, 94, 0.16) 0%, rgba(34, 197, 94, 0.04) 48%, transparent 74%);
+  filter: blur(36px);
+  pointer-events: none;
+  z-index: 0;
 }
 .lp-sphera-frame:hover {
   transform: translateY(-4px);
-  border-color: rgba(34, 197, 94, 0.48);
-  box-shadow:
-    0 32px 72px -16px rgba(0, 0, 0, 0.8),
-    0 0 42px -12px rgba(34, 197, 94, 0.28);
-}
-.lp-sphera-bar {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  padding: 10px 14px;
-  background: #16181d;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
-}
-.lp-sphera-bar span {
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  background: rgba(255, 255, 255, 0.16);
-}
-.lp-sphera-bar small {
-  margin-left: 8px;
-  font-family: 'Manrope', sans-serif;
-  font-size: 0.6875rem;
-  color: var(--cs-text-light-muted);
-  letter-spacing: 0.02em;
 }
 .lp-sphera-img {
+  position: relative;
+  z-index: 1;
   width: 100%;
   height: auto;
   display: block;
+  user-select: none;
+  filter: drop-shadow(0 28px 56px rgba(0, 0, 0, 0.6));
   transition: transform 0.65s cubic-bezier(0.22, 1, 0.36, 1);
 }
 .lp-sphera-frame:hover .lp-sphera-img {
-  transform: scale(1.018);
+  transform: scale(1.015);
 }
 
 /* ── 06 Dimension humaine ────────────────────────────────────── */
@@ -1562,8 +1550,6 @@
   .lp-lede,
   .lp-sphera p,
   .lp-impact-copy p { font-size: 0.975rem; }
-  .lp-sphera-frame { border-radius: 12px; }
-  .lp-sphera-bar { padding: 8px 12px; }
   .lp-community-caption { left: 14px; right: 14px; bottom: 14px; }
 
   /* Étapes numérotées */
