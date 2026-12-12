@@ -18,16 +18,18 @@ interface LiveCursorProps {
   name: string
   tag: string
   color: string
+  textColor?: string
   className: string
   animateX: number[]
   animateY: number[]
   duration: number
 }
 
-function LiveStudentCursor({
+export function LiveStudentCursor({
   name,
   tag,
   color,
+  textColor = '#090b0d',
   className,
   animateX,
   animateY,
@@ -50,11 +52,11 @@ function LiveStudentCursor({
         />
       </svg>
       <div
-        style={{ backgroundColor: color }}
-        className="mt-2.5 rounded-full px-2.5 py-1 text-[11px] font-mono font-bold text-[#090b0d] shadow-lg whitespace-nowrap flex items-center gap-1.5"
+        style={{ backgroundColor: color, color: textColor }}
+        className="mt-2.5 rounded-full px-2.5 py-1 text-[11px] font-mono font-bold shadow-lg whitespace-nowrap flex items-center gap-1.5"
       >
         <span>{name}</span>
-        <span className="opacity-75">{tag}</span>
+        <span className="opacity-80">{tag}</span>
       </div>
     </motion.div>
   )
@@ -87,14 +89,14 @@ export function SpheraLiveSection() {
             transition={{ duration: 0.6, ease: EDITORIAL_EASE }}
             className="lg:col-span-5 space-y-6"
           >
-            <div className="inline-flex items-center gap-2.5 rounded-full border border-sphera-green/30 bg-sphera-green/[0.08] px-3.5 py-1.5 font-mono text-[11px] uppercase tracking-[0.18em] text-sphera-green">
+            {/* Clean Editorial Eyebrow matching every other section */}
+            <p className="font-mono text-xs uppercase tracking-[0.2em] text-sphera-green inline-flex items-center gap-2.5">
               <span className="relative flex h-2 w-2">
                 <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-sphera-green opacity-75" />
                 <span className="relative inline-flex rounded-full h-2 w-2 bg-sphera-green" />
               </span>
-              <Zap className="w-3.5 h-3.5" weight="fill" />
               <span>{t('liveSection.badge')}</span>
-            </div>
+            </p>
 
             <h2 className="font-display text-3xl sm:text-4xl md:text-5xl font-bold text-white tracking-[-0.03em] leading-[1.06]">
               {t('liveSection.titlePrefix')}{' '}
@@ -143,7 +145,7 @@ export function SpheraLiveSection() {
             </div>
           </motion.div>
 
-          {/* Right: Real Sphera Live Preview + Figma-style Multiplayer Cursors */}
+          {/* Right: Real Sphera Live Preview + 4 Figma Cursors (Green, Blue, Yellow, Red) */}
           <motion.div
             initial={{ opacity: 0, y: 24, scale: 0.96 }}
             whileInView={{ opacity: 1, y: 0, scale: 1 }}
@@ -151,7 +153,7 @@ export function SpheraLiveSection() {
             transition={{ type: 'spring', stiffness: 200, damping: 24 }}
             className="lg:col-span-7"
           >
-            <div className="relative group flex items-center justify-center py-8 sm:py-10">
+            <div className="relative group flex flex-col items-center justify-center py-8 sm:py-10">
               {/* Subtle sonar waves */}
               <div
                 aria-hidden="true"
@@ -164,7 +166,7 @@ export function SpheraLiveSection() {
                 />
               </div>
 
-              {/* Live Figma-style student cursors orbiting the match */}
+              {/* 4 Live Figma-style student cursors matching Sphera Live's 4 answer colors */}
               <LiveStudentCursor
                 name="Nadia K."
                 tag="+980 pts"
@@ -187,10 +189,20 @@ export function SpheraLiveSection() {
                 name="Amina T."
                 tag="#1"
                 color="#fbbf24"
-                className="left-10 bottom-2"
-                animateX={[0, 28, 10, -12]}
+                className="left-6 bottom-12"
+                animateX={[0, 24, 8, -10]}
                 animateY={[0, -14, -4, -18]}
                 duration={7.8}
+              />
+              <LiveStudentCursor
+                name="Kévin D."
+                tag="×3"
+                color="#ef4444"
+                textColor="#ffffff"
+                className="right-4 bottom-10"
+                animateX={[0, -22, 6, -12]}
+                animateY={[0, -16, -2, -12]}
+                duration={6.8}
               />
 
               <div
@@ -206,6 +218,12 @@ export function SpheraLiveSection() {
                 decoding="async"
                 className="relative z-10 w-full h-auto block select-none drop-shadow-[0_32px_68px_rgba(0,0,0,0.78)] transition-transform duration-700 ease-out group-hover:scale-[1.02]"
               />
+
+              {/* Subtle Live Room Ticker */}
+              <div className="relative z-10 mt-5 inline-flex items-center gap-2.5 rounded-full border border-white/[0.09] bg-[#121619]/90 backdrop-blur-md px-4 py-1.5 text-xs font-mono text-zinc-200 shadow-lg">
+                <Zap className="w-3.5 h-3.5 text-sphera-green" weight="fill" />
+                <span>{t('liveSection.liveTickerRoom')}</span>
+              </div>
             </div>
           </motion.div>
         </div>

@@ -6,6 +6,7 @@ import {
   AndroidLogo,
   AppleLogo,
   ArrowRight,
+  BellRinging,
   Camera,
   DownloadSimple,
   Headphones,
@@ -25,20 +26,27 @@ export function MobileAppSection() {
       icon: Camera,
       title: t('mobileSection.card1Title'),
       desc: t('mobileSection.card1Desc'),
-      tilt: -1.6,
+      tilt: -1.8,
     },
     {
       tab: t('mobileSection.scene2Tab'),
       icon: ShareNetwork,
       title: t('mobileSection.card2Title'),
       desc: t('mobileSection.card2Desc'),
-      tilt: 0,
+      tilt: -0.5,
     },
     {
       tab: t('mobileSection.scene3Tab'),
       icon: Headphones,
       title: t('mobileSection.card3Title'),
       desc: t('mobileSection.card3Desc'),
+      tilt: 0.8,
+    },
+    {
+      tab: t('mobileSection.scene4Tab'),
+      icon: BellRinging,
+      title: t('mobileSection.card4Title'),
+      desc: t('mobileSection.card4Desc'),
       tilt: 1.8,
     },
   ]
@@ -56,7 +64,7 @@ export function MobileAppSection() {
 
       <div className="container mx-auto px-4 sm:px-6 max-w-6xl relative z-10">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-10 items-center">
-          {/* Left: Paper Editorial Narrative + Tactile Scene Switcher */}
+          {/* Left: Paper Editorial Narrative + Tactile 4-Scene Switcher */}
           <motion.div
             initial={{ opacity: 0, y: 20 }}
             whileInView={{ opacity: 1, y: 0 }}
@@ -78,9 +86,9 @@ export function MobileAppSection() {
               {t('mobileSection.description')}
             </p>
 
-            {/* Tactile 3-Scene Switcher with Spring Pill */}
+            {/* Tactile 4-Scene Switcher with Spring Pill */}
             <div className="space-y-4 pt-1">
-              <div className="inline-flex flex-wrap items-center gap-1.5 rounded-full border border-black/10 bg-white/80 p-1.5">
+              <div className="inline-flex flex-wrap items-center gap-1.5 rounded-2xl sm:rounded-full border border-black/10 bg-white/80 p-1.5">
                 {scenes.map((scene, idx) => {
                   const Icon = scene.icon
                   const isActive = idx === activeScene
@@ -89,7 +97,7 @@ export function MobileAppSection() {
                       key={scene.tab}
                       type="button"
                       onClick={() => setActiveScene(idx)}
-                      className={`relative inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-xs sm:text-sm font-semibold transition-colors cursor-pointer ${
+                      className={`relative inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-semibold transition-colors cursor-pointer ${
                         isActive ? 'text-white' : 'text-[#252e29] hover:text-black'
                       }`}
                     >
@@ -111,7 +119,7 @@ export function MobileAppSection() {
                 })}
               </div>
 
-              <div className="sphera-paper-card rounded-2xl p-5 min-h-[116px]">
+              <div className="sphera-paper-card rounded-2xl p-5 min-h-[120px]">
                 <AnimatePresence mode="wait">
                   <motion.div
                     key={activeScene}
@@ -142,7 +150,10 @@ export function MobileAppSection() {
                 to="/download"
                 className="sphera-shimmer-btn rounded-xl bg-[#111513] hover:bg-emerald-600 text-white font-bold text-sm px-6 py-3.5 inline-flex items-center gap-2 transition-colors shadow-[0_14px_30px_-10px_rgba(17,21,19,0.45)] group"
               >
-                <DownloadSimple className="w-4 h-4 text-sphera-green group-hover:text-white transition-colors" weight="bold" />
+                <DownloadSimple
+                  className="w-4 h-4 text-sphera-green group-hover:text-white transition-colors"
+                  weight="bold"
+                />
                 <span>{t('mobileSection.ctaDownload')}</span>
                 <ArrowRight className="w-4 h-4 transition-transform group-hover:translate-x-0.5" />
               </Link>

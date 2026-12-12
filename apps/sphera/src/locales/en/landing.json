@@ -72,11 +72,39 @@
     "title": "From raw lecture notes to an exam-ready study session",
     "subtitle": "Three simple steps, zero setup friction, built to help you stop re-reading passively and actually remember.",
     "manifesto": {
-      "kicker": "Act I · The turning point",
+      "kicker": "The turning point",
       "line1": "80-page lecture handout. 11 PM before the exam.",
       "line2Prefix": "Re-reading three times won't save you.",
       "line2Highlight": "Transform your course.",
-      "sub": "Click below to watch Sphera transform a real dense lecture paragraph live — zero account needed."
+      "sub": "Compare two ways to spend the exact same night before an exam — toggle below to feel the shift."
+    },
+    "compare": {
+      "beforeTab": "11:14 PM · Without Sphera",
+      "afterTab": "11:15 PM · With Sphera",
+      "beforeTag": "Passive studying",
+      "beforeHeadline": "4 hours re-reading 80 pages and retaining almost nothing",
+      "beforePoints": [
+        "Whole handout highlighted in neon from top to bottom",
+        "Zero idea which concepts will actually show up on the exam",
+        "Stuck on a confusing formula at midnight with nobody to ask",
+        "Waking up stressed feeling like your brain went blank"
+      ],
+      "beforeMetricLabel": "Estimated recall rate",
+      "beforeMetricValue": "~20%",
+      "beforeTimeLabel": "Time lost sorting notes",
+      "beforeTimeValue": "3h 40m",
+      "afterTag": "The Sphera way · 30 seconds",
+      "afterHeadline": "Your lecture turned into a clear battle plan",
+      "afterPoints": [
+        "1 chapter-by-chapter study sheet with key formulas & definitions",
+        "15 flashcards + 1 timed quiz grounded strictly in your course",
+        "An unlimited AI tutor explaining every tricky line in 1 click",
+        "1 8-minute MP3 podcast to replay tomorrow morning on the way in"
+      ],
+      "afterMetricLabel": "Active recall speed",
+      "afterMetricValue": "3× faster",
+      "afterTimeLabel": "Pack generation time",
+      "afterTimeValue": "30 sec"
     },
     "workshop": {
       "rawBadge": "Raw handout · Page 14 / 80",
@@ -284,12 +312,16 @@
     "card2Desc": "Share a PDF straight from your class WhatsApp group into Sphera and share study sheets back with zero login wall.",
     "card3Title": "Lockscreen audio podcasts",
     "card3Desc": "Listen to your chapters explained as a natural dialogue on the go with Play/Pause/±15s lockscreen controls and offline caching.",
+    "card4Title": "Native push notifications & reminders",
+    "card4Desc": "Get an instant push alert as soon as your summary or podcast finishes, plus smart reminders for your daily study session on Android & iPhone.",
     "scene1Tab": "In lecture",
     "scene2Tab": "On WhatsApp",
-    "scene3Tab": "On the commute"
+    "scene3Tab": "On the commute",
+    "scene4Tab": "Notifications"
   },
   "liveSection": {
     "badge": "Live group quizzes",
+    "liveTickerRoom": "Room open · Code LIVE26 · 18 players online",
     "titlePrefix": "Study together with",
     "titleHighlight": "Sphera Live",
     "titleSuffix": "",

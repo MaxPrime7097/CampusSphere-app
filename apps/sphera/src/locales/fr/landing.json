@@ -72,11 +72,39 @@
     "title": "De ton cours brut à une session prête à réviser",
     "subtitle": "Trois étapes simples, sans prise de tête, pour arrêter de relire passivement et vraiment retenir.",
     "manifesto": {
-      "kicker": "Acte I · Le déclic",
+      "kicker": "Le déclic",
       "line1": "80 pages de polycopié. 23h la veille du partiel.",
       "line2Prefix": "Relire trois fois ne suffit plus.",
       "line2Highlight": "Transforme ton cours.",
-      "sub": "Teste ci-dessous en 1 clic ce que Sphera fait d'un vrai paragraphe brut — sans même créer de compte."
+      "sub": "Compare deux façons de passer la même veille d'examen — bascule ci-dessous pour voir la différence."
+    },
+    "compare": {
+      "beforeTab": "23h14 · Sans Sphera",
+      "afterTab": "23h15 · Avec Sphera",
+      "beforeTag": "Méthode passive",
+      "beforeHeadline": "4 heures à relire 80 pages sans rien retenir",
+      "beforePoints": [
+        "Polycopié surligné en fluo de la première à la dernière ligne",
+        "Impossible de savoir quelles questions tombent vraiment au partiel",
+        "Tu bloques sur une notion à minuit sans personne pour expliquer",
+        "Stress maximum au réveil avec la sensation d'avoir tout oublié"
+      ],
+      "beforeMetricLabel": "Taux de rétention estimé",
+      "beforeMetricValue": "~20 %",
+      "beforeTimeLabel": "Temps perdu à trier",
+      "beforeTimeValue": "3h 40",
+      "afterTag": "Méthode Sphera · 30 secondes",
+      "afterHeadline": "Ton cours découpé en plan de bataille clair",
+      "afterPoints": [
+        "1 fiche synthétique par chapitres avec formules et définitions clés",
+        "15 flashcards + 1 quiz chronométré fidèle à ton vrai programme",
+        "Un Tuteur IA illimité qui t'explique chaque passage flou en 1 clic",
+        "1 podcast MP3 de 8 min à réécouter demain matin dans le taxi"
+      ],
+      "afterMetricLabel": "Mémorisation active",
+      "afterMetricValue": "×3 plus vite",
+      "afterTimeLabel": "Préparation du pack",
+      "afterTimeValue": "30 sec"
     },
     "workshop": {
       "rawBadge": "Polycopié brut · Page 14 / 80",
@@ -284,12 +312,16 @@
     "card2Desc": "Partage un PDF directement depuis ton groupe WhatsApp de promo vers Sphera et envoie tes fiches en retour sans mur de connexion.",
     "card3Title": "Podcast audio écran verrouillé",
     "card3Desc": "Écoute tes chapitres expliqués en dialogue dans les transports avec contrôles Play/Pause/±15s et cache hors-ligne.",
+    "card4Title": "Notifications natives & rappels",
+    "card4Desc": "Reçois une alerte push dès que ta fiche ou ton audio est prêt, et un rappel au bon moment pour ta séance du jour — sur Android et iPhone.",
     "scene1Tab": "En amphi",
     "scene2Tab": "Sur WhatsApp",
-    "scene3Tab": "Dans le taxi"
+    "scene3Tab": "Dans le taxi",
+    "scene4Tab": "Notifications"
   },
   "liveSection": {
     "badge": "Quiz en direct · Multijoueur",
+    "liveTickerRoom": "Salle ouverte · Code LIVE26 · 18 joueurs en ligne",
     "titlePrefix": "Révise en groupe avec",
     "titleHighlight": "Sphera Live",
     "titleSuffix": "",
