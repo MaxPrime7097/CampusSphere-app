@@ -94,40 +94,51 @@ export function SpheraHeader() {
         </div>
       )}
 
-      {/* ── Floating Glass Pill Header on Scroll ── */}
+      {/* ── Floating Glass Pill Header on Scroll (strict nowrap, zero overflow) ── */}
       <div
-        className={`sticky top-0 z-50 w-full transition-all duration-300 ${
-          scrolled ? 'pt-2.5 px-3 sm:px-6 pointer-events-none' : 'bg-[#090b0d]/95 border-b border-white/[0.07]'
+        className={`sticky top-0 z-50 w-full transition-[padding,background-color] duration-300 ${
+          scrolled
+            ? 'pt-2.5 px-3 sm:px-5 pointer-events-none'
+            : 'bg-[#090b0d]/95 border-b border-white/[0.07]'
         }`}
       >
         <header
-          className={`sphera-stage-dark pointer-events-auto mx-auto transition-all duration-300 ${
+          className={`sphera-stage-dark pointer-events-auto mx-auto transition-[max-width,border-radius,background-color,box-shadow] duration-300 ${
             scrolled
-              ? 'max-w-5xl rounded-2xl border border-white/[0.12] bg-[#0b0e11]/88 backdrop-blur-2xl shadow-[0_20px_54px_-18px_rgba(0,0,0,0.9)]'
+              ? 'max-w-6xl rounded-2xl border border-white/[0.12] bg-[#0b0e11]/90 backdrop-blur-2xl shadow-[0_20px_54px_-18px_rgba(0,0,0,0.9)]'
               : 'max-w-7xl bg-transparent'
           }`}
         >
           <div
-            className={`px-4 sm:px-6 flex items-center justify-between gap-4 transition-[height] duration-300 ${
+            className={`px-4 sm:px-5 flex items-center justify-between gap-3 transition-[height] duration-300 ${
               scrolled ? 'h-14' : 'h-16'
             }`}
           >
-            <Link to="/" onClick={closeMenu} className="flex items-center gap-2.5 group shrink-0">
+            <Link
+              to="/"
+              onClick={closeMenu}
+              className="flex items-center gap-2 group shrink-0 whitespace-nowrap"
+            >
               <img
                 src="/sphera_logo.svg"
                 alt="Sphera"
-                className="h-7 sm:h-8 w-auto transition-transform duration-200 group-hover:scale-105"
+                className="h-7 w-auto shrink-0 transition-transform duration-200 group-hover:scale-105"
               />
-              <span className="font-display font-bold text-lg sm:text-xl tracking-tight text-white">
+              <span className="font-display font-bold text-lg tracking-tight text-white">
                 Sphera
               </span>
-              <span className="text-[10px] font-mono font-semibold text-sphera-green bg-sphera-green/10 border border-sphera-green/25 px-2 py-0.5 rounded-full uppercase tracking-wider hidden sm:inline-block">
-                {t('header.beta')}
-              </span>
+              {!scrolled && (
+                <span className="text-[10px] font-mono font-semibold text-sphera-green bg-sphera-green/10 border border-sphera-green/25 px-2 py-0.5 rounded-full uppercase tracking-wider hidden lg:inline-block">
+                  {t('header.beta')}
+                </span>
+              )}
             </Link>
 
-            {/* Center Nav (Desktop) with Spring Active Indicator */}
-            <nav className="hidden md:flex items-center gap-1" aria-label="Navigation principale">
+            {/* Center Nav (Desktop) — strict whitespace-nowrap */}
+            <nav
+              className="hidden lg:flex items-center gap-0.5 min-w-0"
+              aria-label="Navigation principale"
+            >
               {navItems.map((item) => {
                 const active = isRouteActive(item.to)
                 const Icon = item.icon
@@ -135,7 +146,7 @@ export function SpheraHeader() {
                   <Link
                     key={item.to}
                     to={item.to}
-                    className={`relative px-3 py-1.5 rounded-full text-sm font-medium transition-colors inline-flex items-center gap-1.5 ${
+                    className={`relative px-3 py-1.5 rounded-full text-[13px] font-medium whitespace-nowrap shrink-0 transition-colors inline-flex items-center gap-1.5 ${
                       active
                         ? 'text-white'
                         : item.accent
@@ -152,7 +163,7 @@ export function SpheraHeader() {
                     )}
                     {Icon && (
                       <Icon
-                        className={`relative z-10 w-3.5 h-3.5 ${
+                        className={`relative z-10 w-3.5 h-3.5 shrink-0 ${
                           item.accent || active ? 'text-sphera-green' : ''
                         }`}
                         weight={item.accent ? 'fill' : 'bold'}
@@ -167,29 +178,29 @@ export function SpheraHeader() {
                 href="https://campussphere.app/cs"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="px-3 py-1.5 text-sm font-medium text-sphera-text-muted hover:text-cs-orange transition-colors inline-flex items-center gap-1"
+                className="px-2.5 py-1.5 text-[13px] font-medium text-sphera-text-muted hover:text-cs-orange transition-colors inline-flex items-center gap-1 whitespace-nowrap shrink-0"
               >
                 {t('header.campusSphere')}
-                <ArrowUpRight className="w-3.5 h-3.5 opacity-70" />
+                <ArrowUpRight className="w-3.5 h-3.5 opacity-70 shrink-0" />
               </a>
             </nav>
 
-            {/* Right Actions */}
-            <div className="flex items-center gap-3 relative">
+            {/* Right Actions — strict shrink-0 & whitespace-nowrap */}
+            <div className="flex items-center gap-2.5 relative shrink-0">
               <LanguageSwitcher variant="minimal" />
 
               {isAuthenticated && user ? (
-                <div className="hidden md:flex items-center gap-3">
-                  <QuotaIndicator />
+                <div className="hidden lg:flex items-center gap-2.5 shrink-0">
+                  {!scrolled && <QuotaIndicator />}
                   <Link
                     to="/app"
-                    className="sphera-primary-btn text-xs sm:text-sm py-2 px-4 inline-flex items-center gap-1.5"
+                    className="sphera-primary-btn text-xs py-2 px-3.5 inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
                   >
-                    {t('header.dashboard')}
-                    <ArrowRight className="w-3.5 h-3.5" />
+                    <span>{t('header.dashboard')}</span>
+                    <ArrowRight className="w-3.5 h-3.5 shrink-0" />
                   </Link>
-                  <div className="flex items-center gap-2 pl-2.5 border-l border-white/[0.1]">
-                    <div className="w-8 h-8 rounded-full bg-white/[0.08] flex items-center justify-center text-xs font-bold border border-white/[0.12] text-white">
+                  <div className="flex items-center gap-1.5 pl-2 border-l border-white/[0.1] shrink-0">
+                    <div className="w-7 h-7 rounded-full bg-white/[0.08] flex items-center justify-center text-xs font-bold border border-white/[0.12] text-white shrink-0">
                       {user.first_name?.[0]?.toUpperCase() ||
                         user.username?.[0]?.toUpperCase() ||
                         'U'}
@@ -197,7 +208,7 @@ export function SpheraHeader() {
                     <button
                       type="button"
                       onClick={logout}
-                      className="p-1.5 rounded-lg text-sphera-text-muted hover:text-red-400 hover:bg-red-500/10 transition-colors cursor-pointer"
+                      className="p-1.5 rounded-lg text-sphera-text-muted hover:text-red-400 hover:bg-red-500/10 transition-colors cursor-pointer shrink-0"
                       title={t('header.logout')}
                       aria-label={t('header.logout')}
                     >
@@ -206,34 +217,34 @@ export function SpheraHeader() {
                   </div>
                 </div>
               ) : (
-                <div className="hidden md:flex items-center gap-3.5">
+                <div className="hidden lg:flex items-center gap-3 shrink-0">
                   <Link
                     to="/login"
-                    className="text-sm font-medium text-zinc-200 hover:text-white transition-colors"
+                    className="text-[13px] font-medium text-zinc-200 hover:text-white transition-colors whitespace-nowrap shrink-0"
                   >
                     {t('header.login')}
                   </Link>
                   <Link
                     to="/register"
-                    className="sphera-primary-btn sphera-shimmer-btn text-sm py-2 px-4 inline-flex items-center gap-1.5"
+                    className="sphera-primary-btn sphera-shimmer-btn text-[13px] py-2 px-3.5 inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
                   >
                     {t('header.tryFree')}
                   </Link>
                 </div>
               )}
 
-              {/* Mobile Hamburger */}
+              {/* Mobile / Tablet Hamburger */}
               <button
                 type="button"
                 onClick={() => setMenuOpen((open) => !open)}
-                className="inline-flex items-center justify-center rounded-xl border border-white/[0.12] bg-white/[0.04] p-2 text-zinc-200 hover:text-white hover:border-sphera-green/40 transition-colors md:hidden cursor-pointer"
+                className="inline-flex items-center justify-center rounded-xl border border-white/[0.12] bg-white/[0.04] p-2 text-zinc-200 hover:text-white hover:border-sphera-green/40 transition-colors lg:hidden cursor-pointer shrink-0"
                 aria-label={t('header.openMenu')}
                 aria-expanded={menuOpen}
               >
                 {menuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
               </button>
 
-              {/* Mobile Drawer */}
+              {/* Mobile / Tablet Drawer */}
               <AnimatePresence>
                 {menuOpen && (
                   <motion.div
@@ -241,7 +252,7 @@ export function SpheraHeader() {
                     animate={{ opacity: 1, y: 0, scale: 1 }}
                     exit={{ opacity: 0, y: -8, scale: 0.97 }}
                     transition={{ duration: 0.2 }}
-                    className="absolute right-0 top-full mt-3 w-72 overflow-hidden rounded-2xl border border-white/[0.12] bg-[#101316]/98 backdrop-blur-2xl p-4 shadow-2xl shadow-black/75 md:hidden"
+                    className="absolute right-0 top-full mt-3 w-72 overflow-hidden rounded-2xl border border-white/[0.12] bg-[#101316]/98 backdrop-blur-2xl p-4 shadow-2xl shadow-black/75 lg:hidden"
                   >
                     <div className="space-y-1.5">
                       <Link

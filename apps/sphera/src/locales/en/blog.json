@@ -11,6 +11,7 @@
     "subtitle": "Practical guides and cognitive science-backed methods to revise smarter and ace your exams.",
     "featured": "Featured",
     "alsoRead": "Also worth reading",
+    "archiveEyebrow": "Editorial index",
     "searchPlaceholder": "Search guides (e.g. exam papers, audio, offline…)",
     "articlesCount": "{{count}} articles",
     "allCategory": "All",
@@ -19,6 +20,7 @@
   },
   "detail": {
     "back": "Back to blog",
+    "tocTitle": "On this page",
     "cta": {
       "badge": "Take action",
       "title": "Automate your study routine with Sphera",

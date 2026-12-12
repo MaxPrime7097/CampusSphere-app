@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next'
 import { MotionConfig, motion } from 'motion/react'
 import {
   ArrowRight,
+  ArrowUpRight,
   Calendar,
   Clock,
   MagnifyingGlass,
@@ -35,7 +36,6 @@ export default function Blogs(): JSX.Element {
     return blogPosts.find((p) => p.isFeatured) || blogPosts[0]
   }, [])
 
-  // 2 secondary editorial picks beside the featured article on the Magazine Front Page
   const secondaryPicks = useMemo(() => {
     return blogPosts.filter((p) => p.id !== featuredPost?.id).slice(0, 2)
   }, [featuredPost])
@@ -112,10 +112,10 @@ export default function Blogs(): JSX.Element {
         <SpheraHeader />
 
         <main className="flex-1 overflow-x-clip">
-          {/* ── ACT I: True Magazine Front Page on Warm Ivory Paper ── */}
+          {/* ── ACT I: Magazine Front Page on Warm Ivory Paper ── */}
           <section className="sphera-stage-paper pt-14 pb-20 md:pt-20 md:pb-24 relative overflow-hidden">
             <div className="container mx-auto px-4 sm:px-6 max-w-6xl relative z-10">
-              {/* Masthead */}
+              {/* Editorial Masthead */}
               <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 pb-8 mb-10 border-b border-black/15">
                 <div className="max-w-2xl">
                   <motion.p
@@ -140,10 +140,9 @@ export default function Blogs(): JSX.Element {
                 </p>
               </div>
 
-              {/* Magazine Split: 1 Hero Feature Left (7 cols) + 2 Pure-Type Picks Right (5 cols) */}
+              {/* Magazine Split: Lead Story (7 cols) + 2 Pure-Type Editorial Picks (5 cols) */}
               {featuredPost && (
                 <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-stretch">
-                  {/* Lead Feature Story */}
                   <motion.div
                     initial={{ opacity: 0, y: 18 }}
                     animate={{ opacity: 1, y: 0 }}
@@ -193,7 +192,6 @@ export default function Blogs(): JSX.Element {
                     </Link>
                   </motion.div>
 
-                  {/* Right Column: Pure Typography Editorial Picks */}
                   <div className="lg:col-span-5 flex flex-col justify-between">
                     <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.2em] text-emerald-700 mb-4">
                       {t('list.alsoRead')}
@@ -248,12 +246,46 @@ export default function Blogs(): JSX.Element {
             </div>
           </section>
 
-          {/* ── ACT II: Obsidian Searchable Archive with Rhythmic Editorial Grid ── */}
-          <section className="sphera-stage-dark py-16 md:py-24">
+          {/* ── ACT II: Obsidian Architectural Editorial Index (zero legacy cards!) ── */}
+          <section className="sphera-stage-dark py-20 md:py-28">
             <div className="container mx-auto px-4 sm:px-6 max-w-6xl">
-              {/* Search + Spring Category Filters */}
-              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5 mb-10 pb-6 border-b border-white/[0.08]">
-                <div className="flex flex-wrap items-center gap-2">
+              {/* Structured Unified Control Header */}
+              <div className="flex flex-col gap-5 mb-12">
+                <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+                  <div>
+                    <p className="font-mono text-xs uppercase tracking-[0.2em] text-sphera-green mb-2">
+                      {t('list.archiveEyebrow')}
+                    </p>
+                    <h2 className="font-display text-2xl sm:text-3xl font-bold text-white tracking-tight">
+                      {t('list.articlesCount', { count: filteredPosts.length })}
+                    </h2>
+                  </div>
+
+                  {/* Sleek Search Field */}
+                  <div className="relative w-full sm:w-80">
+                    <MagnifyingGlass className="w-4 h-4 text-sphera-text-muted absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type="search"
+                      value={searchQuery}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                      placeholder={t('list.searchPlaceholder')}
+                      className="w-full rounded-xl border border-white/[0.1] bg-[#0f1316] pl-10 pr-9 py-2.5 text-sm text-white placeholder:text-sphera-text-muted focus:outline-none focus:border-sphera-green/60 transition-colors"
+                    />
+                    {searchQuery && (
+                      <button
+                        type="button"
+                        onClick={() => setSearchQuery('')}
+                        aria-label="Clear search"
+                        className="absolute right-3 top-1/2 -translate-y-1/2 text-sphera-text-muted hover:text-white cursor-pointer"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {/* Clean Horizontal Category Pill Rail */}
+                <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1">
                   {categories.map((cat) => {
                     const active = activeCategory === cat
                     return (
@@ -261,7 +293,7 @@ export default function Blogs(): JSX.Element {
                         key={cat}
                         type="button"
                         onClick={() => setActiveCategory(cat)}
-                        className={`relative px-4 py-2 rounded-full text-xs sm:text-sm font-semibold transition-colors cursor-pointer ${
+                        className={`relative px-3.5 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                           active
                             ? 'text-black'
                             : 'bg-white/[0.03] border border-white/[0.09] text-sphera-text-muted hover:text-white hover:border-sphera-green/40'
@@ -270,7 +302,7 @@ export default function Blogs(): JSX.Element {
                         {active && (
                           <motion.span
                             layoutId="blog-cat-pill"
-                            transition={{ type: 'spring', stiffness: 360, damping: 28 }}
+                            transition={{ type: 'spring', stiffness: 380, damping: 30 }}
                             className="absolute inset-0 rounded-full bg-sphera-green"
                           />
                         )}
@@ -281,107 +313,70 @@ export default function Blogs(): JSX.Element {
                     )
                   })}
                 </div>
-
-                {/* Instant Search Input */}
-                <div className="relative w-full lg:w-80 shrink-0">
-                  <MagnifyingGlass className="w-4 h-4 text-sphera-text-muted absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                  <input
-                    type="search"
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder={t('list.searchPlaceholder')}
-                    className="w-full rounded-full border border-white/[0.1] bg-white/[0.03] pl-10 pr-9 py-2.5 text-sm text-white placeholder:text-sphera-text-muted focus:outline-none focus:border-sphera-green/60 transition-colors"
-                  />
-                  {searchQuery && (
-                    <button
-                      type="button"
-                      onClick={() => setSearchQuery('')}
-                      aria-label="Clear search"
-                      className="absolute right-3 top-1/2 -translate-y-1/2 text-sphera-text-muted hover:text-white cursor-pointer"
-                    >
-                      <X className="w-3.5 h-3.5" />
-                    </button>
-                  )}
-                </div>
               </div>
 
-              {/* Articles Grid with Editorial Spotlight Rhythm */}
+              {/* Architectural Hairline Editorial Index Rows */}
               {filteredPosts.length === 0 ? (
-                <div className="text-center py-20">
-                  <p className="text-sphera-text-muted text-lg">{t('list.emptyCategory')}</p>
+                <div className="text-center py-20 border-y border-white/[0.08]">
+                  <p className="text-sphera-text-muted text-base">{t('list.emptyCategory')}</p>
                 </div>
               ) : (
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                  {filteredPosts.map((post, idx) => {
-                    const isWide =
-                      activeCategory === 'Tous' && !normalizedQuery && idx > 0 && idx % 5 === 0
-                    return (
-                      <motion.article
-                        key={post.id}
-                        initial={{ opacity: 0, y: 18 }}
-                        whileInView={{ opacity: 1, y: 0 }}
-                        viewport={{ once: true, amount: 0.15 }}
-                        transition={{
-                          duration: 0.45,
-                          delay: (idx % 3) * 0.05,
-                          ease: EDITORIAL_EASE,
-                        }}
-                        className={`sphera-panel-lift bg-[#0f1215] border border-white/[0.08] rounded-2xl overflow-hidden group hover:border-sphera-green/45 flex flex-col h-full ${
-                          isWide ? 'lg:col-span-2 lg:flex-row' : ''
-                        }`}
+                <div className="divide-y divide-white/[0.08] border-y border-white/[0.08]">
+                  {filteredPosts.map((post, idx) => (
+                    <motion.div
+                      key={post.id}
+                      initial={{ opacity: 0, y: 12 }}
+                      whileInView={{ opacity: 1, y: 0 }}
+                      viewport={{ once: true, amount: 0.2 }}
+                      transition={{ duration: 0.4, delay: Math.min(idx * 0.03, 0.18) }}
+                    >
+                      <Link
+                        to={`/blogs/${post.slug}`}
+                        className="group py-6 sm:py-7 grid grid-cols-1 md:grid-cols-12 gap-4 md:gap-6 items-center hover:bg-white/[0.02] px-3 sm:px-4 -mx-3 sm:-mx-4 rounded-2xl transition-colors"
                       >
-                        <Link
-                          to={`/blogs/${post.slug}`}
-                          className={`overflow-hidden relative block shrink-0 ${
-                            isWide ? 'h-56 lg:h-auto lg:w-[46%]' : 'h-48'
-                          }`}
-                        >
-                          <div className="absolute top-3.5 left-3.5 z-10 bg-black/75 backdrop-blur-md border border-white/10 text-white text-[11px] font-mono px-2.5 py-1 rounded-full">
+                        {/* Index + Category */}
+                        <div className="md:col-span-2 flex items-center md:flex-col md:items-start gap-2.5 md:gap-1.5">
+                          <span className="font-mono text-xs font-bold text-sphera-green">
+                            {String(idx + 1).padStart(2, '0')}
+                          </span>
+                          <span className="font-mono text-[11px] uppercase tracking-wider text-sphera-text-muted group-hover:text-zinc-200 transition-colors">
                             {post.category}
-                          </div>
-                          <img
-                            src={post.imageUrl}
-                            alt={post.title}
-                            loading="lazy"
-                            className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
-                          />
-                        </Link>
+                          </span>
+                        </div>
 
-                        <div className="p-6 flex flex-col flex-1">
-                          <div className="flex items-center gap-4 text-xs font-mono text-sphera-text-muted mb-3">
-                            <span className="inline-flex items-center gap-1.5">
-                              <Calendar className="w-3.5 h-3.5" />
-                              {post.date}
-                            </span>
-                            <span className="inline-flex items-center gap-1.5">
-                              <Clock className="w-3.5 h-3.5" />
-                              {post.readTime}
-                            </span>
-                          </div>
-
-                          <h3
-                            className={`font-display font-bold text-white mb-2.5 group-hover:text-sphera-green transition-colors line-clamp-2 ${
-                              isWide ? 'text-xl sm:text-2xl' : 'text-lg'
-                            }`}
-                          >
-                            <Link to={`/blogs/${post.slug}`}>{post.title}</Link>
+                        {/* Title + Teaser */}
+                        <div className="md:col-span-6 space-y-1.5 min-w-0">
+                          <h3 className="font-display text-lg sm:text-xl font-bold text-white group-hover:text-sphera-green transition-colors leading-snug">
+                            {post.title}
                           </h3>
-
-                          <p className="text-sphera-text-muted text-sm mb-6 line-clamp-3 flex-1 leading-relaxed">
+                          <p className="text-xs sm:text-sm text-sphera-text-muted line-clamp-2 leading-relaxed">
                             {post.excerpt}
                           </p>
-
-                          <Link
-                            to={`/blogs/${post.slug}`}
-                            className="inline-flex items-center gap-1.5 text-sm font-semibold text-white group-hover:text-sphera-green transition-colors mt-auto"
-                          >
-                            <span>{t('list.readArticle')}</span>
-                            <ArrowRight className="w-4 h-4 transition-transform group-hover:translate-x-1" />
-                          </Link>
                         </div>
-                      </motion.article>
-                    )
-                  })}
+
+                        {/* Meta + Hover-Animated Thumbnail + Arrow */}
+                        <div className="md:col-span-4 flex items-center justify-between md:justify-end gap-4">
+                          <div className="flex items-center md:flex-col md:items-end gap-3 md:gap-1 text-[11px] font-mono text-sphera-text-muted">
+                            <span>{post.date}</span>
+                            <span>{post.readTime}</span>
+                          </div>
+
+                          <div className="hidden sm:block w-24 h-16 rounded-xl overflow-hidden border border-white/[0.1] shrink-0 bg-[#121619]">
+                            <img
+                              src={post.imageUrl}
+                              alt={post.title}
+                              loading="lazy"
+                              className="w-full h-full object-cover opacity-80 group-hover:opacity-100 group-hover:scale-110 transition-all duration-500"
+                            />
+                          </div>
+
+                          <span className="w-9 h-9 rounded-full border border-white/[0.1] bg-white/[0.03] group-hover:bg-sphera-green group-hover:border-sphera-green group-hover:text-black text-white flex items-center justify-center shrink-0 transition-all duration-300">
+                            <ArrowUpRight className="w-4 h-4 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+                          </span>
+                        </div>
+                      </Link>
+                    </motion.div>
+                  ))}
                 </div>
               )}
             </div>
