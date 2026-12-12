@@ -644,7 +644,7 @@ export function Features() {
               <img
                 src={lightbox.src}
                 alt={lightbox.title}
-                className="w-full max-h-[82vh] object-contain select-none drop-shadow-[0_32px_90px_rgba(0,0,0,0.9)]"
+                className="w-full max-h-[75vh] sm:max-h-[82vh] object-contain select-none drop-shadow-[0_32px_90px_rgba(0,0,0,0.9)]"
               />
             </motion.div>
           </motion.div>

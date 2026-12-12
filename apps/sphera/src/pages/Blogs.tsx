@@ -113,10 +113,10 @@ export default function Blogs(): JSX.Element {
 
         <main className="flex-1 overflow-x-clip">
           {/* ── ACT I: Magazine Front Page on Warm Ivory Paper ── */}
-          <section className="sphera-stage-paper pt-14 pb-20 md:pt-20 md:pb-24 relative overflow-hidden">
+          <section className="sphera-stage-paper pt-12 pb-16 sm:pt-16 sm:pb-20 md:pt-20 md:pb-24 relative overflow-hidden">
             <div className="container mx-auto px-4 sm:px-6 max-w-6xl relative z-10">
               {/* Editorial Masthead */}
-              <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 pb-8 mb-10 border-b border-black/15">
+              <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 md:gap-6 pb-7 mb-9 border-b border-black/15">
                 <div className="max-w-2xl">
                   <motion.p
                     initial={{ opacity: 0, y: 10 }}
@@ -140,7 +140,7 @@ export default function Blogs(): JSX.Element {
                 </p>
               </div>
 
-              {/* Magazine Split: Lead Story (7 cols) + 2 Pure-Type Editorial Picks (5 cols) */}
+              {/* Magazine Split: Lead Story (7 cols) + 2 Visual Editorial Picks (5 cols) */}
               {featuredPost && (
                 <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-stretch">
                   <motion.div
@@ -153,8 +153,9 @@ export default function Blogs(): JSX.Element {
                       to={`/blogs/${featuredPost.slug}`}
                       className="sphera-paper-card sphera-panel-lift group flex flex-col h-full rounded-3xl overflow-hidden"
                     >
-                      <div className="h-64 sm:h-80 overflow-hidden relative">
-                        <div className="absolute top-4 left-4 z-10 inline-flex items-center gap-1.5 bg-[#111513] text-sphera-green text-xs font-bold px-3.5 py-1.5 rounded-full shadow-lg">
+                      <div className="aspect-[16/10] w-full overflow-hidden relative bg-[#121619]">
+                        <div className="absolute inset-x-0 top-0 h-24 bg-gradient-to-b from-black/55 to-transparent z-[5] pointer-events-none" />
+                        <div className="absolute top-4 left-4 z-10 inline-flex items-center gap-1.5 bg-[#111513]/90 backdrop-blur-md text-sphera-green text-xs font-bold px-3.5 py-1.5 rounded-full shadow-lg border border-white/10">
                           <Sparkles className="w-3.5 h-3.5" weight="fill" /> {t('list.featured')}
                         </div>
                         <img
@@ -175,7 +176,7 @@ export default function Blogs(): JSX.Element {
                             {featuredPost.excerpt}
                           </p>
                         </div>
-                        <div className="mt-6 pt-4 border-t border-black/[0.08] flex items-center justify-between gap-4 text-xs font-mono sphera-ink-muted">
+                        <div className="mt-6 pt-4 border-t border-black/[0.08] flex flex-wrap items-center justify-between gap-3 text-xs font-mono sphera-ink-muted">
                           <div className="flex items-center gap-4">
                             <span className="inline-flex items-center gap-1.5">
                               <Calendar className="w-3.5 h-3.5" /> {featuredPost.date}
@@ -196,7 +197,7 @@ export default function Blogs(): JSX.Element {
                     <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.2em] text-emerald-700 mb-4">
                       {t('list.alsoRead')}
                     </p>
-                    <div className="flex-1 flex flex-col divide-y divide-black/12 border-y border-black/12">
+                    <div className="flex-1 flex flex-col gap-5">
                       {secondaryPicks.map((post, idx) => (
                         <motion.div
                           key={post.id}
@@ -211,30 +212,37 @@ export default function Blogs(): JSX.Element {
                         >
                           <Link
                             to={`/blogs/${post.slug}`}
-                            className="group py-6 flex flex-col justify-between w-full"
+                            className="sphera-paper-card sphera-panel-lift group rounded-3xl overflow-hidden flex flex-col sm:flex-row lg:flex-col w-full"
                           >
-                            <div>
-                              <div className="flex items-center justify-between gap-2 mb-2.5">
-                                <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-emerald-700">
-                                  {post.category}
-                                </span>
-                                <span className="font-mono text-[11px] sphera-ink-muted">
-                                  {post.readTime}
+                            <div className="aspect-[16/9] sm:w-44 sm:aspect-auto lg:w-full lg:h-40 overflow-hidden relative shrink-0 bg-[#121619]">
+                              <img
+                                src={post.imageUrl}
+                                alt={post.title}
+                                loading="lazy"
+                                className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105"
+                              />
+                            </div>
+                            <div className="p-5 flex flex-col justify-between flex-1">
+                              <div>
+                                <div className="flex items-center justify-between gap-2 mb-2">
+                                  <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-emerald-700">
+                                    {post.category}
+                                  </span>
+                                  <span className="font-mono text-[10px] sphera-ink-muted">
+                                    {post.readTime}
+                                  </span>
+                                </div>
+                                <h3 className="font-display text-lg font-bold sphera-ink group-hover:text-emerald-700 transition-colors leading-snug line-clamp-2">
+                                  {post.title}
+                                </h3>
+                              </div>
+                              <div className="mt-3 pt-3 border-t border-black/[0.07] flex items-center justify-between text-xs font-mono sphera-ink-muted">
+                                <span>{post.date}</span>
+                                <span className="inline-flex items-center gap-1 font-sans font-semibold sphera-ink group-hover:text-emerald-700 transition-colors">
+                                  {t('list.readArticle')}
+                                  <ArrowRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5" />
                                 </span>
                               </div>
-                              <h3 className="font-display text-xl sm:text-2xl font-bold sphera-ink group-hover:text-emerald-700 transition-colors leading-snug mb-2.5">
-                                {post.title}
-                              </h3>
-                              <p className="text-sm sphera-ink-muted leading-relaxed line-clamp-2">
-                                {post.excerpt}
-                              </p>
-                            </div>
-                            <div className="mt-4 flex items-center justify-between text-xs font-mono sphera-ink-muted">
-                              <span>{post.date}</span>
-                              <span className="inline-flex items-center gap-1 font-sans font-semibold sphera-ink group-hover:text-emerald-700 transition-colors">
-                                {t('list.readArticle')}
-                                <ArrowRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-1" />
-                              </span>
                             </div>
                           </Link>
                         </motion.div>
@@ -246,8 +254,8 @@ export default function Blogs(): JSX.Element {
             </div>
           </section>
 
-          {/* ── ACT II: Obsidian Architectural Editorial Index (zero legacy cards!) ── */}
-          <section className="sphera-stage-dark py-20 md:py-28">
+          {/* ── ACT II: Obsidian Visual Editorial Index (Large Showcased Photography!) ── */}
+          <section className="sphera-stage-dark py-16 sm:py-20 md:py-28">
             <div className="container mx-auto px-4 sm:px-6 max-w-6xl">
               {/* Structured Unified Control Header */}
               <div className="flex flex-col gap-5 mb-12">
@@ -315,7 +323,7 @@ export default function Blogs(): JSX.Element {
                 </div>
               </div>
 
-              {/* Architectural Hairline Editorial Index Rows */}
+              {/* Large-Image Editorial Feature Rows (Hairline Magazine Index) */}
               {filteredPosts.length === 0 ? (
                 <div className="text-center py-20 border-y border-white/[0.08]">
                   <p className="text-sphera-text-muted text-base">{t('list.emptyCategory')}</p>
@@ -325,54 +333,68 @@ export default function Blogs(): JSX.Element {
                   {filteredPosts.map((post, idx) => (
                     <motion.div
                       key={post.id}
-                      initial={{ opacity: 0, y: 12 }}
+                      initial={{ opacity: 0, y: 14 }}
                       whileInView={{ opacity: 1, y: 0 }}
-                      viewport={{ once: true, amount: 0.2 }}
-                      transition={{ duration: 0.4, delay: Math.min(idx * 0.03, 0.18) }}
+                      viewport={{ once: true, amount: 0.15 }}
+                      transition={{ duration: 0.45, delay: Math.min(idx * 0.03, 0.15) }}
                     >
                       <Link
                         to={`/blogs/${post.slug}`}
-                        className="group py-6 sm:py-7 grid grid-cols-1 md:grid-cols-12 gap-4 md:gap-6 items-center hover:bg-white/[0.02] px-3 sm:px-4 -mx-3 sm:-mx-4 rounded-2xl transition-colors"
+                        className="group py-7 sm:py-9 grid grid-cols-1 md:grid-cols-12 gap-6 md:gap-8 items-center hover:bg-white/[0.02] px-2 sm:px-4 -mx-2 sm:-mx-4 rounded-3xl transition-colors"
                       >
-                        {/* Index + Category */}
-                        <div className="md:col-span-2 flex items-center md:flex-col md:items-start gap-2.5 md:gap-1.5">
-                          <span className="font-mono text-xs font-bold text-sphera-green">
-                            {String(idx + 1).padStart(2, '0')}
-                          </span>
-                          <span className="font-mono text-[11px] uppercase tracking-wider text-sphera-text-muted group-hover:text-zinc-200 transition-colors">
-                            {post.category}
-                          </span>
+                        {/* Large Showcased Cover Image (Full-width on mobile, 5 cols 16:10 on desktop) */}
+                        <div className="md:col-span-5 relative aspect-[16/10] w-full rounded-2xl overflow-hidden border border-white/[0.1] group-hover:border-sphera-green/45 bg-[#121619] shadow-[0_20px_50px_-24px_rgba(0,0,0,0.85)] transition-colors">
+                          <div className="absolute inset-x-0 top-0 h-20 bg-gradient-to-b from-black/65 to-transparent z-[5] pointer-events-none" />
+                          <div className="absolute top-3.5 left-3.5 z-10 flex items-center gap-2">
+                            <span className="rounded-full bg-[#090b0d]/85 backdrop-blur-md border border-white/15 px-2.5 py-1 font-mono text-[10px] font-bold text-sphera-green">
+                              {String(idx + 1).padStart(2, '0')}
+                            </span>
+                            <span className="rounded-full bg-[#090b0d]/85 backdrop-blur-md border border-white/15 px-2.5 py-1 font-mono text-[10px] uppercase tracking-wider text-white">
+                              {post.category}
+                            </span>
+                          </div>
+                          <img
+                            src={post.imageUrl}
+                            alt={post.title}
+                            loading="lazy"
+                            className="w-full h-full object-cover transition-transform duration-700 ease-out group-hover:scale-105"
+                          />
                         </div>
 
-                        {/* Title + Teaser */}
-                        <div className="md:col-span-6 space-y-1.5 min-w-0">
-                          <h3 className="font-display text-lg sm:text-xl font-bold text-white group-hover:text-sphera-green transition-colors leading-snug">
-                            {post.title}
-                          </h3>
-                          <p className="text-xs sm:text-sm text-sphera-text-muted line-clamp-2 leading-relaxed">
-                            {post.excerpt}
-                          </p>
-                        </div>
+                        {/* Editorial Copy Column (7 cols) */}
+                        <div className="md:col-span-7 flex flex-col justify-between h-full min-w-0 space-y-4">
+                          <div className="space-y-3">
+                            <div className="flex flex-wrap items-center gap-3 text-xs font-mono text-sphera-text-muted">
+                              <span className="inline-flex items-center gap-1.5">
+                                <Calendar className="w-3.5 h-3.5 text-sphera-green/80" />
+                                {post.date}
+                              </span>
+                              <span className="text-white/20">·</span>
+                              <span className="inline-flex items-center gap-1.5">
+                                <Clock className="w-3.5 h-3.5 text-sphera-green/80" />
+                                {post.readTime}
+                              </span>
+                            </div>
 
-                        {/* Meta + Hover-Animated Thumbnail + Arrow */}
-                        <div className="md:col-span-4 flex items-center justify-between md:justify-end gap-4">
-                          <div className="flex items-center md:flex-col md:items-end gap-3 md:gap-1 text-[11px] font-mono text-sphera-text-muted">
-                            <span>{post.date}</span>
-                            <span>{post.readTime}</span>
+                            <h3 className="font-display text-xl sm:text-2xl md:text-[26px] font-bold text-white group-hover:text-sphera-green transition-colors leading-[1.2] tracking-[-0.015em]">
+                              {post.title}
+                            </h3>
+
+                            <p className="text-sm sm:text-base text-sphera-text-muted line-clamp-3 leading-relaxed">
+                              {post.excerpt}
+                            </p>
                           </div>
 
-                          <div className="hidden sm:block w-24 h-16 rounded-xl overflow-hidden border border-white/[0.1] shrink-0 bg-[#121619]">
-                            <img
-                              src={post.imageUrl}
-                              alt={post.title}
-                              loading="lazy"
-                              className="w-full h-full object-cover opacity-80 group-hover:opacity-100 group-hover:scale-110 transition-all duration-500"
-                            />
-                          </div>
+                          <div className="pt-2 flex items-center justify-between gap-4">
+                            <span className="inline-flex items-center gap-2 text-sm font-semibold text-white group-hover:text-sphera-green transition-colors">
+                              <span>{t('list.readArticle')}</span>
+                              <ArrowRight className="w-4 h-4 transition-transform group-hover:translate-x-1" />
+                            </span>
 
-                          <span className="w-9 h-9 rounded-full border border-white/[0.1] bg-white/[0.03] group-hover:bg-sphera-green group-hover:border-sphera-green group-hover:text-black text-white flex items-center justify-center shrink-0 transition-all duration-300">
-                            <ArrowUpRight className="w-4 h-4 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
-                          </span>
+                            <span className="w-10 h-10 rounded-full border border-white/[0.12] bg-white/[0.03] group-hover:bg-sphera-green group-hover:border-sphera-green group-hover:text-black text-white flex items-center justify-center shrink-0 transition-all duration-300">
+                              <ArrowUpRight className="w-4 h-4 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+                            </span>
+                          </div>
                         </div>
                       </Link>
                     </motion.div>

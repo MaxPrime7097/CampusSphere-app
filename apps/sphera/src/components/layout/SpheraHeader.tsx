@@ -128,7 +128,7 @@ export function SpheraHeader() {
                 Sphera
               </span>
               {!scrolled && (
-                <span className="text-[10px] font-mono font-semibold text-sphera-green bg-sphera-green/10 border border-sphera-green/25 px-2 py-0.5 rounded-full uppercase tracking-wider hidden lg:inline-block">
+                <span className="text-[10px] font-mono font-semibold text-sphera-green bg-sphera-green/10 border border-sphera-green/25 px-2 py-0.5 rounded-full uppercase tracking-wider hidden xl:inline-block">
                   {t('header.beta')}
                 </span>
               )}
@@ -146,7 +146,7 @@ export function SpheraHeader() {
                   <Link
                     key={item.to}
                     to={item.to}
-                    className={`relative px-3 py-1.5 rounded-full text-[13px] font-medium whitespace-nowrap shrink-0 transition-colors inline-flex items-center gap-1.5 ${
+                    className={`relative px-2.5 xl:px-3 py-1.5 rounded-full text-[13px] font-medium whitespace-nowrap shrink-0 transition-colors inline-flex items-center gap-1.5 ${
                       active
                         ? 'text-white'
                         : item.accent
@@ -191,7 +191,11 @@ export function SpheraHeader() {
 
               {isAuthenticated && user ? (
                 <div className="hidden lg:flex items-center gap-2.5 shrink-0">
-                  {!scrolled && <QuotaIndicator />}
+                  {!scrolled && (
+                    <div className="hidden xl:block">
+                      <QuotaIndicator />
+                    </div>
+                  )}
                   <Link
                     to="/app"
                     className="sphera-primary-btn text-xs py-2 px-3.5 inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
@@ -252,7 +256,7 @@ export function SpheraHeader() {
                     animate={{ opacity: 1, y: 0, scale: 1 }}
                     exit={{ opacity: 0, y: -8, scale: 0.97 }}
                     transition={{ duration: 0.2 }}
-                    className="absolute right-0 top-full mt-3 w-72 overflow-hidden rounded-2xl border border-white/[0.12] bg-[#101316]/98 backdrop-blur-2xl p-4 shadow-2xl shadow-black/75 lg:hidden"
+                    className="absolute right-0 top-full mt-3 w-72 max-w-[calc(100vw-2rem)] overflow-hidden rounded-2xl border border-white/[0.12] bg-[#101316]/98 backdrop-blur-2xl p-4 shadow-2xl shadow-black/75 lg:hidden"
                   >
                     <div className="space-y-1.5">
                       <Link

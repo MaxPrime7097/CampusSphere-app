@@ -82,7 +82,7 @@ export function FAQ() {
                     </Accordion.Trigger>
                   </Accordion.Header>
                   <Accordion.Content className="overflow-hidden sphera-ink-muted text-sm sm:text-[15px] leading-relaxed data-[state=closed]:animate-accordion-up data-[state=open]:animate-accordion-down">
-                    <div className="pb-6 pl-9 pr-4">{faq.answer}</div>
+                    <div className="pb-6 pl-0 sm:pl-9 pr-1 sm:pr-4">{faq.answer}</div>
                   </Accordion.Content>
                 </Accordion.Item>
               ))}

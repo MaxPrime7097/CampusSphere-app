@@ -112,8 +112,8 @@ export function HowItWorks() {
 
         {/* ── Tactile Before / After Night-Before-Exam Switcher ── */}
         <div className="mb-16 md:mb-20">
-          {/* Big Tactile Spring Toggle */}
-          <div className="inline-flex flex-wrap items-center gap-1.5 rounded-full border border-black/10 bg-white/85 p-1.5 mb-7 shadow-[0_12px_32px_-16px_rgba(18,21,19,0.2)]">
+          {/* Big Tactile Spring Toggle (symmetric 2-col on mobile, pill on sm+) */}
+          <div className="grid grid-cols-2 sm:inline-flex w-full sm:w-auto items-center gap-1.5 rounded-2xl sm:rounded-full border border-black/10 bg-white/85 p-1.5 mb-7 shadow-[0_12px_32px_-16px_rgba(18,21,19,0.2)]">
             {(
               [
                 { key: 'before' as const, label: t('howItWorks.compare.beforeTab') },
@@ -126,7 +126,7 @@ export function HowItWorks() {
                   key={opt.key}
                   type="button"
                   onClick={() => setMode(opt.key)}
-                  className={`relative inline-flex items-center gap-2 rounded-full px-5 py-2.5 text-xs sm:text-sm font-semibold transition-colors cursor-pointer ${
+                  className={`relative inline-flex items-center justify-center gap-1.5 sm:gap-2 rounded-xl sm:rounded-full px-3 sm:px-5 py-2.5 text-[11px] sm:text-sm font-semibold text-center transition-colors cursor-pointer ${
                     active ? 'text-white' : 'text-[#242c27] hover:text-black'
                   }`}
                 >
@@ -134,13 +134,13 @@ export function HowItWorks() {
                     <motion.span
                       layoutId="compare-night-pill"
                       transition={{ type: 'spring', stiffness: 360, damping: 28 }}
-                      className={`absolute inset-0 rounded-full ${
+                      className={`absolute inset-0 rounded-xl sm:rounded-full ${
                         opt.key === 'after' ? 'bg-[#111513]' : 'bg-rose-600'
                       }`}
                     />
                   )}
                   <Clock
-                    className={`relative z-10 w-4 h-4 ${
+                    className={`relative z-10 w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0 ${
                       active
                         ? opt.key === 'after'
                           ? 'text-sphera-green'
@@ -148,7 +148,7 @@ export function HowItWorks() {
                         : 'text-black/45'
                     }`}
                   />
-                  <span className="relative z-10">{opt.label}</span>
+                  <span className="relative z-10 leading-tight">{opt.label}</span>
                 </button>
               )
             })}

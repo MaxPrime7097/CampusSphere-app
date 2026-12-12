@@ -248,7 +248,7 @@ export default function Pricing() {
                     </span>
                   </div>
 
-                  <div className="inline-flex items-center gap-1 rounded-full border border-white/[0.1] bg-black/45 p-1 overflow-x-auto no-scrollbar max-w-full shrink-0">
+                  <div className="grid grid-cols-3 sm:inline-flex w-full sm:w-auto items-center gap-1 rounded-2xl sm:rounded-full border border-white/[0.1] bg-black/45 p-1 shrink-0">
                     {profiles.map((p) => {
                       const active = p.key === simProfile
                       return (
@@ -256,7 +256,7 @@ export default function Pricing() {
                           key={p.key}
                           type="button"
                           onClick={() => setSimProfile(p.key)}
-                          className={`relative rounded-full px-3 py-1.5 text-xs font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                          className={`relative rounded-xl sm:rounded-full px-2 sm:px-3 py-1.5 text-[11px] sm:text-xs font-semibold text-center whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                             active ? 'text-black' : 'text-sphera-text-muted hover:text-white'
                           }`}
                         >
@@ -264,7 +264,7 @@ export default function Pricing() {
                             <motion.span
                               layoutId="pricing-sim-pill"
                               transition={{ type: 'spring', stiffness: 380, damping: 30 }}
-                              className="absolute inset-0 rounded-full bg-sphera-green"
+                              className="absolute inset-0 rounded-xl sm:rounded-full bg-sphera-green"
                             />
                           )}
                           <span className="relative z-10">{p.tab}</span>
@@ -374,7 +374,8 @@ export default function Pricing() {
                 </h2>
               </div>
 
-              <div className="overflow-x-auto">
+              {/* Desktop: Crisp 3-Column Editorial Table */}
+              <div className="hidden md:block overflow-x-auto">
                 <table className="w-full text-left border-collapse">
                   <thead>
                     <tr className="border-b-2 border-black/15">
@@ -404,6 +405,30 @@ export default function Pricing() {
                       ))}
                   </tbody>
                 </table>
+              </div>
+
+              {/* Mobile: Zero-Horizontal-Scroll Stacked Editorial Comparison */}
+              <div className="md:hidden divide-y divide-black/[0.1] border-y border-black/[0.1]">
+                {Array.isArray(comparisonRows) &&
+                  comparisonRows.map((row, idx) => (
+                    <div key={idx} className="py-4 space-y-2.5">
+                      <p className="text-sm font-semibold sphera-ink leading-snug">{row.label}</p>
+                      <div className="grid grid-cols-2 gap-3 text-xs">
+                        <div className="rounded-xl bg-emerald-600/10 border border-emerald-600/20 px-3 py-2">
+                          <span className="block font-mono text-[10px] uppercase tracking-wider text-emerald-800/80 mb-0.5">
+                            {t('comparison.colFree')}
+                          </span>
+                          <span className="font-mono font-bold text-emerald-800">{row.free}</span>
+                        </div>
+                        <div className="rounded-xl bg-white/80 border border-black/[0.08] px-3 py-2">
+                          <span className="block font-mono text-[10px] uppercase tracking-wider sphera-ink-muted mb-0.5">
+                            {t('comparison.colPro')}
+                          </span>
+                          <span className="font-mono font-semibold sphera-ink">{row.pro}</span>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
               </div>
             </div>
           </section>

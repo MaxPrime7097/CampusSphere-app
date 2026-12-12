@@ -86,9 +86,9 @@ export function MobileAppSection() {
               {t('mobileSection.description')}
             </p>
 
-            {/* Tactile 4-Scene Switcher with Spring Pill */}
+            {/* Tactile 4-Scene Switcher (symmetric 2x2 on mobile, capsule on sm+) */}
             <div className="space-y-4 pt-1">
-              <div className="inline-flex flex-wrap items-center gap-1.5 rounded-2xl sm:rounded-full border border-black/10 bg-white/80 p-1.5">
+              <div className="grid grid-cols-2 sm:inline-flex w-full sm:w-auto items-center gap-1.5 rounded-2xl sm:rounded-full border border-black/10 bg-white/80 p-1.5">
                 {scenes.map((scene, idx) => {
                   const Icon = scene.icon
                   const isActive = idx === activeScene
@@ -97,7 +97,7 @@ export function MobileAppSection() {
                       key={scene.tab}
                       type="button"
                       onClick={() => setActiveScene(idx)}
-                      className={`relative inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-semibold transition-colors cursor-pointer ${
+                      className={`relative inline-flex items-center justify-center gap-1.5 rounded-xl sm:rounded-full px-3 py-2 text-xs font-semibold transition-colors cursor-pointer ${
                         isActive ? 'text-white' : 'text-[#252e29] hover:text-black'
                       }`}
                     >
@@ -105,15 +105,15 @@ export function MobileAppSection() {
                         <motion.span
                           layoutId="mobile-scene-pill"
                           transition={{ type: 'spring', stiffness: 360, damping: 28 }}
-                          className="absolute inset-0 rounded-full bg-[#111513]"
+                          className="absolute inset-0 rounded-xl sm:rounded-full bg-[#111513]"
                         />
                       )}
                       <Icon
-                        className={`relative z-10 w-3.5 h-3.5 ${
+                        className={`relative z-10 w-3.5 h-3.5 shrink-0 ${
                           isActive ? 'text-sphera-green' : 'text-emerald-700'
                         }`}
                       />
-                      <span className="relative z-10">{scene.tab}</span>
+                      <span className="relative z-10 whitespace-nowrap">{scene.tab}</span>
                     </button>
                   )
                 })}

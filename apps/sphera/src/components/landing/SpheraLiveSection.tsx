@@ -40,7 +40,7 @@ export function LiveStudentCursor({
       aria-hidden="true"
       animate={{ x: animateX, y: animateY }}
       transition={{ duration, repeat: Infinity, repeatType: 'mirror', ease: 'easeInOut' }}
-      className={`pointer-events-none hidden sm:flex items-start gap-1 absolute z-20 ${className}`}
+      className={`pointer-events-none hidden md:flex items-start gap-1 absolute z-20 ${className}`}
     >
       <svg width="16" height="18" viewBox="0 0 16 18" fill="none" className="shrink-0 drop-shadow">
         <path

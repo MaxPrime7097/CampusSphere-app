@@ -52,7 +52,7 @@ export function CampusSphereSection() {
 
           {/* Right: Visual Connected SSO Bridge (Sphera <-> CampusSphere) */}
           <div className="lg:col-span-5 flex items-center justify-center">
-            <div className="relative flex items-center gap-4 sm:gap-6">
+            <div className="relative flex flex-wrap items-center justify-center gap-4 sm:gap-6">
               {/* Sphera Emblem */}
               <motion.div
                 whileHover={{ y: -4, rotate: -3 }}

@@ -233,14 +233,15 @@ export default function BlogDetail() {
                   }
                 >
                   <div
-                    className="text-[#232b26] text-[17px] leading-[1.82] space-y-6
+                    className="text-[#232b26] text-[16px] sm:text-[17px] leading-[1.82] space-y-6 break-words
                                [&>h2]:font-display [&>h2]:text-2xl [&>h2]:sm:text-3xl [&>h2]:font-bold [&>h2]:text-[#121513] [&>h2]:tracking-[-0.02em] [&>h2]:mt-12 [&>h2]:mb-5 [&>h2]:scroll-mt-24
                                [&>h3]:font-display [&>h3]:text-xl [&>h3]:font-bold [&>h3]:text-[#121513] [&>h3]:mt-8 [&>h3]:mb-3
                                [&>p]:mb-5
-                               [&>ul]:list-disc [&>ul]:pl-6 [&>ul]:mb-6 [&>ul>li]:mb-2 [&>ul>li]:marker:text-emerald-600
-                               [&>ol]:list-decimal [&>ol]:pl-6 [&>ol]:mb-6 [&>ol>li]:mb-2 [&>ol>li]:marker:text-emerald-700 [&>ol>li]:marker:font-semibold
+                               [&>ul]:list-disc [&>ul]:pl-5 [&>ul]:sm:pl-6 [&>ul]:mb-6 [&>ul>li]:mb-2 [&>ul>li]:marker:text-emerald-600
+                               [&>ol]:list-decimal [&>ol]:pl-5 [&>ol]:sm:pl-6 [&>ol]:mb-6 [&>ol>li]:mb-2 [&>ol>li]:marker:text-emerald-700 [&>ol>li]:marker:font-semibold
                                [&>strong]:text-[#121513] [&>strong]:font-bold
-                               [&>blockquote]:border-l-2 [&>blockquote]:border-emerald-600 [&>blockquote]:pl-5 [&>blockquote]:italic [&>blockquote]:text-[#35403a]
+                               [&>blockquote]:border-l-2 [&>blockquote]:border-emerald-600 [&>blockquote]:pl-4 [&>blockquote]:sm:pl-5 [&>blockquote]:italic [&>blockquote]:text-[#35403a]
+                               [&>pre]:overflow-x-auto [&>table]:block [&>table]:overflow-x-auto [&_img]:rounded-2xl [&_img]:max-w-full [&_img]:h-auto
                                [&>a]:text-emerald-700 [&>a]:font-semibold [&>a]:underline [&>a]:underline-offset-2"
                     dangerouslySetInnerHTML={{ __html: processedHtml }}
                   />
@@ -297,7 +298,7 @@ export default function BlogDetail() {
                           <span className="font-mono text-[11px] uppercase tracking-wider text-sphera-green/90 block mb-1">
                             {related.category} · {related.readTime}
                           </span>
-                          <h4 className="font-display font-bold text-white text-base sm:text-lg group-hover:text-sphera-green transition-colors truncate">
+                          <h4 className="font-display font-bold text-white text-base sm:text-lg group-hover:text-sphera-green transition-colors line-clamp-2">
                             {related.title}
                           </h4>
                         </div>
