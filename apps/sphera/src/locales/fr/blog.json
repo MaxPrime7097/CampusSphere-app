@@ -10,12 +10,17 @@
     "title": "Le Blog Sphera",
     "subtitle": "Guides pratiques et méthodes issues des sciences cognitives pour réviser plus efficacement et réussir tes examens.",
     "featured": "À la une",
+    "alsoRead": "À lire aussi",
+    "archiveEyebrow": "Index éditorial",
+    "searchPlaceholder": "Rechercher un guide (ex. annales, audio, Cameroun…)",
+    "articlesCount": "{{count}} articles",
     "allCategory": "Tous",
     "readArticle": "Lire l'article",
-    "emptyCategory": "Aucun article dans cette catégorie pour le moment."
+    "emptyCategory": "Aucun article trouvé pour cette recherche ou catégorie."
   },
   "detail": {
     "back": "Retour au blog",
+    "tocTitle": "Dans cet article",
     "cta": {
       "badge": "Passe à l'action",
       "title": "Automatise tes révisions avec Sphera",

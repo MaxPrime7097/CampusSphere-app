@@ -413,4 +413,255 @@
     background: none;
     color: rgb(var(--sphera-text-muted));
   }
+
+  .sphera-marquee-track,
+  .sphera-border-beam::before,
+  .sphera-beam-pulse,
+  .sphera-sonar-ring {
+    animation: none !important;
+  }
+}
+
+/* ── 21st.dev-inspired Studio Landing Effects (GPU-only, 0 heavy deps) ── */
+.sphera-spotlight-card {
+  --spot-x: 50%;
+  --spot-y: 0%;
+  --spot-color: rgba(34, 197, 94, 0.16);
+}
+
+.sphera-spotlight-glow {
+  opacity: 0;
+  transition: opacity 0.35s ease;
+  background: radial-gradient(
+    420px circle at var(--spot-x) var(--spot-y),
+    var(--spot-color),
+    transparent 65%
+  );
+}
+
+.sphera-spotlight-card:hover .sphera-spotlight-glow {
+  opacity: 1;
+}
+
+/* Animated sweeping perimeter light beam */
+@keyframes sphera-border-spin {
+  from {
+    transform: translate(-50%, -50%) rotate(0deg);
+  }
+  to {
+    transform: translate(-50%, -50%) rotate(360deg);
+  }
+}
+
+.sphera-border-beam {
+  padding: 1px;
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  overflow: hidden;
+}
+
+.sphera-border-beam::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 220%;
+  aspect-ratio: 1 / 1;
+  background: conic-gradient(
+    from 0deg,
+    transparent 0deg,
+    transparent 295deg,
+    rgba(34, 197, 94, 0.25) 322deg,
+    rgba(134, 239, 172, 0.85) 342deg,
+    rgba(34, 197, 94, 0.25) 354deg,
+    transparent 360deg
+  );
+  animation: sphera-border-spin 7.5s linear infinite;
+}
+
+/* Feature preview stage blur-scale reveal */
+@keyframes sphera-stage-enter {
+  0% {
+    opacity: 0;
+    transform: translateY(10px) scale(0.985);
+    filter: blur(4px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    filter: blur(0);
+  }
+}
+
+.sphera-stage-enter {
+  animation: sphera-stage-enter 0.42s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Auto-advance tab progress line */
+@keyframes sphera-tab-progress {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+.sphera-tab-progress {
+  transform-origin: left center;
+  animation: sphera-tab-progress 6.5s linear forwards;
+}
+
+/* Seamless infinite marquee */
+@keyframes sphera-marquee {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(-100%, 0, 0);
+  }
+}
+
+.sphera-marquee-mask {
+  -webkit-mask-image: linear-gradient(
+    to right,
+    transparent 0%,
+    black 10%,
+    black 90%,
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    to right,
+    transparent 0%,
+    black 10%,
+    black 90%,
+    transparent 100%
+  );
+}
+
+.sphera-marquee-track {
+  animation: sphera-marquee 34s linear infinite;
+  will-change: transform;
+}
+
+.sphera-marquee-reverse {
+  animation-direction: reverse;
+}
+
+.sphera-marquee-mask:hover .sphera-marquee-track {
+  animation-play-state: paused;
+}
+
+/* SVG Animated Beam pulse for HowItWorks pipeline */
+@keyframes sphera-beam-flow {
+  0% {
+    stroke-dashoffset: 320;
+    opacity: 0;
+  }
+  15% {
+    opacity: 1;
+  }
+  85% {
+    opacity: 1;
+  }
+  100% {
+    stroke-dashoffset: -320;
+    opacity: 0;
+  }
+}
+
+.sphera-beam-pulse {
+  stroke-dasharray: 56 264;
+  animation: sphera-beam-flow 3.2s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+/* Subtle primary CTA sheen sweep */
+@keyframes sphera-cta-sheen {
+  0% {
+    transform: translateX(-140%) skewX(-20deg);
+  }
+  100% {
+    transform: translateX(260%) skewX(-20deg);
+  }
+}
+
+.sphera-shimmer-btn {
+  position: relative;
+  overflow: hidden;
+}
+
+.sphera-shimmer-btn::after {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 42%;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(255, 255, 255, 0.34),
+    transparent
+  );
+  transform: translateX(-140%) skewX(-20deg);
+  pointer-events: none;
+}
+
+.sphera-shimmer-btn:hover::after {
+  animation: sphera-cta-sheen 0.85s ease-out;
+}
+
+/* Subtle sonar rings behind Sphera Live */
+@keyframes sphera-sonar {
+  0% {
+    transform: scale(0.75);
+    opacity: 0.4;
+  }
+  100% {
+    transform: scale(1.38);
+    opacity: 0;
+  }
+}
+
+.sphera-sonar-ring {
+  animation: sphera-sonar 4.5s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+}
+
+/* ── Editorial Dual-Surface System (Obsidian Studio <-> Warm Ivory Paper) ── */
+.sphera-stage-dark {
+  background-color: #090b0d;
+  color: #f4f5f4;
+}
+
+.sphera-stage-paper {
+  background-color: #f5f3ec;
+  color: #121513;
+}
+
+/* Guarantee crisp contrast on obsidian editorial sections even when user chose Light app theme */
+[data-theme="clair"] .sphera-stage-dark,
+[data-theme="clair"] .sphera-stage-dark .text-white {
+  color: #f5f6f5 !important;
+}
+
+[data-theme="clair"] .sphera-stage-dark .text-sphera-text-muted {
+  color: #9ba39e !important;
+}
+
+[data-theme="clair"] .sphera-stage-paper,
+[data-theme="clair"] .sphera-stage-paper .sphera-ink {
+  color: #121513 !important;
+}
+
+.sphera-ink {
+  color: #121513;
+}
+
+.sphera-ink-muted {
+  color: #525b55;
+}
+
+.sphera-paper-card {
+  background-color: #ffffff;
+  border: 1px solid rgba(18, 21, 19, 0.09);
+  box-shadow: 0 22px 60px -28px rgba(18, 21, 19, 0.16);
 }

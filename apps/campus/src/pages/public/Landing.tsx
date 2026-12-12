@@ -687,12 +687,6 @@ export function Landing() {
               </Reveal>
               <Reveal x={22} y={0} scale={0.97} delay={0.08}>
                 <div className="lp-sphera-frame" data-image-slot="sphera-preview">
-                  <div className="lp-sphera-bar" aria-hidden="true">
-                    <span />
-                    <span />
-                    <span />
-                    <small>sphera.campussphere.app</small>
-                  </div>
                   <img
                     src="/landing/sphera_preview.webp"
                     alt={t("landing.sphera.previewAlt")}

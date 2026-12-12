@@ -1,597 +1,655 @@
-import React, { useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
+import { AnimatePresence, motion } from 'motion/react'
 import {
-  FileText,
-  NotePencil,
+  ArrowRight,
+  ArrowsOutSimple,
   Brain,
-  Stack,
-  Highlighter,
-  Waveform,
+  CalendarCheck,
+  FileText,
   GitFork,
-  SlidersHorizontal,
-  CheckCircle,
-  XCircle,
-  ArrowsClockwise,
-  Sparkle,
-  Play,
-  Pause,
+  Highlighter,
+  NotePencil,
+  Notebook,
+  Stack,
+  Waveform,
+  X,
 } from '@phosphor-icons/react'
-import { Reveal } from '../public/SpheraMotion'
 
 type ToolKey = 'sheets' | 'annales' | 'quiz' | 'flashcards' | 'tutor'
+
+interface LightboxState {
+  src: string
+  title: string
+  badge?: string
+}
+
+const EDITORIAL_EASE = [0.22, 1, 0.36, 1] as const
 
 export function Features() {
   const { t } = useTranslation('landing')
   const [activeTool, setActiveTool] = useState<ToolKey>('sheets')
-  const [selectedAnswer, setSelectedAnswer] = useState<'A' | 'B' | 'C' | null>(null)
-  const [cardFlipped, setCardFlipped] = useState(false)
-  const [examMode, setExamMode] = useState<'complete' | 'rapid'>('complete')
-  const [isPlayingAudio, setIsPlayingAudio] = useState(false)
+  const [deckIndex, setDeckIndex] = useState(0)
+  const [lightbox, setLightbox] = useState<LightboxState | null>(null)
+  const chapterRefs = useRef<Partial<Record<ToolKey, HTMLDivElement | null>>>({})
+
+  // Track which narrative chapter is centered in the viewport on desktop scrollytelling
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof IntersectionObserver === 'undefined') return
+    const entriesMap = new Map<Element, ToolKey>()
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (entry.isIntersecting) {
+            const key = entriesMap.get(entry.target)
+            if (key) setActiveTool(key)
+          }
+        }
+      },
+      { rootMargin: '-38% 0px -38% 0px', threshold: 0.05 },
+    )
+
+    const keys: ToolKey[] = ['sheets', 'annales', 'quiz', 'flashcards', 'tutor']
+    for (const key of keys) {
+      const node = chapterRefs.current[key]
+      if (node) {
+        entriesMap.set(node, key)
+        observer.observe(node)
+      }
+    }
+
+    return () => observer.disconnect()
+  }, [])
+
+  useEffect(() => {
+    if (!lightbox) return
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setLightbox(null)
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [lightbox])
 
   const flagshipTools: {
     key: ToolKey
+    num: string
     title: string
     desc: string
+    badge: string
+    image: string
+    glow: string
     icon: React.ComponentType<{ className?: string }>
   }[] = [
     {
       key: 'sheets',
+      num: '01',
       title: t('features.sheetsTitle'),
       desc: t('features.sheetsDesc'),
+      badge: t('features.preview.sheetTag'),
+      image: '/previews/feature-sheets.webp',
+      glow: 'rgba(34, 197, 94, 0.22)',
       icon: FileText,
     },
     {
       key: 'annales',
+      num: '02',
       title: t('features.annalesTitle'),
       desc: t('features.annalesDesc'),
+      badge: `${t('features.preview.examModeComplete')} · ${t('features.preview.examModeRapid')}`,
+      image: '/previews/feature-annale.webp',
+      glow: 'rgba(245, 158, 11, 0.2)',
       icon: NotePencil,
     },
     {
       key: 'quiz',
+      num: '03',
       title: t('features.quizTitle'),
       desc: t('features.quizDesc'),
+      badge: t('features.preview.quizScope'),
+      image: '/previews/feature-quiz.webp',
+      glow: 'rgba(56, 189, 248, 0.2)',
       icon: Brain,
     },
     {
       key: 'flashcards',
+      num: '04',
       title: t('features.flashcardsTitle'),
       desc: t('features.flashcardsDesc'),
+      badge: `${t('features.preview.cardFrontLabel')} / ${t('features.preview.cardBackLabel')}`,
+      image: '/previews/feature-flashcards.webp',
+      glow: 'rgba(251, 146, 60, 0.2)',
       icon: Stack,
     },
     {
       key: 'tutor',
+      num: '05',
       title: t('features.tutorTitle'),
       desc: t('features.tutorDesc'),
+      badge: t('features.preview.tutorBadge'),
+      image: '/previews/feature-tutor.webp',
+      glow: 'rgba(34, 197, 94, 0.24)',
       icon: Highlighter,
     },
   ]
 
-  const quizOptions: { id: 'A' | 'B' | 'C'; label: string; correct?: boolean }[] = [
-    { id: 'A', label: t('features.preview.quizOptA') },
-    { id: 'B', label: t('features.preview.quizOptB'), correct: true },
-    { id: 'C', label: t('features.preview.quizOptC') },
+  const deckCards: {
+    key: string
+    title: string
+    badge: string
+    desc: string
+    image: string
+    accent: string
+    icon: React.ComponentType<{ className?: string }>
+  }[] = [
+    {
+      key: 'podcasts',
+      title: t('features.extras.audioTitle'),
+      badge: t('features.extras.audioBadge'),
+      desc: t('features.extras.audioDesc'),
+      image: '/previews/feature-podcasts.webp',
+      accent: 'text-purple-300 border-purple-400/30 bg-purple-500/12',
+      icon: Waveform,
+    },
+    {
+      key: 'mindmap',
+      title: t('features.extras.mapTitle'),
+      badge: t('features.extras.mapBadge'),
+      desc: t('features.extras.mapDesc'),
+      image: '/previews/feature-mindmap.webp',
+      accent: 'text-sky-300 border-sky-400/30 bg-sky-500/12',
+      icon: GitFork,
+    },
+    {
+      key: 'notes',
+      title: t('features.extras.comfortTitle'),
+      badge: t('features.extras.comfortBadge'),
+      desc: t('features.extras.comfortDesc'),
+      image: '/previews/feature-notes.webp',
+      accent: 'text-amber-300 border-amber-400/30 bg-amber-500/12',
+      icon: Notebook,
+    },
+    {
+      key: 'planner',
+      title: t('features.extras.plannerTitle'),
+      badge: t('features.extras.plannerBadge'),
+      desc: t('features.extras.plannerDesc'),
+      image: '/previews/feature-planner.webp',
+      accent: 'text-sphera-green border-sphera-green/35 bg-sphera-green/12',
+      icon: CalendarCheck,
+    },
   ]
 
-  const tutorActions = t('features.preview.tutorActions', { returnObjects: true }) as string[]
-  const mapNodes = t('features.extras.mapNodes', { returnObjects: true }) as string[]
-  const waveBars = [34, 66, 48, 88, 56, 74, 42, 92, 64, 50, 80, 44, 70, 86]
+  const activeMeta = flagshipTools.find((tool) => tool.key === activeTool) ?? flagshipTools[0]
 
   return (
-    <section className="py-20 md:py-28 border-t border-sphera-border/70 relative overflow-hidden">
-      <div className="container mx-auto max-w-6xl px-4 sm:px-6">
-        <Reveal className="max-w-2xl mb-14">
-          <p className="font-mono text-xs uppercase tracking-[0.18em] text-sphera-green mb-3">
+    <section className="sphera-stage-dark relative py-24 md:py-32 border-t border-white/[0.06]">
+      <div className="container mx-auto max-w-6xl px-4 sm:px-6 relative z-10">
+        {/* Editorial Section Header */}
+        <motion.div
+          initial={{ opacity: 0, y: 18 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={{ once: true, amount: 0.4 }}
+          transition={{ duration: 0.6, ease: EDITORIAL_EASE }}
+          className="max-w-2xl mb-16 md:mb-20"
+        >
+          <p className="font-mono text-xs uppercase tracking-[0.2em] text-sphera-green mb-3">
             {t('features.eyebrow')}
           </p>
-          <h2 className="font-display text-3xl md:text-4xl font-bold tracking-tight text-white mb-4">
+          <h2 className="font-display text-3xl sm:text-4xl md:text-5xl font-bold tracking-[-0.03em] text-white mb-4 leading-[1.06]">
             {t('features.title')}
           </h2>
           <p className="text-sphera-text-muted text-base md:text-lg leading-relaxed">
             {t('features.subtitle')}
           </p>
-        </Reveal>
+        </motion.div>
 
-        {/* ── 5 Flagship Tools Interactive Studio ── */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start mb-20">
-          {/* Left: 5 Flagship Tools */}
-          <Reveal className="lg:col-span-5 space-y-2.5">
-            {flagshipTools.map((tool, index) => {
+        {/* ── ACT III-A: Sticky 5-Chapter Scrollytelling ── */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-start mb-28 md:mb-36">
+          {/* Left: Scrolling Narrative Chapters */}
+          <div className="lg:col-span-5 space-y-10 lg:space-y-0">
+            {flagshipTools.map((tool) => {
               const Icon = tool.icon
               const isActive = activeTool === tool.key
               return (
-                <button
+                <div
                   key={tool.key}
-                  type="button"
+                  ref={(el) => {
+                    chapterRefs.current[tool.key] = el
+                  }}
                   onClick={() => setActiveTool(tool.key)}
-                  className={`w-full text-left rounded-2xl border p-4 sm:p-5 transition-all duration-200 flex items-start gap-3.5 cursor-pointer ${
+                  className={`relative lg:min-h-[42vh] flex flex-col justify-center lg:py-10 lg:pl-7 lg:border-l transition-all duration-500 cursor-pointer ${
                     isActive
-                      ? 'bg-[#141916] border-sphera-green/60 shadow-[0_12px_36px_-18px_rgba(34,197,94,0.35)]'
-                      : 'bg-sphera-surface/60 border-sphera-border hover:border-sphera-border/80 hover:bg-sphera-surface'
+                      ? 'lg:border-sphera-green opacity-100'
+                      : 'lg:border-white/[0.09] lg:opacity-40 hover:lg:opacity-75'
                   }`}
                 >
-                  <div
-                    className={`w-10 h-10 rounded-xl border flex items-center justify-center shrink-0 transition-colors ${
-                      isActive
-                        ? 'bg-sphera-green text-black border-sphera-green'
-                        : 'bg-sphera-surface-2 text-sphera-green border-sphera-border'
-                    }`}
-                  >
-                    <Icon className="w-5 h-5" />
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center justify-between gap-2 mb-0.5">
-                      <h3
-                        className={`font-display text-sm sm:text-base font-bold transition-colors ${
-                          isActive ? 'text-white' : 'text-sphera-text'
-                        }`}
-                      >
-                        {tool.title}
-                      </h3>
-                      <span className="font-mono text-[10px] text-sphera-text-muted">
-                        0{index + 1}
-                      </span>
-                    </div>
-                    <p className="text-xs sm:text-sm text-sphera-text-muted leading-relaxed">
-                      {tool.desc}
-                    </p>
-                  </div>
-                </button>
-              )
-            })}
-          </Reveal>
-
-          {/* Right: Live Interactive Preview Stage */}
-          <Reveal delay={120} className="lg:col-span-7 lg:sticky lg:top-24">
-            <div className="rounded-3xl border border-sphera-border bg-[#111316] p-5 sm:p-8 min-h-[440px] flex flex-col justify-between relative overflow-hidden">
-              <div className="absolute -top-24 -right-24 w-64 h-64 rounded-full bg-sphera-green/10 blur-3xl pointer-events-none" />
-
-              {/* 1. Course Summaries (Fiches de cours) */}
-              {activeTool === 'sheets' && (
-                <div className="relative z-10 space-y-5">
-                  <div className="flex items-center justify-between gap-3 pb-4 border-b border-sphera-border/80">
-                    <span className="font-mono text-xs text-sphera-text-muted">
-                      {t('features.preview.sheetHeader')}
-                    </span>
-                    <span className="font-mono text-[11px] text-sphera-green bg-sphera-green/10 border border-sphera-green/25 px-2.5 py-0.5 rounded-full">
-                      {t('features.preview.sheetTag')}
-                    </span>
-                  </div>
-
-                  <div>
-                    <h4 className="font-display text-xl font-bold text-white mb-4">
-                      {t('features.preview.sheetConceptTitle')}
-                    </h4>
-
-                    <div className="rounded-xl border border-sphera-green/30 bg-sphera-green/[0.06] px-5 py-4 mb-5 flex items-center justify-between">
-                      <span className="font-mono text-xl sm:text-2xl font-bold text-sphera-green tracking-wide">
-                        {t('features.preview.sheetFormula')}
-                      </span>
-                      <Sparkle className="w-5 h-5 text-sphera-green/70" />
-                    </div>
-
-                    <ul className="space-y-3 text-sm text-sphera-text/90 mb-6">
-                      <li className="flex items-start gap-3">
-                        <span className="w-1.5 h-1.5 rounded-full bg-sphera-green mt-2 shrink-0" />
-                        <span>{t('features.preview.sheetPoint1')}</span>
-                      </li>
-                      <li className="flex items-start gap-3">
-                        <span className="w-1.5 h-1.5 rounded-full bg-sphera-green mt-2 shrink-0" />
-                        <span>{t('features.preview.sheetPoint2')}</span>
-                      </li>
-                      <li className="flex items-start gap-3">
-                        <span className="w-1.5 h-1.5 rounded-full bg-sphera-green mt-2 shrink-0" />
-                        <span>{t('features.preview.sheetPoint3')}</span>
-                      </li>
-                    </ul>
-
-                    <div className="inline-flex items-center gap-2 rounded-xl border border-sphera-border bg-sphera-bg px-3.5 py-2 text-xs font-mono text-sphera-green">
-                      <Sparkle className="w-3.5 h-3.5" weight="fill" />
-                      {t('features.preview.sheetChapterAction')}
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {/* 2. Exam Paper Solutions (Corrigés d'examens) */}
-              {activeTool === 'annales' && (
-                <div className="relative z-10 space-y-5">
-                  <div className="flex items-center justify-between gap-3 pb-4 border-b border-sphera-border/80">
-                    <span className="font-mono text-xs text-sphera-text-muted">
-                      {t('features.preview.examHeader')}
-                    </span>
-                    <div className="inline-flex rounded-lg border border-sphera-border bg-sphera-bg p-0.5 text-[11px] font-mono">
-                      <button
-                        type="button"
-                        onClick={() => setExamMode('complete')}
-                        className={`px-2.5 py-1 rounded-md transition-colors cursor-pointer ${
-                          examMode === 'complete'
-                            ? 'bg-sphera-green text-black font-semibold'
-                            : 'text-sphera-text-muted hover:text-white'
-                        }`}
-                      >
-                        {t('features.preview.examModeComplete')}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setExamMode('rapid')}
-                        className={`px-2.5 py-1 rounded-md transition-colors cursor-pointer ${
-                          examMode === 'rapid'
-                            ? 'bg-sphera-green text-black font-semibold'
-                            : 'text-sphera-text-muted hover:text-white'
-                        }`}
-                      >
-                        {t('features.preview.examModeRapid')}
-                      </button>
-                    </div>
-                  </div>
-
-                  <h4 className="font-display text-xl font-bold text-white">
-                    {t('features.preview.examExercise')}
-                  </h4>
-
-                  {examMode === 'complete' ? (
-                    <div className="space-y-3">
-                      <div className="rounded-xl border border-sphera-border bg-sphera-bg p-4">
-                        <p className="font-mono text-[11px] text-sphera-green mb-1">
-                          {t('features.preview.examStep1Label')}
-                        </p>
-                        <p className="text-sm text-sphera-text/90">
-                          {t('features.preview.examStep1Text')}
-                        </p>
-                      </div>
-                      <div className="rounded-xl border border-sphera-border bg-sphera-bg p-4">
-                        <p className="font-mono text-[11px] text-sphera-green mb-1">
-                          {t('features.preview.examStep2Label')}
-                        </p>
-                        <p className="text-sm text-sphera-text/90 font-mono">
-                          {t('features.preview.examStep2Text')}
-                        </p>
-                      </div>
-                      <div className="rounded-xl border border-sphera-green/25 bg-sphera-green/[0.06] px-4 py-3 text-xs text-emerald-200/90">
-                        {t('features.preview.examTip')}
-                      </div>
-                    </div>
-                  ) : (
-                    <div className="rounded-xl border border-sphera-green/35 bg-sphera-green/[0.08] p-5 text-sm text-white leading-relaxed font-medium">
-                      {t('features.preview.examRapidAnswer')}
-                    </div>
+                  {/* Active emerald marker dot on timeline */}
+                  {isActive && (
+                    <motion.span
+                      layoutId="scrolly-active-rail"
+                      transition={{ type: 'spring', stiffness: 320, damping: 28 }}
+                      className="hidden lg:block absolute -left-[3px] top-1/2 -translate-y-1/2 w-[5px] h-14 rounded-full bg-sphera-green shadow-[0_0_20px_rgba(34,197,94,0.8)]"
+                    />
                   )}
-                </div>
-              )}
 
-              {/* 3. Practice Quizzes (Quiz d'entraînement) */}
-              {activeTool === 'quiz' && (
-                <div className="relative z-10 space-y-5">
-                  <div className="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-sphera-border/80">
-                    <span className="font-mono text-xs text-sphera-text-muted">
-                      {t('features.preview.quizHeader')}
+                  <div className="flex items-center gap-3 mb-3">
+                    <span className="font-mono text-xs font-bold text-sphera-green">
+                      {tool.num}
                     </span>
-                    <div className="flex items-center gap-2">
-                      <span className="font-mono text-[10px] text-sphera-text-muted bg-sphera-bg border border-sphera-border px-2 py-0.5 rounded-full">
-                        {t('features.preview.quizScope')}
-                      </span>
-                      <span className="font-mono text-xs text-sphera-green">
-                        {t('features.preview.quizProgress')}
-                      </span>
-                    </div>
+                    <span className="w-5 h-px bg-white/15" />
+                    <span className="font-mono text-[11px] text-sphera-text-muted">
+                      {tool.badge}
+                    </span>
                   </div>
 
-                  <h4 className="font-display text-lg sm:text-xl font-bold text-white leading-snug">
-                    {t('features.preview.quizQuestion')}
-                  </h4>
-
-                  <div className="space-y-2.5">
-                    {quizOptions.map((opt) => {
-                      const isPicked = selectedAnswer === opt.id
-                      const showResult = selectedAnswer !== null
-                      let style =
-                        'border-sphera-border bg-sphera-bg hover:border-sphera-green/50 text-sphera-text'
-                      if (showResult && opt.correct) {
-                        style = 'border-sphera-green bg-sphera-green/15 text-white'
-                      } else if (showResult && isPicked && !opt.correct) {
-                        style = 'border-red-500/70 bg-red-500/10 text-red-200'
-                      }
-
-                      return (
-                        <button
-                          key={opt.id}
-                          type="button"
-                          onClick={() => setSelectedAnswer(opt.id)}
-                          className={`w-full text-left p-3.5 rounded-xl border text-sm font-medium flex items-center justify-between gap-3 transition-all cursor-pointer ${style}`}
-                        >
-                          <div className="flex items-center gap-3">
-                            <span className="w-6 h-6 rounded-md bg-white/[0.06] font-mono text-xs flex items-center justify-center shrink-0">
-                              {opt.id}
-                            </span>
-                            <span>{opt.label}</span>
-                          </div>
-                          {showResult && opt.correct && (
-                            <CheckCircle className="w-5 h-5 text-sphera-green shrink-0" weight="fill" />
-                          )}
-                          {showResult && isPicked && !opt.correct && (
-                            <XCircle className="w-5 h-5 text-red-400 shrink-0" weight="fill" />
-                          )}
-                        </button>
-                      )
-                    })}
-                  </div>
-
-                  {selectedAnswer ? (
+                  <div className="flex items-center gap-3 mb-3">
                     <div
-                      className={`rounded-xl border p-3.5 text-xs sm:text-sm leading-relaxed ${
-                        selectedAnswer === 'B'
-                          ? 'border-sphera-green/35 bg-sphera-green/10 text-emerald-100'
-                          : 'border-amber-500/35 bg-amber-500/10 text-amber-100'
+                      className={`w-10 h-10 rounded-xl border flex items-center justify-center shrink-0 transition-colors ${
+                        isActive
+                          ? 'bg-sphera-green text-black border-sphera-green'
+                          : 'bg-white/[0.04] text-sphera-green border-white/[0.1]'
                       }`}
                     >
-                      {selectedAnswer === 'B'
-                        ? t('features.preview.quizFeedbackCorrect')
-                        : t('features.preview.quizFeedbackWrong')}
+                      <Icon className="w-5 h-5" />
                     </div>
-                  ) : (
-                    <p className="font-mono text-xs text-sphera-text-muted">
-                      {t('features.preview.quizHint')}
-                    </p>
-                  )}
-                </div>
-              )}
-
-              {/* 4. Memory Cards (Cartes mémoire) */}
-              {activeTool === 'flashcards' && (
-                <div className="relative z-10 flex flex-col justify-between flex-1 space-y-5">
-                  <div className="flex items-center justify-between gap-3 pb-4 border-b border-sphera-border/80">
-                    <span className="font-mono text-xs text-sphera-text-muted">
-                      {t('features.preview.cardHeader')}
-                    </span>
-                    <span className="font-mono text-[11px] text-sphera-green">
-                      {cardFlipped
-                        ? t('features.preview.cardBackLabel')
-                        : t('features.preview.cardFrontLabel')}
-                    </span>
+                    <h3 className="font-display text-2xl sm:text-3xl font-bold text-white tracking-tight">
+                      {tool.title}
+                    </h3>
                   </div>
 
-                  <button
+                  <p className="text-sm sm:text-base text-sphera-text-muted leading-relaxed mb-5 lg:mb-0">
+                    {tool.desc}
+                  </p>
+
+                  {/* Mobile-only inline spring preview */}
+                  <motion.button
                     type="button"
-                    onClick={() => setCardFlipped((prev) => !prev)}
-                    className={`w-full flex-1 min-h-[250px] rounded-2xl border p-6 sm:p-8 text-left flex flex-col justify-between transition-all duration-300 cursor-pointer ${
-                      cardFlipped
-                        ? 'border-sphera-green/60 bg-[#121e16]'
-                        : 'border-sphera-border bg-sphera-bg hover:border-sphera-green/40'
-                    }`}
+                    initial={{ opacity: 0, y: 18, scale: 0.97 }}
+                    whileInView={{ opacity: 1, y: 0, scale: 1 }}
+                    viewport={{ once: true, amount: 0.25 }}
+                    transition={{ type: 'spring', stiffness: 220, damping: 24 }}
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      setLightbox({ src: tool.image, title: tool.title, badge: tool.badge })
+                    }}
+                    className="lg:hidden block w-full mt-2 cursor-zoom-in focus:outline-none"
+                    aria-label={`${t('features.zoomHint')} — ${tool.title}`}
                   >
-                    <span className="font-mono text-[11px] uppercase tracking-wider text-sphera-green">
-                      {cardFlipped
-                        ? t('features.preview.cardBackLabel')
-                        : t('features.preview.cardFrontLabel')}
-                    </span>
-
-                    <p className="font-display text-lg sm:text-2xl font-bold text-white leading-snug my-4">
-                      {cardFlipped
-                        ? t('features.preview.cardBack')
-                        : t('features.preview.cardFront')}
-                    </p>
-
-                    <span className="inline-flex items-center gap-2 text-xs font-mono text-sphera-text-muted">
-                      <ArrowsClockwise className="w-4 h-4 text-sphera-green" />
-                      {t('features.preview.cardFlipHint')}
-                    </span>
-                  </button>
+                    <img
+                      src={tool.image}
+                      alt={tool.title}
+                      width={1400}
+                      height={1012}
+                      loading="lazy"
+                      decoding="async"
+                      className="w-full h-auto block select-none drop-shadow-[0_24px_48px_rgba(0,0,0,0.75)]"
+                    />
+                  </motion.button>
                 </div>
-              )}
+              )
+            })}
+          </div>
 
-              {/* 5. AI Course Tutor & Highlight (Tuteur IA & surlignage) */}
-              {activeTool === 'tutor' && (
-                <div className="relative z-10 space-y-5">
-                  <div className="flex items-center justify-between gap-3 pb-4 border-b border-sphera-border/80">
-                    <span className="font-mono text-xs text-sphera-text-muted">
-                      {t('features.preview.tutorHeader')}
-                    </span>
-                    <span className="font-mono text-[11px] text-sphera-green bg-sphera-green/10 border border-sphera-green/25 px-2.5 py-0.5 rounded-full">
-                      {t('features.preview.tutorBadge')}
-                    </span>
-                  </div>
+          {/* Right: Desktop STICKY Morphing Stage */}
+          <div className="hidden lg:block lg:col-span-7 lg:sticky lg:top-24">
+            <div className="relative py-6">
+              {/* Dynamic ambient mood backlight matching active chapter */}
+              <motion.div
+                key={`glow-${activeMeta.key}`}
+                aria-hidden="true"
+                initial={{ opacity: 0.3 }}
+                animate={{ opacity: 1 }}
+                transition={{ duration: 0.6 }}
+                style={{
+                  background: `radial-gradient(ellipse at center, ${activeMeta.glow} 0%, transparent 70%)`,
+                }}
+                className="pointer-events-none absolute -inset-6 blur-3xl rounded-full"
+              />
 
-                  {/* Highlighted Excerpt */}
-                  <div className="rounded-2xl border border-sphera-border bg-sphera-bg p-4 space-y-3">
-                    <p className="font-mono text-[10px] uppercase tracking-wider text-sphera-text-muted">
-                      {t('features.preview.tutorHighlightedLabel')}
-                    </p>
-                    <p className="text-sm text-white leading-relaxed border-l-2 border-sphera-green pl-3 bg-sphera-green/[0.07] py-2 pr-3 rounded-r-lg">
-                      {t('features.preview.tutorHighlightedText')}
-                    </p>
-                    <div className="flex flex-wrap gap-1.5 pt-1">
-                      {Array.isArray(tutorActions) &&
-                        tutorActions.map((act, idx) => (
-                          <span
-                            key={idx}
-                            className={`text-[11px] font-medium px-2.5 py-1 rounded-lg border ${
-                              idx === 0
-                                ? 'bg-sphera-green text-black border-sphera-green font-semibold'
-                                : 'bg-sphera-surface border-sphera-border text-sphera-text-muted'
-                            }`}
-                          >
-                            {act}
-                          </span>
-                        ))}
-                    </div>
-                  </div>
-
-                  {/* AI Reply */}
-                  <div className="rounded-2xl border border-sphera-green/30 bg-[#121814] p-4 sm:p-5 space-y-2">
-                    <div className="flex items-center gap-2 font-mono text-[11px] text-sphera-green">
-                      <Sparkle className="w-3.5 h-3.5" weight="fill" />
-                      <span>{t('features.preview.tutorReplyLabel')}</span>
-                    </div>
-                    <p className="text-sm text-sphera-text/95 leading-relaxed">
-                      {t('features.preview.tutorReplyText')}
-                    </p>
-                  </div>
-                </div>
-              )}
-            </div>
-          </Reveal>
-        </div>
-
-        {/* ── Complementary Formats ("Et pour réviser autrement") ── */}
-        <Reveal className="mb-8">
-          <p className="font-mono text-xs uppercase tracking-[0.18em] text-sphera-green mb-2">
-            {t('features.moreEyebrow')}
-          </p>
-          <h3 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-white">
-            {t('features.moreTitle')}
-          </h3>
-        </Reveal>
-
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-          {/* Card 1: Audio Lessons (Cours en audio) */}
-          <Reveal>
-            <div className="sphera-panel-lift h-full rounded-2xl border border-sphera-border bg-sphera-surface/80 p-6 flex flex-col justify-between hover:border-sphera-green/40">
-              <div>
-                <div className="flex items-center justify-between gap-2 mb-4">
-                  <div className="w-10 h-10 rounded-xl bg-sphera-green/10 border border-sphera-green/20 flex items-center justify-center text-sphera-green">
-                    <Waveform className="w-5 h-5" />
-                  </div>
-                  <span className="font-mono text-[10px] uppercase tracking-wider text-sphera-green bg-sphera-green/10 border border-sphera-green/25 px-2.5 py-0.5 rounded-full">
-                    {t('features.extras.audioBadge')}
-                  </span>
-                </div>
-                <h4 className="font-display text-lg font-bold text-white mb-2">
-                  {t('features.extras.audioTitle')}
-                </h4>
-                <p className="text-xs sm:text-sm text-sphera-text-muted leading-relaxed mb-5">
-                  {t('features.extras.audioDesc')}
-                </p>
-              </div>
-
-              {/* Mini Interactive Audio Preview */}
-              <div className="rounded-xl border border-sphera-border bg-sphera-bg p-3.5 space-y-2.5">
-                <div className="flex items-center gap-3">
-                  <button
+              {/* Floating Shots.so Stage with Spring Morph */}
+              <div className="relative min-h-[460px] flex items-center justify-center">
+                <AnimatePresence mode="wait">
+                  <motion.button
+                    key={activeMeta.key}
                     type="button"
-                    onClick={() => setIsPlayingAudio((p) => !p)}
-                    aria-label={
-                      isPlayingAudio ? t('features.extras.audioPause') : t('features.extras.audioPlay')
+                    initial={{ opacity: 0, y: 26, scale: 0.94, rotate: -1.8 }}
+                    animate={{ opacity: 1, y: 0, scale: 1, rotate: 0 }}
+                    exit={{ opacity: 0, y: -20, scale: 0.95, rotate: 1.5 }}
+                    transition={{ type: 'spring', stiffness: 240, damping: 24 }}
+                    onClick={() =>
+                      setLightbox({
+                        src: activeMeta.image,
+                        title: activeMeta.title,
+                        badge: activeMeta.badge,
+                      })
                     }
-                    className="w-8 h-8 rounded-full bg-sphera-green text-black flex items-center justify-center shrink-0 hover:bg-emerald-400 transition-colors cursor-pointer"
+                    className="relative z-10 group block w-full cursor-zoom-in focus:outline-none"
+                    aria-label={`${t('features.zoomHint')} — ${activeMeta.title}`}
                   >
-                    {isPlayingAudio ? (
-                      <Pause className="w-3.5 h-3.5" weight="fill" />
-                    ) : (
-                      <Play className="w-3.5 h-3.5 ml-0.5" weight="fill" />
-                    )}
-                  </button>
-                  <div className="flex-1 flex items-end gap-1 h-6">
-                    {waveBars.map((h, i) => (
-                      <div
-                        key={i}
-                        className={`flex-1 rounded-full ${
-                          isPlayingAudio
-                            ? i % 2 === 0
-                              ? 'bg-sphera-green animate-pulse'
-                              : 'bg-emerald-400/75'
-                            : i < 5
-                            ? 'bg-sphera-green/80'
-                            : 'bg-white/15'
-                        }`}
-                        style={{ height: `${h}%` }}
-                      />
-                    ))}
-                  </div>
-                </div>
-                <p className="text-[11px] text-sphera-text-muted italic line-clamp-2">
-                  {t('features.extras.audioLine')}
-                </p>
-              </div>
-            </div>
-          </Reveal>
-
-          {/* Card 2: Visual Course Map (Schéma du cours) */}
-          <Reveal delay={70}>
-            <div className="sphera-panel-lift h-full rounded-2xl border border-sphera-border bg-sphera-surface/80 p-6 flex flex-col justify-between hover:border-sphera-green/40">
-              <div>
-                <div className="flex items-center justify-between gap-2 mb-4">
-                  <div className="w-10 h-10 rounded-xl bg-sphera-green/10 border border-sphera-green/20 flex items-center justify-center text-sphera-green">
-                    <GitFork className="w-5 h-5" />
-                  </div>
-                  <span className="font-mono text-[10px] uppercase tracking-wider text-sphera-green bg-sphera-green/10 border border-sphera-green/25 px-2.5 py-0.5 rounded-full">
-                    {t('features.extras.mapBadge')}
-                  </span>
-                </div>
-                <h4 className="font-display text-lg font-bold text-white mb-2">
-                  {t('features.extras.mapTitle')}
-                </h4>
-                <p className="text-xs sm:text-sm text-sphera-text-muted leading-relaxed mb-5">
-                  {t('features.extras.mapDesc')}
-                </p>
+                    <img
+                      src={activeMeta.image}
+                      alt={activeMeta.title}
+                      width={1400}
+                      height={1012}
+                      loading={activeMeta.key === 'sheets' ? 'eager' : 'lazy'}
+                      decoding="async"
+                      className="w-full h-auto block select-none drop-shadow-[0_36px_74px_rgba(0,0,0,0.82)] transition-transform duration-500 ease-out group-hover:scale-[1.02]"
+                    />
+                  </motion.button>
+                </AnimatePresence>
               </div>
 
-              {/* Mini Visual Diagram Preview */}
-              <div className="rounded-xl border border-sphera-border bg-sphera-bg p-3.5 flex flex-col items-center gap-2.5">
-                <span className="px-3 py-1 rounded-lg bg-sphera-green text-black font-display font-bold text-[11px]">
-                  {t('features.extras.mapRoot')}
-                </span>
-                <div className="w-px h-2.5 bg-sphera-green/45 -my-1.5" />
-                <div className="grid grid-cols-3 gap-1.5 w-full">
-                  {Array.isArray(mapNodes) &&
-                    mapNodes.map((node, idx) => (
-                      <span
-                        key={idx}
-                        className="text-center text-[10px] font-medium text-sphera-text bg-sphera-surface border border-sphera-green/25 rounded-md py-1 px-1.5 truncate"
-                      >
-                        {node}
-                      </span>
-                    ))}
-                </div>
-              </div>
-            </div>
-          </Reveal>
-
-          {/* Card 3: Notes, Tracking & Comfort */}
-          <Reveal delay={140}>
-            <div className="sphera-panel-lift h-full rounded-2xl border border-sphera-border bg-sphera-surface/80 p-6 flex flex-col justify-between hover:border-sphera-green/40">
-              <div>
-                <div className="flex items-center justify-between gap-2 mb-4">
-                  <div className="w-10 h-10 rounded-xl bg-sphera-green/10 border border-sphera-green/20 flex items-center justify-center text-sphera-green">
-                    <SlidersHorizontal className="w-5 h-5" />
-                  </div>
-                  <span className="font-mono text-[10px] uppercase tracking-wider text-sphera-green bg-sphera-green/10 border border-sphera-green/25 px-2.5 py-0.5 rounded-full">
-                    {t('features.extras.comfortBadge')}
-                  </span>
-                </div>
-                <h4 className="font-display text-lg font-bold text-white mb-2">
-                  {t('features.extras.comfortTitle')}
-                </h4>
-                <p className="text-xs sm:text-sm text-sphera-text-muted leading-relaxed">
-                  {t('features.extras.comfortDesc')}
-                </p>
-              </div>
-
-              {/* Mini 14-week Streak Dots Visual */}
-              <div className="mt-5 rounded-xl border border-sphera-border bg-sphera-bg p-3.5">
-                <div className="grid grid-cols-[repeat(14,minmax(0,1fr))] gap-1">
-                  {[
-                    0, 1, 2, 1, 0, 2, 3, 2, 1, 3, 2, 3, 3, 2,
-                    1, 2, 3, 0, 1, 2, 2, 3, 2, 1, 3, 2, 3, 3,
-                  ].map((lvl, idx) => (
-                    <span
-                      key={idx}
-                      className={`h-2.5 rounded-[3px] ${
-                        lvl === 0
-                          ? 'bg-white/[0.06]'
-                          : lvl === 1
-                          ? 'bg-sphera-green/25'
-                          : lvl === 2
-                          ? 'bg-sphera-green/55'
-                          : 'bg-sphera-green'
+              {/* Clean Floating Action Bar beneath the visual */}
+              <div className="relative z-10 mt-5 flex items-center justify-between gap-4 border-t border-white/[0.08] pt-4">
+                <div className="flex items-center gap-2">
+                  {flagshipTools.map((tool) => (
+                    <button
+                      key={tool.key}
+                      type="button"
+                      onClick={() => setActiveTool(tool.key)}
+                      aria-label={tool.title}
+                      className={`h-1.5 rounded-full transition-all duration-300 cursor-pointer ${
+                        activeTool === tool.key
+                          ? 'w-8 bg-sphera-green'
+                          : 'w-2 bg-white/20 hover:bg-white/40'
                       }`}
                     />
                   ))}
                 </div>
+
+                <div className="flex items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setLightbox({
+                        src: activeMeta.image,
+                        title: activeMeta.title,
+                        badge: activeMeta.badge,
+                      })
+                    }
+                    className="inline-flex items-center gap-1.5 text-xs font-mono text-sphera-text-muted hover:text-white transition-colors cursor-pointer"
+                  >
+                    <ArrowsOutSimple className="w-3.5 h-3.5 text-sphera-green" />
+                    {t('features.zoomHint')}
+                  </button>
+                  <span className="text-white/15">·</span>
+                  <Link
+                    to="/demo"
+                    className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-sphera-green hover:text-emerald-300 transition-colors group"
+                  >
+                    <span>{t('features.tryLiveDemo')}</span>
+                    <ArrowRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5" />
+                  </Link>
+                </div>
               </div>
             </div>
-          </Reveal>
+          </div>
+        </div>
+
+        {/* ── ACT III-B: Expandable Horizontal Accordion Gallery (Audio · Mindmap · Notes · Planner) ── */}
+        <div className="border-t border-white/[0.08] pt-20 md:pt-24">
+          <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-10">
+            <div className="max-w-2xl">
+              <p className="font-mono text-xs uppercase tracking-[0.2em] text-sphera-green mb-2.5">
+                {t('features.moreEyebrow')}
+              </p>
+              <h3 className="font-display text-3xl sm:text-4xl font-bold tracking-[-0.025em] text-white leading-[1.08]">
+                {t('features.moreTitle')}
+              </h3>
+            </div>
+            <p className="font-mono text-xs text-sphera-text-muted shrink-0">
+              0{deckIndex + 1} / 0{deckCards.length} · {t('features.deckHint')}
+            </p>
+          </div>
+
+          {/* Desktop: 4-Blade Expandable Horizontal Studio Gallery */}
+          <div className="hidden lg:flex items-stretch gap-3 h-[540px]">
+            {deckCards.map((card, idx) => {
+              const Icon = card.icon
+              const isOpen = idx === deckIndex
+              return (
+                <div
+                  key={card.key}
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => setDeckIndex(idx)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault()
+                      setDeckIndex(idx)
+                    }
+                  }}
+                  style={{ flex: isOpen ? 5.2 : 0.78 }}
+                  className={`relative rounded-3xl border overflow-hidden transition-[flex-grow,border-color,background-color] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-sphera-green ${
+                    isOpen
+                      ? 'border-sphera-green/45 bg-gradient-to-b from-[#121815] via-[#0e1214] to-[#0b0d0f] shadow-[0_32px_90px_-34px_rgba(34,197,94,0.28)]'
+                      : 'border-white/[0.08] bg-[#0e1114] hover:border-sphera-green/35 hover:bg-[#12161a]'
+                  }`}
+                >
+                  {isOpen ? (
+                    <motion.div
+                      key={`open-${card.key}`}
+                      initial={{ opacity: 0 }}
+                      animate={{ opacity: 1 }}
+                      transition={{ duration: 0.32, delay: 0.08 }}
+                      className="h-full p-7 flex flex-col justify-between relative"
+                    >
+                      <div
+                        aria-hidden="true"
+                        className="pointer-events-none absolute -top-20 right-0 w-80 h-80 rounded-full bg-[radial-gradient(circle,rgba(34,197,94,0.16)_0%,transparent_70%)] blur-3xl"
+                      />
+
+                      {/* Top Meta */}
+                      <div className="relative z-10 flex items-start justify-between gap-4">
+                        <div className="max-w-lg">
+                          <div className="flex items-center gap-2.5 mb-2.5">
+                            <span className="font-mono text-xs font-bold text-sphera-green">
+                              0{idx + 1}
+                            </span>
+                            <span
+                              className={`inline-flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-wider px-2.5 py-0.5 rounded-full border ${card.accent}`}
+                            >
+                              <Icon className="w-3 h-3" />
+                              {card.badge}
+                            </span>
+                          </div>
+                          <h4 className="font-display text-2xl font-bold text-white mb-1.5">
+                            {card.title}
+                          </h4>
+                          <p className="text-sm text-sphera-text-muted leading-relaxed">
+                            {card.desc}
+                          </p>
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            setLightbox({ src: card.image, title: card.title, badge: card.badge })
+                          }}
+                          className="inline-flex items-center gap-1.5 rounded-xl border border-white/[0.12] bg-white/[0.04] hover:bg-white/[0.1] hover:border-sphera-green/45 px-3 py-2 text-xs font-mono text-white transition-colors shrink-0 cursor-pointer"
+                        >
+                          <ArrowsOutSimple className="w-3.5 h-3.5 text-sphera-green" />
+                          {t('features.zoomHint')}
+                        </button>
+                      </div>
+
+                      {/* Large Crisp Preview */}
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          setLightbox({ src: card.image, title: card.title, badge: card.badge })
+                        }}
+                        className="relative z-10 group mt-3 flex-1 min-h-0 flex items-center justify-center cursor-zoom-in focus:outline-none"
+                        aria-label={`${t('features.zoomHint')} — ${card.title}`}
+                      >
+                        <img
+                          src={card.image}
+                          alt={card.title}
+                          width={1400}
+                          height={1012}
+                          loading="lazy"
+                          decoding="async"
+                          className="max-h-[345px] w-auto object-contain select-none drop-shadow-[0_26px_54px_rgba(0,0,0,0.8)] transition-transform duration-500 ease-out group-hover:scale-[1.02]"
+                        />
+                      </button>
+                    </motion.div>
+                  ) : (
+                    /* Collapsed Blade: Index + Icon + Crisp Vertical Label */
+                    <div className="h-full py-6 px-3 flex flex-col items-center justify-between text-center">
+                      <span className="font-mono text-xs font-bold text-sphera-text-muted">
+                        0{idx + 1}
+                      </span>
+
+                      <span className="[writing-mode:vertical-rl] rotate-180 font-display text-base font-bold tracking-tight text-zinc-300 whitespace-nowrap select-none">
+                        {card.title}
+                      </span>
+
+                      <div className="w-10 h-10 rounded-xl bg-white/[0.04] border border-white/[0.1] text-sphera-green flex items-center justify-center">
+                        <Icon className="w-5 h-5" />
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )
+            })}
+          </div>
+
+          {/* Mobile & Tablet: Clean Vertical Expandable Accordion */}
+          <div className="lg:hidden space-y-3">
+            {deckCards.map((card, idx) => {
+              const Icon = card.icon
+              const isOpen = idx === deckIndex
+              return (
+                <div
+                  key={card.key}
+                  className={`rounded-2xl border overflow-hidden transition-colors ${
+                    isOpen
+                      ? 'border-sphera-green/45 bg-[#111614]'
+                      : 'border-white/[0.08] bg-[#0e1114]'
+                  }`}
+                >
+                  <button
+                    type="button"
+                    onClick={() => setDeckIndex(idx)}
+                    className="w-full px-5 py-4 flex items-center justify-between gap-3 text-left cursor-pointer"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <span className="font-mono text-xs font-bold text-sphera-green">
+                        0{idx + 1}
+                      </span>
+                      <div className="w-9 h-9 rounded-xl bg-white/[0.04] border border-white/[0.1] text-sphera-green flex items-center justify-center shrink-0">
+                        <Icon className="w-4 h-4" />
+                      </div>
+                      <span className="font-display text-base font-bold text-white truncate">
+                        {card.title}
+                      </span>
+                    </div>
+                    <span
+                      className={`font-mono text-[10px] uppercase tracking-wider px-2.5 py-0.5 rounded-full border shrink-0 ${card.accent}`}
+                    >
+                      {card.badge}
+                    </span>
+                  </button>
+
+                  <AnimatePresence initial={false}>
+                    {isOpen && (
+                      <motion.div
+                        initial={{ height: 0, opacity: 0 }}
+                        animate={{ height: 'auto', opacity: 1 }}
+                        exit={{ height: 0, opacity: 0 }}
+                        transition={{ duration: 0.32, ease: EDITORIAL_EASE }}
+                        className="overflow-hidden"
+                      >
+                        <div className="px-5 pb-5 space-y-4">
+                          <p className="text-sm text-sphera-text-muted leading-relaxed">
+                            {card.desc}
+                          </p>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setLightbox({
+                                src: card.image,
+                                title: card.title,
+                                badge: card.badge,
+                              })
+                            }
+                            className="block w-full cursor-zoom-in focus:outline-none"
+                          >
+                            <img
+                              src={card.image}
+                              alt={card.title}
+                              width={1400}
+                              height={1012}
+                              loading="lazy"
+                              decoding="async"
+                              className="w-full h-auto block select-none drop-shadow-[0_20px_40px_rgba(0,0,0,0.75)]"
+                            />
+                          </button>
+                        </div>
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
+                </div>
+              )
+            })}
+          </div>
         </div>
       </div>
+
+      {/* ── Lightbox Modal for HD Inspection ── */}
+      <AnimatePresence>
+        {lightbox && (
+          <motion.div
+            role="dialog"
+            aria-modal="true"
+            aria-label={lightbox.title}
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={() => setLightbox(null)}
+            className="fixed inset-0 z-[80] bg-black/88 backdrop-blur-md flex items-center justify-center p-4 sm:p-8"
+          >
+            <motion.div
+              initial={{ opacity: 0, scale: 0.94, y: 14 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.95, y: 10 }}
+              transition={{ type: 'spring', stiffness: 320, damping: 28 }}
+              onClick={(event) => event.stopPropagation()}
+              className="relative max-w-6xl w-full flex flex-col items-center"
+            >
+              <div className="w-full flex items-center justify-between gap-4 mb-3 px-1">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <h3 className="font-display text-base sm:text-lg font-bold text-white truncate">
+                    {lightbox.title}
+                  </h3>
+                  {lightbox.badge && (
+                    <span className="hidden sm:inline-flex font-mono text-[11px] text-sphera-green bg-sphera-green/10 border border-sphera-green/25 px-2.5 py-0.5 rounded-full">
+                      {lightbox.badge}
+                    </span>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setLightbox(null)}
+                  aria-label={t('features.closePreview')}
+                  className="w-9 h-9 rounded-xl border border-white/15 bg-white/5 hover:bg-white/15 text-white flex items-center justify-center transition-colors cursor-pointer shrink-0"
+                >
+                  <X className="w-4 h-4" weight="bold" />
+                </button>
+              </div>
+              <img
+                src={lightbox.src}
+                alt={lightbox.title}
+                className="w-full max-h-[75vh] sm:max-h-[82vh] object-contain select-none drop-shadow-[0_32px_90px_rgba(0,0,0,0.9)]"
+              />
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </section>
   )
 }

@@ -95,6 +95,67 @@
       }
     }
   },
+  "simulator": {
+    "eyebrow": "Simulateur de quota gratuit",
+    "title": "Concrètement, que fais-tu avec 10 générations / semaine ?",
+    "usedLabel": "utilisées / 10 gratuites",
+    "bonusHint": "+3 gén. permanentes par ami parrainé",
+    "profiles": {
+      "calm": {
+        "tab": "Semaine normale",
+        "used": "6.5",
+        "percent": 65,
+        "summary": "Largement suffisant pour suivre tous tes cours de la semaine sans stress.",
+        "items": [
+          "3 Fiches de cours complètes (3.0 gén)",
+          "3 Quiz ou Flashcards par chapitre (1.5 gén)",
+          "2 Podcasts audio MP3 pour les trajets (2.0 gén)",
+          "Tuteur IA & Notes personnelles (Illimité · 0 gén)"
+        ]
+      },
+      "cc": {
+        "tab": "Veille de CC",
+        "used": "9.5",
+        "percent": 95,
+        "summary": "Tu couvres 3 à 4 matières d'examen avec zéro centime dépensé.",
+        "items": [
+          "4 Fiches synthétiques par chapitres (4.0 gén)",
+          "2 Corrigés d'anciennes épreuves détaillés (2.0 gén)",
+          "5 Quiz & Flashcards ciblés par chapitre (2.5 gén)",
+          "1 Schéma de cours + Tuteur IA illimité (1.0 gén)"
+        ]
+      },
+      "exams": {
+        "tab": "Rush Partiels",
+        "used": "13",
+        "percent": 100,
+        "summary": "Parraine 1 ou 2 camarades (+3 à +6 gén. permanentes) ou réserve le Pass Examen.",
+        "items": [
+          "10 générations hebdomadaires renouvelées chaque lundi",
+          "+3 à +15 générations bonus permanentes via parrainage",
+          "Partage de fiches sur WhatsApp & révision en groupe Sphera Live",
+          "Pass Examen Pro (bientôt) pour générer sans aucune limite"
+        ]
+      }
+    }
+  },
+  "comparison": {
+    "eyebrow": "Comparatif clair",
+    "title": "Gratuit Bêta vs Sphera Pro",
+    "colFeature": "Fonctionnalité",
+    "colFree": "Gratuit Bêta",
+    "colPro": "Pro / Pass Exam",
+    "rows": [
+      { "label": "Générations IA par semaine", "free": "10 / semaine", "pro": "Illimitées" },
+      { "label": "Fiches, Corrigés, Quiz, Cartes, Audio & Schémas", "free": "Tous inclus", "pro": "Tous inclus" },
+      { "label": "Tuteur IA, Surlignage & Notes personnelles", "free": "Illimité", "pro": "Illimité" },
+      { "label": "App mobile Android/iPhone, Scan cahier & Hors-ligne", "free": "Inclus", "pro": "Inclus" },
+      { "label": "Partage WhatsApp sans compte & Sphera Live", "free": "Inclus", "pro": "Inclus" },
+      { "label": "Bonus parrainage étudiant", "free": "+3 gén / ami", "pro": "Inclus" },
+      { "label": "Gros polycopiés & traitement prioritaire", "free": "Standard", "pro": "Jusqu'à 50 Mo · Prioritaire" },
+      { "label": "Pass Examen flexible (Mobile Money)", "free": "—", "pro": "Sans abonnement obligatoire" }
+    ]
+  },
   "waitlist": {
     "eyebrow": "Accès anticipé",
     "title": "Sois prévenu au lancement de Sphera Pro",
