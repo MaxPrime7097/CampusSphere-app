@@ -95,6 +95,67 @@
       }
     }
   },
+  "simulator": {
+    "eyebrow": "Free quota simulator",
+    "title": "What do 10 free generations / week actually give you?",
+    "usedLabel": "used / 10 free",
+    "bonusHint": "+3 permanent gens per referred friend",
+    "profiles": {
+      "calm": {
+        "tab": "Normal week",
+        "used": "6.5",
+        "percent": 65,
+        "summary": "More than enough to keep up with all your classes every single week.",
+        "items": [
+          "3 full course summaries (3.0 gens)",
+          "3 chapter quizzes or flashcards (1.5 gens)",
+          "2 MP3 audio lessons for commutes (2.0 gens)",
+          "AI Tutor & Personal notes (Unlimited · 0 gen)"
+        ]
+      },
+      "cc": {
+        "tab": "Midterm week",
+        "used": "9.5",
+        "percent": 95,
+        "summary": "Cover 3 to 4 exam subjects thoroughly without spending a cent.",
+        "items": [
+          "4 chapter-by-chapter summaries (4.0 gens)",
+          "2 detailed past exam paper solutions (2.0 gens)",
+          "5 targeted chapter quizzes & flashcards (2.5 gens)",
+          "1 visual course map + unlimited AI tutor (1.0 gen)"
+        ]
+      },
+      "exams": {
+        "tab": "Finals crunch",
+        "used": "13",
+        "percent": 100,
+        "summary": "Invite 1–2 classmates (+3 to +6 permanent gens) or join the Exam Pass waitlist.",
+        "items": [
+          "10 weekly generations refilled every Monday",
+          "+3 to +15 permanent bonus generations via referrals",
+          "Zero-login WhatsApp sharing & Sphera Live group battles",
+          "Upcoming Exam Pass for unlimited intensive crunch weeks"
+        ]
+      }
+    }
+  },
+  "comparison": {
+    "eyebrow": "Side-by-side comparison",
+    "title": "Free Beta vs Sphera Pro",
+    "colFeature": "Capability",
+    "colFree": "Free Beta",
+    "colPro": "Pro / Exam Pass",
+    "rows": [
+      { "label": "Weekly AI generations", "free": "10 / week", "pro": "Unlimited" },
+      { "label": "Summaries, Solutions, Quizzes, Cards, Audio & Maps", "free": "All included", "pro": "All included" },
+      { "label": "AI Tutor, Highlighting & Personal notes", "free": "Unlimited", "pro": "Unlimited" },
+      { "label": "Android/iPhone app, Notebook scanner & Offline", "free": "Included", "pro": "Included" },
+      { "label": "Zero-login WhatsApp sharing & Sphera Live", "free": "Included", "pro": "Included" },
+      { "label": "Student referral bonus", "free": "+3 gens / friend", "pro": "Included" },
+      { "label": "Large handouts & priority processing", "free": "Standard", "pro": "Up to 50 MB · Priority" },
+      { "label": "Flexible Exam Pass (Mobile Money)", "free": "—", "pro": "No mandatory subscription" }
+    ]
+  },
   "waitlist": {
     "eyebrow": "Early access",
     "title": "Get notified when Sphera Pro launches",

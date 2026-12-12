@@ -3,7 +3,6 @@ import { Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { AnimatePresence, motion } from 'motion/react'
 import {
-  ArrowLeft,
   ArrowRight,
   ArrowsOutSimple,
   Brain,
@@ -183,11 +182,6 @@ export function Features() {
   ]
 
   const activeMeta = flagshipTools.find((tool) => tool.key === activeTool) ?? flagshipTools[0]
-  const activeDeck = deckCards[deckIndex] ?? deckCards[0]
-
-  const stepDeck = (delta: number) => {
-    setDeckIndex((prev) => (prev + delta + deckCards.length) % deckCards.length)
-  }
 
   return (
     <section className="sphera-stage-dark relative py-24 md:py-32 border-t border-white/[0.06]">
@@ -394,161 +388,214 @@ export function Features() {
           </div>
         </div>
 
-        {/* ── ACT III-B: Tactile Interactive Card Deck (Podcasts · Mindmap · Notes · Planner) ── */}
+        {/* ── ACT III-B: Expandable Horizontal Accordion Gallery (Audio · Mindmap · Notes · Planner) ── */}
         <div className="border-t border-white/[0.08] pt-20 md:pt-24">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
-            {/* Left: Narrative & Deck Selector */}
-            <div className="lg:col-span-5 space-y-6">
-              <div>
-                <p className="font-mono text-xs uppercase tracking-[0.2em] text-sphera-green mb-2.5">
-                  {t('features.moreEyebrow')}
-                </p>
-                <h3 className="font-display text-3xl sm:text-4xl font-bold tracking-[-0.025em] text-white leading-[1.08]">
-                  {t('features.moreTitle')}
-                </h3>
-              </div>
-
-              {/* Active Card Editorial Copy */}
-              <AnimatePresence mode="wait">
-                <motion.div
-                  key={activeDeck.key}
-                  initial={{ opacity: 0, y: 10 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -8 }}
-                  transition={{ duration: 0.28, ease: EDITORIAL_EASE }}
-                  className="min-h-[126px] space-y-3"
-                >
-                  <span
-                    className={`inline-flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-wider px-3 py-1 rounded-full border ${activeDeck.accent}`}
-                  >
-                    <activeDeck.icon className="w-3.5 h-3.5" />
-                    {activeDeck.badge}
-                  </span>
-                  <h4 className="font-display text-2xl font-bold text-white">
-                    {activeDeck.title}
-                  </h4>
-                  <p className="text-sm sm:text-base text-sphera-text-muted leading-relaxed">
-                    {activeDeck.desc}
-                  </p>
-                </motion.div>
-              </AnimatePresence>
-
-              {/* Tactile Pill Selector + Prev/Next Controls */}
-              <div className="flex flex-wrap items-center gap-2 pt-1">
-                {deckCards.map((card, idx) => {
-                  const Icon = card.icon
-                  const selected = idx === deckIndex
-                  return (
-                    <button
-                      key={card.key}
-                      type="button"
-                      onClick={() => setDeckIndex(idx)}
-                      className={`relative inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-medium transition-colors cursor-pointer ${
-                        selected
-                          ? 'text-black font-semibold'
-                          : 'text-sphera-text-muted hover:text-white border border-white/[0.1] bg-white/[0.03]'
-                      }`}
-                    >
-                      {selected && (
-                        <motion.span
-                          layoutId="deck-pill"
-                          transition={{ type: 'spring', stiffness: 360, damping: 28 }}
-                          className="absolute inset-0 rounded-full bg-sphera-green"
-                        />
-                      )}
-                      <Icon className="relative z-10 w-3.5 h-3.5" />
-                      <span className="relative z-10">{card.title}</span>
-                    </button>
-                  )
-                })}
-              </div>
-
-              <div className="flex items-center gap-3 pt-2">
-                <button
-                  type="button"
-                  onClick={() => stepDeck(-1)}
-                  aria-label={t('features.deckPrev')}
-                  className="w-10 h-10 rounded-full border border-white/[0.12] bg-white/[0.03] hover:bg-white/[0.1] hover:border-sphera-green/50 text-white flex items-center justify-center transition-colors cursor-pointer"
-                >
-                  <ArrowLeft className="w-4 h-4" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => stepDeck(1)}
-                  aria-label={t('features.deckNext')}
-                  className="w-10 h-10 rounded-full border border-white/[0.12] bg-white/[0.03] hover:bg-white/[0.1] hover:border-sphera-green/50 text-white flex items-center justify-center transition-colors cursor-pointer"
-                >
-                  <ArrowRight className="w-4 h-4" />
-                </button>
-                <span className="font-mono text-xs text-sphera-text-muted">
-                  0{deckIndex + 1} / 0{deckCards.length} · {t('features.deckHint')}
-                </span>
-              </div>
+          <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-10">
+            <div className="max-w-2xl">
+              <p className="font-mono text-xs uppercase tracking-[0.2em] text-sphera-green mb-2.5">
+                {t('features.moreEyebrow')}
+              </p>
+              <h3 className="font-display text-3xl sm:text-4xl font-bold tracking-[-0.025em] text-white leading-[1.08]">
+                {t('features.moreTitle')}
+              </h3>
             </div>
+            <p className="font-mono text-xs text-sphera-text-muted shrink-0">
+              0{deckIndex + 1} / 0{deckCards.length} · {t('features.deckHint')}
+            </p>
+          </div>
 
-            {/* Right: Physically Stacked & Fanned Interactive Deck */}
-            <div className="lg:col-span-7">
-              <div className="relative h-[300px] sm:h-[400px] md:h-[460px] flex items-center justify-center">
+          {/* Desktop: 4-Blade Expandable Horizontal Studio Gallery */}
+          <div className="hidden lg:flex items-stretch gap-3 h-[540px]">
+            {deckCards.map((card, idx) => {
+              const Icon = card.icon
+              const isOpen = idx === deckIndex
+              return (
                 <div
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-8 rounded-full bg-[radial-gradient(ellipse_at_center,rgba(34,197,94,0.16)_0%,transparent_70%)] blur-3xl"
-                />
-
-                {deckCards.map((card, idx) => {
-                  const offset = (idx - deckIndex + deckCards.length) % deckCards.length
-                  const isFront = offset === 0
-                  const rotations = [0, 3.2, -2.6, 5.2]
-                  const translateY = offset * 18
-                  const translateX = offset === 1 ? 18 : offset === 2 ? -14 : offset * 8
-                  const scale = 1 - offset * 0.055
-                  const opacity = isFront ? 1 : Math.max(0.32, 0.82 - offset * 0.2)
-
-                  return (
+                  key={card.key}
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => setDeckIndex(idx)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault()
+                      setDeckIndex(idx)
+                    }
+                  }}
+                  style={{ flex: isOpen ? 5.2 : 0.78 }}
+                  className={`relative rounded-3xl border overflow-hidden transition-[flex-grow,border-color,background-color] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-sphera-green ${
+                    isOpen
+                      ? 'border-sphera-green/45 bg-gradient-to-b from-[#121815] via-[#0e1214] to-[#0b0d0f] shadow-[0_32px_90px_-34px_rgba(34,197,94,0.28)]'
+                      : 'border-white/[0.08] bg-[#0e1114] hover:border-sphera-green/35 hover:bg-[#12161a]'
+                  }`}
+                >
+                  {isOpen ? (
                     <motion.div
-                      key={card.key}
-                      onClick={() => {
-                        if (isFront) {
-                          setLightbox({
-                            src: card.image,
-                            title: card.title,
-                            badge: card.badge,
-                          })
-                        } else {
-                          setDeckIndex(idx)
-                        }
-                      }}
-                      animate={{
-                        x: translateX,
-                        y: translateY,
-                        rotate: rotations[offset] ?? 0,
-                        scale,
-                        opacity,
-                        zIndex: deckCards.length - offset,
-                      }}
-                      whileHover={
-                        isFront
-                          ? { scale: 1.02, y: -4 }
-                          : { y: translateY - 10, opacity: Math.min(0.95, opacity + 0.15) }
-                      }
-                      transition={{ type: 'spring', stiffness: 260, damping: 24 }}
-                      className={`absolute inset-x-0 mx-auto w-[94%] sm:w-[92%] select-none ${
-                        isFront ? 'cursor-zoom-in' : 'cursor-pointer'
-                      }`}
+                      key={`open-${card.key}`}
+                      initial={{ opacity: 0 }}
+                      animate={{ opacity: 1 }}
+                      transition={{ duration: 0.32, delay: 0.08 }}
+                      className="h-full p-7 flex flex-col justify-between relative"
                     >
-                      <img
-                        src={card.image}
-                        alt={card.title}
-                        width={1400}
-                        height={1012}
-                        loading="lazy"
-                        decoding="async"
-                        className="w-full h-auto block drop-shadow-[0_28px_58px_rgba(0,0,0,0.82)]"
+                      <div
+                        aria-hidden="true"
+                        className="pointer-events-none absolute -top-20 right-0 w-80 h-80 rounded-full bg-[radial-gradient(circle,rgba(34,197,94,0.16)_0%,transparent_70%)] blur-3xl"
                       />
+
+                      {/* Top Meta */}
+                      <div className="relative z-10 flex items-start justify-between gap-4">
+                        <div className="max-w-lg">
+                          <div className="flex items-center gap-2.5 mb-2.5">
+                            <span className="font-mono text-xs font-bold text-sphera-green">
+                              0{idx + 1}
+                            </span>
+                            <span
+                              className={`inline-flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-wider px-2.5 py-0.5 rounded-full border ${card.accent}`}
+                            >
+                              <Icon className="w-3 h-3" />
+                              {card.badge}
+                            </span>
+                          </div>
+                          <h4 className="font-display text-2xl font-bold text-white mb-1.5">
+                            {card.title}
+                          </h4>
+                          <p className="text-sm text-sphera-text-muted leading-relaxed">
+                            {card.desc}
+                          </p>
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            setLightbox({ src: card.image, title: card.title, badge: card.badge })
+                          }}
+                          className="inline-flex items-center gap-1.5 rounded-xl border border-white/[0.12] bg-white/[0.04] hover:bg-white/[0.1] hover:border-sphera-green/45 px-3 py-2 text-xs font-mono text-white transition-colors shrink-0 cursor-pointer"
+                        >
+                          <ArrowsOutSimple className="w-3.5 h-3.5 text-sphera-green" />
+                          {t('features.zoomHint')}
+                        </button>
+                      </div>
+
+                      {/* Large Crisp Preview */}
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          setLightbox({ src: card.image, title: card.title, badge: card.badge })
+                        }}
+                        className="relative z-10 group mt-3 flex-1 min-h-0 flex items-center justify-center cursor-zoom-in focus:outline-none"
+                        aria-label={`${t('features.zoomHint')} — ${card.title}`}
+                      >
+                        <img
+                          src={card.image}
+                          alt={card.title}
+                          width={1400}
+                          height={1012}
+                          loading="lazy"
+                          decoding="async"
+                          className="max-h-[345px] w-auto object-contain select-none drop-shadow-[0_26px_54px_rgba(0,0,0,0.8)] transition-transform duration-500 ease-out group-hover:scale-[1.02]"
+                        />
+                      </button>
                     </motion.div>
-                  )
-                })}
-              </div>
-            </div>
+                  ) : (
+                    /* Collapsed Blade: Index + Icon + Crisp Vertical Label */
+                    <div className="h-full py-6 px-3 flex flex-col items-center justify-between text-center">
+                      <span className="font-mono text-xs font-bold text-sphera-text-muted">
+                        0{idx + 1}
+                      </span>
+
+                      <span className="[writing-mode:vertical-rl] rotate-180 font-display text-base font-bold tracking-tight text-zinc-300 whitespace-nowrap select-none">
+                        {card.title}
+                      </span>
+
+                      <div className="w-10 h-10 rounded-xl bg-white/[0.04] border border-white/[0.1] text-sphera-green flex items-center justify-center">
+                        <Icon className="w-5 h-5" />
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )
+            })}
+          </div>
+
+          {/* Mobile & Tablet: Clean Vertical Expandable Accordion */}
+          <div className="lg:hidden space-y-3">
+            {deckCards.map((card, idx) => {
+              const Icon = card.icon
+              const isOpen = idx === deckIndex
+              return (
+                <div
+                  key={card.key}
+                  className={`rounded-2xl border overflow-hidden transition-colors ${
+                    isOpen
+                      ? 'border-sphera-green/45 bg-[#111614]'
+                      : 'border-white/[0.08] bg-[#0e1114]'
+                  }`}
+                >
+                  <button
+                    type="button"
+                    onClick={() => setDeckIndex(idx)}
+                    className="w-full px-5 py-4 flex items-center justify-between gap-3 text-left cursor-pointer"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <span className="font-mono text-xs font-bold text-sphera-green">
+                        0{idx + 1}
+                      </span>
+                      <div className="w-9 h-9 rounded-xl bg-white/[0.04] border border-white/[0.1] text-sphera-green flex items-center justify-center shrink-0">
+                        <Icon className="w-4 h-4" />
+                      </div>
+                      <span className="font-display text-base font-bold text-white truncate">
+                        {card.title}
+                      </span>
+                    </div>
+                    <span
+                      className={`font-mono text-[10px] uppercase tracking-wider px-2.5 py-0.5 rounded-full border shrink-0 ${card.accent}`}
+                    >
+                      {card.badge}
+                    </span>
+                  </button>
+
+                  <AnimatePresence initial={false}>
+                    {isOpen && (
+                      <motion.div
+                        initial={{ height: 0, opacity: 0 }}
+                        animate={{ height: 'auto', opacity: 1 }}
+                        exit={{ height: 0, opacity: 0 }}
+                        transition={{ duration: 0.32, ease: EDITORIAL_EASE }}
+                        className="overflow-hidden"
+                      >
+                        <div className="px-5 pb-5 space-y-4">
+                          <p className="text-sm text-sphera-text-muted leading-relaxed">
+                            {card.desc}
+                          </p>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setLightbox({
+                                src: card.image,
+                                title: card.title,
+                                badge: card.badge,
+                              })
+                            }
+                            className="block w-full cursor-zoom-in focus:outline-none"
+                          >
+                            <img
+                              src={card.image}
+                              alt={card.title}
+                              width={1400}
+                              height={1012}
+                              loading="lazy"
+                              decoding="async"
+                              className="w-full h-auto block select-none drop-shadow-[0_20px_40px_rgba(0,0,0,0.75)]"
+                            />
+                          </button>
+                        </div>
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
+                </div>
+              )
+            })}
           </div>
         </div>
       </div>

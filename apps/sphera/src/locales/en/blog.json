@@ -10,9 +10,12 @@
     "title": "The Sphera Blog",
     "subtitle": "Practical guides and cognitive science-backed methods to revise smarter and ace your exams.",
     "featured": "Featured",
+    "alsoRead": "Also worth reading",
+    "searchPlaceholder": "Search guides (e.g. exam papers, audio, offline…)",
+    "articlesCount": "{{count}} articles",
     "allCategory": "All",
     "readArticle": "Read article",
-    "emptyCategory": "No articles in this category at the moment."
+    "emptyCategory": "No articles matched your search or category."
   },
   "detail": {
     "back": "Back to blog",

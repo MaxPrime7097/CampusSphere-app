@@ -1,8 +1,8 @@
-import React from 'react'
+import React, { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Helmet } from 'react-helmet-async'
 import { useTranslation } from 'react-i18next'
-import { MotionConfig, motion } from 'motion/react'
+import { AnimatePresence, MotionConfig, motion } from 'motion/react'
 import { SpheraHeader } from '../components/layout/SpheraHeader'
 import { SpheraFooter } from '../components/layout/SpheraFooter'
 import { useSpheraAuth } from '../contexts/SpheraAuthContext'
@@ -11,40 +11,49 @@ import {
   ArrowRight,
   ArrowUpRight,
   Bell,
-  Brain,
-  ChatCircle,
   Check,
-  FileText,
+  CheckCircle,
   Gift,
-  GitFork,
-  Highlighter,
-  Lightning as Zap,
-  NotePencil,
+  SlidersHorizontal,
   Sparkle,
-  Stack,
-  Waveform,
 } from '@phosphor-icons/react'
+
+type ProfileKey = 'calm' | 'cc' | 'exams'
+
+interface ComparisonRow {
+  label: string
+  free: string
+  pro: string
+}
 
 const EDITORIAL_EASE = [0.22, 1, 0.36, 1] as const
 
 export default function Pricing() {
   const { t } = useTranslation('pricing')
   const { isAuthenticated } = useSpheraAuth()
-
-  const featureCards = [
-    { icon: FileText, label: t('features.items.sheets.title'), desc: t('features.items.sheets.description') },
-    { icon: NotePencil, label: t('features.items.annales.title'), desc: t('features.items.annales.description') },
-    { icon: Brain, label: t('features.items.quiz.title'), desc: t('features.items.quiz.description') },
-    { icon: Stack, label: t('features.items.flashcards.title'), desc: t('features.items.flashcards.description') },
-    { icon: ChatCircle, label: t('features.items.qa.title'), desc: t('features.items.qa.description') },
-    { icon: Highlighter, label: t('features.items.reader.title'), desc: t('features.items.reader.description') },
-    { icon: Waveform, label: t('features.items.audio.title'), desc: t('features.items.audio.description') },
-    { icon: GitFork, label: t('features.items.mindmap.title'), desc: t('features.items.mindmap.description') },
-    { icon: Zap, label: t('features.items.live.title'), desc: t('features.items.live.description') },
-  ]
+  const [simProfile, setSimProfile] = useState<ProfileKey>('cc')
 
   const cardFeatures = t('card.features', { returnObjects: true }) as string[]
   const proFeatures = t('proCard.features', { returnObjects: true }) as string[]
+  const comparisonRows = t('comparison.rows', { returnObjects: true }) as ComparisonRow[]
+
+  const profiles: {
+    key: ProfileKey
+    tab: string
+    used: string
+    percent: number
+    summary: string
+    items: string[]
+  }[] = (['calm', 'cc', 'exams'] as const).map((key) => ({
+    key,
+    tab: t(`simulator.profiles.${key}.tab`),
+    used: t(`simulator.profiles.${key}.used`),
+    percent: key === 'calm' ? 65 : key === 'cc' ? 95 : 100,
+    summary: t(`simulator.profiles.${key}.summary`),
+    items: t(`simulator.profiles.${key}.items`, { returnObjects: true }) as string[],
+  }))
+
+  const activeSim = profiles.find((p) => p.key === simProfile) ?? profiles[1]
 
   return (
     <MotionConfig reducedMotion="user">
@@ -67,7 +76,7 @@ export default function Pricing() {
         <SpheraHeader />
 
         <main className="flex-1 overflow-x-clip">
-          {/* ── ACT I: Obsidian Hero + Border-Beam Plan Cards ── */}
+          {/* ── ACT I: Obsidian Hero + Interactive Weekly Simulator + Plan Cards ── */}
           <section className="sphera-stage-dark pt-16 pb-24 md:pt-24 md:pb-28 relative overflow-hidden">
             <div
               aria-hidden="true"
@@ -84,7 +93,7 @@ export default function Pricing() {
             />
 
             <div className="container mx-auto px-4 sm:px-6 max-w-6xl relative z-10">
-              <div className="text-center max-w-3xl mx-auto mb-16">
+              <div className="text-center max-w-3xl mx-auto mb-14">
                 <motion.p
                   initial={{ opacity: 0, y: 12 }}
                   animate={{ opacity: 1, y: 0 }}
@@ -114,13 +123,117 @@ export default function Pricing() {
                 </motion.p>
               </div>
 
+              {/* ── Interactive Weekly Quota Simulator ── */}
+              <motion.div
+                initial={{ opacity: 0, y: 18 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.55, delay: 0.16, ease: EDITORIAL_EASE }}
+                className="max-w-5xl mx-auto mb-12 rounded-3xl border border-white/[0.09] bg-[#0f1316]/95 p-6 sm:p-8"
+              >
+                <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-6 border-b border-white/[0.08]">
+                  <div>
+                    <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-sphera-green inline-flex items-center gap-1.5 mb-1.5">
+                      <SlidersHorizontal className="w-3.5 h-3.5" />
+                      {t('simulator.eyebrow')}
+                    </p>
+                    <h2 className="font-display text-xl sm:text-2xl font-bold text-white">
+                      {t('simulator.title')}
+                    </h2>
+                  </div>
+
+                  {/* Tactile 3-Profile Pill Switcher */}
+                  <div className="inline-flex flex-wrap items-center gap-1 rounded-full border border-white/[0.1] bg-black/40 p-1 self-start md:self-auto">
+                    {profiles.map((p) => {
+                      const active = p.key === simProfile
+                      return (
+                        <button
+                          key={p.key}
+                          type="button"
+                          onClick={() => setSimProfile(p.key)}
+                          className={`relative rounded-full px-3.5 py-2 text-xs font-semibold transition-colors cursor-pointer ${
+                            active ? 'text-black' : 'text-sphera-text-muted hover:text-white'
+                          }`}
+                        >
+                          {active && (
+                            <motion.span
+                              layoutId="pricing-sim-pill"
+                              transition={{ type: 'spring', stiffness: 360, damping: 28 }}
+                              className="absolute inset-0 rounded-full bg-sphera-green"
+                            />
+                          )}
+                          <span className="relative z-10">{p.tab}</span>
+                        </button>
+                      )
+                    })}
+                  </div>
+                </div>
+
+                <AnimatePresence mode="wait">
+                  <motion.div
+                    key={activeSim.key}
+                    initial={{ opacity: 0, y: 10 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -8 }}
+                    transition={{ duration: 0.25, ease: EDITORIAL_EASE }}
+                    className="pt-6 grid grid-cols-1 lg:grid-cols-12 gap-6 items-center"
+                  >
+                    <div className="lg:col-span-5 space-y-3">
+                      <div className="flex items-baseline gap-2">
+                        <span className="font-display text-4xl sm:text-5xl font-bold text-white">
+                          {activeSim.used}
+                        </span>
+                        <span className="font-mono text-xs text-sphera-green">
+                          {t('simulator.usedLabel')}
+                        </span>
+                      </div>
+                      <div className="h-2 w-full rounded-full bg-white/[0.08] overflow-hidden">
+                        <motion.div
+                          initial={{ scaleX: 0 }}
+                          animate={{ scaleX: activeSim.percent / 100 }}
+                          transition={{ duration: 0.55, ease: EDITORIAL_EASE }}
+                          style={{ transformOrigin: 'left' }}
+                          className={`h-full w-full rounded-full ${
+                            activeSim.key === 'exams'
+                              ? 'bg-gradient-to-r from-sphera-green to-amber-400'
+                              : 'bg-sphera-green'
+                          }`}
+                        />
+                      </div>
+                      <p className="text-sm text-sphera-text-muted leading-relaxed">
+                        {activeSim.summary}
+                      </p>
+                      <p className="font-mono text-[11px] text-sphera-green/90">
+                        {t('simulator.bonusHint')}
+                      </p>
+                    </div>
+
+                    <ul className="lg:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      {Array.isArray(activeSim.items) &&
+                        activeSim.items.map((item, idx) => (
+                          <li
+                            key={idx}
+                            className="flex items-start gap-2.5 rounded-2xl border border-white/[0.07] bg-white/[0.025] px-4 py-3 text-xs sm:text-sm text-zinc-100 leading-snug"
+                          >
+                            <CheckCircle
+                              className="w-4 h-4 text-sphera-green shrink-0 mt-0.5"
+                              weight="fill"
+                            />
+                            <span>{item}</span>
+                          </li>
+                        ))}
+                    </ul>
+                  </motion.div>
+                </AnimatePresence>
+              </motion.div>
+
               {/* 2-Column Plan Cards */}
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 max-w-5xl mx-auto items-stretch">
                 {/* Beta Free Card */}
                 <motion.div
                   initial={{ opacity: 0, y: 22 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.6, delay: 0.16, ease: EDITORIAL_EASE }}
+                  whileInView={{ opacity: 1, y: 0 }}
+                  viewport={{ once: true, amount: 0.2 }}
+                  transition={{ duration: 0.55, ease: EDITORIAL_EASE }}
                   className="lg:col-span-7"
                 >
                   <SpotlightCard className="h-full rounded-3xl bg-[#101813] border border-sphera-green/50 p-8 sm:p-10 flex flex-col justify-between shadow-[0_32px_90px_-32px_rgba(34,197,94,0.34)]">
@@ -142,37 +255,6 @@ export default function Pricing() {
                         <span className="block font-mono text-sphera-green/90 mt-2 text-xs sm:text-sm">
                           {t('card.pricePeriod')}
                         </span>
-                      </div>
-
-                      {/* Transparent Quota Scale */}
-                      <div className="rounded-2xl border border-white/[0.08] bg-black/35 p-4 mb-6 space-y-2 text-xs">
-                        <p className="font-mono text-[10px] uppercase tracking-wider text-sphera-text-muted mb-2">
-                          {t('card.quotaTitle')}
-                        </p>
-                        <div className="flex items-center justify-between gap-3">
-                          <span className="text-zinc-200">{t('card.quotaFullLabel')}</span>
-                          <span className="font-mono font-semibold text-white shrink-0">
-                            {t('card.quotaFullCost')}
-                          </span>
-                        </div>
-                        <div className="flex items-center justify-between gap-3">
-                          <span className="text-zinc-200">{t('card.quotaTargetedLabel')}</span>
-                          <span className="font-mono font-semibold text-sphera-green shrink-0">
-                            {t('card.quotaTargetedCost')}
-                          </span>
-                        </div>
-                        <div className="flex items-center justify-between gap-3 pt-1.5 border-t border-white/[0.08]">
-                          <span className="text-zinc-200">{t('card.quotaFreeLabel')}</span>
-                          <span className="font-mono font-semibold text-emerald-400 shrink-0">
-                            {t('card.quotaFreeCost')}
-                          </span>
-                        </div>
-                        <div className="flex items-center justify-between gap-3 pt-1.5 border-t border-white/[0.08]">
-                          <span className="text-zinc-200">{t('card.quotaReferralLabel')}</span>
-                          <span className="font-mono font-semibold text-sphera-green shrink-0">
-                            {t('card.quotaReferralCost')}
-                          </span>
-                        </div>
                       </div>
 
                       <ul className="space-y-3 mb-8">
@@ -201,8 +283,9 @@ export default function Pricing() {
                 {/* Coming Soon Pro / Exam Pass Card */}
                 <motion.div
                   initial={{ opacity: 0, y: 22 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.6, delay: 0.24, ease: EDITORIAL_EASE }}
+                  whileInView={{ opacity: 1, y: 0 }}
+                  viewport={{ once: true, amount: 0.2 }}
+                  transition={{ duration: 0.55, delay: 0.08, ease: EDITORIAL_EASE }}
                   className="lg:col-span-5"
                 >
                   <SpotlightCard className="h-full rounded-3xl bg-[#0f1215] border border-white/[0.09] p-8 sm:p-9 flex flex-col justify-between">
@@ -256,10 +339,10 @@ export default function Pricing() {
             </div>
           </section>
 
-          {/* ── ACT II: Warm Ivory Paper — Referral Bonus Strip + 9-Item Editorial Grid ── */}
+          {/* ── ACT II: Warm Ivory Paper — Referral Strip + Clean Hairline Comparison Matrix ── */}
           <section className="sphera-stage-paper py-24 md:py-28 relative overflow-hidden">
-            <div className="container mx-auto px-4 sm:px-6 max-w-6xl relative z-10">
-              {/* Referral +3 Highlight on Warm Paper */}
+            <div className="container mx-auto px-4 sm:px-6 max-w-5xl relative z-10">
+              {/* Referral +3 Highlight */}
               <motion.div
                 initial={{ opacity: 0, y: 18 }}
                 whileInView={{ opacity: 1, y: 0 }}
@@ -289,43 +372,46 @@ export default function Pricing() {
                 </Link>
               </motion.div>
 
-              <motion.div
-                initial={{ opacity: 0, y: 16 }}
-                whileInView={{ opacity: 1, y: 0 }}
-                viewport={{ once: true, amount: 0.4 }}
-                transition={{ duration: 0.55, ease: EDITORIAL_EASE }}
-                className="max-w-2xl mb-12"
-              >
+              {/* Editorial Comparison Table */}
+              <div className="mb-10">
                 <p className="font-mono text-xs font-semibold uppercase tracking-[0.2em] text-emerald-700 mb-2.5">
-                  {t('features.eyebrow')}
+                  {t('comparison.eyebrow')}
                 </p>
                 <h2 className="text-3xl sm:text-4xl font-display font-bold tracking-[-0.025em] sphera-ink">
-                  {t('features.title')}
+                  {t('comparison.title')}
                 </h2>
-              </motion.div>
+              </div>
 
-              <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-5">
-                {featureCards.map((f, i) => {
-                  const Icon = f.icon
-                  return (
-                    <motion.div
-                      key={i}
-                      initial={{ opacity: 0, y: 16 }}
-                      whileInView={{ opacity: 1, y: 0 }}
-                      viewport={{ once: true, amount: 0.25 }}
-                      transition={{ duration: 0.45, delay: (i % 3) * 0.06, ease: EDITORIAL_EASE }}
-                      className="sphera-paper-card sphera-panel-lift rounded-2xl p-6"
-                    >
-                      <div className="w-10 h-10 rounded-xl bg-emerald-600/10 border border-emerald-600/20 flex items-center justify-center mb-4">
-                        <Icon className="w-5 h-5 text-emerald-700" />
-                      </div>
-                      <h3 className="font-display sphera-ink font-bold text-base mb-1.5">
-                        {f.label}
-                      </h3>
-                      <p className="sphera-ink-muted text-sm leading-relaxed">{f.desc}</p>
-                    </motion.div>
-                  )
-                })}
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse">
+                  <thead>
+                    <tr className="border-b-2 border-black/15">
+                      <th className="py-4 pr-4 font-mono text-[11px] uppercase tracking-wider sphera-ink-muted">
+                        {t('comparison.colFeature')}
+                      </th>
+                      <th className="py-4 px-4 font-display text-sm font-bold text-emerald-800 whitespace-nowrap">
+                        {t('comparison.colFree')}
+                      </th>
+                      <th className="py-4 pl-4 font-display text-sm font-bold sphera-ink whitespace-nowrap">
+                        {t('comparison.colPro')}
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-black/[0.09]">
+                    {Array.isArray(comparisonRows) &&
+                      comparisonRows.map((row, idx) => (
+                        <tr key={idx} className="hover:bg-black/[0.02] transition-colors">
+                          <td className="py-4 pr-4 text-sm font-medium sphera-ink">{row.label}</td>
+                          <td className="py-4 px-4 font-mono text-xs sm:text-sm font-semibold text-emerald-700 whitespace-nowrap">
+                            {row.free}
+                          </td>
+                          <td className="py-4 pl-4 font-mono text-xs sm:text-sm sphera-ink whitespace-nowrap">
+                            {row.pro}
+                          </td>
+                        </tr>
+                      ))}
+                  </tbody>
+                </table>
               </div>
             </div>
           </section>
