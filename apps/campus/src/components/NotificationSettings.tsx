@@ -196,10 +196,10 @@ export function NotificationSettings({
                   </p>
                   <p className="text-[11px] text-muted-foreground">
                     {pushDevice.state === "ios_safari_needs_pwa"
-                      ? "Sur iPhone : Partager → Sur l'écran d'accueil pour recevoir les push."
+                      ? "Sur iPhone : Partager → Sur l'écran d'accueil pour activer les notifications."
                       : pushDevice.state === "native"
                         ? "Gérées automatiquement par l'application CampusSphere."
-                        : "Reçois tes DM, réponses et sphères même quand l'onglet est fermé."}
+                        : "Reçois tes messages et notifications même quand l'app est fermée."}
                   </p>
                 </div>
               </div>

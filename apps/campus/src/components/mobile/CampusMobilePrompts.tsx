@@ -169,10 +169,10 @@ export function CampusMobilePrompts() {
             </div>
             <div className="flex-1 min-w-0">
               <p className="text-xs font-semibold text-foreground">
-                Ne rate aucun message ni annale
+                Active les notifications
               </p>
               <p className="text-[11px] text-muted-foreground mt-0.5">
-                Active les alertes push pour tes DM, sphères et réponses sur CampusSphere.
+                Sois prévenu dès que tu reçois un message ou une nouvelle activité.
               </p>
               <div className="mt-2.5 flex items-center gap-2">
                 <button
@@ -192,7 +192,7 @@ export function CampusMobilePrompts() {
                   onClick={dismissPush}
                   className="rounded-lg px-2.5 py-1.5 text-xs text-muted-foreground hover:text-foreground transition-colors"
                 >
-                  Pas maintenant
+                  Plus tard
                 </button>
               </div>
             </div>

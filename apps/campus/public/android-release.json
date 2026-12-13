@@ -1,5 +1,5 @@
 {
-  "version": "2.5.0",
+  "version": "2.5.1",
   "apkUrl": "",
   "releaseNotes": "Première version mobile Android CampusSphere : notifications push temps réel, partage WhatsApp vers Ressources et SSO natif avec Sphera.",
   "releasedAt": "2026-12-13T23:00:00Z"

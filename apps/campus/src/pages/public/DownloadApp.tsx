@@ -73,7 +73,7 @@ const CAPABILITIES = [
     icon: BellRinging,
     num: "01",
     title: "Alertes Push temps réel",
-    desc: "DM, réponses à tes posts, nouvelles annales, invitations de Sphères : tu es prévenu immédiatement sur Android, iPhone (PWA) et ordinateur.",
+    desc: "Messages, commentaires, invitations et nouvelles activités : tu es prévenu immédiatement sur Android, iPhone et ordinateur.",
   },
   {
     icon: ShareNetwork,
@@ -96,7 +96,7 @@ const CAPABILITIES = [
 ] as const;
 
 const COMPATIBILITY_ROWS = [
-  { label: "Notifications Push (DM, sphères, commentaires, annales)", android: true, ios: true, web: true },
+  { label: "Notifications Push (messages, sphères, commentaires, activités)", android: true, ios: true, web: true },
   { label: "Icône sur l'écran d'accueil & mode plein écran", android: true, ios: true, web: true },
   { label: "SSO 1-clic CampusSphere ⇄ Sphera", android: true, ios: true, web: true },
   { label: "Partage natif (posts, ressources, événements)", android: true, ios: true, web: true },
@@ -217,8 +217,8 @@ export function DownloadApp(): JSX.Element {
                 transition={{ duration: 0.5, delay: 0.08, ease: PUBLIC_EASE }}
               >
                 Installe CampusSphere v{displayVersion} sur Android, iPhone (Safari) ou ordinateur
-                pour recevoir instantanément tes messages privés, les nouvelles annales de ta promo
-                et les invitations de tes Sphères.
+                pour rester connecté à ton campus et recevoir tes messages et notifications en temps
+                réel.
               </motion.p>
               <motion.div
                 className="pub-hero-actions"
@@ -390,8 +390,8 @@ export function DownloadApp(): JSX.Element {
                         },
                         {
                           num: "03",
-                          title: "Active les alertes",
-                          desc: "Connecte-toi et accepte les notifications pour recevoir tes DM et annales en direct.",
+                          title: "Active les notifications",
+                          desc: "Connecte-toi et accepte les notifications pour recevoir tes messages et activités en direct.",
                         },
                       ].map((step) => (
                         <div
