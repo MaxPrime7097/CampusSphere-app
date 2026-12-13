@@ -19,6 +19,9 @@ import { UploadQueueProvider } from "./contexts/UploadQueueContext";
 import { DownloadQueueProvider } from "./contexts/DownloadQueueContext";
 import { UploadProgressDock } from "./components/upload/UploadProgressDock";
 import { AppUpdatePrompt } from "./components/shared/AppUpdatePrompt";
+import { CampusNativeBridge } from "./components/mobile/CampusNativeBridge";
+import { CampusMobilePrompts } from "./components/mobile/CampusMobilePrompts";
+import { isNativePlatform } from "@cs/mobile";
 
 // Lazy loaded pages
 const Landing = lazy(() => import("./pages/public/Landing").then(m => ({ default: m.Landing })));
@@ -46,6 +49,7 @@ const AdminPanelRouter = lazy(() => import("./pages/admin/AdminPanelRouter").the
 const AdminDashboard = lazy(() => import("./pages/admin/AdminDashboard").then(m => ({ default: m.AdminDashboard })));
 const About = lazy(() => import("./pages/public/About").then(m => ({ default: m.About })));
 const Contact = lazy(() => import("./pages/public/Contact").then(m => ({ default: m.Contact })));
+const DownloadApp = lazy(() => import("./pages/public/DownloadApp").then(m => ({ default: m.DownloadApp })));
 const FAQ = lazy(() => import("./pages/public/FAQ").then(m => ({ default: m.FAQ })));
 const ForgotPassword = lazy(() => import("./pages/public/ForgotPassword").then(m => ({ default: m.ForgotPassword })));
 const ResetPassword = lazy(() => import("./pages/public/ResetPassword").then(m => ({ default: m.ResetPassword })));
@@ -187,15 +191,19 @@ const RequireCapability = ({ check, fallback = "/", children }: RequireCapabilit
 const HomeOrLanding = () => {
   const { isAuthenticated, isLoading } = useAuth();
   if (isLoading) return <PageLoader />;
-  return isAuthenticated ? (
-    <Protected>
-      <AppLayout>
-        <Home />
-      </AppLayout>
-    </Protected>
-  ) : (
-    <Landing />
-  );
+  if (isAuthenticated) {
+    return (
+      <Protected>
+        <AppLayout>
+          <Home />
+        </AppLayout>
+      </Protected>
+    );
+  }
+  if (isNativePlatform()) {
+    return <Navigate to="/login" replace />;
+  }
+  return <Landing />;
 };
 
 const LegacyCsIncRedirect = () => {
@@ -279,7 +287,7 @@ const ScrollToTop = (): null => {
   const { isAuthenticated } = useAuth();
   useEffect(() => {
     window.scrollTo({ top: 0, left: 0, behavior: "instant" });
-    const isPublic = pathname === '/cs' || pathname.startsWith('/cs/') || pathname === '/login' || pathname === '/register' || pathname === '/partners/login' || pathname === '/partners/register' || pathname === '/become-partner' || pathname === '/forgot-password' || pathname === '/reset-password' || pathname === '/onboarding' || pathname === '/campus-unlock' || (!isAuthenticated && pathname === '/');
+    const isPublic = pathname === '/cs' || pathname.startsWith('/cs/') || pathname === '/download' || pathname === '/login' || pathname === '/register' || pathname === '/partners/login' || pathname === '/partners/register' || pathname === '/become-partner' || pathname === '/forgot-password' || pathname === '/reset-password' || pathname === '/onboarding' || pathname === '/campus-unlock' || (!isAuthenticated && pathname === '/');
     if (isPublic) {
       document.documentElement.classList.remove("dark");
     } else {
@@ -312,6 +320,8 @@ const App = (): React.ReactElement => (
         <Toaster />
         <Sonner />
         <BrowserRouter>
+          <CampusNativeBridge />
+          <CampusMobilePrompts />
           <ResourceDownloadSync />
           <ScrollToTop />
           <Suspense fallback={<PageLoader />}>
@@ -337,6 +347,7 @@ const App = (): React.ReactElement => (
 
             {/* Root: Landing for guests/crawlers, Home for authenticated members */}
             <Route path="/" element={<HomeOrLanding />} />
+            <Route path="/home" element={<Navigate to="/" replace />} />
             <Route path="/profile" element={
               <Protected>
                 <AppLayout>
@@ -564,6 +575,8 @@ const App = (): React.ReactElement => (
 
             {/* Public pages */}
             <Route path="/cs" element={<Landing />} />
+            <Route path="/download" element={<DownloadApp />} />
+            <Route path="/cs/download" element={<DownloadApp />} />
             <Route path="/cs/about" element={<About />} />
             <Route path="/become-partner" element={<BecomePartner />} />
             <Route path="/cs/become-partner" element={<BecomePartner />} />

@@ -71,6 +71,12 @@ export function PublicMenu(): JSX.Element {
           <span>Sphera</span>
         </DropdownMenuItem>
         <DropdownMenuItem
+          onClick={() => handleNavigate("/download")}
+          className="cursor-pointer rounded-xl px-3 py-2.5 text-[#ff9800] focus:bg-[#ff9800]/15 focus:text-[#ff9800]"
+        >
+          <span>{t('mobileApp', { defaultValue: 'App mobile' })}</span>
+        </DropdownMenuItem>
+        <DropdownMenuItem
           onClick={() => handleNavigate("/cs/about")}
           className="cursor-pointer rounded-xl px-3 py-2.5 text-zinc-200 focus:bg-white/10 focus:text-white"
         >

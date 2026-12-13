@@ -56,3 +56,9 @@ backend/media/
 portfolio/
 test-mantle.ts
 campussphere-key.pem
+
+# Generated Capacitor native shells & temporary icon assets
+apps/sphera/android/
+apps/sphera/assets/
+apps/campus/android/
+apps/campus/assets/

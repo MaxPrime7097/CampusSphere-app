@@ -1,5 +1,5 @@
 import { useState, useMemo, useEffect } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import {
   listResources,
@@ -54,6 +54,7 @@ function mapResourceCard(r: Resource | any): ResourceCardData {
 
 export function Resources() {
   const navigate = useNavigate();
+  const location = useLocation();
   const { t } = useTranslation("resources");
   const { toast } = useToast();
   const { user: currentUser } = useAuth();
@@ -66,6 +67,14 @@ export function Resources() {
   const [showMobileFilters, setShowMobileFilters] = useState(false);
   const [isUploadResourceOpen, setIsUploadResourceOpen] = useState(false);
   const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
+
+  // Open UploadResourceModal automatically when a file is shared from Android ("Partager → CampusSphere")
+  useEffect(() => {
+    const state = location.state as { fromAndroidShare?: boolean; sharedAt?: number } | null;
+    if (state?.fromAndroidShare) {
+      setIsUploadResourceOpen(true);
+    }
+  }, [location.state]);
 
   const [viewAllCategory, setViewAllCategory] = useState<string | null>(null);
   const [isRefreshing, setIsRefreshing] = useState(false);

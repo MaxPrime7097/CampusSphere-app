@@ -139,6 +139,9 @@ importers:
       '@cs/i18n':
         specifier: workspace:*
         version: link:../../packages/i18n
+      '@cs/mobile':
+        specifier: workspace:*
+        version: link:../../packages/mobile
       '@cs/sso':
         specifier: workspace:*
         version: link:../../packages/sso

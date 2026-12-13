@@ -1,4 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import { isNativePlatform, saveAndShareBlob } from "@cs/mobile";
 import { normalizeResourceType } from "@/constants/resourceTypes";
 import {
   API_BASE_URL,
@@ -94,6 +95,10 @@ function parseTotalFromContentRange(header: string | null): number | null {
 
 export function triggerBlobDownload(blob: Blob, filename: string): void {
   if (typeof window === "undefined") return;
+  if (isNativePlatform()) {
+    void saveAndShareBlob(blob, filename).catch(() => {});
+    return;
+  }
   const objectUrl = window.URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = objectUrl;

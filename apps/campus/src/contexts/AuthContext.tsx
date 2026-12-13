@@ -6,6 +6,7 @@ import {
   clearTokens,
   getAccessToken,
   getAccountType,
+  hydrateNativeTokens,
   normalizeUser,
   setAccountType,
   setTokens,
@@ -55,6 +56,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, []);
 
   const refreshUser = useCallback(async () => {
+    await hydrateNativeTokens();
     let token = getAccessToken();
     const isPartnerSession = getAccountType() === "partner";
 

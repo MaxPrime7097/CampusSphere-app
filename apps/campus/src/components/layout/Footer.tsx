@@ -105,6 +105,11 @@ export function Footer() {
                   </a>
                 </li>
                 <li>
+                  <a href="/download" className="hover:text-[#ff9800] transition-colors">
+                    {t('mobileApp', { defaultValue: 'App mobile' })}
+                  </a>
+                </li>
+                <li>
                   <a href="/cs/impact-score" className="hover:text-white transition-colors">
                     {t('impactScore', { defaultValue: 'Impact Score' })}
                   </a>

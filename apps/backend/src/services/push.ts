@@ -11,7 +11,7 @@
  */
 
 import crypto from "node:crypto";
-import { PushApp, PushPlatform, type PushDevice } from "@prisma/client";
+import { NotificationType, PushApp, PushPlatform, type PushDevice } from "@prisma/client";
 import { env } from "../config/env.js";
 import { prisma } from "../lib/prisma.js";
 import { sendSpheraAlertEmail } from "./email.js";
@@ -182,19 +182,20 @@ export interface PushNotificationPayload {
 type DeliveryOutcome = "sent" | "expired" | "failed" | "skipped";
 
 async function sendWebPush(
-  device: Pick<PushDevice, "endpoint" | "p256dh" | "auth">,
+  device: Pick<PushDevice, "app" | "endpoint" | "p256dh" | "auth">,
   payload: PushNotificationPayload,
 ): Promise<DeliveryOutcome> {
   if (!webPushEnabled || !device.endpoint || !device.p256dh || !device.auth) {
     return "skipped";
   }
 
+  const isCampus = device.app === PushApp.CAMPUS;
   try {
     const json = JSON.stringify({
       title: payload.title,
       body: payload.body,
-      url: payload.url || "/app",
-      tag: payload.tag || "sphera-alert",
+      url: payload.url || (isCampus ? "/notifications" : "/app"),
+      tag: payload.tag || (isCampus ? "campus-alert" : "sphera-alert"),
       icon: payload.icon || "/web-app-manifest-192x192.png",
       data: payload.data ?? {},
     });
@@ -294,7 +295,7 @@ async function getFcmAccessToken(): Promise<string | null> {
 }
 
 async function sendFcmPush(
-  device: Pick<PushDevice, "fcmToken">,
+  device: Pick<PushDevice, "app" | "fcmToken">,
   payload: PushNotificationPayload,
 ): Promise<DeliveryOutcome> {
   if (!fcmEnabled || !device.fcmToken) return "skipped";
@@ -302,6 +303,7 @@ async function sendFcmPush(
   const accessToken = await getFcmAccessToken();
   if (!accessToken) return "failed";
 
+  const isCampus = device.app === PushApp.CAMPUS;
   try {
     const fcmUrl = `https://fcm.googleapis.com/v1/projects/${encodeURIComponent(env.push.fcmProjectId)}/messages:send`;
     const res = await fetch(fcmUrl, {
@@ -318,14 +320,14 @@ async function sendFcmPush(
             body: payload.body,
           },
           data: {
-            url: payload.url || "/app",
-            tag: payload.tag || "sphera-alert",
+            url: payload.url || (isCampus ? "/notifications" : "/app"),
+            tag: payload.tag || (isCampus ? "campus-alert" : "sphera-alert"),
             ...(payload.data ?? {}),
           },
           android: {
             priority: "high",
             notification: {
-              channel_id: "sphera_default",
+              channel_id: isCampus ? "campus_default" : "sphera_default",
               sound: "default",
             },
           },
@@ -550,4 +552,125 @@ export async function deliverSpheraAlert(
   }
 
   return { channel: "none" };
+}
+
+// ─── CampusSphere Native & Web Push Delivery ────────────────────────────────
+
+export function resolveCampusNotificationUrl(
+  type: NotificationType,
+  data: Record<string, unknown>,
+): string {
+  const str = (key: string) => {
+    const val = data[key];
+    return typeof val === "string" || typeof val === "number" ? String(val).trim() : "";
+  };
+
+  switch (type) {
+    case NotificationType.MESSAGE: {
+      const convId = str("conversation_id");
+      return convId ? `/messages?conversation=${encodeURIComponent(convId)}` : "/messages";
+    }
+    case NotificationType.POST_LIKE:
+    case NotificationType.POST_COMMENT:
+    case NotificationType.COMMENT_REPLY:
+    case NotificationType.MENTION_POST:
+    case NotificationType.MENTION_COMMENT: {
+      const postId = str("post_id");
+      return postId ? `/posts/${encodeURIComponent(postId)}` : "/notifications";
+    }
+    case NotificationType.SPHERE_INVITATION:
+    case NotificationType.SPHERE_JOIN_REQUEST:
+    case NotificationType.SPHERE_ANNOUNCEMENT:
+    case NotificationType.TASK_ASSIGNED:
+    case NotificationType.TASK_COMPLETED:
+    case NotificationType.TASK_BLOCKED:
+    case NotificationType.TASK_DEADLINE_REMINDER:
+    case NotificationType.MILESTONE_REMINDER: {
+      const sphereId = str("sphere_id");
+      return sphereId ? `/spheres/${encodeURIComponent(sphereId)}` : "/spheres";
+    }
+    case NotificationType.RESOURCE_SHARED: {
+      const resourceId = str("resource_id");
+      return resourceId ? `/resources/${encodeURIComponent(resourceId)}` : "/resources";
+    }
+    case NotificationType.NEW_EVENT:
+    case NotificationType.EVENT_REMINDER: {
+      const eventId = str("event_id");
+      return eventId ? `/events/${encodeURIComponent(eventId)}` : "/events";
+    }
+    case NotificationType.CONNECTION_REQUEST:
+    case NotificationType.CONNECTION_ACCEPTED:
+      return "/connections";
+    default:
+      return "/notifications";
+  }
+}
+
+export async function deliverCampusNotificationPush(input: {
+  recipientId: number;
+  type: NotificationType;
+  title: string;
+  message: string;
+  data?: Record<string, unknown>;
+}): Promise<{ sentCount: number; attemptedCount: number }> {
+  const user = await prisma.user.findUnique({
+    where: { id: input.recipientId },
+    select: {
+      id: true,
+      isActive: true,
+      notificationSetting: true,
+    },
+  });
+
+  if (!user || !user.isActive) return { sentCount: 0, attemptedCount: 0 };
+
+  const settings = user.notificationSetting;
+  let allowed = true;
+  switch (input.type) {
+    case NotificationType.POST_LIKE:
+      allowed = settings?.pushPostLikes ?? true;
+      break;
+    case NotificationType.POST_COMMENT:
+    case NotificationType.COMMENT_REPLY:
+    case NotificationType.MENTION_POST:
+    case NotificationType.MENTION_COMMENT:
+      allowed = settings?.pushPostComments ?? true;
+      break;
+    case NotificationType.SPHERE_INVITATION:
+    case NotificationType.SPHERE_JOIN_REQUEST:
+    case NotificationType.SPHERE_ANNOUNCEMENT:
+      allowed = settings?.pushSphereInvitations ?? true;
+      break;
+    case NotificationType.TASK_ASSIGNED:
+    case NotificationType.TASK_COMPLETED:
+    case NotificationType.TASK_BLOCKED:
+    case NotificationType.TASK_DEADLINE_REMINDER:
+    case NotificationType.MILESTONE_REMINDER:
+      allowed = settings?.pushTaskAssignments ?? true;
+      break;
+    case NotificationType.MESSAGE:
+      allowed = settings?.pushMessages ?? true;
+      break;
+    case NotificationType.SYSTEM:
+    case NotificationType.VERIFICATION_STATUS:
+      allowed = settings?.systemUpdates ?? true;
+      break;
+    default:
+      allowed = true;
+  }
+
+  if (!allowed) return { sentCount: 0, attemptedCount: 0 };
+
+  const dataRecord = input.data ?? {};
+  const url = resolveCampusNotificationUrl(input.type, dataRecord);
+
+  return sendPushToUser(user.id, PushApp.CAMPUS, {
+    title: input.title,
+    body: input.message,
+    url,
+    tag: `campus-${input.type.toLowerCase()}`,
+    data: {
+      type: input.type.toLowerCase(),
+    },
+  });
 }

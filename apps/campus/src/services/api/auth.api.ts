@@ -1,5 +1,16 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import { isNativePlatform, openExternalUrl } from "@cs/mobile";
 import { supabase } from "@/lib/supabase";
+
+const CAMPUS_PUBLIC_ORIGIN = "https://campussphere.app";
+
+function getPublicCampusOrigin(): string {
+  if (isNativePlatform()) return CAMPUS_PUBLIC_ORIGIN;
+  if (typeof window !== "undefined" && window.location.origin) {
+    return window.location.origin;
+  }
+  return CAMPUS_PUBLIC_ORIGIN;
+}
 import {
   apiFetch,
   clearTokens,
@@ -31,7 +42,7 @@ export async function supabaseSignUp(
     password,
     options: {
       data: metadata,
-      emailRedirectTo: `${window.location.origin}/register?verified=true`,
+      emailRedirectTo: `${getPublicCampusOrigin()}/register?verified=true`,
     },
   });
   if (error) withSupabaseRateLimitError(error);
@@ -45,24 +56,52 @@ export async function supabaseSignIn(email: string, password: string) {
 }
 
 export async function supabaseSignInWithGoogle() {
+  if (isNativePlatform()) {
+    const { data, error } = await supabase.auth.signInWithOAuth({
+      provider: "google",
+      options: {
+        redirectTo: `${CAMPUS_PUBLIC_ORIGIN}/auth/callback?mobile=1`,
+        skipBrowserRedirect: true,
+      },
+    });
+    if (error) throw new Error(error.message);
+    if (data?.url) {
+      await openExternalUrl(data.url);
+    }
+    return;
+  }
   const { error } = await supabase.auth.signInWithOAuth({
     provider: "google",
-    options: { redirectTo: `${window.location.origin}/auth/callback` },
+    options: { redirectTo: `${getPublicCampusOrigin()}/auth/callback` },
   });
   if (error) throw new Error(error.message);
 }
 
 export async function supabaseSignInWithFacebook() {
+  if (isNativePlatform()) {
+    const { data, error } = await supabase.auth.signInWithOAuth({
+      provider: "facebook",
+      options: {
+        redirectTo: `${CAMPUS_PUBLIC_ORIGIN}/auth/callback?mobile=1`,
+        skipBrowserRedirect: true,
+      },
+    });
+    if (error) throw new Error(error.message);
+    if (data?.url) {
+      await openExternalUrl(data.url);
+    }
+    return;
+  }
   const { error } = await supabase.auth.signInWithOAuth({
     provider: "facebook",
-    options: { redirectTo: `${window.location.origin}/auth/callback` },
+    options: { redirectTo: `${getPublicCampusOrigin()}/auth/callback` },
   });
   if (error) throw new Error(error.message);
 }
 
 export async function supabaseResetPassword(email: string) {
   const { error } = await supabase.auth.resetPasswordForEmail(email, {
-    redirectTo: `${window.location.origin}/reset-password`,
+    redirectTo: `${getPublicCampusOrigin()}/reset-password`,
   });
   if (error) withSupabaseRateLimitError(error);
 }
@@ -299,6 +338,22 @@ export async function createSsoCode(): Promise<string> {
     throw new Error("Failed to create SSO exchange code.");
   }
   return code;
+}
+
+export async function exchangeSsoCode(code: string): Promise<{ access: string; refresh: string | null }> {
+  const response = await apiFetch<any>("api/auth/sso/exchange/", {
+    method: "POST",
+    body: { code },
+  });
+  const payload = response?.data ?? response;
+  const access = payload?.tokens?.accessToken ?? payload?.access ?? payload?.accessToken;
+  const refresh = payload?.tokens?.refreshToken ?? payload?.refresh ?? payload?.refreshToken ?? null;
+  if (!access || typeof access !== "string") {
+    throw new Error("Invalid SSO exchange response.");
+  }
+  setAccountType("user");
+  setTokens(access, refresh);
+  return { access, refresh };
 }
 
 export async function createWsTicket(): Promise<string> {
