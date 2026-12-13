@@ -609,7 +609,7 @@ const App = (): React.ReactElement => (
             </Routes>
           </Suspense>
         </BrowserRouter>
-        <SpeedInsights />
+        {!isNativePlatform() && <SpeedInsights />}
         <UploadProgressDock />
         <AppUpdatePrompt />
       </TooltipProvider>

@@ -22,6 +22,7 @@ import type { NotificationType } from "@prisma/client";
 import nodemailer, { type Transporter } from "nodemailer";
 import { env } from "../config/env.js";
 import { prisma } from "../lib/prisma.js";
+import { resolveCampusNotificationUrl } from "./push.js";
 
 /**
  * Django shipped the literal placeholders `your-email@gmail.com` and
@@ -63,6 +64,7 @@ interface Mail {
   to: string;
   subject: string;
   html: string;
+  brand?: "campus" | "sphera";
 }
 
 /** Strip tags for the text/plain alternative, as Django's strip_tags did. */
@@ -75,6 +77,28 @@ function toText(html: string): string {
     .trim();
 }
 
+function resolveFromAddress(brand: "campus" | "sphera" = "campus"): string {
+  const configured = env.email.resendFrom || env.email.from;
+  const emailMatch = configured.match(/<([^>]+)>/);
+  const rawAddr = (emailMatch?.[1] || configured).trim();
+  if (!rawAddr.includes("@")) {
+    return brand === "sphera"
+      ? "Sphera by CampusSphere <no-reply@campussphere.app>"
+      : "CampusSphere <no-reply@campussphere.app>";
+  }
+  return brand === "sphera"
+    ? `Sphera by CampusSphere <${rawAddr}>`
+    : `CampusSphere <${rawAddr}>`;
+}
+
+function getCampusBaseUrl(): string {
+  const candidate = (env.frontendUrl || "").trim().replace(/\/$/, "");
+  if (!candidate || (env.isProduction && candidate.includes("localhost"))) {
+    return "https://campussphere.app";
+  }
+  return candidate;
+}
+
 async function sendViaResend(mail: Mail): Promise<boolean> {
   try {
     const res = await fetch("https://api.resend.com/emails", {
@@ -84,7 +108,7 @@ async function sendViaResend(mail: Mail): Promise<boolean> {
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
-        from: env.email.resendFrom,
+        from: resolveFromAddress(mail.brand ?? "campus"),
         to: [mail.to],
         subject: mail.subject,
         html: mail.html,
@@ -118,7 +142,7 @@ async function send(mail: Mail): Promise<boolean> {
 
   try {
     await transport.sendMail({
-      from: env.email.from,
+      from: resolveFromAddress(mail.brand ?? "campus"),
       to: mail.to,
       subject: mail.subject,
       text: toText(mail.html),
@@ -136,18 +160,20 @@ async function send(mail: Mail): Promise<boolean> {
 const BRAND = "CampusSphere";
 
 function layout(heading: string, body: string, action?: { label: string; url: string }): string {
+  const campusBase = getCampusBaseUrl();
   const button = action
-    ? `<p style="margin:24px 0"><a href="${escapeHtml(action.url)}" style="background:#10b981;color:#fff;padding:12px 20px;border-radius:8px;text-decoration:none;display:inline-block">${escapeHtml(action.label)}</a></p>`
+    ? `<p style="margin:24px 0"><a href="${escapeHtml(action.url)}" style="background:#ff9800;color:#ffffff;font-weight:700;padding:12px 22px;border-radius:10px;text-decoration:none;display:inline-block">${escapeHtml(action.label)}</a></p>`
     : "";
 
-  return `<!doctype html><html><body style="margin:0;padding:24px;background:#f6f7f9;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#111">
-  <div style="max-width:560px;margin:0 auto;background:#fff;border-radius:12px;padding:32px">
-    <h1 style="margin:0 0 16px;font-size:20px">${escapeHtml(heading)}</h1>
-    <div style="font-size:15px;line-height:1.6;color:#374151">${body}</div>
+  return `<!doctype html><html><body style="margin:0;padding:24px;background:#09090b;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#111">
+  <div style="max-width:560px;margin:0 auto;background:#ffffff;border-radius:14px;padding:32px">
+    <div style="font-size:12px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:#f57c00;margin-bottom:8px">${BRAND} · Ton espace étudiant</div>
+    <h1 style="margin:0 0 16px;font-size:21px;color:#09090b">${escapeHtml(heading)}</h1>
+    <div style="font-size:15px;line-height:1.6;color:#3f3f46">${body}</div>
     ${button}
-    <hr style="border:none;border-top:1px solid #e5e7eb;margin:28px 0">
-    <p style="font-size:12px;color:#6b7280;margin:0">
-      ${BRAND} · <a href="${escapeHtml(env.frontendUrl)}/settings" style="color:#6b7280">Gérer vos notifications</a>
+    <hr style="border:none;border-top:1px solid #e4e4e7;margin:28px 0">
+    <p style="font-size:12px;color:#71717a;margin:0">
+      ${BRAND} · <a href="${escapeHtml(campusBase)}/settings" style="color:#f57c00">Gérer mes notifications</a>
     </p>
   </div></body></html>`;
 }
@@ -167,23 +193,29 @@ function escapeHtml(value: string): string {
 function subjectFor(type: NotificationType, title: string, data: Record<string, unknown>): string {
   const senderName = String(data.sender_name ?? data.user_name ?? "Quelqu'un");
   switch (type) {
-    case "POST_LIKE": return `🎉 ${senderName} a aimé votre post`;
-    case "POST_COMMENT": return "💬 Nouveau commentaire sur votre post";
+    case "POST_LIKE": return `🎉 ${senderName} a aimé votre publication`;
+    case "POST_COMMENT": return `💬 Nouveau commentaire de ${senderName}`;
+    case "COMMENT_REPLY": return `💬 ${senderName} a répondu à votre commentaire`;
+    case "MENTION_POST":
+    case "MENTION_COMMENT": return `📣 ${senderName} vous a mentionné sur CampusSphere`;
     case "SPHERE_INVITATION": return `🌐 Invitation à rejoindre ${String(data.sphere_name ?? "une sphère")}`;
-    case "TASK_ASSIGNED": return `✅ Nouvelle tâche assignée: ${String(data.task_title ?? "Tâche")}`;
-    case "CONNECTION_REQUEST": return "🤝 Nouvelle demande de connexion";
+    case "SPHERE_JOIN_REQUEST": return `🌐 Nouvelle demande d'adhésion à votre sphère`;
+    case "SPHERE_ANNOUNCEMENT": return `📢 Annonce dans ${String(data.sphere_name ?? "votre sphère")}`;
+    case "TASK_ASSIGNED": return `✅ Nouvelle tâche assignée : ${String(data.task_title ?? "Tâche")}`;
+    case "TASK_COMPLETED": return `🎯 Tâche terminée : ${String(data.task_title ?? "Tâche")}`;
+    case "TASK_DEADLINE_REMINDER":
+    case "MILESTONE_REMINDER": return `⏰ Rappel d'échéance sur CampusSphere`;
+    case "RESOURCE_SHARED": return `📚 Nouvelle ressource partagée sur CampusSphere`;
+    case "NEW_EVENT":
+    case "EVENT_REMINDER": return `📅 ${title}`;
+    case "CONNECTION_REQUEST": return `🤝 ${senderName} souhaite se connecter avec vous`;
+    case "CONNECTION_ACCEPTED": return `🤝 ${senderName} a accepté votre connexion`;
     case "MESSAGE": return `💬 Nouveau message de ${senderName}`;
+    case "VERIFICATION_STATUS": return `🎓 ${title}`;
     default: return title;
   }
 }
 
-/**
- * Which NotificationSettings flag governs each type.
- *
- * Ported verbatim from Django's `email_settings_map`, including its default of
- * `False` for any type not listed — so `mention_post`, `mention_comment`,
- * `resource_shared` and `verification_status` send no email, as before.
- */
 function emailAllowed(
   type: NotificationType,
   settings: {
@@ -198,14 +230,24 @@ function emailAllowed(
   switch (type) {
     case "POST_LIKE": return settings.emailPostLikes;
     case "POST_COMMENT":
-    case "COMMENT_REPLY": return settings.emailPostComments;
+    case "COMMENT_REPLY":
+    case "MENTION_POST":
+    case "MENTION_COMMENT": return settings.emailPostComments;
     case "SPHERE_INVITATION":
-    case "SPHERE_JOIN_REQUEST": return settings.emailSphereInvitations;
+    case "SPHERE_JOIN_REQUEST":
+    case "SPHERE_ANNOUNCEMENT": return settings.emailSphereInvitations;
     case "TASK_ASSIGNED":
-    case "TASK_COMPLETED": return settings.emailTaskAssignments;
+    case "TASK_COMPLETED":
+    case "TASK_BLOCKED":
+    case "TASK_DEADLINE_REMINDER":
+    case "MILESTONE_REMINDER": return settings.emailTaskAssignments;
     case "CONNECTION_REQUEST":
     case "CONNECTION_ACCEPTED":
     case "MESSAGE": return settings.emailMessages;
+    case "RESOURCE_SHARED":
+    case "NEW_EVENT":
+    case "EVENT_REMINDER":
+    case "VERIFICATION_STATUS":
     case "SYSTEM": return settings.systemUpdates;
     default: return false;
   }
@@ -251,6 +293,7 @@ export async function sendNotificationEmail(notificationId: number): Promise<boo
     const rawPath = typeof data.url === "string" && data.url.startsWith("/") ? data.url : "/app";
     const targetUrl = `${env.spheraUrl.replace(/\/$/, "")}${rawPath}`;
     return send({
+      brand: "sphera",
       to: notification.recipient.email,
       subject: notification.title.toLowerCase().includes("sphera")
         ? notification.title
@@ -262,12 +305,15 @@ export async function sendNotificationEmail(notificationId: number): Promise<boo
     });
   }
 
+  const campusPath = resolveCampusNotificationUrl(notification.type, data);
+  const campusTargetUrl = `${getCampusBaseUrl()}${campusPath}`;
   return send({
+    brand: "campus",
     to: notification.recipient.email,
     subject: subjectFor(notification.type, notification.title, data),
     html: layout(notification.title, `<p>${escapeHtml(notification.message)}</p>`, {
-      label: "Ouvrir CampusSphere",
-      url: env.frontendUrl,
+      label: "Voir sur CampusSphere",
+      url: campusTargetUrl,
     }),
   });
 }
@@ -384,6 +430,7 @@ export async function sendRevisionReminderEmail(params: {
   `;
 
   return send({
+    brand: "sphera",
     to: params.to,
     subject: params.subjectLine,
     html: spheraLayout(params.heading, body, {
@@ -423,6 +470,7 @@ export async function sendSpheraActivationEmail(params: {
     <p>Importe un PDF, un document Word ou même une simple photo de ton cahier : en moins d'une minute, Sphera te génère une fiche claire, des flashcards, un quiz d'entraînement et un cours en audio.</p>
   `;
   return send({
+    brand: "sphera",
     to: params.to,
     subject: "✨ Importe ton premier cours sur Sphera (30 secondes)",
     html: spheraLayout("Prêt à tester Sphera sur un vrai cours ?", body, {
@@ -443,6 +491,7 @@ export async function sendSpheraWeeklyQuotaEmail(params: {
     <p>Prends 5 minutes aujourd'hui pour préparer ton prochain contrôle ou examen.</p>
   `;
   return send({
+    brand: "sphera",
     to: params.to,
     subject: "⚡ Tes 10 générations gratuites Sphera sont rechargées",
     html: spheraLayout("Nouvelle semaine, 10 générations offertes !", body, {
@@ -468,6 +517,7 @@ export async function sendSpheraAlertEmail(params: {
     <p>${escapeHtml(params.message)}</p>
   `;
   return send({
+    brand: "sphera",
     to: params.to,
     subject: params.subject,
     html: spheraLayout(params.heading, body, {

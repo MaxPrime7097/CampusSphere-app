@@ -83,23 +83,33 @@ export async function createNotification(input: CreateNotificationInput): Promis
       is_read: false,
     });
 
-    // Best-effort native FCM & Web Push delivery for CampusSphere devices
-    // (skip when the notification originates from Sphera retention jobs, which use deliverSpheraAlert)
+    // Adaptive Push-first → Email fallback cascade for CampusSphere notifications
+    // (skip when the notification originates from Sphera retention jobs, which use deliverSpheraAlert).
+    // Critical system/verification alerts still send email even when push succeeds.
     if (data.app !== "sphera") {
+      const alwaysEmail =
+        type === NotificationType.VERIFICATION_STATUS || type === NotificationType.SYSTEM;
       void deliverCampusNotificationPush({
         recipientId,
         type,
         title,
         message,
         data,
-      }).catch((error: unknown) => {
-        console.error("[notifications] campus push delivery failed", error);
-      });
-    }
-
-    // Best-effort, deliberately not awaited: API_CONTRACT §4 requires that email
-    // never delay the response that produced the notification.
-    if (!input.skipEmail) {
+      })
+        .then((pushRes) => {
+          if (!input.skipEmail && (alwaysEmail || pushRes.sentCount === 0)) {
+            return sendNotificationEmail(created.id);
+          }
+          return false;
+        })
+        .catch((error: unknown) => {
+          console.error("[notifications] campus push/email cascade failed", error);
+          if (!input.skipEmail) {
+            return sendNotificationEmail(created.id).catch(() => false);
+          }
+          return false;
+        });
+    } else if (!input.skipEmail) {
       void sendNotificationEmail(created.id).catch((error: unknown) => {
         console.error("[notifications] email delivery failed", error);
       });

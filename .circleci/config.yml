@@ -141,6 +141,7 @@ jobs:
     environment:
       CI: "true"
       TURBO_TELEMETRY_DISABLED: "1"
+      VITE_API_URL: "https://api.campussphere.app"
     steps:
       - checkout
       - run:
