@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect } from "react";
 import { useTranslation } from "react-i18next";
+import { consumePendingSharedFile } from "@cs/mobile";
 import {
   Upload,
   Spinner as Loader2,
@@ -202,12 +203,30 @@ export function UploadResourceModal({
   const folderInputRef = useRef<HTMLInputElement>(null);
   const batchOptionsRef = useRef<HTMLDivElement>(null);
 
-  // Load user folders
+  // Load user folders & auto-stage any file received via Android Share Target
   useEffect(() => {
     if (open) {
       listFolders().then(setFolders).catch((): void => {});
+      const incomingShared = consumePendingSharedFile();
+      if (incomingShared) {
+        const inferredType: CanonicalResourceType = BOOK_FILE_EXTENSIONS_REGEX.test(incomingShared.name)
+          ? "book"
+          : defaultType;
+        setStagedFiles((prev) => [
+          ...prev,
+          {
+            id: `shared-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            file: incomingShared,
+            title: cleanFileNameToTitle(incomingShared.name),
+            type: inferredType,
+            description: "",
+            tagsInput: "",
+            isExpanded: true,
+          },
+        ]);
+      }
     }
-  }, [open]);
+  }, [open, defaultType]);
 
   // Smoothly scroll batch options into view when toggled open
   useEffect(() => {

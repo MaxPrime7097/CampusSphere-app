@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { isNativePlatform } from "@cs/mobile";
 import { supabase } from "@/lib/supabase";
-import { exchangeSupabaseToken, getCampusStatus } from "@/services/api";
+import { createSsoCode, exchangeSupabaseToken, getCampusStatus } from "@/services/api";
 import { getAccessToken } from "@/services/api/client";
 import { Spinner as Loader2 } from "@phosphor-icons/react";
 import { useToast } from "@/hooks/use-toast";
@@ -43,6 +44,7 @@ export function AuthCallback() {
   const { toast } = useToast();
   const { refreshUser, user } = useAuth();
   const [status, setStatus] = useState("Finalisation...");
+  const [mobileHandoffUrl, setMobileHandoffUrl] = useState<string | null>(null);
   const userRef = useRef(user);
   userRef.current = user;
 
@@ -66,6 +68,25 @@ export function AuthCallback() {
         await refreshUser();
 
         if (!isMounted) return;
+
+        // Mobile APK OAuth handoff: when opened inside Chrome Custom Tabs with `?mobile=1`,
+        // mint a one-time SSO code and bounce cleanly back into `campussphere://auth/callback`.
+        const urlParams = new URLSearchParams(window.location.search);
+        const isMobileHandoff = urlParams.get("mobile") === "1" && !isNativePlatform();
+        if (isMobileHandoff) {
+          setStatus("Retour vers l'application CampusSphere...");
+          try {
+            const ssoCode = await createSsoCode();
+            const deepLink = `campussphere://auth/callback?sso_code=${encodeURIComponent(ssoCode)}&next=${encodeURIComponent("/home")}`;
+            if (isMounted) {
+              setMobileHandoffUrl(deepLink);
+            }
+            window.location.href = deepLink;
+            return;
+          } catch (handoffErr) {
+            console.warn("[AuthCallback] Mobile SSO handoff failed, continuing in browser:", handoffErr);
+          }
+        }
 
         const data = response?.data;
         const needsProfileCompletion = data?.needs_profile_completion;
@@ -176,6 +197,14 @@ export function AuthCallback() {
             <Loader2 className="h-4 w-4 animate-spin text-primary" />
             <span>{status}</span>
           </div>
+          {mobileHandoffUrl && (
+            <a
+              href={mobileHandoffUrl}
+              className="mt-4 inline-flex items-center justify-center rounded-xl bg-[#FF9800] px-5 py-2.5 text-sm font-semibold text-white shadow-md hover:bg-[#e68900] transition-colors"
+            >
+              Ouvrir dans l'app CampusSphere
+            </a>
+          )}
         </div>
       </div>
     </div>

@@ -134,6 +134,75 @@ jobs:
           path: /tmp/sphera-android-artifacts
           destination: sphera-android
 
+  build-campus-android:
+    docker:
+      - image: cimg/android:2024.11-node
+    resource_class: large
+    environment:
+      CI: "true"
+      TURBO_TELEMETRY_DISABLED: "1"
+    steps:
+      - checkout
+      - run:
+          name: Setup pnpm 9.15.9
+          command: |
+            npm install -g --prefix "$HOME/.local" pnpm@9.15.9
+            echo 'export PATH="$HOME/.local/bin:$PATH"' >> "$BASH_ENV"
+            export PATH="$HOME/.local/bin:$PATH"
+            pnpm --version
+      - restore_cache:
+          keys:
+            - pnpm-store-v1-{{ checksum "pnpm-lock.yaml" }}
+            - pnpm-store-v1-
+      - run:
+          name: Install Workspace Dependencies
+          command: |
+            pnpm config set store-dir ~/.pnpm-store
+            pnpm install --frozen-lockfile
+      - run:
+          name: Build CampusSphere Production Web Bundle
+          command: pnpm --filter @cs/campus build
+      - run:
+          name: Install Capacitor & Plugins (CI-only for Android shell)
+          command: |
+            pnpm --filter @cs/campus add \
+              @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6 @capacitor/assets@3 sharp \
+              @capacitor/app@6 @capacitor/browser@6 @capacitor/camera@6 \
+              @capacitor/filesystem@6 @capacitor/haptics@6 @capacitor/keyboard@6 \
+              @capacitor/network@6 @capacitor/preferences@6 @capacitor/push-notifications@6 \
+              @capacitor/share@6 @capacitor/splash-screen@6 @capacitor/status-bar@6
+      - run:
+          name: Scaffold & Configure Capacitor Android Shell
+          working_directory: apps/campus
+          command: |
+            pnpm exec cap add android
+            node scripts/configure-android-project.mjs
+            GOOGLE_SERVICES_B64="${CAMPUS_GOOGLE_SERVICES_JSON_BASE64:-${SPHERA_GOOGLE_SERVICES_JSON_BASE64:-}}"
+            if [ -n "$GOOGLE_SERVICES_B64" ]; then
+              echo "$GOOGLE_SERVICES_B64" | base64 -d > android/app/google-services.json
+              echo "✓ Decoded Firebase google-services.json"
+            fi
+            pnpm exec cap sync android
+      - run:
+          name: Compile Signed Android APK & Play Store AAB
+          working_directory: apps/campus/android
+          command: |
+            KEYSTORE_B64="${CAMPUS_KEYSTORE_BASE64:-${SPHERA_KEYSTORE_BASE64:-}}"
+            if [ -n "$KEYSTORE_B64" ]; then
+              echo "$KEYSTORE_B64" | base64 -d > /tmp/campus-release.jks
+              export CAMPUS_KEYSTORE_PATH="/tmp/campus-release.jks"
+              echo "✓ Release keystore loaded"
+            fi
+            chmod +x gradlew
+            ./gradlew assembleRelease bundleRelease --no-daemon
+            mkdir -p /tmp/campus-android-artifacts
+            cp app/build/outputs/apk/release/*.apk /tmp/campus-android-artifacts/campussphere-release.apk
+            cp app/build/outputs/bundle/release/*.aab /tmp/campus-android-artifacts/campussphere-release.aab
+            ls -lh /tmp/campus-android-artifacts
+      - store_artifacts:
+          path: /tmp/campus-android-artifacts
+          destination: campus-android
+
 workflows:
   ci:
     jobs:
@@ -146,3 +215,11 @@ workflows:
               ignore: /.*/
             tags:
               only: /^sphera-mobile-v.*/
+  release-campus-android:
+    jobs:
+      - build-campus-android:
+          filters:
+            branches:
+              ignore: /.*/
+            tags:
+              only: /^campus-mobile-v.*/

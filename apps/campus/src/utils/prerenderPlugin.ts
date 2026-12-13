@@ -540,6 +540,18 @@ export function prerenderPublicPagesPlugin(): Plugin {
           title: 'Inscription gratuite — CampusSphere',
           desc: 'Crée ton compte étudiant gratuit sur CampusSphere : rejoins ton campus, collabore dans tes Sphères, partage tes cours et révise avec Sphera IA.',
         },
+        {
+          dir: 'download',
+          canonical: 'https://campussphere.app/download',
+          title: 'Télécharger CampusSphere Mobile (Android & iPhone) — CampusSphere',
+          desc: "Installe l'application CampusSphere sur Android (APK officiel) ou iPhone (Safari) : notifications push temps réel, partage WhatsApp vers Ressources et SSO natif avec Sphera.",
+        },
+        {
+          dir: 'cs/download',
+          canonical: 'https://campussphere.app/download',
+          title: 'Télécharger CampusSphere Mobile (Android & iPhone) — CampusSphere',
+          desc: "Installe l'application CampusSphere sur Android (APK officiel) ou iPhone (Safari) : notifications push temps réel, partage WhatsApp vers Ressources et SSO natif avec Sphera.",
+        },
       ];
 
       for (const p of secondaryPages) {

@@ -47,11 +47,24 @@
       ]
     },
     {
-      "source": "/(index\\.html|sw\\.js|registerSW\\.js|version\\.json|manifest\\.webmanifest)",
+      "source": "/(index\\.html|sw\\.js|sw-push\\.js|registerSW\\.js|version\\.json|android-release\\.json|manifest\\.webmanifest)",
       "headers": [
         {
           "key": "Cache-Control",
           "value": "no-cache, no-store, must-revalidate"
+        }
+      ]
+    },
+    {
+      "source": "/\\.well-known/assetlinks\\.json",
+      "headers": [
+        {
+          "key": "Content-Type",
+          "value": "application/json"
+        },
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=3600"
         }
       ]
     }
@@ -70,7 +83,7 @@
   ],
   "rewrites": [
     {
-      "source": "/((?!assets/|sw\\.js|workbox-.*\\.js|manifest\\.webmanifest|version\\.json).*)",
+      "source": "/((?!assets/|\\.well-known/|sw\\.js|sw-push\\.js|workbox-.*\\.js|manifest\\.webmanifest|version\\.json|android-release\\.json).*)",
       "destination": "/index.html"
     }
   ]

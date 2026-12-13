@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { getApiBase, createSingleFlightRefresh } from "@cs/api-client";
+import { isNativePlatform, nativeStorage } from "@cs/mobile";
 import { normalizeResourceType } from "@/constants/resourceTypes";
 import { parseBackendError } from "@/lib/errorUtils";
 import type { UserProfile, Sphere, Post, Resource, PostFile } from "@/types";
@@ -114,20 +115,46 @@ export function setTokens(access?: string | null, refresh?: string | null) {
     if (access == null) {
       localStorage.removeItem("access");
       localStorage.removeItem("access_token");
+      if (isNativePlatform()) void nativeStorage.remove("campus_access");
     } else {
       localStorage.setItem("access", access);
       localStorage.setItem("access_token", access);
+      if (isNativePlatform()) void nativeStorage.set("campus_access", access);
     }
 
     if (refresh == null) {
       localStorage.removeItem("refresh");
       localStorage.removeItem("refresh_token");
+      if (isNativePlatform()) void nativeStorage.remove("campus_refresh");
     } else {
       localStorage.setItem("refresh", refresh);
       localStorage.setItem("refresh_token", refresh);
+      if (isNativePlatform()) void nativeStorage.set("campus_refresh", refresh);
     }
   } catch {
     // ignore storage errors
+  }
+}
+
+export async function hydrateNativeTokens(): Promise<void> {
+  if (!isNativePlatform()) return;
+  try {
+    if (!getAccessToken()) {
+      const savedAccess = await nativeStorage.get("campus_access");
+      if (savedAccess) {
+        localStorage.setItem("access", savedAccess);
+        localStorage.setItem("access_token", savedAccess);
+      }
+    }
+    if (!getRefreshToken()) {
+      const savedRefresh = await nativeStorage.get("campus_refresh");
+      if (savedRefresh) {
+        localStorage.setItem("refresh", savedRefresh);
+        localStorage.setItem("refresh_token", savedRefresh);
+      }
+    }
+  } catch {
+    // ignore hydration errors
   }
 }
 
@@ -163,6 +190,10 @@ export function clearTokens() {
     localStorage.removeItem("access_token");
     localStorage.removeItem("refresh_token");
     localStorage.removeItem(ACCOUNT_TYPE_STORAGE_KEY);
+    if (isNativePlatform()) {
+      void nativeStorage.remove("campus_access");
+      void nativeStorage.remove("campus_refresh");
+    }
   } catch {
     // ignore
   }

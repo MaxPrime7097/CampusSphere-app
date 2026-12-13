@@ -104,12 +104,13 @@ export default defineConfig(({ mode }) => ({
         // - Prevents stale index.html / Workbox StrategyHandler white screens after deployments
         // - Hashed /assets/* are already cached immutably by the browser via vercel.json headers
         globPatterns: [],
+        importScripts: ["/sw-push.js"],
         cleanupOutdatedCaches: true,
         clientsClaim: true,
         skipWaiting: true,
         navigateFallback: null,
       },
-      includeAssets: ["favicon.ico", "apple-touch-icon.png", "favicon.svg"],
+      includeAssets: ["favicon.ico", "apple-touch-icon.png", "favicon.svg", "sw-push.js"],
       manifest: {
         name: "CampusSphere",
         short_name: "CampusSphere",

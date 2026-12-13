@@ -15,6 +15,7 @@ import { NotificationType, type Prisma } from "@prisma/client";
 import { prisma } from "../lib/prisma.js";
 import { publishNotification } from "../realtime/hub.js";
 import { sendNotificationEmail } from "./email.js";
+import { deliverCampusNotificationPush } from "./push.js";
 
 export interface NotificationSender {
   id: number;
@@ -81,6 +82,20 @@ export async function createNotification(input: CreateNotificationInput): Promis
       created_at: created.createdAt.toISOString(),
       is_read: false,
     });
+
+    // Best-effort native FCM & Web Push delivery for CampusSphere devices
+    // (skip when the notification originates from Sphera retention jobs, which use deliverSpheraAlert)
+    if (data.app !== "sphera") {
+      void deliverCampusNotificationPush({
+        recipientId,
+        type,
+        title,
+        message,
+        data,
+      }).catch((error: unknown) => {
+        console.error("[notifications] campus push delivery failed", error);
+      });
+    }
 
     // Best-effort, deliberately not awaited: API_CONTRACT §4 requires that email
     // never delay the response that produced the notification.

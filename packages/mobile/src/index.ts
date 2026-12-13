@@ -393,12 +393,17 @@ export async function setScreenKeepAwake(enabled: boolean): Promise<void> {
 
 // ─── Status Bar, Splash Screen, External Browser ────────────────────────────
 
-export async function syncNativeStatusBar(theme: 'dark' | 'light'): Promise<void> {
+export async function syncNativeStatusBar(
+  theme: 'dark' | 'light',
+  colors?: { light?: string; dark?: string },
+): Promise<void> {
   const sb = plugins().StatusBar;
   if (!isNativePlatform() || !sb) return;
   try {
     await sb.setStyle({ style: theme === 'light' ? 'LIGHT' : 'DARK' });
-    await sb.setBackgroundColor({ color: theme === 'light' ? '#F4FBF7' : '#0D0E10' });
+    await sb.setBackgroundColor({
+      color: theme === 'light' ? (colors?.light ?? '#F4FBF7') : (colors?.dark ?? '#0D0E10'),
+    });
   } catch {
     // ignore
   }
@@ -474,16 +479,19 @@ const KNOWN_APP_HOSTS = new Set([
  * or custom URL scheme (`sphera://auth/callback?sso_code=...`, `sphera://live/join?code=1234`)
  * into a clean internal React Router path + optional `sso_code`.
  */
-export function parseIncomingDeepLink(rawUrl: string): ParsedDeepLink | null {
+export function parseIncomingDeepLink(
+  rawUrl: string,
+  defaultPath = '/app',
+): ParsedDeepLink | null {
   if (!rawUrl) return null;
   try {
     const parsed = new URL(rawUrl);
     const ssoCode = parsed.searchParams.get('sso_code');
 
-    // Custom scheme: sphera://sessions/123 or sphera://auth/callback?sso_code=xxx
+    // Custom scheme: sphera://sessions/123 or campussphere://auth/callback?sso_code=xxx
     if (parsed.protocol === 'sphera:' || parsed.protocol === 'campussphere:') {
       const hostSegment = parsed.host ? `/${parsed.host}` : '';
-      const rawPath = `${hostSegment}${parsed.pathname || ''}` || '/app';
+      const rawPath = `${hostSegment}${parsed.pathname || ''}` || defaultPath;
       const cleanParams = new URLSearchParams(parsed.searchParams);
       cleanParams.delete('sso_code');
       const qs = cleanParams.toString();
@@ -491,7 +499,7 @@ export function parseIncomingDeepLink(rawUrl: string): ParsedDeepLink | null {
       if (rawPath === '/auth/callback') {
         const next = cleanParams.get('next');
         return {
-          path: next && next.startsWith('/') ? next : '/app',
+          path: next && next.startsWith('/') ? next : defaultPath,
           ssoCode,
         };
       }
@@ -510,7 +518,7 @@ export function parseIncomingDeepLink(rawUrl: string): ParsedDeepLink | null {
       const cleanParams = new URLSearchParams(parsed.searchParams);
       cleanParams.delete('sso_code');
       const qs = cleanParams.toString();
-      const pathname = parsed.pathname || '/app';
+      const pathname = parsed.pathname || defaultPath;
       return {
         path: `${pathname}${qs ? `?${qs}` : ''}${parsed.hash || ''}`,
         ssoCode,
@@ -586,6 +594,11 @@ export async function exitNativeApp(): Promise<void> {
 export async function initNativePush(handlers: {
   onToken: (token: string, platform: 'android' | 'ios') => void | Promise<void>;
   onNotificationTap?: (url: string) => void;
+  channel?: {
+    id: string;
+    name: string;
+    description?: string;
+  };
 }): Promise<() => void> {
   const push = plugins().PushNotifications;
   const platform = getNativePlatform();
@@ -620,11 +633,16 @@ export async function initNativePush(handlers: {
 
   try {
     if (platform === 'android' && typeof push.createChannel === 'function') {
+      const ch = handlers.channel ?? {
+        id: 'sphera_default',
+        name: 'Sphera',
+        description: 'Rappels de révision et notifications de générations Sphera',
+      };
       await Promise.resolve(
         push.createChannel({
-          id: 'sphera_default',
-          name: 'Sphera',
-          description: 'Rappels de révision et notifications de générations Sphera',
+          id: ch.id,
+          name: ch.name,
+          description: ch.description,
           importance: 4,
           visibility: 1,
           sound: 'default',

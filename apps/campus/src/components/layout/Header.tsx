@@ -55,6 +55,9 @@ export function Header(): JSX.Element {
           >
             Sphera
           </button>
+          <a href="/download" className="text-zinc-300 hover:text-[#ff9800] transition-colors">
+            {t('mobileApp', { defaultValue: 'App mobile' })}
+          </a>
           <a href="/cs/about" className="text-zinc-300 hover:text-white transition-colors">
             {t('about', { defaultValue: 'À propos' })}
           </a>
