@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ArrowClockwise, X } from "@phosphor-icons/react";
+import { isNativePlatform } from "@cs/mobile";
 import { Button } from "@/components/ui/button";
 
 const CHECK_INTERVAL_MS = 5 * 60 * 1000; // 5 minutes
@@ -22,7 +23,7 @@ export function AppUpdatePrompt() {
   const userTriggeredUpdateRef = useRef(false);
 
   const checkForUpdates = useCallback(async (force = false) => {
-    if (import.meta.env.DEV) return;
+    if (import.meta.env.DEV || isNativePlatform()) return;
 
     const now = Date.now();
     if (!force && now - lastCheckAtRef.current < FOCUS_THROTTLE_MS) return;
@@ -58,7 +59,7 @@ export function AppUpdatePrompt() {
 
   // Register Service Worker natively (no workbox-window dependency required)
   useEffect(() => {
-    if (import.meta.env.DEV || !("serviceWorker" in navigator)) return;
+    if (import.meta.env.DEV || isNativePlatform() || !("serviceWorker" in navigator)) return;
 
     let cancelled = false;
     let currentReg: ServiceWorkerRegistration | null = null;
@@ -117,7 +118,7 @@ export function AppUpdatePrompt() {
 
   // Periodic + focus / visibility checks + stale lazy-chunk recovery
   useEffect(() => {
-    if (import.meta.env.DEV) return;
+    if (import.meta.env.DEV || isNativePlatform()) return;
 
     const initialTimer = window.setTimeout(() => {
       void checkForUpdates(true);

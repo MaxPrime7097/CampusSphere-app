@@ -1,26 +1,37 @@
 import { useEffect, useState } from "react";
 import { Helmet } from "react-helmet-async";
 import { Link } from "react-router-dom";
+import { motion } from "motion/react";
 import QRCode from "qrcode";
 import {
   AndroidLogo,
   AppleLogo,
+  ArrowDown,
   ArrowsLeftRight,
   ArrowUpRight,
   BellRinging,
   CheckCircle,
+  Desktop,
   DeviceMobile,
   DownloadSimple,
   Export,
   FilePdf,
+  Minus,
   PlusSquare,
   ShareNetwork,
   ShieldCheck,
 } from "@phosphor-icons/react";
 import { Header } from "@/components/layout/Header";
 import { Footer } from "@/components/layout/Footer";
-import { PublicMotionProvider, Reveal } from "@/components/public/PublicMotion";
+import {
+  PUBLIC_EASE,
+  PublicMotionProvider,
+  Reveal,
+  StaggerGrid,
+  StaggerItem,
+} from "@/components/public/PublicMotion";
 import { APP_VERSION } from "@/lib/appVersion";
+import "@/styles/public-pages.css";
 
 interface AndroidReleaseManifest {
   version: string;
@@ -29,7 +40,7 @@ interface AndroidReleaseManifest {
   releasedAt?: string;
 }
 
-type PlatformTab = "android" | "ios";
+type PlatformTab = "android" | "ios" | "web";
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -39,10 +50,67 @@ interface BeforeInstallPromptEvent extends Event {
 const FALLBACK_APK_URL =
   (import.meta.env.VITE_CAMPUS_ANDROID_APK_URL as string | undefined)?.trim() || "";
 
-export function DownloadApp() {
+const HERO_PILLARS = [
+  {
+    num: "01",
+    title: "Android (APK officiel)",
+    desc: "Application native signée, alertes FCM temps réel et partage direct depuis WhatsApp.",
+  },
+  {
+    num: "02",
+    title: "iPhone & iPad (Safari)",
+    desc: "Installation en 2 clics sur l'écran d'accueil avec mode plein écran et notifications Push iOS 16.4+.",
+  },
+  {
+    num: "03",
+    title: "Écosystème connecté",
+    desc: "Bascule en 1 clic vers Sphera IA sans ressaisir tes identifiants, sur mobile comme sur ordinateur.",
+  },
+] as const;
+
+const CAPABILITIES = [
+  {
+    icon: BellRinging,
+    num: "01",
+    title: "Alertes Push temps réel",
+    desc: "DM, réponses à tes posts, nouvelles annales, invitations de Sphères : tu es prévenu immédiatement sur Android, iPhone (PWA) et ordinateur.",
+  },
+  {
+    icon: ShareNetwork,
+    num: "02",
+    title: "WhatsApp → Ressources",
+    desc: "Sur Android, appuie sur Partager → CampusSphere sur un PDF ou une photo reçue dans un groupe de promo pour la publier directement.",
+  },
+  {
+    icon: ArrowsLeftRight,
+    num: "03",
+    title: "SSO natif avec Sphera",
+    desc: "Passe de CampusSphere à Sphera IA en un geste sans te reconnecter, que tu utilises l'APK Android, Safari iPhone ou Chrome.",
+  },
+  {
+    icon: FilePdf,
+    num: "04",
+    title: "Téléchargements & hors-ligne",
+    desc: "Enregistre ou transfère les fiches, annales et dossiers ZIP sur ton téléphone avec détection hors-ligne intégrée.",
+  },
+] as const;
+
+const COMPATIBILITY_ROWS = [
+  { label: "Notifications Push (DM, sphères, commentaires, annales)", android: true, ios: true, web: true },
+  { label: "Icône sur l'écran d'accueil & mode plein écran", android: true, ios: true, web: true },
+  { label: "SSO 1-clic CampusSphere ⇄ Sphera", android: true, ios: true, web: true },
+  { label: "Partage natif (posts, ressources, événements)", android: true, ios: true, web: true },
+  { label: "Téléchargement PDF / ZIP & bannière hors-ligne", android: true, ios: true, web: true },
+  { label: "Partager un PDF depuis WhatsApp → CampusSphere", android: true, ios: false, web: false },
+] as const;
+
+export function DownloadApp(): JSX.Element {
   const [activeTab, setActiveTab] = useState<PlatformTab>(() => {
     if (typeof navigator === "undefined") return "android";
-    return /iPhone|iPad|iPod/i.test(navigator.userAgent) ? "ios" : "android";
+    const ua = navigator.userAgent;
+    if (/iPhone|iPad|iPod/i.test(ua)) return "ios";
+    if (/Android/i.test(ua)) return "android";
+    return "android";
   });
   const [release, setRelease] = useState<AndroidReleaseManifest | null>(null);
   const [qrDataUrl, setQrDataUrl] = useState<string>("");
@@ -61,7 +129,7 @@ export function DownloadApp() {
       .catch(() => {});
 
     void QRCode.toDataURL("https://campussphere.app/download", {
-      width: 200,
+      width: 220,
       margin: 1,
       color: { dark: "#09090B", light: "#FFFFFF" },
     })
@@ -108,9 +176,10 @@ export function DownloadApp() {
         <title>Télécharger CampusSphere Mobile (Android &amp; iPhone) — CampusSphere</title>
         <meta
           name="description"
-          content="Installe CampusSphere sur Android (APK officiel) ou iPhone (Safari) : notifications push temps réel, partage WhatsApp vers Ressources et connexion 1-clic avec Sphera."
+          content="Installe CampusSphere sur Android (APK officiel), iPhone Safari ou navigateur Web : notifications push temps réel, partage WhatsApp vers Ressources et connexion 1-clic avec Sphera."
         />
         <link rel="canonical" href="https://campussphere.app/download" />
+        <meta property="og:type" content="website" />
         <meta property="og:title" content="Télécharger CampusSphere Mobile (Android & iPhone)" />
         <meta
           property="og:description"
@@ -118,295 +187,504 @@ export function DownloadApp() {
         />
         <meta property="og:url" content="https://campussphere.app/download" />
         <meta property="og:image" content="https://campussphere.app/landing/hero-campus.webp" />
+        <meta property="og:site_name" content="CampusSphere" />
+        <meta name="twitter:card" content="summary_large_image" />
+        <meta name="twitter:image" content="https://campussphere.app/landing/hero-campus.webp" />
       </Helmet>
 
-      <div className="cs-pub-font min-h-screen bg-[#09090b] text-zinc-100 flex flex-col">
-        <Header />
+      <Header />
 
-        <main className="flex-1">
-          {/* Hero */}
-          <section className="relative overflow-hidden border-b border-white/10 pt-16 pb-20 sm:pt-24 sm:pb-24">
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute top-0 left-1/2 -translate-x-1/2 w-[760px] h-[360px] rounded-full bg-[radial-gradient(ellipse_at_center,rgba(255,152,0,0.22)_0%,transparent_70%)] blur-3xl"
-            />
-
-            <div className="relative z-10 w-full max-w-[1120px] mx-auto px-4 sm:px-6">
-              <Reveal>
-                <div className="flex flex-col items-center text-center max-w-2xl mx-auto">
-                  <div className="inline-flex items-center gap-2 rounded-full border border-[#ff9800]/30 bg-[#ff9800]/10 px-3.5 py-1.5 text-xs font-semibold uppercase tracking-[0.14em] text-[#ff9800] mb-6">
-                    <DeviceMobile size={15} weight="duotone" />
-                    <span>CampusSphere Mobile · v{displayVersion}</span>
-                  </div>
-
-                  <h1 className="font-manrope text-4xl sm:text-5xl md:text-6xl font-extrabold tracking-tight text-white leading-[1.06]">
-                    Tout ton campus, dans ta poche.
-                  </h1>
-
-                  <p className="mt-5 text-base sm:text-lg text-zinc-400 leading-relaxed max-w-xl">
-                    Reçois instantanément tes messages privés, les nouvelles annales de ta promo et
-                    les invitations de tes sphères — sur Android et iPhone.
-                  </p>
-
-                  {/* Platform Switcher */}
-                  <div className="mt-8 inline-flex rounded-full border border-white/10 bg-white/[0.04] p-1">
-                    <button
-                      type="button"
-                      onClick={() => setActiveTab("android")}
-                      className={`inline-flex items-center gap-2 rounded-full px-5 py-2.5 text-sm font-semibold transition-all cursor-pointer ${
-                        activeTab === "android"
-                          ? "bg-[#ff9800] text-white shadow-[0_6px_20px_rgba(255,152,0,0.35)]"
-                          : "text-zinc-300 hover:text-white"
-                      }`}
-                    >
-                      <AndroidLogo size={18} weight="fill" />
-                      <span>Android (APK)</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setActiveTab("ios")}
-                      className={`inline-flex items-center gap-2 rounded-full px-5 py-2.5 text-sm font-semibold transition-all cursor-pointer ${
-                        activeTab === "ios"
-                          ? "bg-white text-[#09090b] shadow-lg"
-                          : "text-zinc-300 hover:text-white"
-                      }`}
-                    >
-                      <AppleLogo size={18} weight="fill" />
-                      <span>iPhone / iPad</span>
-                    </button>
-                  </div>
-                </div>
-              </Reveal>
-
-              {/* Active Download / Install Card */}
-              <Reveal delay={0.1}>
-                <div className="mt-10 max-w-4xl mx-auto rounded-3xl border border-white/10 bg-[#111114] p-6 sm:p-10 shadow-2xl">
-                  {activeTab === "android" ? (
-                    <div className="grid grid-cols-1 md:grid-cols-12 gap-8 items-center">
-                      <div className="md:col-span-8 space-y-5">
-                        <div className="flex items-center gap-3">
-                          <img
-                            src="/cs-app-icon.png"
-                            alt="Icône CampusSphere"
-                            className="w-14 h-14 rounded-2xl shadow-lg bg-[#ff9800]"
-                          />
-                          <div>
-                            <h2 className="text-xl sm:text-2xl font-bold text-white">
-                              Application Android officielle
-                            </h2>
-                            <p className="text-xs sm:text-sm text-zinc-400">
-                              Version {displayVersion} · Signée officiellement · Android 8.0+
-                            </p>
-                          </div>
-                        </div>
-
-                        {release?.releaseNotes && (
-                          <p className="text-sm text-zinc-300 leading-relaxed">
-                            {release.releaseNotes}
-                          </p>
-                        )}
-
-                        <div className="flex flex-wrap items-center gap-3 pt-1">
-                          {apkUrl ? (
-                            <a
-                              href={apkUrl}
-                              download
-                              className="inline-flex items-center gap-2 rounded-xl bg-[#ff9800] hover:bg-[#f57c00] text-white font-bold text-sm px-6 py-3.5 shadow-[0_12px_30px_-8px_rgba(255,152,0,0.45)] transition-all"
-                            >
-                              <DownloadSimple size={18} weight="bold" />
-                              <span>Télécharger l&apos;APK Android (v{displayVersion})</span>
-                            </a>
-                          ) : (
-                            <div className="inline-flex items-center gap-2 rounded-xl border border-[#ff9800]/35 bg-[#ff9800]/10 text-[#ff9800] font-semibold text-sm px-5 py-3">
-                              <DownloadSimple size={18} weight="bold" />
-                              <span>Build APK v{displayVersion} en cours de publication</span>
-                            </div>
-                          )}
-
-                          {deferredPrompt && !pwaInstalled && (
-                            <button
-                              type="button"
-                              onClick={() => void handleInstallPwa()}
-                              className="inline-flex items-center gap-2 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 text-white font-semibold text-sm px-5 py-3.5 transition-colors cursor-pointer"
-                            >
-                              <DeviceMobile size={17} />
-                              <span>Installer via Chrome</span>
-                            </button>
-                          )}
-                        </div>
-
-                        <ol className="pt-2 space-y-2 text-xs sm:text-sm text-zinc-400">
-                          <li className="flex items-start gap-2">
-                            <CheckCircle size={16} weight="fill" className="text-[#ff9800] shrink-0 mt-0.5" />
-                            <span>Télécharge le fichier <strong className="text-zinc-200">campussphere-release.apk</strong>.</span>
-                          </li>
-                          <li className="flex items-start gap-2">
-                            <CheckCircle size={16} weight="fill" className="text-[#ff9800] shrink-0 mt-0.5" />
-                            <span>Si Android demande l&apos;autorisation, active <strong className="text-zinc-200">« Autoriser depuis cette source »</strong> une seule fois.</span>
-                          </li>
-                          <li className="flex items-start gap-2">
-                            <CheckCircle size={16} weight="fill" className="text-[#ff9800] shrink-0 mt-0.5" />
-                            <span>Connecte-toi et accepte les notifications pour ne rater aucun DM ni annale.</span>
-                          </li>
-                        </ol>
-                      </div>
-
-                      <div className="md:col-span-4 flex flex-col items-center justify-center rounded-2xl border border-white/10 bg-white/[0.03] p-5 text-center">
-                        {qrDataUrl ? (
-                          <img
-                            src={qrDataUrl}
-                            alt="QR code télécharger CampusSphere"
-                            className="w-36 h-36 rounded-xl bg-white p-2 shadow-md"
-                          />
-                        ) : (
-                          <div className="w-36 h-36 rounded-xl bg-white/10 animate-pulse" />
-                        )}
-                        <p className="mt-3 text-xs font-semibold text-zinc-200">
-                          Scanne sur ton téléphone
-                        </p>
-                        <p className="mt-1 text-[11px] text-zinc-400">
-                          Ouvre directement cette page sur Android ou iPhone.
-                        </p>
-                      </div>
-                    </div>
-                  ) : (
-                    <div className="space-y-6">
-                      <div className="flex items-center gap-3">
-                        <img
-                          src="/cs-app-icon.png"
-                          alt="Icône CampusSphere"
-                          className="w-14 h-14 rounded-2xl shadow-lg bg-[#ff9800]"
-                        />
-                        <div>
-                          <h2 className="text-xl sm:text-2xl font-bold text-white">
-                            Installer CampusSphere sur iPhone / iPad
-                          </h2>
-                          <p className="text-xs sm:text-sm text-zinc-400">
-                            Mode plein écran + Notifications Push natives (iOS 16.4+) sans App Store
-                          </p>
-                        </div>
-                      </div>
-
-                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                        <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-5 space-y-2">
-                          <div className="w-9 h-9 rounded-xl bg-[#ff9800]/15 text-[#ff9800] flex items-center justify-center font-bold text-sm">
-                            1
-                          </div>
-                          <p className="font-semibold text-sm text-white">Ouvre dans Safari</p>
-                          <p className="text-xs text-zinc-400 leading-relaxed">
-                            Va sur <strong className="text-zinc-200">campussphere.app</strong> dans Safari sur ton iPhone.
-                          </p>
-                        </div>
-
-                        <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-5 space-y-2">
-                          <div className="w-9 h-9 rounded-xl bg-[#ff9800]/15 text-[#ff9800] flex items-center justify-center">
-                            <Export size={18} weight="bold" />
-                          </div>
-                          <p className="font-semibold text-sm text-white">Appuie sur Partager</p>
-                          <p className="text-xs text-zinc-400 leading-relaxed">
-                            Clique sur le bouton <strong className="text-zinc-200">Partager</strong> en bas au centre de Safari.
-                          </p>
-                        </div>
-
-                        <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-5 space-y-2">
-                          <div className="w-9 h-9 rounded-xl bg-[#ff9800]/15 text-[#ff9800] flex items-center justify-center">
-                            <PlusSquare size={18} weight="bold" />
-                          </div>
-                          <p className="font-semibold text-sm text-white">Sur l&apos;écran d&apos;accueil</p>
-                          <p className="text-xs text-zinc-400 leading-relaxed">
-                            Choisis <strong className="text-zinc-200">« Sur l&apos;écran d&apos;accueil »</strong> puis active les alertes push dans l&apos;app.
-                          </p>
-                        </div>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              </Reveal>
-            </div>
-          </section>
-
-          {/* 4 Native Superpowers */}
-          <section className="py-16 sm:py-20 border-b border-white/10">
-            <div className="w-full max-w-[1120px] mx-auto px-4 sm:px-6">
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-                {[
-                  {
-                    icon: BellRinging,
-                    title: "Alertes Push temps réel",
-                    desc: "Un DM, un commentaire, une nouvelle annale ou une invitation Sphère : tu es prévenu instantanément.",
-                  },
-                  {
-                    icon: ShareNetwork,
-                    title: "WhatsApp → Ressources",
-                    desc: "Sur Android, fais Partager → CampusSphere sur un PDF reçu dans un groupe pour le publier en 1 geste.",
-                  },
-                  {
-                    icon: ArrowsLeftRight,
-                    title: "SSO natif avec Sphera",
-                    desc: "Passe de CampusSphere à l'app Sphera en un tap sans jamais ressaisir tes identifiants.",
-                  },
-                  {
-                    icon: FilePdf,
-                    title: "Téléchargements natifs",
-                    desc: "Enregistre ou transfère les fiches, annales et dossiers ZIP directement depuis ton téléphone.",
-                  },
-                ].map((item) => (
-                  <div
-                    key={item.title}
-                    className="rounded-2xl border border-white/10 bg-[#111114] p-6 space-y-3"
+      <main className="cs-public">
+        {/* ── 01. Hero éditorial centré (même ADN que About / FAQ / Impact Score) ── */}
+        <section className="pub-hero" aria-labelledby="download-title">
+          <div className="pub-hero-grid-bg" aria-hidden="true" />
+          <div className="pub-hero-glow" aria-hidden="true" />
+          <div className="pub-container">
+            <div className="pub-hero-center">
+              <motion.h1
+                id="download-title"
+                initial={{ opacity: 0, y: 18 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.54, ease: PUBLIC_EASE }}
+              >
+                Tout ton campus,<br />
+                <em>dans ta poche.</em>
+              </motion.h1>
+              <motion.p
+                className="pub-hero-lede"
+                initial={{ opacity: 0, y: 16 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.5, delay: 0.08, ease: PUBLIC_EASE }}
+              >
+                Installe CampusSphere v{displayVersion} sur Android, iPhone (Safari) ou ordinateur
+                pour recevoir instantanément tes messages privés, les nouvelles annales de ta promo
+                et les invitations de tes Sphères.
+              </motion.p>
+              <motion.div
+                className="pub-hero-actions"
+                initial={{ opacity: 0, y: 14 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.48, delay: 0.16, ease: PUBLIC_EASE }}
+              >
+                {apkUrl ? (
+                  <a href={apkUrl} download className="pub-btn pub-btn-orange">
+                    <DownloadSimple size={17} weight="bold" className="pub-icon-static" aria-hidden="true" />
+                    <span>Télécharger l&apos;APK Android (v{displayVersion})</span>
+                  </a>
+                ) : (
+                  <button
+                    type="button"
+                    className="pub-btn pub-btn-orange"
+                    onClick={() => {
+                      setActiveTab("android");
+                      document.getElementById("installer")?.scrollIntoView({ behavior: "smooth" });
+                    }}
                   >
-                    <div className="w-10 h-10 rounded-xl bg-[#ff9800]/15 text-[#ff9800] flex items-center justify-center">
-                      <item.icon size={20} weight="duotone" />
-                    </div>
-                    <h3 className="text-base font-bold text-white">{item.title}</h3>
-                    <p className="text-sm text-zinc-400 leading-relaxed">{item.desc}</p>
-                  </div>
-                ))}
+                    <DownloadSimple size={17} weight="bold" className="pub-icon-static" aria-hidden="true" />
+                    <span>Installer CampusSphere</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="pub-btn pub-btn-ghost-light"
+                  onClick={() => {
+                    setActiveTab("ios");
+                    document.getElementById("installer")?.scrollIntoView({ behavior: "smooth" });
+                  }}
+                >
+                  <span>Guide iPhone / Safari</span>
+                  <ArrowDown size={16} weight="duotone" className="pub-icon-down" aria-hidden="true" />
+                </button>
+              </motion.div>
+            </div>
+
+            <StaggerGrid className="pub-hero-pillars" mount delayChildren={0.2} stagger={0.07}>
+              {HERO_PILLARS.map((pillar) => (
+                <StaggerItem key={pillar.num} className="pub-hero-pillar" y={14}>
+                  <span className="pub-hero-pillar-num">{pillar.num}</span>
+                  <b>{pillar.title}</b>
+                  <p>{pillar.desc}</p>
+                </StaggerItem>
+              ))}
+            </StaggerGrid>
+          </div>
+        </section>
+
+        {/* ── 02. Installation guidée (Surface claire #ffffff) ── */}
+        <section className="pub-section pub-light" id="installer" aria-labelledby="install-heading">
+          <div className="pub-container">
+            <Reveal className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 mb-10">
+              <div className="max-w-2xl">
+                <h2 className="pub-h2" id="install-heading">
+                  Choisis ton appareil,<br />
+                  <em>prêt en 30 secondes.</em>
+                </h2>
+                <p className="pub-lede">
+                  Une expérience fluide et des notifications push natives, que tu sois sur Android,
+                  iPhone ou navigateur Web.
+                </p>
               </div>
 
-              {/* Ecosystem cross-link to Sphera Mobile */}
-              <div className="mt-10 rounded-3xl border border-emerald-500/25 bg-gradient-to-r from-emerald-950/40 via-[#111114] to-[#111114] p-6 sm:p-8 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-6">
-                <div className="flex items-center gap-4">
-                  <div className="w-12 h-12 rounded-2xl bg-[#101913] border border-emerald-500/40 flex items-center justify-center shrink-0">
-                    <img src="/sphera_logo.svg" alt="Sphera" className="w-7 h-7 object-contain" />
-                  </div>
-                  <div>
-                    <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-400 mb-1">
-                      <ShieldCheck size={14} weight="fill" />
-                      <span>Écosystème connecté</span>
+              {/* Switcher pilule cohérent avec pub-btn */}
+              <div
+                role="tablist"
+                aria-label="Plateforme d'installation"
+                className="inline-flex flex-wrap items-center gap-1.5 rounded-full bg-[#f6f4ee] border border-black/10 p-1.5 self-start lg:self-end"
+              >
+                {(
+                  [
+                    { id: "android", label: "Android (APK)", icon: AndroidLogo },
+                    { id: "ios", label: "iPhone Safari", icon: AppleLogo },
+                    { id: "web", label: "Web & PC", icon: Desktop },
+                  ] as const
+                ).map((tab) => {
+                  const Icon = tab.icon;
+                  const active = activeTab === tab.id;
+                  return (
+                    <button
+                      key={tab.id}
+                      role="tab"
+                      type="button"
+                      aria-selected={active}
+                      onClick={() => setActiveTab(tab.id)}
+                      className={`inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm font-semibold transition-all cursor-pointer ${
+                        active
+                          ? "bg-[#09090b] text-white shadow-sm"
+                          : "text-[#52525b] hover:text-[#18181b]"
+                      }`}
+                    >
+                      <Icon size={16} weight={active ? "fill" : "duotone"} aria-hidden="true" />
+                      <span>{tab.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </Reveal>
+
+            {/* Panneau actif dans la grammaire .pub-contact-card (papier chaud + blanc) */}
+            <div className="rounded-[26px] bg-[#f6f4ee] border border-black/[0.08] p-6 sm:p-10">
+              {activeTab === "android" && (
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+                  <div className="lg:col-span-8 space-y-6">
+                    <div className="flex items-center gap-4">
+                      <img
+                        src="/cs-app-icon.png"
+                        alt="Icône CampusSphere"
+                        className="w-16 h-16 rounded-2xl shadow-md bg-[#ff9800] shrink-0"
+                      />
+                      <div>
+                        <span className="inline-block text-xs font-bold uppercase tracking-[0.12em] text-[#f57c00]">
+                          Application Android officielle
+                        </span>
+                        <h3 className="text-2xl sm:text-3xl font-bold text-[#18181b] mt-0.5">
+                          CampusSphere v{displayVersion}
+                        </h3>
+                        <p className="text-sm text-[#52525b]">
+                          APK signé · Android 8.0 et supérieur · Mises à jour notifiées dans l&apos;app
+                        </p>
+                      </div>
                     </div>
-                    <h3 className="text-lg font-bold text-white">
-                      Installe aussi Sphera Mobile pour réviser tes cours
-                    </h3>
-                    <p className="text-sm text-zinc-400">
-                      Fiches, quiz, flashcards et podcasts audio sur écran verrouillé, synchronisés avec ton compte CampusSphere.
+
+                    {release?.releaseNotes && (
+                      <p className="text-sm sm:text-base text-[#3f3f46] leading-relaxed">
+                        {release.releaseNotes}
+                      </p>
+                    )}
+
+                    <div className="flex flex-wrap items-center gap-3">
+                      {apkUrl ? (
+                        <a href={apkUrl} download className="pub-btn pub-btn-orange">
+                          <DownloadSimple size={18} weight="bold" className="pub-icon-static" />
+                          <span>Télécharger l&apos;APK Android</span>
+                        </a>
+                      ) : (
+                        <span className="inline-flex items-center gap-2 rounded-full border border-[#ff9800]/40 bg-[#fff7ed] text-[#c2410c] font-semibold text-sm px-5 py-3">
+                          <DownloadSimple size={17} weight="bold" />
+                          <span>Build APK v{displayVersion} prêt à être publié</span>
+                        </span>
+                      )}
+
+                      {deferredPrompt && !pwaInstalled && (
+                        <button
+                          type="button"
+                          onClick={() => void handleInstallPwa()}
+                          className="pub-btn pub-btn-dark"
+                        >
+                          <DeviceMobile size={17} className="pub-icon-static" />
+                          <span>Installer en PWA Chrome</span>
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2">
+                      {[
+                        {
+                          num: "01",
+                          title: "Télécharge l'APK",
+                          desc: "Clique sur le bouton orange pour récupérer campussphere-release.apk.",
+                        },
+                        {
+                          num: "02",
+                          title: "Autorise l'installation",
+                          desc: "Active une seule fois « Autoriser depuis cette source » si Android le demande.",
+                        },
+                        {
+                          num: "03",
+                          title: "Active les alertes",
+                          desc: "Connecte-toi et accepte les notifications pour recevoir tes DM et annales en direct.",
+                        },
+                      ].map((step) => (
+                        <div
+                          key={step.num}
+                          className="rounded-2xl bg-white border border-black/[0.07] p-4 space-y-1.5"
+                        >
+                          <span className="text-xs font-bold tracking-[0.1em] text-[#ff9800]">
+                            {step.num}
+                          </span>
+                          <h4 className="text-sm font-bold text-[#18181b]">{step.title}</h4>
+                          <p className="text-xs text-[#52525b] leading-relaxed">{step.desc}</p>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="lg:col-span-4 flex flex-col items-center justify-center rounded-2xl bg-white border border-black/[0.08] p-6 text-center shadow-sm">
+                    {qrDataUrl ? (
+                      <img
+                        src={qrDataUrl}
+                        alt="QR code CampusSphere Mobile"
+                        className="w-40 h-40 rounded-xl border border-black/5 p-2 bg-white"
+                      />
+                    ) : (
+                      <div className="w-40 h-40 rounded-xl bg-zinc-100 animate-pulse" />
+                    )}
+                    <h4 className="mt-4 text-sm font-bold text-[#18181b]">
+                      Scanne avec ton téléphone
+                    </h4>
+                    <p className="mt-1 text-xs text-[#52525b] max-w-[220px]">
+                      Ouvre directement cette page sur Android ou iPhone pour installer l&apos;app.
                     </p>
                   </div>
                 </div>
-                <div className="flex items-center gap-3 shrink-0">
-                  <a
-                    href="https://sphera.campussphere.app/download"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-[#09090b] font-bold text-sm px-5 py-3 transition-colors"
+              )}
+
+              {activeTab === "ios" && (
+                <div className="space-y-6">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div className="flex items-center gap-4">
+                      <img
+                        src="/cs-app-icon.png"
+                        alt="Icône CampusSphere"
+                        className="w-16 h-16 rounded-2xl shadow-md bg-[#ff9800] shrink-0"
+                      />
+                      <div>
+                        <span className="inline-block text-xs font-bold uppercase tracking-[0.12em] text-[#f57c00]">
+                          iPhone &amp; iPad · Sans App Store
+                        </span>
+                        <h3 className="text-2xl sm:text-3xl font-bold text-[#18181b] mt-0.5">
+                          Installation Safari + Push iOS 16.4+
+                        </h3>
+                        <p className="text-sm text-[#52525b]">
+                          Icône dédiée, plein écran natif et notifications push directement depuis Safari.
+                        </p>
+                      </div>
+                    </div>
+                    <Link to="/login" className="pub-btn pub-btn-dark self-start sm:self-center">
+                      <span>Ouvrir CampusSphere</span>
+                      <ArrowUpRight size={16} />
+                    </Link>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    <div className="rounded-2xl bg-white border border-black/[0.07] p-5 space-y-2">
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-bold tracking-[0.1em] text-[#ff9800]">01</span>
+                        <AppleLogo size={18} className="text-[#18181b]" weight="fill" />
+                      </div>
+                      <h4 className="text-base font-bold text-[#18181b]">Ouvre dans Safari</h4>
+                      <p className="text-sm text-[#52525b] leading-relaxed">
+                        Rends-toi sur <strong className="text-[#18181b]">campussphere.app</strong> dans
+                        Safari (l&apos;ajout écran d&apos;accueil avec Push passe par Safari sur iOS).
+                      </p>
+                    </div>
+
+                    <div className="rounded-2xl bg-white border border-black/[0.07] p-5 space-y-2">
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-bold tracking-[0.1em] text-[#ff9800]">02</span>
+                        <Export size={18} className="text-[#ff9800]" weight="bold" />
+                      </div>
+                      <h4 className="text-base font-bold text-[#18181b]">Appuie sur Partager</h4>
+                      <p className="text-sm text-[#52525b] leading-relaxed">
+                        Touche le bouton <strong className="text-[#18181b]">Partager</strong> (carré
+                        avec flèche vers le haut) dans la barre inférieure de Safari.
+                      </p>
+                    </div>
+
+                    <div className="rounded-2xl bg-white border border-black/[0.07] p-5 space-y-2">
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-bold tracking-[0.1em] text-[#ff9800]">03</span>
+                        <PlusSquare size={18} className="text-[#ff9800]" weight="bold" />
+                      </div>
+                      <h4 className="text-base font-bold text-[#18181b]">
+                        Sur l&apos;écran d&apos;accueil + Push
+                      </h4>
+                      <p className="text-sm text-[#52525b] leading-relaxed">
+                        Choisis <strong className="text-[#18181b]">« Sur l&apos;écran d&apos;accueil »</strong>,
+                        ouvre l&apos;icône CampusSphere puis active les alertes push dans{" "}
+                        <strong className="text-[#18181b]">Paramètres → Notifications</strong>.
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {activeTab === "web" && (
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+                  <div className="lg:col-span-8 space-y-4">
+                    <span className="inline-block text-xs font-bold uppercase tracking-[0.12em] text-[#f57c00]">
+                      Chrome · Edge · Safari Mac · Firefox
+                    </span>
+                    <h3 className="text-2xl sm:text-3xl font-bold text-[#18181b]">
+                      Version Web &amp; Notifications Desktop
+                    </h3>
+                    <p className="text-sm sm:text-base text-[#52525b] leading-relaxed">
+                      Pas besoin d&apos;installer quoi que ce soit pour recevoir tes alertes sur
+                      ordinateur : connecte-toi sur CampusSphere et active les alertes push en 1
+                      clic depuis la bannière ou dans <strong className="text-[#18181b]">Paramètres → Notifications</strong>.
+                    </p>
+                    <div className="flex flex-wrap items-center gap-3 pt-1">
+                      <Link to="/login" className="pub-btn pub-btn-orange">
+                        <span>Ouvrir la version Web</span>
+                        <ArrowUpRight size={16} />
+                      </Link>
+                      {deferredPrompt && !pwaInstalled && (
+                        <button
+                          type="button"
+                          onClick={() => void handleInstallPwa()}
+                          className="pub-btn pub-btn-dark"
+                        >
+                          <DownloadSimple size={17} className="pub-icon-static" />
+                          <span>Installer l&apos;app sur cet ordinateur</span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                  <div className="lg:col-span-4 rounded-2xl bg-white border border-black/[0.08] p-5 space-y-2.5">
+                    <div className="flex items-center gap-2 text-sm font-bold text-[#18181b]">
+                      <BellRinging size={18} className="text-[#ff9800]" weight="duotone" />
+                      <span>Alertes configurables</span>
+                    </div>
+                    <p className="text-xs text-[#52525b] leading-relaxed">
+                      Choisis exactement ce que tu veux recevoir : messages privés, réponses aux
+                      posts, likes, invitations Sphères et tâches d&apos;équipe.
+                    </p>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        </section>
+
+        {/* ── 03. Fonctionnalités & Compatibilité (Surface Papier #f6f4ee) ── */}
+        <section className="pub-section pub-paper" aria-labelledby="features-heading">
+          <div className="pub-container">
+            <Reveal className="max-w-2xl mb-12">
+              <h2 className="pub-h2" id="features-heading">
+                Pensé pour la vraie<br />
+                <em>vie de campus.</em>
+              </h2>
+              <p className="pub-lede">
+                Même avec une connexion instable ou entre deux amphis, tu gardes le fil de ta promo
+                et de tes révisions.
+              </p>
+            </Reveal>
+
+            <StaggerGrid
+              className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 mb-14"
+              stagger={0.07}
+            >
+              {CAPABILITIES.map((cap) => {
+                const Icon = cap.icon;
+                return (
+                  <StaggerItem
+                    key={cap.num}
+                    as="article"
+                    className="rounded-[22px] bg-white border border-black/[0.07] p-6 flex flex-col gap-3 shadow-[0_8px_24px_-16px_rgba(0,0,0,0.08)]"
                   >
-                    <span>App Sphera</span>
-                    <ArrowUpRight size={16} weight="bold" />
-                  </a>
-                  <Link
-                    to="/register"
-                    className="inline-flex items-center rounded-xl border border-white/15 px-4 py-3 text-sm font-semibold text-zinc-200 hover:text-white hover:bg-white/5 transition-colors"
-                  >
-                    Créer un compte
-                  </Link>
+                    <div className="flex items-center justify-between">
+                      <div className="w-11 h-11 rounded-2xl bg-[#fff7ed] text-[#ff9800] flex items-center justify-center">
+                        <Icon size={22} weight="duotone" aria-hidden="true" />
+                      </div>
+                      <span className="text-xs font-bold tracking-[0.1em] text-[#a1a1aa]">
+                        {cap.num}
+                      </span>
+                    </div>
+                    <h3 className="text-lg font-bold text-[#18181b] mt-1">{cap.title}</h3>
+                    <p className="text-sm text-[#52525b] leading-relaxed">{cap.desc}</p>
+                  </StaggerItem>
+                );
+              })}
+            </StaggerGrid>
+
+            {/* Tableau de compatibilité transparent Android / iPhone Safari / Web */}
+            <Reveal>
+              <div className="rounded-[24px] bg-white border border-black/[0.08] overflow-hidden shadow-sm">
+                <div className="px-6 py-5 border-b border-black/[0.07] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <div>
+                    <h3 className="text-lg font-bold text-[#18181b]">
+                      Compatibilité par appareil
+                    </h3>
+                    <p className="text-xs sm:text-sm text-[#52525b]">
+                      Transparence complète sur les fonctionnalités disponibles sur Android, iPhone Safari et Web.
+                    </p>
+                  </div>
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left border-collapse min-w-[560px]">
+                    <thead>
+                      <tr className="border-b border-black/[0.07] bg-[#faf8f5] text-xs font-bold uppercase tracking-[0.08em] text-[#52525b]">
+                        <th className="py-3.5 px-6">Fonctionnalité</th>
+                        <th className="py-3.5 px-4 text-center">Android APK</th>
+                        <th className="py-3.5 px-4 text-center">iPhone Safari (PWA)</th>
+                        <th className="py-3.5 px-4 text-center">Web Desktop</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-black/[0.06] text-sm">
+                      {COMPATIBILITY_ROWS.map((row) => (
+                        <tr key={row.label} className="hover:bg-[#faf8f5]/60 transition-colors">
+                          <td className="py-3.5 px-6 font-medium text-[#18181b]">{row.label}</td>
+                          {(["android", "ios", "web"] as const).map((col) => (
+                            <td key={col} className="py-3.5 px-4 text-center">
+                              {row[col] ? (
+                                <CheckCircle
+                                  size={20}
+                                  weight="fill"
+                                  className="inline-block text-[#ff9800]"
+                                  aria-label="Disponible"
+                                />
+                              ) : (
+                                <Minus
+                                  size={18}
+                                  weight="bold"
+                                  className="inline-block text-zinc-300"
+                                  aria-label="Non supporté par l'OS"
+                                />
+                              )}
+                            </td>
+                          ))}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
                 </div>
               </div>
-            </div>
-          </section>
-        </main>
+            </Reveal>
+          </div>
+        </section>
 
-        <Footer />
-      </div>
+        {/* ── 04. Bandeau Écosystème Sphera Mobile (Surface sombre #09090b) ── */}
+        <section className="pub-section pub-dark" aria-labelledby="ecosystem-heading">
+          <div className="pub-container">
+            <Reveal className="rounded-[28px] border border-white/10 bg-[#111114] p-7 sm:p-10 flex flex-col lg:flex-row lg:items-center justify-between gap-8">
+              <div className="flex items-start sm:items-center gap-5 max-w-2xl">
+                <div className="w-14 h-14 rounded-2xl bg-[#101913] border border-emerald-500/40 flex items-center justify-center shrink-0 shadow-[0_12px_30px_-10px_rgba(34,197,94,0.45)]">
+                  <img src="/sphera_logo.svg" alt="Sphera" className="w-8 h-8 object-contain" />
+                </div>
+                <div>
+                  <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-[0.12em] text-emerald-400 mb-1.5">
+                    <ShieldCheck size={15} weight="fill" />
+                    <span>Écosystème CampusSphere × Sphera</span>
+                  </div>
+                  <h2 id="ecosystem-heading" className="text-2xl sm:text-3xl font-bold text-white leading-tight">
+                    Installe aussi Sphera Mobile pour réviser tes cours
+                  </h2>
+                  <p className="mt-2 text-sm sm:text-base text-zinc-400 leading-relaxed">
+                    Fiches structurées, quiz, flashcards et podcasts audio sur écran verrouillé —
+                    synchronisés en 1 clic avec ton compte CampusSphere.
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-3 shrink-0">
+                <a
+                  href="https://sphera.campussphere.app/download"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="pub-btn pub-btn-orange"
+                >
+                  <span>Télécharger Sphera</span>
+                  <ArrowUpRight size={16} weight="bold" />
+                </a>
+                <Link to="/register" className="pub-btn pub-btn-ghost-light">
+                  <span>Créer un compte</span>
+                </Link>
+              </div>
+            </Reveal>
+          </div>
+        </section>
+      </main>
+
+      <Footer />
     </PublicMotionProvider>
   );
 }
