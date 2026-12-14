@@ -594,6 +594,11 @@ export async function exitNativeApp(): Promise<void> {
 export async function initNativePush(handlers: {
   onToken: (token: string, platform: 'android' | 'ios') => void | Promise<void>;
   onNotificationTap?: (url: string) => void;
+  onForegroundNotification?: (notification: {
+    title?: string;
+    body?: string;
+    url?: string;
+  }) => void;
   channel?: {
     id: string;
     name: string;
@@ -624,6 +629,20 @@ export async function initNativePush(handlers: {
           if (typeof url === 'string' && url.startsWith('/')) {
             onTap(url);
           }
+        }),
+      );
+    }
+
+    if (handlers.onForegroundNotification) {
+      const onFg = handlers.onForegroundNotification;
+      removers.push(
+        push.addListener('pushNotificationReceived', (notification: any) => {
+          const url = notification?.data?.url;
+          onFg({
+            title: typeof notification?.title === 'string' ? notification.title : undefined,
+            body: typeof notification?.body === 'string' ? notification.body : undefined,
+            url: typeof url === 'string' && url.startsWith('/') ? url : undefined,
+          });
         }),
       );
     }

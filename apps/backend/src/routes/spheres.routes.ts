@@ -12,8 +12,9 @@
 import crypto from "node:crypto";
 import { Router, type Request } from "express";
 import { z } from "zod";
-import { Prisma, SphereCategory, SphereType, type SphereMemberStatus, type SphereRole } from "@prisma/client";
+import { NotificationType, Prisma, SphereCategory, SphereType, type SphereMemberStatus, type SphereRole } from "@prisma/client";
 import { prisma } from "../lib/prisma.js";
+import { createNotification } from "../services/notifications.js";
 import { computeExpiry, getSphereFeatures } from "../lib/sphereConfig.js";
 import { resolveSphereId } from "../lib/sphereLookup.js";
 import { serializeSphere, serializeSphereMember, sphereInclude } from "../serializers/sphere.js";
@@ -389,6 +390,32 @@ spheresRouter.post("/:id/join/", async (req, res) => {
     await tx.sphere.update({ where: { id }, data: { memberCount } });
   });
 
+  if (status === "PENDING") {
+    const requester = await prisma.user.findUnique({
+      where: { id: me.id },
+      select: { id: true, username: true, firstName: true, lastName: true, avatar: true },
+    });
+    const admins = await prisma.sphereMember.findMany({
+      where: { sphereId: id, status: "ACTIVE", role: { in: ["ADMIN", "MODERATOR"] } },
+      select: { userId: true },
+    });
+    const adminIds = new Set<number>(admins.map((a) => a.userId));
+    if (sphere.createdById) adminIds.add(sphere.createdById);
+    const requesterName = requester
+      ? `${requester.firstName} ${requester.lastName}`.trim() || requester.username
+      : me.username;
+    for (const recipientId of adminIds) {
+      void createNotification({
+        type: NotificationType.SPHERE_JOIN_REQUEST,
+        title: `Demande d'adhésion · ${sphere.name}`,
+        message: `${requesterName} souhaite rejoindre la sphère ${sphere.name}`,
+        recipientId,
+        sender: requester,
+        data: { sphere_id: String(sphere.id), sphere_name: sphere.name },
+      });
+    }
+  }
+
   ok(res, {
     status: status.toLowerCase(),
     message: status === "ACTIVE" ? "Successfully joined the sphere" : "Join request sent for approval",
@@ -500,6 +527,22 @@ spheresRouter.post("/:id/members/", async (req, res) => {
   });
   await syncMemberCount(sphere.id);
 
+  const inviterSender =
+    actor.type === "user"
+      ? await prisma.user.findUnique({
+          where: { id: actor.user.id },
+          select: { id: true, username: true, firstName: true, lastName: true, avatar: true },
+        })
+      : null;
+  void createNotification({
+    type: NotificationType.SPHERE_INVITATION,
+    title: `Ajouté à ${sphere.name}`,
+    message: `Vous avez été ajouté à la sphère ${sphere.name}`,
+    recipientId: input.user,
+    sender: inviterSender,
+    data: { sphere_id: String(sphere.id), sphere_name: sphere.name },
+  });
+
   created(res, serializeSphereMember(member, viewerId));
 });
 
@@ -580,6 +623,24 @@ spheresRouter.patch("/:id/members/:memberId/", async (req, res) => {
     include: { user: { select: userSelect } },
   });
   await syncMemberCount(sphere.id);
+
+  if (target.status === "PENDING" && nextStatus === "ACTIVE") {
+    const approver =
+      actor.type === "user"
+        ? await prisma.user.findUnique({
+            where: { id: actor.user.id },
+            select: { id: true, username: true, firstName: true, lastName: true, avatar: true },
+          })
+        : null;
+    void createNotification({
+      type: NotificationType.SPHERE_INVITATION,
+      title: `Demande acceptée · ${sphere.name}`,
+      message: `Votre demande pour rejoindre la sphère ${sphere.name} a été acceptée`,
+      recipientId: target.userId,
+      sender: approver,
+      data: { sphere_id: String(sphere.id), sphere_name: sphere.name },
+    });
+  }
 
   ok(res, serializeSphereMember(updated, viewerId), "Member updated successfully.");
 });

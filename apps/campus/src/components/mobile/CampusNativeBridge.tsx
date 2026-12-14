@@ -32,7 +32,7 @@ const ROOT_EXIT_PATHS = new Set(["/", "/home", "/login"]);
 export function CampusNativeBridge() {
   const navigate = useNavigate();
   const location = useLocation();
-  const { isAuthenticated, refreshUser } = useAuth();
+  const { user, isAuthenticated, isLoading, refreshUser } = useAuth();
   const { toast } = useToast();
   const lastBackPressRef = useRef<number>(0);
   const pathnameRef = useRef<string>(location.pathname);
@@ -174,16 +174,16 @@ export function CampusNativeBridge() {
     return () => window.removeEventListener("campus:shared-file", handleIncomingShare);
   }, [navigate]);
 
-  // 5. Native FCM Push Registration once authenticated
+  // 5. Native FCM Push Registration once auth session is verified (avoid expired-JWT race on cold start)
   useEffect(() => {
-    if (!isNativePlatform() || !isAuthenticated) return;
+    if (!isNativePlatform() || isLoading || !isAuthenticated || !user?.id) return;
 
     let cleanup = () => {};
     void initNativePush({
       channel: {
         id: "campus_default",
         name: "CampusSphere",
-        description: "Messages, commentaires, sphères, ressources et événements CampusSphere",
+        description: "Messages, commentaires, sphères et activités CampusSphere",
       },
       onToken: async (token, platform) => {
         try {
@@ -195,12 +195,20 @@ export function CampusNativeBridge() {
       onNotificationTap: (targetUrl) => {
         navigate(targetUrl);
       },
+      onForegroundNotification: (notif) => {
+        if (!notif.title && !notif.body) return;
+        toast({
+          title: notif.title || "CampusSphere",
+          description: notif.body,
+          duration: 4500,
+        });
+      },
     }).then((fn) => {
       cleanup = fn;
     });
 
     return () => cleanup();
-  }, [isAuthenticated, navigate]);
+  }, [isAuthenticated, isLoading, navigate, toast, user?.id]);
 
   return null;
 }

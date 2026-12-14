@@ -20,6 +20,7 @@ import {
   PlusSquare,
   ShareNetwork,
   ShieldCheck,
+  WhatsappLogo,
 } from "@phosphor-icons/react";
 import { Header } from "@/components/layout/Header";
 import { Footer } from "@/components/layout/Footer";
@@ -679,6 +680,25 @@ export function DownloadApp(): JSX.Element {
                   <span>Créer un compte</span>
                 </Link>
               </div>
+            </Reveal>
+
+            <Reveal delay={0.08} className="mt-6 flex flex-col sm:flex-row items-center justify-between gap-4 rounded-2xl border border-white/10 bg-white/[0.03] px-6 py-4">
+              <div className="flex items-center gap-3 text-center sm:text-left">
+                <WhatsappLogo size={22} weight="duotone" className="text-[#25D366] shrink-0" aria-hidden="true" />
+                <p className="text-sm text-zinc-300">
+                  Suis les nouvelles versions APK, défis en direct et annonces campus sur notre{" "}
+                  <strong className="text-white">Chaîne WhatsApp officielle</strong>.
+                </p>
+              </div>
+              <a
+                href="https://whatsapp.com/channel/0029Vb9I6hzDp2QIHVJYpM44"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 rounded-full border border-[#25D366]/40 bg-[#25D366]/10 hover:bg-[#25D366]/20 px-4 py-2 text-xs font-bold text-[#25D366] transition-colors shrink-0"
+              >
+                <span>Rejoindre la chaîne</span>
+                <ArrowUpRight size={14} weight="bold" />
+              </a>
             </Reveal>
           </div>
         </section>

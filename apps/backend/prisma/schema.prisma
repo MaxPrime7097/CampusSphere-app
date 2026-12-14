@@ -1278,7 +1278,7 @@ model NotificationSettings {
   emailTaskAssignments   Boolean @default(true) @map("email_task_assignments")
   emailMessages          Boolean @default(true) @map("email_messages")
 
-  pushPostLikes         Boolean @default(false) @map("push_post_likes")
+  pushPostLikes         Boolean @default(true) @map("push_post_likes")
   pushPostComments      Boolean @default(true) @map("push_post_comments")
   pushSphereInvitations Boolean @default(true) @map("push_sphere_invitations")
   pushTaskAssignments   Boolean @default(true) @map("push_task_assignments")
