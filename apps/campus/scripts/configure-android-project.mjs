@@ -47,10 +47,11 @@ if (fs.existsSync(rasterIcon)) {
     const sharpMod = await import('sharp');
     const sharp = sharpMod.default || sharpMod;
 
-    // Adaptive foreground: 620x620 cs-app-icon centered on solid #FF9800 1024x1024 canvas
-    // Keeps the white CS mark comfortably inside Android's 66% adaptive safe zone with seamless orange bleed.
+    // Adaptive foreground: 750x750 cs-app-icon centered on solid #FF9800 1024x1024 canvas
+    // cs-app-icon.png already includes generous orange margin around the white CS letters,
+    // so 750px keeps the CS mark bold and cleanly inside Android's 66% adaptive safe zone.
     const fgLogo = await sharp(rasterIcon)
-      .resize(620, 620, { fit: 'contain', background: { r: 255, g: 152, b: 0, alpha: 0 } })
+      .resize(750, 750, { fit: 'contain', background: { r: 255, g: 152, b: 0, alpha: 0 } })
       .png()
       .toBuffer();
     await sharp({
@@ -67,9 +68,9 @@ if (fs.existsSync(rasterIcon)) {
       .png()
       .toFile(bgPath);
 
-    // Legacy / icon-only: 780x780 centered on solid #FF9800 1024x1024 canvas
+    // Legacy / icon-only: 880x880 centered on solid #FF9800 1024x1024 canvas
     const legacyLogo = await sharp(rasterIcon)
-      .resize(780, 780, { fit: 'contain', background: { r: 255, g: 152, b: 0, alpha: 0 } })
+      .resize(880, 880, { fit: 'contain', background: { r: 255, g: 152, b: 0, alpha: 0 } })
       .png()
       .toBuffer();
     await sharp({

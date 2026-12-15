@@ -35,7 +35,7 @@ export function NotificationSettings({
     email_task_assignments: true,
     email_messages: true,
     // Push notifications
-    push_post_likes: false,
+    push_post_likes: true,
     push_post_comments: true,
     push_sphere_invitations: true,
     push_task_assignments: true,

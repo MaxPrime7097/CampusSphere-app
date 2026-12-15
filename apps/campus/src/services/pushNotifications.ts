@@ -5,7 +5,7 @@
  * plus native Capacitor FCM token registration for `app: "campus"`.
  */
 
-import { API_BASE_URL, getAccessToken } from "./api/client";
+import { apiFetch, getAccessToken } from "./api/client";
 
 export interface CampusVapidKeyInfo {
   public_key: string | null;
@@ -20,27 +20,14 @@ export interface CampusPushStatus {
   fcm_enabled: boolean;
 }
 
-async function authFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const token = getAccessToken();
-  const headers: Record<string, string> = {
-    "Content-Type": "application/json",
-    ...(init.headers as Record<string, string> | undefined),
-  };
-  if (token) {
-    headers.Authorization = `Bearer ${token}`;
-  }
-
-  const res = await fetch(`${API_BASE_URL.replace(/\/$/, "")}${path}`, {
-    ...init,
-    headers,
-    credentials: "include",
+async function authFetch<T>(path: string, init: { method?: "GET" | "POST" | "DELETE"; body?: unknown } = {}): Promise<T> {
+  const cleanPath = path.replace(/^\//, "");
+  const json = await apiFetch<{ data?: T } & T>(cleanPath, {
+    method: init.method ?? "GET",
+    body: init.body,
+    token: getAccessToken(),
   });
-
-  if (!res.ok) {
-    throw new Error(`HTTP ${res.status}`);
-  }
-  const json = (await res.json()) as { data?: T } & T;
-  return (json.data !== undefined ? json.data : json) as T;
+  return (json?.data !== undefined ? json.data : json) as T;
 }
 
 function urlBase64ToUint8Array(base64String: string): Uint8Array<ArrayBuffer> {
@@ -71,7 +58,7 @@ export async function registerCampusWebPushSubscription(sub: PushSubscription): 
 
   await authFetch("/api/notifications/push/subscribe/", {
     method: "POST",
-    body: JSON.stringify({
+    body: {
       platform: "web",
       app: "campus",
       subscription: {
@@ -81,7 +68,7 @@ export async function registerCampusWebPushSubscription(sub: PushSubscription): 
           auth: json.keys.auth,
         },
       },
-    }),
+    },
   });
 }
 
@@ -91,18 +78,18 @@ export async function registerCampusNativeFcmToken(
 ): Promise<void> {
   await authFetch("/api/notifications/push/subscribe/", {
     method: "POST",
-    body: JSON.stringify({
+    body: {
       platform,
       app: "campus",
       fcm_token: fcmToken,
-    }),
+    },
   });
 }
 
 export async function unregisterCampusWebPushSubscription(endpoint: string): Promise<void> {
   await authFetch("/api/notifications/push/subscribe/", {
     method: "DELETE",
-    body: JSON.stringify({ endpoint }),
+    body: { endpoint },
   });
 }
 

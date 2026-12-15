@@ -659,12 +659,15 @@ export async function deliverCampusNotificationPush(input: {
       allowed = true;
   }
 
-  if (!allowed) return { sentCount: 0, attemptedCount: 0 };
+  if (!allowed) {
+    console.info(`[push][campus] skipped by user setting: user=${user.id} type=${input.type}`);
+    return { sentCount: 0, attemptedCount: 0 };
+  }
 
   const dataRecord = input.data ?? {};
   const url = resolveCampusNotificationUrl(input.type, dataRecord);
 
-  return sendPushToUser(user.id, PushApp.CAMPUS, {
+  const result = await sendPushToUser(user.id, PushApp.CAMPUS, {
     title: input.title,
     body: input.message,
     url,
@@ -673,4 +676,8 @@ export async function deliverCampusNotificationPush(input: {
       type: input.type.toLowerCase(),
     },
   });
+  console.info(
+    `[push][campus] user=${user.id} type=${input.type} sent=${result.sentCount}/${result.attemptedCount}`,
+  );
+  return result;
 }
