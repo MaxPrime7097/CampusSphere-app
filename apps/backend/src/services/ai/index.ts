@@ -12,6 +12,10 @@ import { annalePrompt, qaPrompt, freeChatPrompt, suggestionsPrompt, toolPrompt, 
 import { AllProvidersFailedError, callWithFallback, streamWithFallback, TOKENS_ANNALE, TOKENS_DEFAULT, TOKENS_FICHE, TOKENS_FLASHCARDS, TOKENS_QUIZ, type VisionImageInput } from "./providers.js";
 export { isVisionConfigured, type VisionImageInput } from "./providers.js";
 export type { AttachedDocumentExcerpt } from "./prompts.js";
+export {
+  isVoiceTranscriptionConfigured,
+  transcribeAudioWithGroq,
+} from "./voiceTranscription.js";
 import {
   buildContextPrefix,
   buildLearningMemoryPrefix,

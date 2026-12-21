@@ -909,9 +909,22 @@ export interface ChatAttachment {
 }
 
 export async function getChatCapabilities() {
-  return apiFetch<{ success: boolean; data: { webSearch: boolean; vision: boolean } }>(
+  return apiFetch<{ success: boolean; data: { webSearch: boolean; vision: boolean; voice?: boolean } }>(
     'api/sphera/chat/capabilities/',
     { requireAuth: true },
+  );
+}
+
+export async function transcribeChatAudio(audioBlob: Blob, filename = 'dictation.webm') {
+  const formData = new FormData();
+  formData.append('audio', audioBlob, filename);
+  return apiFetch<{ success: boolean; data: { text: string; provider: string; model: string } }>(
+    'api/sphera/chat/transcribe/',
+    {
+      method: 'POST',
+      body: formData,
+      requireAuth: true,
+    },
   );
 }
 

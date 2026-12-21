@@ -22,6 +22,7 @@ export const MAX_SIZES = {
   banner: 10 * 1024 * 1024,
   conversationAvatar: 5 * 1024 * 1024,
   chatAttachment: 25 * 1024 * 1024,
+  chatAudio: 10 * 1024 * 1024,
   other: 25 * 1024 * 1024,
 } as const;
 
@@ -126,6 +127,7 @@ const ALLOWED: Record<UploadKind, string[] | null> = {
   banner: IMAGE_TYPES,
   conversationAvatar: IMAGE_TYPES,
   chatAttachment: CHAT_MIME_TYPES,
+  chatAudio: [...AUDIO_MIME_TYPES, "video/webm"],
   post: POST_MIME_TYPES,
   resource: RESOURCE_MIME_TYPES,
   sphereFile: RESOURCE_MIME_TYPES,
@@ -153,7 +155,7 @@ export function isUploadMimeAllowed(kind: UploadKind, mimetype: string, original
 
   // Mobile/desktop browsers sometimes send audio voice notes with empty or application/octet-stream MIME
   if (
-    (kind === "chatAttachment" || kind === "other") &&
+    (kind === "chatAttachment" || kind === "chatAudio" || kind === "other") &&
     (!baseMime || baseMime === "application/octet-stream") &&
     /\.(webm|ogg|oga|opus|m4a|mp3|wav|aac|3gp)$/i.test(originalname || "")
   ) {

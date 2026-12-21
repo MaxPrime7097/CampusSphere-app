@@ -13,9 +13,11 @@ import {
   generateQaAnswer,
   streamQaAnswer,
   isVisionConfigured,
+  isVoiceTranscriptionConfigured,
   isWebSearchConfigured,
   planWebSearch,
   searchWeb,
+  transcribeAudioWithGroq,
   type AttachedDocumentExcerpt,
   type VisionImageInput,
   type WebSource,
@@ -68,13 +70,32 @@ spheraChatRouter.post("/sessions/:id/threads/", async (req, res) => {
 
 /**
  * GET /chat/capabilities/
- * Reports optional chat superpowers enabled on the server (web search & multimodal vision).
+ * Reports optional chat superpowers enabled on the server (web search, multimodal vision & voice dictation).
  */
 spheraChatRouter.get("/chat/capabilities/", async (_req, res) => {
   ok(res, {
     webSearch: isWebSearchConfigured(),
     vision: isVisionConfigured(),
+    voice: isVoiceTranscriptionConfigured(),
   });
+});
+
+/**
+ * POST /chat/transcribe/
+ * Transcribes a voice dictation clip via Groq Whisper (`whisper-large-v3-turbo`).
+ */
+spheraChatRouter.post("/chat/transcribe/", singleUpload("audio", "chatAudio"), async (req, res) => {
+  const file = req.file;
+  if (!file) throw badRequest("Aucun fichier audio reçu.");
+
+  const rawLang = typeof req.body?.language === "string" ? req.body.language.trim() : undefined;
+  const result = await transcribeAudioWithGroq(file.buffer, {
+    mimeType: file.mimetype,
+    originalName: file.originalname,
+    language: rawLang,
+  });
+
+  ok(res, result);
 });
 
 /**

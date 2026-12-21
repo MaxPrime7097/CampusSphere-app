@@ -16,9 +16,11 @@ import {
   MagnifyingGlass,
   FilePdf,
   Spinner as Loader2,
+  Microphone,
 } from '@phosphor-icons/react'
 import {
   getChatCapabilities,
+  transcribeChatAudio,
   uploadChatAttachment,
   type ChatAttachment,
   type ChatMode,
@@ -90,6 +92,25 @@ export function ChatComposer({
   const [contextSearch, setContextSearch] = useState('')
   const [modeMenuOpen, setModeMenuOpen] = useState(false)
   const [webSearchAvailable, setWebSearchAvailable] = useState<boolean | null>(null)
+  const [voiceServerAvailable, setVoiceServerAvailable] = useState<boolean | null>(null)
+
+  // Voice Dictation Pro state (Groq Whisper + live waveform + browser Web Speech API fallback)
+  const [voiceState, setVoiceState] = useState<'idle' | 'recording' | 'transcribing'>('idle')
+  const [voiceEngine, setVoiceEngine] = useState<'whisper' | 'browser' | null>(null)
+  const [recordingSeconds, setRecordingSeconds] = useState(0)
+  const [waveformLevels, setWaveformLevels] = useState<number[]>(() => Array(14).fill(0.18))
+  const [liveBrowserInterim, setLiveBrowserInterim] = useState('')
+
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null)
+  const mediaStreamRef = useRef<MediaStream | null>(null)
+  const audioChunksRef = useRef<Blob[]>([])
+  const audioCtxRef = useRef<AudioContext | null>(null)
+  const animFrameRef = useRef<number | null>(null)
+  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null)
+  const cancelRecordingRef = useRef(false)
+  const speechRecognitionRef = useRef<any>(null)
+  const valueRef = useRef(value)
+  valueRef.current = value
 
   const { data: rawSessions = [] } = useSessionsQuery()
   const { data: plannerSubjects = [] } = usePlannerSubjectsQuery()
@@ -98,8 +119,12 @@ export function ChatComposer({
     let mounted = true
     getChatCapabilities()
       .then((res) => {
-        if (mounted && typeof res?.data?.webSearch === 'boolean') {
+        if (!mounted) return
+        if (typeof res?.data?.webSearch === 'boolean') {
           setWebSearchAvailable(res.data.webSearch)
+        }
+        if (typeof res?.data?.voice === 'boolean') {
+          setVoiceServerAvailable(res.data.voice)
         }
       })
       .catch(() => {})
@@ -107,6 +132,285 @@ export function ChatComposer({
       mounted = false
     }
   }, [])
+
+  const cleanupVoiceResources = () => {
+    if (animFrameRef.current !== null) {
+      cancelAnimationFrame(animFrameRef.current)
+      animFrameRef.current = null
+    }
+    if (timerRef.current) {
+      clearInterval(timerRef.current)
+      timerRef.current = null
+    }
+    if (audioCtxRef.current) {
+      void audioCtxRef.current.close().catch(() => {})
+      audioCtxRef.current = null
+    }
+    if (mediaStreamRef.current) {
+      mediaStreamRef.current.getTracks().forEach((t) => t.stop())
+      mediaStreamRef.current = null
+    }
+    mediaRecorderRef.current = null
+    audioChunksRef.current = []
+    setWaveformLevels(Array(14).fill(0.18))
+    setRecordingSeconds(0)
+    setLiveBrowserInterim('')
+  }
+
+  useEffect(() => {
+    return () => {
+      cancelRecordingRef.current = true
+      try {
+        speechRecognitionRef.current?.stop?.()
+      } catch {}
+      cleanupVoiceResources()
+    }
+  }, [])
+
+  const appendTranscribedText = (spoken: string) => {
+    const clean = spoken.trim()
+    if (!clean) return
+    const current = valueRef.current.trim()
+    const combined = current ? `${current} ${clean}` : clean
+    onChange(combined)
+    requestAnimationFrame(() => {
+      if (textareaRef.current) {
+        textareaRef.current.style.height = 'auto'
+        textareaRef.current.style.height = `${Math.min(textareaRef.current.scrollHeight, 128)}px`
+        textareaRef.current.focus()
+      }
+    })
+  }
+
+  const startBrowserSpeechFallback = () => {
+    const SpeechRec = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition
+    if (!SpeechRec) {
+      onNotify?.("La dictée vocale n'est pas prise en charge par ce navigateur.", 'error')
+      return
+    }
+    try {
+      const rec = new SpeechRec()
+      rec.lang = 'fr-FR'
+      rec.continuous = true
+      rec.interimResults = true
+      let finalTranscript = ''
+
+      rec.onresult = (event: any) => {
+        let interim = ''
+        for (let i = event.resultIndex; i < event.results.length; i++) {
+          const piece = event.results[i][0]?.transcript || ''
+          if (event.results[i].isFinal) {
+            finalTranscript += (finalTranscript ? ' ' : '') + piece.trim()
+          } else {
+            interim += piece
+          }
+        }
+        setLiveBrowserInterim((finalTranscript + (interim ? ` ${interim}` : '')).trim())
+      }
+
+      rec.onerror = (event: any) => {
+        if (event?.error !== 'aborted' && event?.error !== 'no-speech') {
+          onNotify?.('Impossible d’accéder au micro pour la dictée.', 'error')
+        }
+        cleanupVoiceResources()
+        setVoiceState('idle')
+        setVoiceEngine(null)
+      }
+
+      rec.onend = () => {
+        speechRecognitionRef.current = null
+        const canceled = cancelRecordingRef.current
+        const textToInsert = finalTranscript.trim()
+        cleanupVoiceResources()
+        setVoiceState('idle')
+        setVoiceEngine(null)
+        if (!canceled && textToInsert) {
+          appendTranscribedText(textToInsert)
+        }
+      }
+
+      cancelRecordingRef.current = false
+      speechRecognitionRef.current = rec
+      setVoiceEngine('browser')
+      setVoiceState('recording')
+      setRecordingSeconds(0)
+      timerRef.current = setInterval(() => {
+        setRecordingSeconds((s) => s + 1)
+      }, 1000)
+      rec.start()
+    } catch {
+      onNotify?.("Impossible de démarrer la dictée vocale.", 'error')
+      cleanupVoiceResources()
+      setVoiceState('idle')
+      setVoiceEngine(null)
+    }
+  }
+
+  const startVoiceRecording = async () => {
+    if (isSending || voiceState !== 'idle') return
+    setPlusMenuOpen(false)
+    setModeMenuOpen(false)
+
+    // If server Groq Whisper is explicitly unavailable or MediaRecorder missing, use native browser speech
+    if (voiceServerAvailable === false || typeof MediaRecorder === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
+      startBrowserSpeechFallback()
+      return
+    }
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+      mediaStreamRef.current = stream
+
+      // Pick best cross-browser MIME (Chrome/Edge/Firefox webm -> Safari/iOS mp4 -> ogg)
+      const mimeCandidates = [
+        'audio/webm;codecs=opus',
+        'audio/webm',
+        'audio/mp4',
+        'audio/ogg;codecs=opus',
+      ]
+      const chosenMime = mimeCandidates.find((m) => MediaRecorder.isTypeSupported(m)) || ''
+      const recorder = chosenMime
+        ? new MediaRecorder(stream, { mimeType: chosenMime })
+        : new MediaRecorder(stream)
+
+      audioChunksRef.current = []
+      cancelRecordingRef.current = false
+      mediaRecorderRef.current = recorder
+
+      recorder.ondataavailable = (e) => {
+        if (e.data && e.data.size > 0) {
+          audioChunksRef.current.push(e.data)
+        }
+      }
+
+      recorder.onstop = async () => {
+        const canceled = cancelRecordingRef.current
+        const chunks = [...audioChunksRef.current]
+        const finalMime = recorder.mimeType || chosenMime || 'audio/webm'
+        cleanupVoiceResources()
+
+        if (canceled || chunks.length === 0) {
+          setVoiceState('idle')
+          setVoiceEngine(null)
+          return
+        }
+
+        const ext = finalMime.includes('mp4') ? 'm4a' : finalMime.includes('ogg') ? 'ogg' : 'webm'
+        const blob = new Blob(chunks, { type: finalMime })
+        if (blob.size < 400) {
+          setVoiceState('idle')
+          setVoiceEngine(null)
+          return
+        }
+
+        setVoiceState('transcribing')
+        try {
+          const res = await transcribeChatAudio(blob, `dictation.${ext}`)
+          const text = res?.data?.text?.trim() || ''
+          if (text) {
+            appendTranscribedText(text)
+          } else {
+            onNotify?.('Aucune parole détectée. Réessaie en parlant plus près du micro.', 'error')
+          }
+        } catch (err: any) {
+          console.warn('[sphera-voice] Groq Whisper failed:', err)
+          onNotify?.(
+            err?.message || 'Transcription indisponible — vérifie ta connexion ou réessaie.',
+            'error',
+          )
+        } finally {
+          setVoiceState('idle')
+          setVoiceEngine(null)
+        }
+      }
+
+      // Live real-time audio waveform driven by actual microphone volume
+      try {
+        const AudioCtx = window.AudioContext || (window as any).webkitAudioContext
+        if (AudioCtx) {
+          const ctx = new AudioCtx()
+          audioCtxRef.current = ctx
+          const source = ctx.createMediaStreamSource(stream)
+          const analyser = ctx.createAnalyser()
+          analyser.fftSize = 64
+          source.connect(analyser)
+          const data = new Uint8Array(analyser.frequencyBinCount)
+
+          const tick = () => {
+            if (!audioCtxRef.current) return
+            analyser.getByteFrequencyData(data)
+            const bars: number[] = []
+            for (let i = 0; i < 14; i++) {
+              const sample = data[i + 1] ?? 0
+              bars.push(Math.max(0.16, Math.min(1, sample / 165)))
+            }
+            setWaveformLevels(bars)
+            animFrameRef.current = requestAnimationFrame(tick)
+          }
+          animFrameRef.current = requestAnimationFrame(tick)
+        }
+      } catch {
+        // Waveform visualization is optional; recording continues cleanly
+      }
+
+      setVoiceEngine('whisper')
+      setVoiceState('recording')
+      setRecordingSeconds(0)
+      timerRef.current = setInterval(() => {
+        setRecordingSeconds((prev) => {
+          if (prev + 1 >= 180) {
+            // Auto-stop at 3 min to keep payloads fast
+            stopAndConfirmVoiceRecording()
+            return 180
+          }
+          return prev + 1
+        })
+      }, 1000)
+
+      recorder.start(250)
+    } catch (err: any) {
+      cleanupVoiceResources()
+      setVoiceState('idle')
+      setVoiceEngine(null)
+      if (err?.name === 'NotAllowedError' || err?.name === 'PermissionDeniedError') {
+        onNotify?.("Accès au micro refusé. Autorise le micro dans ton navigateur.", 'error')
+      } else {
+        startBrowserSpeechFallback()
+      }
+    }
+  }
+
+  const cancelVoiceRecording = () => {
+    cancelRecordingRef.current = true
+    if (voiceEngine === 'browser' && speechRecognitionRef.current) {
+      try {
+        speechRecognitionRef.current.stop()
+      } catch {}
+      return
+    }
+    if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+      mediaRecorderRef.current.stop()
+    } else {
+      cleanupVoiceResources()
+      setVoiceState('idle')
+      setVoiceEngine(null)
+    }
+  }
+
+  const stopAndConfirmVoiceRecording = () => {
+    cancelRecordingRef.current = false
+    if (voiceEngine === 'browser' && speechRecognitionRef.current) {
+      try {
+        speechRecognitionRef.current.stop()
+      } catch {}
+      return
+    }
+    if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+      mediaRecorderRef.current.stop()
+    }
+  }
+
+  const formattedRecordingTime = `${Math.floor(recordingSeconds / 60)}:${String(recordingSeconds % 60).padStart(2, '0')}`
 
   const availableCourses = useMemo<Array<{ id: number; title: string }>>(() => {
     return (rawSessions || [])
@@ -381,7 +685,73 @@ export function ChatComposer({
         }}
       />
 
-      {/* Unified Rounded Pill Composer */}
+      {/* Unified Rounded Pill Composer (or Sleek Inline Voice Recording Bar) */}
+      {voiceState !== 'idle' ? (
+        <div className="relative flex items-center gap-2.5 bg-sphera-surface-2/95 border border-sphera-green/55 rounded-[26px] p-1.5 pl-3.5 pr-2 shadow-2xl backdrop-blur-xl animate-in fade-in duration-150">
+          <div className="flex items-center gap-2 shrink-0">
+            <span className="relative flex h-2.5 w-2.5">
+              <span
+                className={`absolute inline-flex h-full w-full rounded-full opacity-75 ${
+                  voiceState === 'recording' ? 'bg-red-500 animate-ping' : 'bg-sphera-green animate-ping'
+                }`}
+              />
+              <span
+                className={`relative inline-flex rounded-full h-2.5 w-2.5 ${
+                  voiceState === 'recording' ? 'bg-red-500' : 'bg-sphera-green'
+                }`}
+              />
+            </span>
+            <span className="text-xs font-mono font-semibold text-white tabular-nums">
+              {voiceState === 'transcribing' ? 'Transcription…' : formattedRecordingTime}
+            </span>
+          </div>
+
+          {/* Live Voice Waveform or Browser Interim Preview */}
+          <div className="flex-1 min-w-0 flex items-center justify-center gap-[3px] h-8 overflow-hidden px-1">
+            {voiceState === 'transcribing' ? (
+              <div className="flex items-center gap-2 text-xs text-sphera-text-muted">
+                <Loader2 className="w-3.5 h-3.5 text-sphera-green animate-spin" />
+                <span className="truncate sphera-shimmer-text font-medium">
+                  Conversion de ta voix en texte…
+                </span>
+              </div>
+            ) : liveBrowserInterim ? (
+              <p className="text-xs text-white/90 truncate w-full">{liveBrowserInterim}</p>
+            ) : (
+              waveformLevels.map((lvl, idx) => (
+                <span
+                  key={idx}
+                  className="w-[3px] rounded-full bg-sphera-green/85 transition-all duration-75"
+                  style={{ height: `${Math.round(lvl * 24)}px` }}
+                />
+              ))
+            )}
+          </div>
+
+          {voiceState === 'recording' && (
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={cancelVoiceRecording}
+                title="Annuler l'enregistrement"
+                aria-label="Annuler l'enregistrement"
+                className="w-8 h-8 rounded-full bg-sphera-surface border border-sphera-border text-sphera-text-muted hover:text-white hover:border-red-400/50 flex items-center justify-center transition-colors cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                onClick={stopAndConfirmVoiceRecording}
+                title="Terminer et transcrire"
+                aria-label="Terminer et transcrire"
+                className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-sphera-green hover:bg-green-400 text-black flex items-center justify-center shadow-md shadow-sphera-green/25 transition-transform active:scale-95 cursor-pointer"
+              >
+                <Check weight="bold" className="w-4 h-4" />
+              </button>
+            </div>
+          )}
+        </div>
+      ) : (
       <form
         onSubmit={triggerSubmit}
         className="relative flex items-center gap-1.5 sm:gap-2 bg-sphera-surface-2/95 hover:bg-sphera-surface-2 border border-sphera-border hover:border-sphera-border/90 focus-within:border-sphera-green/60 rounded-[26px] p-1.5 pl-2 shadow-2xl backdrop-blur-xl transition-all"
@@ -758,7 +1128,21 @@ export function ChatComposer({
           )}
         </div>
 
-        {/* 4. Primary Send / Stop Action */}
+        {/* 4. Voice Dictation Pro Button (Groq Whisper + Browser fallback) */}
+        {!isSending && (
+          <button
+            type="button"
+            onClick={startVoiceRecording}
+            disabled={isUploadingAttachments}
+            title="Dicter au micro (transcription instantanée)"
+            aria-label="Dicter au micro"
+            className="w-8 h-8 sm:w-9 sm:h-9 rounded-full text-sphera-text-muted hover:text-white hover:bg-sphera-surface disabled:opacity-40 flex items-center justify-center shrink-0 transition-colors cursor-pointer"
+          >
+            <Microphone className="w-4 h-4" />
+          </button>
+        )}
+
+        {/* 5. Primary Send / Stop Action */}
         {isSending && onStop ? (
           <button
             type="button"
@@ -785,6 +1169,7 @@ export function ChatComposer({
           </button>
         )}
       </form>
+      )}
     </div>
   )
 }

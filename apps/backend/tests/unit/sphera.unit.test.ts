@@ -23,6 +23,7 @@ import {
   buildLearningMemoryPrefix,
   sanitizeLearningNotes,
 } from "../../src/services/ai/userContext.js";
+import { resolveAudioExtension } from "../../src/services/ai/voiceTranscription.js";
 import { cleanJson, parseJsonWithFallback, UnparseableModelOutputError } from "../../src/services/ai/json.js";
 import { correctionsCount } from "../../src/serializers/sphera.js";
 import { generateFichePdfHtml } from "../../src/services/pdf/templates.js";
@@ -455,5 +456,22 @@ describe("adaptive learning memory", () => {
     ]);
     expect(notes).toHaveLength(1);
     expect(notes[0]).not.toContain("\n");
+  });
+});
+
+describe("voice dictation (Groq Whisper)", () => {
+  it("normalizes browser MediaRecorder MIME types cleanly", () => {
+    expect(resolveAudioExtension("audio/webm;codecs=opus")).toEqual({
+      cleanMime: "audio/webm",
+      filename: "dictation.webm",
+    });
+    expect(resolveAudioExtension("audio/mp4")).toEqual({
+      cleanMime: "audio/mp4",
+      filename: "dictation.m4a",
+    });
+    expect(resolveAudioExtension("audio/ogg; codecs=opus")).toEqual({
+      cleanMime: "audio/ogg",
+      filename: "dictation.ogg",
+    });
   });
 });
