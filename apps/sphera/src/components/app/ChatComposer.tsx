@@ -63,6 +63,64 @@ interface ChatComposerProps {
   textareaRef?: React.RefObject<HTMLTextAreaElement>
 }
 
+interface SpeechRecognitionResultItem {
+  isFinal: boolean
+  [index: number]: { transcript?: string } | undefined
+}
+
+interface SpeechRecognitionResultEvent {
+  resultIndex: number
+  results: ArrayLike<SpeechRecognitionResultItem>
+}
+
+interface SpeechRecognitionErrorEvent {
+  error?: string
+}
+
+interface SpeechRecognitionInstance {
+  lang: string
+  continuous: boolean
+  interimResults: boolean
+  onresult: ((event: SpeechRecognitionResultEvent) => void) | null
+  onerror: ((event: SpeechRecognitionErrorEvent) => void) | null
+  onend: (() => void) | null
+  start: () => void
+  stop: () => void
+}
+
+type SpeechRecognitionCtor = new () => SpeechRecognitionInstance
+
+interface BrowserSpeechWindow extends Window {
+  SpeechRecognition?: SpeechRecognitionCtor
+  webkitSpeechRecognition?: SpeechRecognitionCtor
+  webkitAudioContext?: typeof AudioContext
+}
+
+interface ComposerSessionLike {
+  id: number | string
+  source_filename?: string
+  sourceFilename?: string
+  resource_title?: string
+}
+
+function extractErrorMessage(err: unknown, fallback: string): string {
+  if (err instanceof Error && err.message) return err.message
+  if (typeof err === 'object' && err !== null && 'message' in err) {
+    const msg = (err as { message?: unknown }).message
+    if (typeof msg === 'string' && msg) return msg
+  }
+  return fallback
+}
+
+function extractErrorName(err: unknown): string | undefined {
+  if (err instanceof Error) return err.name
+  if (typeof err === 'object' && err !== null && 'name' in err) {
+    const name = (err as { name?: unknown }).name
+    if (typeof name === 'string') return name
+  }
+  return undefined
+}
+
 export function ChatComposer({
   value,
   onChange,
@@ -108,7 +166,7 @@ export function ChatComposer({
   const animFrameRef = useRef<number | null>(null)
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null)
   const cancelRecordingRef = useRef(false)
-  const speechRecognitionRef = useRef<any>(null)
+  const speechRecognitionRef = useRef<SpeechRecognitionInstance | null>(null)
   const valueRef = useRef(value)
   valueRef.current = value
 
@@ -183,7 +241,8 @@ export function ChatComposer({
   }
 
   const startBrowserSpeechFallback = () => {
-    const SpeechRec = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition
+    const browserWin = window as BrowserSpeechWindow
+    const SpeechRec = browserWin.SpeechRecognition || browserWin.webkitSpeechRecognition
     if (!SpeechRec) {
       onNotify?.("La dictée vocale n'est pas prise en charge par ce navigateur.", 'error')
       return
@@ -195,7 +254,7 @@ export function ChatComposer({
       rec.interimResults = true
       let finalTranscript = ''
 
-      rec.onresult = (event: any) => {
+      rec.onresult = (event: SpeechRecognitionResultEvent) => {
         let interim = ''
         for (let i = event.resultIndex; i < event.results.length; i++) {
           const piece = event.results[i][0]?.transcript || ''
@@ -208,7 +267,7 @@ export function ChatComposer({
         setLiveBrowserInterim((finalTranscript + (interim ? ` ${interim}` : '')).trim())
       }
 
-      rec.onerror = (event: any) => {
+      rec.onerror = (event: SpeechRecognitionErrorEvent) => {
         if (event?.error !== 'aborted' && event?.error !== 'no-speech') {
           onNotify?.('Impossible d’accéder au micro pour la dictée.', 'error')
         }
@@ -312,10 +371,10 @@ export function ChatComposer({
           } else {
             onNotify?.('Aucune parole détectée. Réessaie en parlant plus près du micro.', 'error')
           }
-        } catch (err: any) {
+        } catch (err: unknown) {
           console.warn('[sphera-voice] Groq Whisper failed:', err)
           onNotify?.(
-            err?.message || 'Transcription indisponible — vérifie ta connexion ou réessaie.',
+            extractErrorMessage(err, 'Transcription indisponible — vérifie ta connexion ou réessaie.'),
             'error',
           )
         } finally {
@@ -326,7 +385,7 @@ export function ChatComposer({
 
       // Live real-time audio waveform driven by actual microphone volume
       try {
-        const AudioCtx = window.AudioContext || (window as any).webkitAudioContext
+        const AudioCtx = window.AudioContext || (window as BrowserSpeechWindow).webkitAudioContext
         if (AudioCtx) {
           const ctx = new AudioCtx()
           audioCtxRef.current = ctx
@@ -368,11 +427,12 @@ export function ChatComposer({
       }, 1000)
 
       recorder.start(250)
-    } catch (err: any) {
+    } catch (err: unknown) {
       cleanupVoiceResources()
       setVoiceState('idle')
       setVoiceEngine(null)
-      if (err?.name === 'NotAllowedError' || err?.name === 'PermissionDeniedError') {
+      const errName = extractErrorName(err)
+      if (errName === 'NotAllowedError' || errName === 'PermissionDeniedError') {
         onNotify?.("Accès au micro refusé. Autorise le micro dans ton navigateur.", 'error')
       } else {
         startBrowserSpeechFallback()
@@ -413,14 +473,14 @@ export function ChatComposer({
   const formattedRecordingTime = `${Math.floor(recordingSeconds / 60)}:${String(recordingSeconds % 60).padStart(2, '0')}`
 
   const availableCourses = useMemo<Array<{ id: number; title: string }>>(() => {
-    return (rawSessions || [])
+    return ((rawSessions || []) as ComposerSessionLike[])
       .filter(
-        (s: any) =>
+        (s) =>
           s.source_filename !== 'Discussion libre' &&
           s.source_filename !== '__sphera_standalone_chat__' &&
           s.sourceFilename !== '__sphera_standalone_chat__',
       )
-      .map((s: any) => ({
+      .map((s) => ({
         id: Number(s.id),
         title: s.resource_title || s.source_filename || `Cours #${s.id}`,
       }))
@@ -506,11 +566,11 @@ export function ChatComposer({
             'error',
           )
         }
-      } catch (err: any) {
+      } catch (err: unknown) {
         console.error('Erreur upload pièce jointe:', err)
         onPendingAttachmentsChange((prev) => prev.filter((item) => item.tempId !== tempId))
         if (previewUrl) URL.revokeObjectURL(previewUrl)
-        onNotify?.(err?.message || "Impossible d'envoyer la pièce jointe.", 'error')
+        onNotify?.(extractErrorMessage(err, "Impossible d'envoyer la pièce jointe."), 'error')
       }
     }
   }

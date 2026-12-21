@@ -33,6 +33,22 @@ interface ChatActionCardProps {
   onNotify?: (message: string, type?: 'success' | 'error') => void
 }
 
+interface SessionOptionLike {
+  id: number | string
+  source_filename?: string
+  sourceFilename?: string
+  resource_title?: string
+}
+
+function errorMessage(err: unknown, fallback: string): string {
+  if (err instanceof Error && err.message) return err.message
+  if (typeof err === 'object' && err !== null && 'message' in err) {
+    const msg = (err as { message?: unknown }).message
+    if (typeof msg === 'string' && msg) return msg
+  }
+  return fallback
+}
+
 export function ChatActionCard({
   envelope,
   threadId,
@@ -60,14 +76,14 @@ export function ChatActionCard({
 
   const { data: rawSessions = [] } = useSessionsQuery()
   const availableCourses = useMemo<Array<{ id: number; title: string }>>(() => {
-    return (rawSessions || [])
+    return ((rawSessions || []) as SessionOptionLike[])
       .filter(
-        (s: any) =>
+        (s) =>
           s.source_filename !== 'Discussion libre' &&
           s.source_filename !== '__sphera_standalone_chat__' &&
           s.sourceFilename !== '__sphera_standalone_chat__',
       )
-      .map((s: any) => ({
+      .map((s) => ({
         id: Number(s.id),
         title: String(s.resource_title || s.source_filename || `Cours #${s.id}`),
       }))
@@ -102,9 +118,9 @@ export function ChatActionCard({
       invalidateSpheraSessions()
       window.dispatchEvent(new CustomEvent('sphera:memory-updated'))
       if (data?.summary) onNotify?.(data.summary, 'success')
-    } catch (err: any) {
+    } catch (err: unknown) {
       setStatus('error')
-      setErrorMsg(err?.message || "L'action n'a pas pu être exécutée.")
+      setErrorMsg(errorMessage(err, "L'action n'a pas pu être exécutée."))
     }
   }
 
@@ -118,9 +134,9 @@ export function ChatActionCard({
       invalidateSpheraSessions()
       window.dispatchEvent(new CustomEvent('sphera:memory-updated'))
       onNotify?.(res?.data?.message || 'Action annulée.', 'success')
-    } catch (err: any) {
+    } catch (err: unknown) {
       setStatus('executed')
-      onNotify?.(err?.message || "Impossible d'annuler cette action.", 'error')
+      onNotify?.(errorMessage(err, "Impossible d'annuler cette action."), 'error')
     }
   }
 
