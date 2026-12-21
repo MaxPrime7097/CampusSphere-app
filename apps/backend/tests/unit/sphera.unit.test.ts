@@ -24,6 +24,7 @@ import {
   sanitizeLearningNotes,
 } from "../../src/services/ai/userContext.js";
 import { resolveAudioExtension } from "../../src/services/ai/voiceTranscription.js";
+import { parseChatActions, stripChatProtocolBlocks } from "../../src/services/ai/chatActions.js";
 import { cleanJson, parseJsonWithFallback, UnparseableModelOutputError } from "../../src/services/ai/json.js";
 import { correctionsCount } from "../../src/serializers/sphera.js";
 import { generateFichePdfHtml } from "../../src/services/pdf/templates.js";
@@ -473,5 +474,40 @@ describe("voice dictation (Groq Whisper)", () => {
       cleanMime: "audio/ogg",
       filename: "dictation.ogg",
     });
+  });
+});
+
+describe("hybrid agentic chat actions", () => {
+  it("parses valid [ACTION] blocks, enforces max-2 cap, and ignores malformed JSON safely", () => {
+    const raw = `Parfait, je m'en occupe !
+[ACTION]{"type":"remember_note","note":"Toujours utiliser des analogies visuelles"}[/ACTION]
+[ACTION]{broken json[/ACTION]
+[ACTION]{"type":"generate_artefact","toolType":"flashcards","topic":"Thermodynamique"}[/ACTION]
+[ACTION]{"type":"rebalance_plan","dailyLoad":2}[/ACTION]
+[SUGGESTIONS]
+Explique le deuxième principe
+[/SUGGESTIONS]`;
+
+    const actions = parseChatActions(raw);
+    expect(actions).toHaveLength(2);
+    expect(actions[0]).toEqual({
+      type: "remember_note",
+      note: "Toujours utiliser des analogies visuelles",
+    });
+    expect(actions[1]).toEqual({
+      type: "generate_artefact",
+      toolType: "flashcards",
+      topic: "Thermodynamique",
+    });
+
+    const cleaned = stripChatProtocolBlocks(raw);
+    expect(cleaned).toBe("Parfait, je m'en occupe !");
+  });
+
+  it("includes agentic action mandate in conversational chat prompts", () => {
+    const prompt = freeChatPrompt("Retiens que j'aime les exemples en Python");
+    expect(prompt).toContain("AGENTIC WORKSPACE ACTIONS");
+    expect(prompt).toContain("remember_note");
+    expect(prompt).toContain("generate_artefact");
   });
 });

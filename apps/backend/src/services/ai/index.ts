@@ -16,6 +16,17 @@ export {
   isVoiceTranscriptionConfigured,
   transcribeAudioWithGroq,
 } from "./voiceTranscription.js";
+export {
+  chatActionSchema,
+  parseChatActions,
+  processHybridChatActions,
+  stripChatProtocolBlocks,
+  undoActionPayloadSchema,
+  undoLightweightChatAction,
+  type ChatActionEnvelope,
+  type ChatActionSpec,
+  type ChatActionUndoPayload,
+} from "./chatActions.js";
 import {
   buildContextPrefix,
   buildLearningMemoryPrefix,

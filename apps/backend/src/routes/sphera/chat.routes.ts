@@ -10,19 +10,42 @@ import { storage } from "../../services/storage.js";
 import { extractText } from "../../services/extraction.js";
 import { getUserLearningMemory, invalidatePreferencesCache, sanitizeLearningNotes } from "../../services/ai/userContext.js";
 import {
+  chatActionSchema,
   generateQaAnswer,
+  generateTool,
   streamQaAnswer,
   isVisionConfigured,
   isVoiceTranscriptionConfigured,
   isWebSearchConfigured,
+  parseChatActions,
   planWebSearch,
+  processHybridChatActions,
   searchWeb,
+  stripChatProtocolBlocks,
   transcribeAudioWithGroq,
+  undoActionPayloadSchema,
+  undoLightweightChatAction,
   type AttachedDocumentExcerpt,
+  type ChatActionEnvelope,
   type VisionImageInput,
   type WebSource,
 } from "../../services/ai/index.js";
-import { idParam, ownStudySession, type QaEntry } from "./shared.js";
+import {
+  generateAll,
+  idParam,
+  ownStudySession,
+  reserveQuotaOr429,
+  toPrismaTool,
+  type QaEntry,
+} from "./shared.js";
+import { refundGenerationQuota } from "../../middleware/generationQuota.js";
+import { encodeHashId } from "../../lib/hashids.js";
+import {
+  buildRevisionSchedule,
+  extractSessionChapters,
+  todayIsoDate,
+  type SchedulerSubjectInput,
+} from "../../services/planner/revisionScheduler.js";
 
 export const spheraChatRouter: Router = Router();
 
@@ -508,6 +531,14 @@ spheraChatRouter.post("/threads/:threadId/messages/", async (req, res) => {
       res.write(`data: ${JSON.stringify({ token })}\n\n`);
     }
 
+    // Hybrid Agentic Actions: auto-execute lightweight 0-quota actions & surface heavy ones as 1-click cards
+    let actionEnvelopes: ChatActionEnvelope[] = [];
+    const parsedActions = parseChatActions(fullAnswer);
+    if (parsedActions.length > 0) {
+      actionEnvelopes = await processHybridChatActions(me.id, parsedActions);
+      res.write(`data: ${JSON.stringify({ actions: actionEnvelopes })}\n\n`);
+    }
+
     const assistantMsg = await prisma.chatMessage.create({
       data: {
         threadId: thread.id,
@@ -521,7 +552,7 @@ spheraChatRouter.post("/threads/:threadId/messages/", async (req, res) => {
       data: { updatedAt: new Date() },
     });
 
-    res.write(`data: ${JSON.stringify({ done: true, message: assistantMsg })}\n\n`);
+    res.write(`data: ${JSON.stringify({ done: true, message: assistantMsg, actions: actionEnvelopes })}\n\n`);
     res.end();
   } catch (err: any) {
     if (abortController.signal.aborted) {
@@ -542,6 +573,312 @@ spheraChatRouter.post("/threads/:threadId/messages/", async (req, res) => {
     res.write(`data: ${JSON.stringify({ error: err?.message || "Erreur de génération" })}\n\n`);
     res.end();
   }
+});
+
+/**
+ * POST /chat/actions/execute/
+ * Executes a user-confirmed agentic chat action (save_note, generate_artefact,
+ * create_course_session, or rebalance_plan) directly from a chat message card.
+ */
+spheraChatRouter.post("/chat/actions/execute/", async (req, res) => {
+  const me = currentUser(req);
+  const body = z
+    .object({
+      action: chatActionSchema,
+      threadId: z.coerce.number().int().positive().optional(),
+      targetSessionId: z.coerce.number().int().positive().nullable().optional(),
+      questionText: z.string().max(12_000).optional(),
+      answerText: z.string().max(30_000).optional(),
+      attachmentStorageKeys: z.array(z.string().max(512)).max(3).optional(),
+    })
+    .parse(req.body ?? {});
+
+  const { action } = body;
+
+  // Helper to assemble rich source material from attached PDFs, target course, or conversation exchange
+  const resolveActionSourceText = async (): Promise<string> => {
+    const parts: string[] = [];
+
+    if (body.attachmentStorageKeys?.length) {
+      const prefix = `sphera/chat/u-${me.id}/`;
+      for (const key of body.attachmentStorageKeys) {
+        if (!key.startsWith(prefix) || key.includes("..")) continue;
+        if (/\.pdf$/i.test(key)) {
+          try {
+            const buf = await storage.get(key);
+            const extracted = await extractText(buf, key.split("/").pop() || "document.pdf");
+            if (extracted && extracted.trim().length >= 30) {
+              parts.push(extracted.trim());
+            }
+          } catch {}
+        }
+      }
+    }
+
+    if (body.targetSessionId) {
+      const sess = await prisma.studySession.findFirst({
+        where: { id: body.targetSessionId, ownerId: me.id },
+        select: { extractedText: true },
+      });
+      if (sess?.extractedText && sess.extractedText.trim().length >= 30) {
+        parts.push(sess.extractedText.trim());
+      }
+    }
+
+    const cleanAnswer = stripChatProtocolBlocks(body.answerText || "");
+    if (cleanAnswer.length >= 30) {
+      const q = (body.questionText || "").trim();
+      parts.push(q ? `Sujet / Question : ${q}\n\n${cleanAnswer}` : cleanAnswer);
+    }
+
+    if (parts.length === 0 && body.threadId) {
+      const thread = await prisma.chatThread.findFirst({
+        where: { id: body.threadId, ownerId: me.id },
+        include: { messages: { orderBy: { createdAt: "desc" }, take: 6 } },
+      });
+      if (thread?.messages?.length) {
+        const recent = [...thread.messages]
+          .reverse()
+          .map((m) => stripChatProtocolBlocks(m.content))
+          .filter(Boolean)
+          .join("\n\n");
+        if (recent.length >= 30) parts.push(recent);
+      }
+    }
+
+    return parts.join("\n\n---\n\n").slice(0, 60_000);
+  };
+
+  if (action.type === "save_note") {
+    if (!body.targetSessionId) {
+      throw badRequest("Choisis un cours dans lequel enregistrer cette note.");
+    }
+    const targetSession = await ownStudySession(body.targetSessionId, me.id);
+    const noteBody = stripChatProtocolBlocks(action.content || body.answerText || "");
+    if (!noteBody) {
+      throw badRequest("Aucun contenu à enregistrer dans la note.");
+    }
+    const artefact = await prisma.artefact.create({
+      data: {
+        sessionId: targetSession.id,
+        ownerId: me.id,
+        type: "note",
+        title: action.title.slice(0, 100),
+        subtitle: "Créée depuis le Chat Sphera",
+        content: { text: `# ${action.title}\n\n${noteBody}` },
+      },
+    });
+    const hash = encodeHashId(targetSession.id) || String(targetSession.id);
+    return created(res, {
+      summary: `Note « ${artefact.title} » enregistrée !`,
+      artefactId: artefact.id,
+      sessionId: targetSession.id,
+      linkUrl: `/sessions/${hash}`,
+      linkLabel: "Ouvrir le cours",
+    });
+  }
+
+  if (action.type === "rebalance_plan") {
+    const today = todayIsoDate();
+    const subjects = await prisma.studySubject.findMany({
+      where: { ownerId: me.id },
+      include: {
+        studySessions: {
+          select: {
+            id: true,
+            sourceFilename: true,
+            toolTypes: true,
+            content: true,
+            ficheContent: true,
+            resource: { select: { title: true } },
+          },
+        },
+      },
+    });
+
+    if (subjects.length === 0) {
+      throw badRequest("Ajoute d'abord au moins une matière dans le Planificateur.");
+    }
+
+    const activePlan = await prisma.revisionPlan.findFirst({
+      where: { ownerId: me.id, status: "actif" },
+      orderBy: { generatedAt: "desc" },
+    });
+
+    const dailyLoad = action.dailyLoad ?? activePlan?.dailyLoad ?? 2;
+    const restDays = Array.isArray(activePlan?.restDays) ? (activePlan.restDays as number[]) : [];
+
+    const schedulerSubjects: SchedulerSubjectInput[] = subjects.map((s) => ({
+      id: s.id,
+      name: s.name,
+      examDate: s.examDate,
+      weight: s.weight,
+      sessions: s.studySessions
+        .filter((ss) => ss.sourceFilename !== "__sphera_standalone_chat__")
+        .map((ss) => ({
+          id: ss.id,
+          title: ss.resource?.title || ss.sourceFilename || `Cours #${ss.id}`,
+          toolTypes: ss.toolTypes.map((t) => String(t).toLowerCase()),
+          chapters: extractSessionChapters(ss.ficheContent, ss.content),
+        })),
+    }));
+
+    const schedule = buildRevisionSchedule(schedulerSubjects, {
+      startDate: today,
+      dailyLoad,
+      restDays,
+    });
+
+    const plan = await prisma.$transaction(async (tx) => {
+      if (activePlan) {
+        await tx.revisionPlan.update({
+          where: { id: activePlan.id },
+          data: { status: "archive" },
+        });
+      }
+      return tx.revisionPlan.create({
+        data: {
+          ownerId: me.id,
+          startDate: schedule.startDate,
+          endDate: schedule.endDate,
+          dailyLoad,
+          restDays: restDays as unknown as Prisma.InputJsonValue,
+          status: "actif",
+          tasks: {
+            create: schedule.tasks.map((t) => ({
+              subjectId: t.subjectId,
+              sessionId: t.sessionId,
+              scheduledDate: t.scheduledDate,
+              phase: t.phase,
+              actionType: t.actionType,
+              chapterTitle: t.chapterTitle,
+              label: t.label,
+              estimatedMinutes: t.estimatedMinutes,
+              position: t.position,
+            })),
+          },
+        },
+        include: { tasks: { select: { id: true } } },
+      });
+    });
+
+    return ok(res, {
+      summary: `Planning mis à jour avec ${plan.tasks.length} séances jusqu'au ${plan.endDate}.`,
+      linkUrl: "/plan",
+      linkLabel: "Ouvrir le planificateur",
+    });
+  }
+
+  if (action.type === "generate_artefact") {
+    const sourceText = await resolveActionSourceText();
+    if (!sourceText || sourceText.trim().length < 50) {
+      throw badRequest(
+        "Le contenu de la discussion est trop court pour générer cet outil. Développe un peu le sujet ou joins un PDF !",
+      );
+    }
+
+    if (!(await reserveQuotaOr429(me.id, 1, res))) return;
+
+    try {
+      const generated = await generateTool(sourceText, action.toolType, me.id);
+
+      // If a real course session is attached, save directly as an Artefact inside that course!
+      if (body.targetSessionId) {
+        const targetSession = await ownStudySession(body.targetSessionId, me.id);
+        const artefact = await prisma.artefact.create({
+          data: {
+            sessionId: targetSession.id,
+            ownerId: me.id,
+            type: action.toolType,
+            title: action.topic.slice(0, 100),
+            subtitle: "Généré depuis le Chat Sphera",
+            content: generated as Prisma.InputJsonObject,
+          },
+        });
+        const hash = encodeHashId(targetSession.id) || String(targetSession.id);
+        return created(res, {
+          summary: `${action.toolType === "flashcards" ? "Flashcards" : "Quiz"} « ${action.topic} » prêt !`,
+          artefactId: artefact.id,
+          sessionId: targetSession.id,
+          linkUrl: `/sessions/${hash}?tool=${action.toolType}`,
+          linkLabel: action.toolType === "flashcards" ? "Ouvrir les flashcards" : "Lancer le quiz",
+        });
+      }
+
+      // Otherwise create a standalone interactive StudySession so the student gets the full experience
+      const session = await prisma.studySession.create({
+        data: {
+          ownerId: me.id,
+          sourceFilename: action.topic.slice(0, 110),
+          toolTypes: [toPrismaTool(action.toolType)],
+          content: { [action.toolType]: generated } as Prisma.InputJsonObject,
+          extractedText: sourceText,
+        },
+      });
+      const hash = encodeHashId(session.id) || String(session.id);
+      return created(res, {
+        summary: `${action.toolType === "flashcards" ? "Flashcards" : "Quiz"} « ${action.topic} » créé !`,
+        sessionId: session.id,
+        linkUrl: `/sessions/${hash}?tool=${action.toolType}`,
+        linkLabel: action.toolType === "flashcards" ? "Ouvrir les flashcards" : "Lancer le quiz",
+      });
+    } catch (err) {
+      await refundGenerationQuota(me.id, 1);
+      throw err;
+    }
+  }
+
+  if (action.type === "create_course_session") {
+    const sourceText = await resolveActionSourceText();
+    if (!sourceText || sourceText.trim().length < 50) {
+      throw badRequest(
+        "Ajoute un PDF ou développe le contenu avant de créer un espace de cours complet.",
+      );
+    }
+
+    const tools = Array.from(new Set(action.tools)).slice(0, 3);
+    const quotaCost = tools.length;
+    if (!(await reserveQuotaOr429(me.id, quotaCost, res))) return;
+
+    try {
+      const content = await generateAll(sourceText, tools, me.id);
+      const session = await prisma.studySession.create({
+        data: {
+          ownerId: me.id,
+          sourceFilename: action.title.slice(0, 110),
+          toolTypes: tools.map(toPrismaTool),
+          content: content as Prisma.InputJsonObject,
+          ficheContent: (content as any).fiche ?? undefined,
+          extractedText: sourceText,
+        },
+      });
+      const hash = encodeHashId(session.id) || String(session.id);
+      return created(res, {
+        summary: `Espace de cours « ${action.title} » créé (${tools.join(", ")}) !`,
+        sessionId: session.id,
+        linkUrl: `/sessions/${hash}`,
+        linkLabel: "Ouvrir le cours",
+      });
+    } catch (err) {
+      await refundGenerationQuota(me.id, quotaCost);
+      throw err;
+    }
+  }
+
+  // Fallback for lightweight actions if ever manually executed
+  const envelopes = await processHybridChatActions(me.id, [action]);
+  return ok(res, envelopes[0]);
+});
+
+/**
+ * POST /chat/actions/undo/
+ * Reverses an auto-executed lightweight action (`remember_note` or `add_subject_exam`).
+ */
+spheraChatRouter.post("/chat/actions/undo/", async (req, res) => {
+  const me = currentUser(req);
+  const payload = undoActionPayloadSchema.parse(req.body ?? {});
+  const result = await undoLightweightChatAction(me.id, payload);
+  ok(res, result);
 });
 
 /**

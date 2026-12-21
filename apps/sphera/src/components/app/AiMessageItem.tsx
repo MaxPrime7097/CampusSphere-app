@@ -2,7 +2,14 @@ import React, { useState, useEffect } from 'react'
 import { Copy, Check, ThumbsUp, ThumbsDown, PencilSimple, ArrowCounterClockwise as RotateCcw, NotePencil, CaretDown, CaretUp, Globe, ArrowSquareOut, Sparkle, MagnifyingGlass, BookOpen, Image as ImageIcon, FilePdf, X } from "@phosphor-icons/react";
 import { useTranslation } from 'react-i18next'
 import { MarkdownRenderer } from './MarkdownRenderer'
-import { resolveMediaUrl, type ChatAttachment, type WebSource } from '../../services/spheraApi'
+import { ChatActionCard } from './ChatActionCard'
+import {
+  resolveMediaUrl,
+  type ChatActionEnvelope,
+  type ChatActionSpec,
+  type ChatAttachment,
+  type WebSource,
+} from '../../services/spheraApi'
 
 interface AiMessageItemProps {
   question: string
@@ -10,6 +17,10 @@ interface AiMessageItemProps {
   index?: number
   sources?: WebSource[]
   attachments?: ChatAttachment[]
+  actions?: ChatActionEnvelope[]
+  threadId?: number | null
+  targetSessionId?: number | null
+  onNotify?: (message: string, type?: 'success' | 'error') => void
   status?: string | null
   searchQuery?: string | null
   hasCourseContext?: boolean
@@ -103,7 +114,7 @@ function normalizeStudentSuggestion(raw: string): string {
   return s
 }
 
-export function AiMessageItem({ question, answer, index, sources, attachments, status, searchQuery, hasCourseContext, onEdit, onRegenerate, onCreateNote, onSelectSuggestion, disabled }: AiMessageItemProps) {
+export function AiMessageItem({ question, answer, index, sources, attachments, actions, threadId, targetSessionId, onNotify, status, searchQuery, hasCourseContext, onEdit, onRegenerate, onCreateNote, onSelectSuggestion, disabled }: AiMessageItemProps) {
   const { t } = useTranslation('study')
   const [copied, setCopied] = useState(false)
   const [noteSaved, setNoteSaved] = useState(false)
@@ -133,22 +144,57 @@ export function AiMessageItem({ question, answer, index, sources, attachments, s
     return question.length > 260 || question.split('\n').length > 4
   }, [question])
 
-  const { cleanAnswer, suggestions } = React.useMemo(() => {
-    if (!answer) return { cleanAnswer: '', suggestions: [] as string[] }
-    const completeMatch = answer.match(/\[SUGGESTIONS\]([\s\S]*?)\[\/SUGGESTIONS\]/i)
-    // Strip complete block, incomplete streaming block ([SUGGESTIONS]...), or partial opening tag ([SUG...)
-    let clean = answer.replace(/\[SUGGESTIONS\][\s\S]*?(?:\[\/SUGGESTIONS\]|$)/gi, '')
-    clean = clean.replace(/\[(?:S(?:U(?:G(?:G(?:E(?:S(?:T(?:I(?:O(?:N(?:S)?)?)?)?)?)?)?)?)?)?)?$/i, '').trimEnd()
-    if (!completeMatch) {
-      return { cleanAnswer: clean, suggestions: [] as string[] }
+  const { cleanAnswer, suggestions, parsedActions } = React.useMemo(() => {
+    if (!answer) {
+      return { cleanAnswer: '', suggestions: [] as string[], parsedActions: [] as ChatActionEnvelope[] }
     }
-    const list = completeMatch[1]
-      .split('\n')
-      .map(normalizeStudentSuggestion)
-      .filter(Boolean)
-      .slice(0, 2)
-    return { cleanAnswer: clean, suggestions: list }
-  }, [answer])
+
+    // Extract complete [ACTION]{...}[/ACTION] blocks (for historical reloads when SSE actions aren't in memory)
+    const extractedActions: ChatActionEnvelope[] = []
+    for (const m of answer.matchAll(/\[ACTION\]([\s\S]*?)\[\/ACTION\]/gi)) {
+      const rawJson = (m[1] || '').trim()
+      if (!rawJson) continue
+      try {
+        const parsed = JSON.parse(rawJson) as ChatActionSpec
+        if (parsed && typeof parsed.type === 'string') {
+          const isAutoType = parsed.type === 'remember_note' || parsed.type === 'add_subject_exam'
+          extractedActions.push({
+            id: `parsed-${index ?? 0}-${extractedActions.length}`,
+            action: parsed,
+            status: isAutoType ? 'executed' : 'pending',
+            ...(parsed.type === 'add_subject_exam'
+              ? { linkUrl: '/plan', linkLabel: 'Voir le planificateur' }
+              : {}),
+          })
+        }
+      } catch {
+        // Ignore malformed/partial JSON while streaming
+      }
+      if (extractedActions.length >= 2) break
+    }
+
+    const completeMatch = answer.match(/\[SUGGESTIONS\]([\s\S]*?)\[\/SUGGESTIONS\]/i)
+    // Strip complete/incomplete [ACTION] and [SUGGESTIONS] blocks + partial opening tags during streaming
+    let clean = answer
+      .replace(/\[ACTION\][\s\S]*?(?:\[\/ACTION\]|$)/gi, '')
+      .replace(/\[SUGGESTIONS\][\s\S]*?(?:\[\/SUGGESTIONS\]|$)/gi, '')
+    clean = clean
+      .replace(/\[(?:S(?:U(?:G(?:G(?:E(?:S(?:T(?:I(?:O(?:N(?:S)?)?)?)?)?)?)?)?)?)?)?$/i, '')
+      .replace(/\[(?:A(?:C(?:T(?:I(?:O(?:N)?)?)?)?)?)?$/i, '')
+      .trimEnd()
+
+    const list = completeMatch
+      ? completeMatch[1]
+          .split('\n')
+          .map(normalizeStudentSuggestion)
+          .filter(Boolean)
+          .slice(0, 2)
+      : []
+
+    return { cleanAnswer: clean, suggestions: list, parsedActions: extractedActions }
+  }, [answer, index])
+
+  const effectiveActions = actions && actions.length > 0 ? actions : parsedActions
 
   useEffect(() => {
     setEditText(question)
@@ -408,6 +454,24 @@ export function AiMessageItem({ question, answer, index, sources, attachments, s
         ) : (
           <div className="w-full space-y-3">
             <MarkdownRenderer content={cleanAnswer} className="text-white/95" />
+
+            {/* Interactive Hybrid Agentic Action Cards */}
+            {effectiveActions.length > 0 && !isLoading && (
+              <div className="pt-1 space-y-2">
+                {effectiveActions.map((env) => (
+                  <ChatActionCard
+                    key={env.id}
+                    envelope={env}
+                    threadId={threadId}
+                    targetSessionId={targetSessionId}
+                    questionText={question}
+                    answerText={cleanAnswer}
+                    attachments={attachments}
+                    onNotify={onNotify}
+                  />
+                ))}
+              </div>
+            )}
 
             {/* Grounded Web Sources strip (Perplexity / ChatGPT Search style) */}
             {sources && sources.length > 0 && (

@@ -29,6 +29,7 @@ import {
   type ChatThreadItem,
   type ChatMode,
   type ChatAttachment,
+  type ChatActionEnvelope,
   type WebSource,
 } from '../services/spheraApi'
 import { AiMessageItem } from '../components/app/AiMessageItem'
@@ -90,6 +91,7 @@ export default function ChatPage() {
       id?: number
       sources?: WebSource[]
       attachments?: ChatAttachment[]
+      actions?: ChatActionEnvelope[]
       status?: string | null
       searchQuery?: string | null
     }>
@@ -372,6 +374,7 @@ export default function ChatPage() {
     webSearchOverride?: boolean
     onStatus?: (status: string, query?: string) => void
     onSources?: (sources: WebSource[]) => void
+    onActions?: (actions: ChatActionEnvelope[]) => void
   }) => {
     const effectiveMode = extra?.modeOverride ?? chatMode
     const effectiveContext =
@@ -383,6 +386,7 @@ export default function ChatPage() {
       attachments: extra?.attachments,
       onStatus: extra?.onStatus,
       onSources: extra?.onSources,
+      onActions: extra?.onActions,
       mode: effectiveMode,
       contextSessionId: effectiveContext?.type === 'session' ? effectiveContext.id : null,
       contextSubjectId: effectiveContext?.type === 'subject' ? effectiveContext.id : null,
@@ -483,6 +487,15 @@ export default function ChatPage() {
                 if (!prev[0]) return prev
                 return [{ ...prev[0], sources }]
               })
+            },
+            onActions: (actions) => {
+              setMessages((prev) => {
+                if (!prev[0]) return prev
+                return [{ ...prev[0], actions }]
+              })
+              if (actions.some((a) => a.status === 'executed')) {
+                window.dispatchEvent(new CustomEvent('sphera:memory-updated'))
+              }
             },
           })
         )
@@ -607,6 +620,18 @@ export default function ChatPage() {
               return updated
             })
           },
+          onActions: (actions) => {
+            setMessages((prev) => {
+              const updated = [...prev]
+              if (updated[newMsgIndex]) {
+                updated[newMsgIndex] = { ...updated[newMsgIndex], actions }
+              }
+              return updated
+            })
+            if (actions.some((a) => a.status === 'executed')) {
+              window.dispatchEvent(new CustomEvent('sphera:memory-updated'))
+            }
+          },
         })
       )
       invalidateSpheraSessions()
@@ -708,6 +733,18 @@ export default function ChatPage() {
               }
               return updated
             })
+          },
+          onActions: (actions) => {
+            setMessages((prev) => {
+              const updated = [...prev]
+              if (updated[index]) {
+                updated[index] = { ...updated[index], actions }
+              }
+              return updated
+            })
+            if (actions.some((a) => a.status === 'executed')) {
+              window.dispatchEvent(new CustomEvent('sphera:memory-updated'))
+            }
           },
         })
       )
@@ -1024,6 +1061,10 @@ export default function ChatPage() {
                   answer={msg.answer}
                   sources={msg.sources}
                   attachments={msg.attachments}
+                  actions={msg.actions}
+                  threadId={activeThreadId}
+                  targetSessionId={attachedContext?.type === 'session' ? attachedContext.id : null}
+                  onNotify={showToast}
                   status={msg.status}
                   searchQuery={msg.searchQuery}
                   hasCourseContext={Boolean(attachedContext)}

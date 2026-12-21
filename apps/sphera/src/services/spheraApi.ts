@@ -322,12 +322,41 @@ export interface WebSource {
   favicon?: string
 }
 
+export type ChatActionSpec =
+  | { type: 'remember_note'; note: string }
+  | { type: 'add_subject_exam'; name: string; examDate?: string | null; weight?: number }
+  | { type: 'rebalance_plan'; dailyLoad?: number; summary?: string }
+  | { type: 'save_note'; title: string; content?: string }
+  | { type: 'generate_artefact'; toolType: 'flashcards' | 'quiz'; topic: string }
+  | { type: 'create_course_session'; title: string; tools: Array<'fiche' | 'quiz' | 'flashcards'> }
+
+export type ChatActionUndoPayload =
+  | { type: 'remember_note'; note: string }
+  | {
+      type: 'add_subject_exam'
+      subjectId: number
+      created: boolean
+      previousExamDate: string | null
+      previousWeight: number
+    }
+
+export interface ChatActionEnvelope {
+  id: string
+  action: ChatActionSpec
+  status: 'pending' | 'executed' | 'undone' | 'error'
+  summary?: string
+  linkUrl?: string
+  linkLabel?: string
+  undoPayload?: ChatActionUndoPayload
+}
+
 export async function streamApiFetch({
   path,
   body,
   onToken,
   onStatus,
   onSources,
+  onActions,
   signal,
   _retry = false,
 }: {
@@ -336,9 +365,10 @@ export async function streamApiFetch({
   onToken: (token: string) => void
   onStatus?: (status: string, query?: string) => void
   onSources?: (sources: WebSource[]) => void
+  onActions?: (actions: ChatActionEnvelope[]) => void
   signal?: AbortSignal
   _retry?: boolean
-}): Promise<{ fullText: string; metadata?: any; sources?: WebSource[] }> {
+}): Promise<{ fullText: string; metadata?: any; sources?: WebSource[]; actions?: ChatActionEnvelope[] }> {
   const url = `${API_BASE.replace(/\/$/, '')}/${path.replace(/^\//, '')}`
   const token = getToken()
 
@@ -376,6 +406,7 @@ export async function streamApiFetch({
           onToken,
           onStatus,
           onSources,
+          onActions,
           signal,
           _retry: true,
         })
@@ -413,6 +444,7 @@ export async function streamApiFetch({
   let fullText = ''
   let metadata: any = null
   let collectedSources: WebSource[] | undefined
+  let collectedActions: ChatActionEnvelope[] | undefined
 
   try {
     while (true) {
@@ -441,6 +473,10 @@ export async function streamApiFetch({
             collectedSources = parsed.sources as WebSource[]
             onSources?.(collectedSources)
           }
+          if (Array.isArray(parsed.actions)) {
+            collectedActions = parsed.actions as ChatActionEnvelope[]
+            onActions?.(collectedActions)
+          }
           if (parsed.token) {
             fullText += parsed.token
             onToken(parsed.token)
@@ -457,14 +493,14 @@ export async function streamApiFetch({
     }
   } catch (err: any) {
     if (err?.name === 'AbortError' || signal?.aborted) {
-      return { fullText, metadata, sources: collectedSources }
+      return { fullText, metadata, sources: collectedSources, actions: collectedActions }
     }
     throw err
   } finally {
     reader.releaseLock()
   }
 
-  return { fullText, metadata, sources: collectedSources }
+  return { fullText, metadata, sources: collectedSources, actions: collectedActions }
 }
 
 // ─── Auth API ────────────────────────────────────────────────────
@@ -987,6 +1023,38 @@ export async function uploadChatAttachment(file: File) {
   });
 }
 
+export async function executeChatAction(payload: {
+  action: ChatActionSpec
+  threadId?: number | null
+  targetSessionId?: number | null
+  questionText?: string
+  answerText?: string
+  attachmentStorageKeys?: string[]
+}) {
+  return apiFetch<{
+    success: boolean
+    data: {
+      summary?: string
+      linkUrl?: string
+      linkLabel?: string
+      sessionId?: number
+      artefactId?: number
+    }
+  }>('api/sphera/chat/actions/execute/', {
+    method: 'POST',
+    body: payload,
+    requireAuth: true,
+  })
+}
+
+export async function undoChatAction(undoPayload: ChatActionUndoPayload) {
+  return apiFetch<{ success: boolean; data: { message: string } }>('api/sphera/chat/actions/undo/', {
+    method: 'POST',
+    body: undoPayload,
+    requireAuth: true,
+  })
+}
+
 export async function streamThreadMessage(
   threadId: number | string,
   question: string,
@@ -1001,6 +1069,7 @@ export async function streamThreadMessage(
     attachments?: ChatAttachment[];
     onStatus?: (status: string, query?: string) => void;
     onSources?: (sources: WebSource[]) => void;
+    onActions?: (actions: ChatActionEnvelope[]) => void;
   },
 ) {
   return streamApiFetch({
@@ -1021,6 +1090,7 @@ export async function streamThreadMessage(
     onToken,
     onStatus: options?.onStatus,
     onSources: options?.onSources,
+    onActions: options?.onActions,
     signal,
   });
 }
