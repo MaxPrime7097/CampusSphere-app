@@ -15,6 +15,7 @@ import { NotificationType, type Prisma } from "@prisma/client";
 import { prisma } from "../lib/prisma.js";
 import { publishNotification } from "../realtime/hub.js";
 import { sendNotificationEmail } from "./email.js";
+import { deliverCampusNotificationPush } from "./push.js";
 
 export interface NotificationSender {
   id: number;
@@ -31,6 +32,8 @@ interface CreateNotificationInput {
   recipientId: number;
   data?: Prisma.InputJsonObject;
   sender?: NotificationSender | null;
+  /** Skip the generic CampusSphere email dispatch when the caller handles its own email cascade. */
+  skipEmail?: boolean;
 }
 
 /**
@@ -80,11 +83,37 @@ export async function createNotification(input: CreateNotificationInput): Promis
       is_read: false,
     });
 
-    // Best-effort, deliberately not awaited: API_CONTRACT §4 requires that email
-    // never delay the response that produced the notification.
-    void sendNotificationEmail(created.id).catch((error: unknown) => {
-      console.error("[notifications] email delivery failed", error);
-    });
+    // Adaptive Push-first → Email fallback cascade for CampusSphere notifications
+    // (skip when the notification originates from Sphera retention jobs, which use deliverSpheraAlert).
+    // Critical system/verification alerts still send email even when push succeeds.
+    if (data.app !== "sphera") {
+      const alwaysEmail =
+        type === NotificationType.VERIFICATION_STATUS || type === NotificationType.SYSTEM;
+      void deliverCampusNotificationPush({
+        recipientId,
+        type,
+        title,
+        message,
+        data,
+      })
+        .then((pushRes) => {
+          if (!input.skipEmail && (alwaysEmail || pushRes.sentCount === 0)) {
+            return sendNotificationEmail(created.id);
+          }
+          return false;
+        })
+        .catch((error: unknown) => {
+          console.error("[notifications] campus push/email cascade failed", error);
+          if (!input.skipEmail) {
+            return sendNotificationEmail(created.id).catch(() => false);
+          }
+          return false;
+        });
+    } else if (!input.skipEmail) {
+      void sendNotificationEmail(created.id).catch((error: unknown) => {
+        console.error("[notifications] email delivery failed", error);
+      });
+    }
 
     return { id: created.id };
   } catch (error) {

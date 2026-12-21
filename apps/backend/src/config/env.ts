@@ -29,7 +29,16 @@ function csv(name: string, fallback: string): string[] {
     .filter(Boolean);
 }
 
+type CookieSameSite = "lax" | "strict" | "none";
+
+function cookieSameSite(name: string, fallback: CookieSameSite): CookieSameSite {
+  const raw = process.env[name]?.trim().toLowerCase();
+  if (raw === "lax" || raw === "strict" || raw === "none") return raw;
+  return fallback;
+}
+
 const isProduction = process.env.NODE_ENV === "production";
+const authCookieSameSite = cookieSameSite("AUTH_COOKIE_SAME_SITE", "lax");
 
 export const env = {
   isProduction,
@@ -75,9 +84,10 @@ export const env = {
   allowedHosts: csv("ALLOWED_HOSTS", "localhost,127.0.0.1"),
   corsAllowedOrigins: csv(
     "CORS_ALLOWED_ORIGINS",
-    "http://localhost:5173,http://localhost:8080,https://campussphere.app,https://www.campussphere.app,https://sphera.campussphere.app",
+    "http://localhost:5173,http://localhost:5174,http://localhost:8080,https://localhost,capacitor://localhost,https://campussphere.app,https://www.campussphere.app,https://sphera.campussphere.app",
   ),
-  frontendUrl: str("FRONTEND_URL", "http://localhost:8080"),
+  frontendUrl: str("FRONTEND_URL", isProduction ? "https://campussphere.app" : "http://localhost:8080"),
+  spheraUrl: str("SPHERA_URL", "https://sphera.campussphere.app"),
 
   supabase: {
     url: process.env.SUPABASE_URL || "",
@@ -96,6 +106,21 @@ export const env = {
     user: process.env.EMAIL_HOST_USER || "",
     password: process.env.EMAIL_HOST_PASSWORD || "",
     from: process.env.DEFAULT_FROM_EMAIL || "CampusSphere <no-reply@campussphere.app>",
+    resendApiKey: process.env.RESEND_API_KEY || "",
+    resendFrom:
+      process.env.RESEND_FROM_EMAIL ||
+      process.env.DEFAULT_FROM_EMAIL ||
+      "Sphera by CampusSphere <no-reply@campussphere.app>",
+  },
+
+  /** Web Push (VAPID) + Firebase Cloud Messaging (HTTP v1) for Android/iOS Capacitor. */
+  push: {
+    vapidPublicKey: process.env.VAPID_PUBLIC_KEY || "",
+    vapidPrivateKey: process.env.VAPID_PRIVATE_KEY || "",
+    vapidSubject: process.env.VAPID_SUBJECT || "mailto:contact@campussphere.app",
+    fcmProjectId: process.env.FCM_PROJECT_ID || "",
+    fcmClientEmail: process.env.FCM_CLIENT_EMAIL || "",
+    fcmPrivateKey: (process.env.FCM_PRIVATE_KEY || "").replace(/\\n/g, "\n"),
   },
 
   ai: {
@@ -163,29 +188,85 @@ export const env = {
    */
   connectionListVisibility: str("CONNECTION_LIST_VISIBILITY_POLICY", isProduction ? "public_profile" : "own_only"),
 
-  /** Access 7 days, refresh 90 days — unchanged from the Django SIMPLE_JWT config. */
+  /** Access 1 hour, sliding rotating refresh 90 days. */
   jwt: {
-    accessTtlSeconds: 60 * 60 * 24 * 7,
+    accessTtlSeconds: 60 * 60,
     refreshTtlSeconds: 60 * 60 * 24 * 90,
   },
+
+  /** Dual-mode HttpOnly auth cookie settings (SEC-017 Phase 1). */
+  authCookies: {
+    enabled: bool("AUTH_COOKIES_ENABLED", true),
+    accessCookieName: str("AUTH_ACCESS_COOKIE_NAME", "cs_access"),
+    refreshCookieName: str("AUTH_REFRESH_COOKIE_NAME", "cs_refresh"),
+    domain: process.env.AUTH_COOKIE_DOMAIN?.trim() || undefined,
+    sameSite: authCookieSameSite,
+    secure: bool("AUTH_COOKIE_SECURE", isProduction) || authCookieSameSite === "none",
+  },
+
+  /** Hashid-only enforcement & legacy numeric ID deprecation telemetry (SEC-018). */
+  strictHashidsOnly: bool("STRICT_HASHIDS_ONLY", false),
+  logLegacyNumericIds: bool("LOG_LEGACY_NUMERIC_IDS", true),
 } as const;
 
+export interface ProductionConfigInput {
+  isProduction: boolean;
+  debug: boolean;
+  port: number;
+  secretKey: string;
+  databaseUrl: string;
+  redisUrl: string | null;
+  singleInstance: boolean;
+  rateLimitsEnabled: boolean;
+  storage: {
+    useS3: boolean;
+    bucket: string;
+    accessKeyId: string;
+    secretAccessKey: string;
+  };
+  supabase: {
+    url: string;
+    jwtSecret: string;
+    serviceRoleKey: string;
+  };
+}
+
 /**
- * Fail fast in production on configuration that is only safe in development.
- * Called from server.ts before the listener binds.
+ * Pure validator returning production configuration error messages without mutating globals.
  */
-export function assertProductionConfig(): void {
-  if (!env.isProduction) return;
+export function validateProductionConfig(cfg: ProductionConfigInput): string[] {
+  if (!cfg.isProduction) return [];
 
   const problems: string[] = [];
-  if (env.secretKey.startsWith("dev-")) problems.push("SECRET_KEY is still the development default");
-  if (env.debug) problems.push("DEBUG must be false in production");
-  if (!env.storage.useS3) {
+  if (cfg.secretKey.startsWith("dev-")) problems.push("SECRET_KEY is still the development default");
+  if (!cfg.databaseUrl.trim()) problems.push("DATABASE_URL must be set in production");
+  if (!Number.isInteger(cfg.port) || cfg.port <= 0 || cfg.port > 65535) {
+    problems.push("PORT must be a valid TCP port (1-65535)");
+  }
+  if (cfg.debug) problems.push("DEBUG must be false in production");
+  if (!cfg.storage.useS3) {
     // Render's free plan has no persistent disk: local uploads are destroyed on
     // every redeploy. This was already true of the Django deployment.
     problems.push("USE_S3 must be true in production — local disk is ephemeral");
+  } else {
+    if (!cfg.storage.bucket) problems.push("AWS_STORAGE_BUCKET_NAME must be set when USE_S3=true");
+    if (!cfg.storage.accessKeyId) problems.push("AWS_ACCESS_KEY_ID must be set when USE_S3=true");
+    if (!cfg.storage.secretAccessKey) problems.push("AWS_SECRET_ACCESS_KEY must be set when USE_S3=true");
   }
-  if (!env.redisUrl && !env.singleInstance) {
+  if ((cfg.supabase.jwtSecret || cfg.supabase.serviceRoleKey) && !cfg.supabase.url) {
+    problems.push("SUPABASE_URL must be set when SUPABASE_JWT_SECRET or SUPABASE_SERVICE_ROLE_KEY is configured");
+  }
+  if (cfg.supabase.url) {
+    try {
+      const parsed = new URL(cfg.supabase.url);
+      if (parsed.protocol !== "https:") {
+        problems.push("SUPABASE_URL must be a valid https:// URL in production");
+      }
+    } catch {
+      problems.push("SUPABASE_URL must be a valid https:// URL in production");
+    }
+  }
+  if (!cfg.redisUrl && !cfg.singleInstance) {
     // Without Redis, realtime fan-out, rate limits and scheduled jobs are all
     // process-local. On one instance that is harmless — there is no second process
     // to disagree with. On several it means chat events vanish, limits multiply by
@@ -196,8 +277,17 @@ export function assertProductionConfig(): void {
         "Set SINGLE_INSTANCE=true instead only if this service genuinely runs one instance.",
     );
   }
-  if (!env.rateLimitsEnabled) problems.push("DISABLE_RATE_LIMITS must not be set in production");
+  if (!cfg.rateLimitsEnabled) problems.push("DISABLE_RATE_LIMITS must not be set in production");
 
+  return problems;
+}
+
+/**
+ * Fail fast in production on configuration that is only safe in development.
+ * Called from server.ts before the listener binds.
+ */
+export function assertProductionConfig(): void {
+  const problems = validateProductionConfig(env);
   if (problems.length > 0) {
     throw new Error(`Refusing to start:\n  - ${problems.join("\n  - ")}`);
   }

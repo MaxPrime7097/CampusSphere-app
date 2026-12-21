@@ -1,11 +1,12 @@
-import { Suspense, lazy, useState } from "react";
-import { Plus, Shield, WarningCircle as AlertCircle, Spinner as Loader2, CheckCircle } from "@phosphor-icons/react";
+import { Suspense, lazy, useState, useMemo } from "react";
+import { Plus, Shield, WarningCircle as AlertCircle, Spinner as Loader2, CheckCircle, HandPalm, Flag, User } from "@phosphor-icons/react";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { KanbanBoard, type KanbanTask, type KanbanStatus } from "@/components/kanban/KanbanBoard";
 import ModalLoadingFallback from "@/components/shared/ModalLoadingFallback";
 import { openVerificationModal } from "@/lib/events";
 import { useToast } from "@/hooks/use-toast";
+import { cn } from "@/lib/utils";
 
 const CreateTaskModal = lazy(() =>
   import("@/components/modals/CreateTaskModal").then((module) => ({
@@ -18,6 +19,8 @@ interface SphereTasksTabProps {
   hasKanban: boolean;
   taskState: "ready" | "forbidden" | "server_error";
   tasks: KanbanTask[];
+  milestones?: Array<{ id: number; title: string }>;
+  currentUserId?: string | null;
   onTasksChange: (tasks: KanbanTask[]) => void;
   onDeleteTask: (taskId: string) => void;
   canModerate: boolean;
@@ -31,6 +34,8 @@ export function SphereTasksTab({
   hasKanban,
   taskState,
   tasks,
+  milestones = [],
+  currentUserId,
   onTasksChange,
   onDeleteTask,
   canModerate,
@@ -43,6 +48,29 @@ export function SphereTasksTab({
   const [createTaskColumn, setCreateTaskColumn] = useState<KanbanStatus>("todo");
   const [isSyncing, setIsSyncing] = useState(false);
   const [recentTaskSuccess, setRecentTaskSuccess] = useState<string | null>(null);
+  const [quickFilter, setQuickFilter] = useState<"all" | "blocked" | "mine">("all");
+  const [milestoneFilter, setMilestoneFilter] = useState<string>("all");
+
+  const blockedCount = useMemo(
+    () => tasks.filter((t) => Boolean(t.is_blocked) && !t.is_completed && t.kanban_status !== "done").length,
+    [tasks]
+  );
+
+  const visibleTasks = useMemo(() => {
+    return tasks.filter((t) => {
+      if (quickFilter === "blocked" && !(t.is_blocked && !t.is_completed && t.kanban_status !== "done")) {
+        return false;
+      }
+      if (quickFilter === "mine") {
+        const assigneeId = t.assigned_to_info?.id ? String(t.assigned_to_info.id) : null;
+        if (!currentUserId || assigneeId !== String(currentUserId)) return false;
+      }
+      if (milestoneFilter !== "all" && String(t.milestone_id ?? "") !== milestoneFilter) {
+        return false;
+      }
+      return true;
+    });
+  }, [tasks, quickFilter, milestoneFilter, currentUserId]);
 
   const handleTaskCreatedInternal = async (createdTask?: any) => {
     setIsSyncing(true);
@@ -84,14 +112,19 @@ export function SphereTasksTab({
 
   return (
     <div className="mt-4">
-      <div className="flex justify-between items-center bg-card p-3 md:p-4 rounded-lg border mb-4">
-        <h3 className="font-bold flex items-center gap-2">
-          <span>Tableau Kanban</span>
-          <span className="text-xs font-normal text-muted-foreground bg-muted px-2 py-0.5 rounded-full">
-            {tasks.length}
-          </span>
-          {isSyncing && <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" />}
-        </h3>
+      <div className="flex justify-between items-start sm:items-center gap-2 bg-card p-3 md:p-4 rounded-lg border mb-4">
+        <div>
+          <h3 className="font-bold flex items-center gap-2">
+            <span>Tableau Kanban</span>
+            <span className="text-xs font-normal text-muted-foreground bg-muted px-2 py-0.5 rounded-full">
+              {tasks.length}
+            </span>
+            {isSyncing && <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" />}
+          </h3>
+          <p className="text-[11px] text-muted-foreground mt-0.5">
+            Déplacez les cartes au fil de l'avancement ou cliquez sur la main pour signaler un blocage.
+          </p>
+        </div>
         <Button
           size="sm"
           className="bg-secondary text-secondary-foreground hover:bg-muted border border-border/60"
@@ -107,6 +140,7 @@ export function SphereTasksTab({
               onTaskCreated={handleTaskCreatedInternal}
               sphereId={sphereId}
               sphereMembers={members}
+              milestones={milestones}
               initialStatus={createTaskColumn}
             />
           </Suspense>
@@ -153,15 +187,74 @@ export function SphereTasksTab({
       )}
 
       {taskState === "ready" && (
-        <div className="-mx-4 md:mx-0 overflow-x-auto">
-          <div className="px-4 md:px-0 min-w-0">
-            <KanbanBoard
-              tasks={tasks}
-              onTasksChange={onTasksChange}
-              onCreateTask={(col) => handleOpenCreateTask(col)}
-              onDeleteTask={onDeleteTask}
-              canModerate={canModerate}
-            />
+        <div className="space-y-3">
+          {/* Quick filter bar */}
+          <div className="flex flex-wrap items-center gap-1.5">
+            <Button
+              type="button"
+              size="sm"
+              variant={quickFilter === "all" ? "default" : "outline"}
+              className="h-7 text-xs rounded-full px-3"
+              onClick={() => setQuickFilter("all")}
+            >
+              Toutes ({tasks.length})
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant={quickFilter === "blocked" ? "destructive" : "outline"}
+              className={cn(
+                "h-7 text-xs rounded-full px-3 gap-1",
+                blockedCount > 0 && quickFilter !== "blocked" && "border-red-500/40 text-red-600"
+              )}
+              onClick={() => setQuickFilter("blocked")}
+            >
+              <HandPalm className="h-3.5 w-3.5" />
+              Bloquées ({blockedCount})
+            </Button>
+            {currentUserId && (
+              <Button
+                type="button"
+                size="sm"
+                variant={quickFilter === "mine" ? "default" : "outline"}
+                className="h-7 text-xs rounded-full px-3 gap-1"
+                onClick={() => setQuickFilter("mine")}
+              >
+                <User className="h-3.5 w-3.5" />
+                Mes tâches
+              </Button>
+            )}
+            {milestones.length > 0 && (
+              <div className="flex items-center gap-1 ml-auto">
+                <Flag className="h-3.5 w-3.5 text-muted-foreground" />
+                <select
+                  value={milestoneFilter}
+                  onChange={(e) => setMilestoneFilter(e.target.value)}
+                  className="h-7 text-xs rounded-full border border-border bg-background px-2.5 text-foreground"
+                >
+                  <option value="all">Tous les jalons</option>
+                  {milestones.map((ms) => (
+                    <option key={ms.id} value={String(ms.id)}>
+                      {ms.title}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+          </div>
+
+          <div className="-mx-4 md:mx-0 overflow-x-auto">
+            <div className="px-4 md:px-0 min-w-0">
+              <KanbanBoard
+                tasks={visibleTasks}
+                onTasksChange={onTasksChange}
+                onCreateTask={(col) => handleOpenCreateTask(col)}
+                onDeleteTask={onDeleteTask}
+                canModerate={canModerate}
+                members={members}
+                currentUserId={currentUserId}
+              />
+            </div>
           </div>
         </div>
       )}

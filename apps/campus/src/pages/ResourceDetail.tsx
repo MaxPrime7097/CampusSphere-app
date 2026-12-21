@@ -19,6 +19,12 @@ import {
 import { CaretLeft as ChevronLeft, Spinner as Loader2 } from "@phosphor-icons/react";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
+import { useAuth } from "@/contexts/AuthContext";
+import { useAccountCapabilities } from "@/hooks/useAccountCapabilities";
+import { SpheraResourceLauncher } from "@/sphera/components/SpheraResourceLauncher";
+import { isExamResource, isSpheraSupportedResource } from "@/sphera/lib/resourceSupport";
+import { useDownloadQueue } from "@/contexts/DownloadQueueContext";
+import { getAccessToken } from "@/services/api/client";
 import { useTranslation } from "react-i18next";
 import {
   normalizeAudience,
@@ -50,7 +56,11 @@ function mapResourceDetail(data: any) {
     subject: normalizeSubject(data.subject),
     category: normalizeCategory(data.category),
     type: normalizeResourceType(data.type),
-    format: (data.fileUrl || data.file)?.toString().split(".").pop() || "",
+    format: (() => {
+      const raw = (data.fileUrl || data.file)?.toString().split("?")[0] || "";
+      const candidate = raw.split(".").pop() || "";
+      return candidate.length <= 6 && !candidate.includes("/") ? candidate : "";
+    })(),
     size: String(data.fileSize || data.file_size || data.size || "0"),
     level: normalizeAudience(data.level || data.audience || data.courseLevel),
     pages: Number(data.pages || data.page_count || 0),
@@ -64,9 +74,9 @@ function mapResourceDetail(data: any) {
     },
     uploadDate: data.createdAt || data.created_at || data.uploaded_at || null,
     stats: {
-      downloads: data.downloadCount || data.download_count || data.stats?.downloads || 0,
-      saves: data.saves || data.stats?.saves || data.saves_count || 0,
-      views: data.viewCount || data.view_count || data.stats?.views || 0,
+      downloads: Number(data.downloadCount ?? data.download_count ?? data.downloads_count ?? data.stats?.downloads ?? 0),
+      saves: Number(data.saves ?? data.stats?.saves ?? data.saves_count ?? 0),
+      views: Number(data.viewCount ?? data.view_count ?? data.views_count ?? data.stats?.views ?? 0),
     },
     isSaved: data.isSaved ?? data.is_saved ?? false,
     canEdit: data.canEdit ?? data.can_edit ?? false,
@@ -75,7 +85,8 @@ function mapResourceDetail(data: any) {
     fileName: data.fileName || data.file_name || "",
     mimeType:
       data.mimeType || data.mime_type || data.contentType || data.content_type || "",
-    impactScore: data.impactScore || data.impact_score || 0,
+    impactScore: Math.max(0, Number(data.impactScore ?? data.impact_score ?? 0)),
+    userImpactRating: data.userImpactRating ?? data.user_impact_rating ?? null,
     tags: data.tags || [],
     relatedCourse: normalizeSubject(data.subject),
   };
@@ -104,7 +115,8 @@ export function ResourceDetail() {
     }
   }, [rawParam]);
 
-  const [isDownloading, setIsDownloading] = useState(false);
+  const downloadQueue = useDownloadQueue();
+  const isDownloading = id ? downloadQueue.isDownloadingResource(id) : false;
   const [isPreviewLoading, setIsPreviewLoading] = useState(false);
   const [previewSrc, setPreviewSrc] = useState<string | null>(null);
   const [previewError, setPreviewError] = useState<string | null>(null);
@@ -120,15 +132,15 @@ export function ResourceDetail() {
   const [draftDescription, setDraftDescription] = useState("");
   const [showShareModal, setShowShareModal] = useState(false);
   const [showAuthModal, setShowAuthModal] = useState(false);
+  const [showSpheraLauncher, setShowSpheraLauncher] = useState(false);
   const [isCopyingLink, setIsCopyingLink] = useState(false);
 
+  const { user } = useAuth();
+  const capabilities = useAccountCapabilities();
   const [folders, setFolders] = useState<ResourceFolder[]>([]);
   const [currentFolderId, setCurrentFolderId] = useState<string>("none");
 
-  const isAuthenticated = Boolean(
-    typeof window !== "undefined" &&
-      (localStorage.getItem("access") || localStorage.getItem("access_token"))
-  );
+  const isAuthenticated = Boolean(user || getAccessToken());
 
   const [resource, setResource] = useState<any | null>(() => {
     if (!id) return null;
@@ -154,6 +166,17 @@ export function ResourceDetail() {
     normalizedMime.startsWith("image/") ||
     ["png", "jpg", "jpeg", "gif", "webp", "bmp", "svg"].includes(inferredExtension);
   const isPreviewable = isPdf || isImage;
+  const spheraSupported = Boolean(
+    resource &&
+      isSpheraSupportedResource({
+        title: resource.title,
+        fileUrl: resource.fileUrl,
+        fileType: resource.mimeType || resource.format,
+      }),
+  );
+  const canShowSphera =
+    spheraSupported && (!isAuthenticated || capabilities.modules.spheraSso);
+  const resourceIsExam = Boolean(resource && isExamResource({ type: resource.type }));
 
   const resourceQuery = useQuery({
     queryKey: ["resource", id],
@@ -198,7 +221,11 @@ export function ResourceDetail() {
         subject: normalizeSubject(data.subject),
         category: normalizeCategory(data.category),
         type: normalizeResourceType(data.type),
-        format: (data.fileUrl || data.file)?.toString().split(".").pop() || "",
+        format: (() => {
+      const raw = (data.fileUrl || data.file)?.toString().split("?")[0] || "";
+      const candidate = raw.split(".").pop() || "";
+      return candidate.length <= 6 && !candidate.includes("/") ? candidate : "";
+    })(),
         size: String(data.fileSize || data.file_size || data.size || "0"),
         level: normalizeAudience(data.level || data.audience || data.courseLevel),
         pages: Number(data.pages || data.page_count || 0),
@@ -212,9 +239,9 @@ export function ResourceDetail() {
         },
         uploadDate: data.createdAt || data.created_at || data.uploaded_at || null,
         stats: {
-          downloads: data.downloadCount || data.download_count || data.stats?.downloads || 0,
-          saves: data.saves || data.stats?.saves || data.saves_count || 0,
-          views: data.viewCount || data.view_count || data.stats?.views || 0,
+          downloads: Number(data.downloadCount ?? data.download_count ?? data.downloads_count ?? data.stats?.downloads ?? 0),
+          saves: Number(data.saves ?? data.stats?.saves ?? data.saves_count ?? 0),
+          views: Number(data.viewCount ?? data.view_count ?? data.views_count ?? data.stats?.views ?? 0),
         },
         isSaved: data.isSaved ?? data.is_saved ?? false,
         canEdit: data.canEdit ?? data.can_edit ?? false,
@@ -223,7 +250,8 @@ export function ResourceDetail() {
         fileName: data.fileName || data.file_name || "",
         mimeType:
           data.mimeType || data.mime_type || data.contentType || data.content_type || "",
-        impactScore: data.impactScore || data.impact_score || 0,
+        impactScore: Math.max(0, Number(data.impactScore ?? data.impact_score ?? 0)),
+    userImpactRating: data.userImpactRating ?? data.user_impact_rating ?? null,
         tags: data.tags || [],
         relatedCourse: normalizeSubject(data.subject),
       };
@@ -262,10 +290,13 @@ export function ResourceDetail() {
     return () => {
       isMounted = false;
     };
-  }, [id, resourceQuery.data, resourceQuery.error, toast]);
+  }, [id, resourceQuery.data, resourceQuery.error, toast, t]);
+
+  const hasResource = Boolean(resource);
+  const resourceFileUrl = resource?.fileUrl;
 
   useEffect(() => {
-    if (!id || !resource) return;
+    if (!id || !hasResource) return;
 
     if (!isPreviewable) {
       setPreviewSrc(null);
@@ -278,8 +309,8 @@ export function ResourceDetail() {
     setIsPreviewLoading(true);
     setPreviewError(null);
 
-    if (resource.fileUrl) {
-      setPreviewSrc(resource.fileUrl);
+    if (resourceFileUrl) {
+      setPreviewSrc(resourceFileUrl);
       setIsPreviewLoading(false);
       return;
     }
@@ -304,7 +335,7 @@ export function ResourceDetail() {
     return () => {
       isMounted = false;
     };
-  }, [id, resource?.fileUrl, isPreviewable]);
+  }, [id, hasResource, resourceFileUrl, isPreviewable]);
 
   const requireAuth = (action: () => void) => {
     if (isAuthenticated) {
@@ -317,46 +348,11 @@ export function ResourceDetail() {
   const handleDownload = () => {
     if (!id) return;
     requireAuth(() => {
-      setIsDownloading(true);
-      void (async () => {
-        try {
-          const result = await downloadResource(id, undefined, { triggerDownload: false });
-          const objectUrl = window.URL.createObjectURL(result.blob);
-          const link = document.createElement("a");
-          link.href = objectUrl;
-          link.download = result.filename;
-          document.body.appendChild(link);
-          link.click();
-          link.remove();
-          window.URL.revokeObjectURL(objectUrl);
-
-          setResource((prev: any) =>
-            prev
-              ? {
-                  ...prev,
-                  stats: {
-                    ...prev.stats,
-                    downloads: prev.stats.downloads + 1,
-                  },
-                }
-              : prev
-          );
-
-          toast({
-            title: t("detail.toasts.downloadStarted"),
-            description: t("detail.toasts.downloadStartedDesc"),
-            duration: 3000,
-          });
-        } catch (e: any) {
-          toast({
-            title: t("feedCard.toasts.error"),
-            description: e?.message || t("feedCard.toasts.downloadError"),
-            variant: "destructive",
-          });
-        } finally {
-          setIsDownloading(false);
-        }
-      })();
+      downloadQueue.enqueueResourceDownload({
+        resourceId: id,
+        title: resource?.title || `Ressource #${id}`,
+        fileSize: resource?.size ?? null,
+      });
     });
   };
 
@@ -617,11 +613,15 @@ export function ResourceDetail() {
             resource={resource}
             isSaved={isSaved}
             isSaving={isSaving}
+            isDownloading={isDownloading}
             isSharing={isSharing}
             isReporting={isReporting}
             isDeleting={isDeletingResource}
             folders={folders}
             currentFolderId={currentFolderId}
+            onDownload={handleDownload}
+            onOpenSphera={canShowSphera ? () => setShowSpheraLauncher(true) : undefined}
+            isExam={resourceIsExam}
             onSave={handleSaveResource}
             onOpenEdit={() => {
               setDraftTitle(resource.title);
@@ -687,6 +687,17 @@ export function ResourceDetail() {
           onNavigateLogin={() => navigate("/login")}
           onNavigateRegister={() => navigate("/register")}
         />
+
+        {canShowSphera && (
+          <SpheraResourceLauncher
+            open={showSpheraLauncher}
+            onOpenChange={setShowSpheraLauncher}
+            resourceId={resource.id}
+            resourceTitle={resource.title}
+            resourceType={resource.type}
+            fileType={resource.format || resource.mimeType}
+          />
+        )}
       </div>
     </>
   );

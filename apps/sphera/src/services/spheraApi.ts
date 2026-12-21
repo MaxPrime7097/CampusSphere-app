@@ -4,23 +4,20 @@
  * Supporte mode invité (sans token) et mode connecté (avec JWT)
  */
 export * from "@cs/types";
+import { getApiBase as resolveSharedApiBase, createSingleFlightRefresh } from "@cs/api-client";
+import { nativeStorage } from "@cs/mobile";
+import i18n from "../i18n";
+import type {
+  GenerationQuota,
+  SpheraPreferencesData,
+  SpheraProfileData,
+  SpheraStatsData,
+} from "@cs/types";
 
-const getApiBase = () => {
-  if (import.meta.env.VITE_API_URL) return import.meta.env.VITE_API_URL;
-  const { hostname } = window.location;
-  if (
-    hostname === "www.campussphere.app" ||
-    hostname === "campussphere.app" ||
-    hostname.includes("campussphere.app") ||
-    hostname.includes("vercel.app")
-  ) {
-    return "https://api.campussphere.app";
-  }
-  if (hostname.includes("onrender.com") && !hostname.includes("-backend")) {
-    return "https://campus-sphere-backend-dyfu.onrender.com";
-  }
-  return "http://127.0.0.1:3000";
-};
+const tApiErr = (key: string, opts?: Record<string, string | number>): string =>
+  i18n.t(`study:apiErrors.${key}`, opts ?? {}) as string;
+
+const getApiBase = () => resolveSharedApiBase(import.meta.env.VITE_API_URL);
 export const API_BASE = getApiBase();
 
 export function resolveMediaUrl(url: string): string {
@@ -39,50 +36,67 @@ export function getRefreshToken(): string | null {
 export function setTokens(access: string, refresh: string) {
   localStorage.setItem('sphera_access', access)
   localStorage.setItem('sphera_refresh', refresh)
+  void nativeStorage.set('sphera_access', access)
+  void nativeStorage.set('sphera_refresh', refresh)
 }
 export function clearTokens() {
   localStorage.removeItem('sphera_access')
   localStorage.removeItem('sphera_refresh')
+  void nativeStorage.remove('sphera_access')
+  void nativeStorage.remove('sphera_refresh')
+}
+export async function hydrateTokensFromNativeStorage(): Promise<boolean> {
+  if (getToken()) return true
+  const [access, refresh] = await Promise.all([
+    nativeStorage.get('sphera_access'),
+    nativeStorage.get('sphera_refresh'),
+  ])
+  if (access) {
+    try {
+      localStorage.setItem('sphera_access', access)
+      if (refresh) localStorage.setItem('sphera_refresh', refresh)
+    } catch {}
+    return true
+  }
+  return false
 }
 
-let refreshPromise: Promise<string | null> | null = null;
+export class SpheraApiError extends Error {
+  readonly status: number;
+  readonly code?: string;
+  readonly isAuthError: boolean;
 
-async function performRefreshRaw(refresh: string): Promise<string | null> {
-  try {
-    const url = `${API_BASE.replace(/\/$/, "")}/api/auth/refresh/`;
-    const res = await fetch(url, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ refresh }),
-      credentials: "include",
-    });
-    if (!res.ok) {
-      if (res.status === 401 || res.status === 403) return null;
-      return "TEMPORARY_ERROR";
-    }
-    const json = await res.json().catch(() => null as any);
-    return json?.access || json?.accessToken || json?.data?.access || null;
-  } catch {
-    return "TEMPORARY_ERROR";
+  constructor(message: string, status: number, code?: string) {
+    super(message);
+    this.name = "SpheraApiError";
+    this.status = status;
+    this.code = code;
+    this.isAuthError = status === 401 || status === 403;
   }
 }
+
+const { refreshOnce: refreshAccessTokenOnce } = createSingleFlightRefresh({
+  getApiBase: () => API_BASE,
+  getRefreshToken,
+  setTokens,
+});
 
 // ─── Core fetch ─────────────────────────────────────────────────
 function translateSpheraApiError(errJson: any, status: number): string {
   if (!errJson && status === 429) {
-    return "Limite de requêtes atteinte. Vous avez effectué trop d'actions en peu de temps ou atteint votre quota de 10 générations hebdomadaires. Veuillez patienter un instant.";
+    return tApiErr("rateLimit429");
   }
 
   const FIELD_NAMES: Record<string, string> = {
-    email: "Adresse email",
-    password: "Mot de passe",
-    confirm_password: "Confirmation du mot de passe",
-    username: "Nom d'utilisateur",
-    first_name: "Prénom",
-    last_name: "Nom",
-    file: "Document",
-    roomCode: "Code du salon",
-    title: "Titre",
+    email: tApiErr("fields.email"),
+    password: tApiErr("fields.password"),
+    confirm_password: tApiErr("fields.confirm_password"),
+    username: tApiErr("fields.username"),
+    first_name: tApiErr("fields.first_name"),
+    last_name: tApiErr("fields.last_name"),
+    file: tApiErr("fields.file"),
+    roomCode: tApiErr("fields.roomCode"),
+    title: tApiErr("fields.title"),
   }
 
   // 1. Extraire les erreurs de champs (Zod/backend field_errors ou DRF errors)
@@ -98,9 +112,9 @@ function translateSpheraApiError(errJson: any, status: number): string {
           .map((m: any) => {
             const str = typeof m === 'string' ? m : m?.message || m?.msg || JSON.stringify(m)
             // Traduction des messages Zod courants
-            if (str.includes('Invalid email')) return 'Format d\'adresse email invalide'
-            if (str.includes('at least 8 character')) return 'Doit contenir au moins 8 caractères'
-            if (str.includes('Required')) return 'Champ obligatoire'
+            if (str.includes('Invalid email')) return tApiErr("invalidEmail")
+            if (str.includes('at least 8 character')) return tApiErr("minPassword8")
+            if (str.includes('Required')) return tApiErr("required")
             return str
           })
           .join(', ')
@@ -118,7 +132,7 @@ function translateSpheraApiError(errJson: any, status: number): string {
     }
   }
 
-  let raw = errJson?.message || errJson?.error || errJson?.detail || ""
+  const raw = errJson?.message || errJson?.error || errJson?.detail || ""
   if (fieldIssues.length > 0) {
     return fieldIssues.join(' • ')
   }
@@ -129,7 +143,7 @@ function translateSpheraApiError(errJson: any, status: number): string {
 
   // SSO-only account: user registered via Google/Supabase, has no password
   if (errJson?.error === "sso_account" || lower.includes("sso_account") || lower.includes("uses campussphere sso")) {
-    return "Ce compte a été créé via Google ou CampusSphere SSO. Utilise le bouton « Se connecter avec CampusSphere » ci-dessus — pas besoin de mot de passe !";
+    return tApiErr("ssoAccount");
   }
 
   if (
@@ -138,29 +152,29 @@ function translateSpheraApiError(errJson: any, status: number): string {
     lower.includes("mot de passe incorrect") ||
     lower.includes("incorrect password")
   ) {
-    return "Adresse email ou mot de passe incorrect. Veuillez vérifier vos identifiants de connexion.";
+    return tApiErr("invalidCredentials");
   }
 
   if (lower.includes("account is disabled") || lower.includes("account_disabled")) {
-    return "Votre compte étudiant est temporairement désactivé. Veuillez contacter le support de CampusSphere.";
+    return tApiErr("accountDisabled");
   }
 
   if (lower.includes("account no longer exists") || lower.includes("user not found")) {
-    return "Aucun compte étudiant n'est associé à cette adresse email. Veuillez vérifier l'adresse ou vous inscrire.";
+    return tApiErr("userNotFound");
   }
 
   if (lower.includes("already exists") || lower.includes("unique constraint") || lower.includes("conflict")) {
     if (lower.includes("email")) {
-      return "Cette adresse email est déjà associée à un compte CampusSphere existant. Connectez-vous avec vos identifiants habituels.";
+      return tApiErr("emailExists");
     }
     if (lower.includes("username")) {
-      return "Ce nom d'utilisateur est déjà pris par un autre étudiant. Veuillez en choisir un autre.";
+      return tApiErr("usernameExists");
     }
-    return "Un compte ou un enregistrement avec ces informations existe déjà.";
+    return tApiErr("alreadyExists");
   }
 
   if (lower.includes("passwords do not match") || lower.includes("passwords_dont_match")) {
-    return "Les deux mots de passe saisis ne correspondent pas. Veuillez vérifier votre saisie.";
+    return tApiErr("passwordsMismatch");
   }
 
   // 3. Quota et Rate limiting
@@ -172,59 +186,59 @@ function translateSpheraApiError(errJson: any, status: number): string {
     lower.includes("throttled")
   ) {
     if (lower.includes("weekly_limit_reached") || lower.includes("tu as utilisé tes")) {
-      return "Quota hebdomadaire atteint : vous avez utilisé vos 10 générations gratuites de la semaine. Votre solde se renouvelle automatiquement chaque lundi matin.";
+      return tApiErr("weeklyLimitReached");
     }
     if (lower.includes("insufficient_quota") || lower.includes("quota insuffisant")) {
-      return "Générations insuffisantes : l'outil demandé dépasse votre solde disponible pour cette semaine.";
+      return tApiErr("insufficientQuota");
     }
     const match = String(raw).match(/available in (\d+)\s*seconds/i);
     if (match?.[1]) {
-      return `Trop d'actions envoyées rapidement. Veuillez patienter environ ${match[1]} seconde(s) avant de continuer.`;
+      return tApiErr("retryInSeconds", { seconds: match[1] });
     }
-    return "Trop de requêtes envoyées en peu de temps ou quota hebdomadaire atteint. Veuillez patienter un instant avant de réessayer.";
+    return tApiErr("tooManyRequests");
   }
 
   if (lower.includes("weekly_limit_reached")) {
-    return "Limite hebdomadaire atteinte : vous avez utilisé vos 10 générations Sphera gratuites pour cette semaine (solde renouvelé chaque lundi).";
+    return tApiErr("weeklyLimitShort");
   }
   if (lower.includes("insufficient_quota")) {
-    return "Quota insuffisant : cette action nécessite plus de générations que votre solde restant.";
+    return tApiErr("insufficientQuotaShort");
   }
 
   // 4. Fichiers et Uploads
   if (status === 413 || lower.includes("too large") || lower.includes("file_too_large")) {
-    return "Le document sélectionné est trop volumineux. La taille maximale autorisée est de 20 Mo.";
+    return tApiErr("fileTooLarge");
   }
   if (status === 415 || lower.includes("unsupported") || lower.includes("invalid file type")) {
-    return "Format de document non supporté. Sphera accepte les fichiers PDF, Word (.docx) et texte brut (.txt).";
+    return tApiErr("unsupportedFileType");
   }
 
   // 5. Providers IA
   if (status === 503 || lower.includes("ai_providers_failed") || lower.includes("allprovidersfailed") || lower.includes("all ai providers failed")) {
-    return "Les serveurs d'intelligence artificielle pédagogique sont temporairement surchargés. Veuillez relancer la génération dans quelques instants.";
+    return tApiErr("aiProvidersFailed");
   }
 
   // 6. Statuts HTTP génériques
   if (status === 401) {
-    return "Votre session a expiré ou vos identifiants sont invalides. Veuillez vous reconnecter.";
+    return tApiErr("unauthorized");
   }
   if (status === 403) {
     if (lower.includes("account_required")) {
-      return "Cette action nécessite un compte étudiant. Connectez-vous ou créez un compte gratuit pour continuer.";
+      return tApiErr("accountRequired");
     }
-    return raw || "Accès restreint : vous n'avez pas les autorisations nécessaires pour effectuer cette action.";
+    return raw || tApiErr("forbidden");
   }
   if (status === 404) {
-    return raw || "Le document, la session d'étude ou la ressource demandée est introuvable ou a été supprimée.";
+    return raw || tApiErr("notFound");
   }
   if (status === 400) {
-    return raw || "La requête envoyée est incomplète ou invalide. Veuillez vérifier les informations saisies.";
+    return raw || tApiErr("badRequest");
   }
   if (status >= 500) {
-    return "Une erreur technique interne est survenue sur les serveurs de Sphera. Nos équipes ont été alertées, veuillez réessayer dans un instant.";
+    return tApiErr("serverError");
   }
 
-  return raw || `Erreur de communication (Code HTTP ${status})`;
+  return raw || tApiErr("httpFallback", { status });
 }
 
 async function apiFetch<T>(
@@ -236,7 +250,7 @@ async function apiFetch<T>(
   const token = getToken()
 
   if (requireAuth && !token) {
-    throw new Error('Connexion requise pour effectuer cette opération.')
+    throw new Error(tApiErr("authRequired"))
   }
 
   const headers: Record<string, string> = {}
@@ -256,38 +270,43 @@ async function apiFetch<T>(
     if (netErr?.name === 'AbortError' || signal?.aborted) {
       throw netErr
     }
-    throw new Error("Impossible de contacter les serveurs Sphera. Vérifiez votre connexion Internet ou réessayez dans un instant.")
+    throw new Error(tApiErr("networkError"))
   }
 
   if (!res.ok) {
     // Si expiration du token (401) et que nous n'avons pas déjà réessayé, tente de rafraîchir
-    if (res.status === 401 && !_retry) {
-      const refresh = getRefreshToken()
-      if (refresh) {
-        if (!refreshPromise) {
-          refreshPromise = performRefreshRaw(refresh)
-        }
-        const newAccess = await refreshPromise.catch(() => null)
-        refreshPromise = null
-        if (newAccess && newAccess !== "TEMPORARY_ERROR") {
-          setTokens(newAccess, refresh)
-          // Re-tente la requête avec le nouveau token
-          return apiFetch<T>(path, { ...options, _retry: true })
-        }
-        if (newAccess === "TEMPORARY_ERROR") {
-          throw new Error("Problème temporaire de connexion. Veuillez réessayer dans un instant.")
-        }
+    // (jamais sur /login, /register ou /refresh, ni sans session locale existante).
+    const isAuthEndpoint =
+      path.includes('auth/login') ||
+      path.includes('auth/register') ||
+      path.includes('auth/refresh');
+    if (res.status === 401 && !_retry && !isAuthEndpoint && (requireAuth || Boolean(token || getRefreshToken()))) {
+      const newAccess = await refreshAccessTokenOnce();
+      if (newAccess && newAccess !== "TEMPORARY_ERROR") {
+        // Re-tente la requête avec le nouveau token (setTokens déjà appelé dans performRefreshRaw)
+        return apiFetch<T>(path, { ...options, _retry: true });
       }
-      clearTokens()
+      if (newAccess === "TEMPORARY_ERROR") {
+        throw new SpheraApiError(
+          tApiErr("temporaryConnectionError"),
+          503,
+          "temporary_error",
+        );
+      }
+      clearTokens();
     }
 
     const ct = res.headers.get('content-type') || ''
     if (ct.includes('application/json')) {
       const err = await res.json().catch(() => ({}))
-      throw new Error(translateSpheraApiError(err, res.status))
+      throw new SpheraApiError(
+        translateSpheraApiError(err, res.status),
+        res.status,
+        typeof err?.error === 'string' ? err.error : undefined,
+      )
     }
     const text = await res.text().catch(() => '')
-    throw new Error(translateSpheraApiError({ message: text }, res.status))
+    throw new SpheraApiError(translateSpheraApiError({ message: text }, res.status), res.status)
   }
 
   const ct = res.headers.get('content-type') || ''
@@ -310,6 +329,7 @@ export async function streamApiFetch({
   onStatus,
   onSources,
   signal,
+  _retry = false,
 }: {
   path: string
   body: Record<string, unknown>
@@ -317,6 +337,7 @@ export async function streamApiFetch({
   onStatus?: (status: string, query?: string) => void
   onSources?: (sources: WebSource[]) => void
   signal?: AbortSignal
+  _retry?: boolean
 }): Promise<{ fullText: string; metadata?: any; sources?: WebSource[] }> {
   const url = `${API_BASE.replace(/\/$/, '')}/${path.replace(/^\//, '')}`
   const token = getToken()
@@ -333,29 +354,57 @@ export async function streamApiFetch({
       method: 'POST',
       headers,
       body: JSON.stringify({ ...body, stream: true }),
+      credentials: 'include',
       signal,
     })
   } catch (netErr: any) {
     if (netErr?.name === 'AbortError' || signal?.aborted) {
-      const abortErr = new Error('Génération interrompue')
+      const abortErr = new Error(tApiErr("streamAborted"))
       abortErr.name = 'AbortError'
       throw abortErr
     }
-    throw new Error('Impossible de joindre le serveur Sphera. Vérifiez votre connexion internet.')
+    throw new Error(tApiErr("streamNetworkError"))
   }
 
   if (!res.ok) {
+    if (res.status === 401 && !_retry) {
+      const newAccess = await refreshAccessTokenOnce()
+      if (newAccess && newAccess !== 'TEMPORARY_ERROR') {
+        return streamApiFetch({
+          path,
+          body,
+          onToken,
+          onStatus,
+          onSources,
+          signal,
+          _retry: true,
+        })
+      }
+      if (newAccess === 'TEMPORARY_ERROR') {
+        throw new SpheraApiError(
+          tApiErr("temporaryConnectionError"),
+          503,
+          'temporary_error',
+        )
+      }
+      clearTokens()
+    }
+
     const ct = res.headers.get('content-type') || ''
     if (ct.includes('application/json')) {
       const err = await res.json().catch(() => ({}))
-      throw new Error(translateSpheraApiError(err, res.status))
+      throw new SpheraApiError(
+        translateSpheraApiError(err, res.status),
+        res.status,
+        typeof err?.error === 'string' ? err.error : undefined,
+      )
     }
     const text = await res.text().catch(() => '')
-    throw new Error(translateSpheraApiError({ message: text }, res.status))
+    throw new SpheraApiError(translateSpheraApiError({ message: text }, res.status), res.status)
   }
 
   if (!res.body) {
-    throw new Error('Flux de réponse non disponible.')
+    throw new Error(tApiErr("streamUnavailable"))
   }
 
   const reader = res.body.getReader()
@@ -453,9 +502,100 @@ export async function registerOnSphera(params: {
   return res?.data?.user
 }
 
-export async function getCurrentUser() {
-  return apiFetch<{ success: boolean; data: any }>('api/users/auth/me/', { requireAuth: true })
-    .then(r => r?.data ?? r)
+interface AuthUserRecord {
+  id: number;
+  username: string;
+  email: string;
+  first_name?: string;
+  last_name?: string;
+  avatar?: string | null;
+  is_profile_complete?: boolean;
+  [key: string]: unknown;
+}
+
+function extractValidUser(payload: unknown): AuthUserRecord | null {
+  const candidate =
+    payload && typeof payload === 'object' && 'data' in payload
+      ? (payload as { data?: unknown }).data
+      : payload
+  if (!candidate || typeof candidate !== 'object') return null
+  const record = candidate as Partial<AuthUserRecord>
+  if (!record.id && !record.username && !record.email) return null
+  return record as AuthUserRecord
+}
+
+export async function getCurrentUser(): Promise<AuthUserRecord | null> {
+  const res = await apiFetch<{ success?: boolean; authenticated?: boolean; data?: unknown }>(
+    'api/users/auth/me/',
+    { requireAuth: true },
+  )
+  const user = extractValidUser(res)
+  if (user) return user
+
+  // `/api/users/auth/me/` is dual-mode and returns HTTP 200 `{ authenticated: false, data: null }`
+  // when the 1h access token expires (instead of 401), bypassing apiFetch's 401 auto-refresh.
+  // Explicitly refresh once and retry so the real user profile always loads cleanly.
+  if (getRefreshToken()) {
+    const refreshed = await refreshAccessTokenOnce()
+    if (refreshed && refreshed !== 'TEMPORARY_ERROR') {
+      const retryRes = await apiFetch<{ success?: boolean; authenticated?: boolean; data?: unknown }>(
+        'api/users/auth/me/',
+        { requireAuth: true },
+      )
+      return extractValidUser(retryRes)
+    }
+    if (refreshed === 'TEMPORARY_ERROR') {
+      throw new SpheraApiError('Temporary refresh error', 503)
+    }
+  }
+
+  return null
+}
+
+export async function createSsoCode(): Promise<string | null> {
+  try {
+    const res = await apiFetch<{
+      success: boolean;
+      data?: { code?: string };
+      code?: string;
+    }>('api/auth/sso/code/', {
+      method: 'POST',
+      body: {},
+    });
+    return res?.data?.code ?? res?.code ?? null;
+  } catch {
+    return null;
+  }
+}
+
+export async function exchangeSsoCode(code: string) {
+  const res = await apiFetch<{
+    success: boolean;
+    data: { access: string; refresh: string };
+  }>('api/auth/sso/exchange/', {
+    method: 'POST',
+    body: { code },
+  });
+  const payload = res?.data ?? (res as any);
+  if (payload?.access) {
+    setTokens(payload.access, payload.refresh || '');
+  }
+  return payload;
+}
+
+export async function requestWsTicket(): Promise<string> {
+  const res = await apiFetch<{
+    success: boolean;
+    data: { ticket: string; expires_in: number };
+  }>('api/auth/ws-ticket/', {
+    method: 'POST',
+    requireAuth: true,
+  });
+  const ticket = res?.data?.ticket ?? (res as any)?.ticket;
+  if (!ticket || typeof ticket !== 'string') {
+    throw new Error(tApiErr("wsTicketError"));
+  }
+  return ticket;
 }
 
 export async function logoutFromSphera() {
@@ -503,7 +643,7 @@ export function notifyQuotaUpdated() {
   }
 }
 
-export async function generateFromUpload(params: { file: File; tool_types?: ToolType[] }) {
+export async function generateFromUpload(params: { file: File; tool_types?: ToolType[]; signal?: AbortSignal }) {
   const formData = new FormData()
   formData.append('file', params.file)
   formData.append('tool_types', JSON.stringify(params.tool_types || []))
@@ -511,30 +651,33 @@ export async function generateFromUpload(params: { file: File; tool_types?: Tool
     method: 'POST',
     body: formData,
     requireAuth: true,
+    signal: params.signal,
   })
   notifyQuotaUpdated()
   return res
 }
 
-export async function generateMindmap(file: File) {
+export async function generateMindmap(file: File, signal?: AbortSignal) {
   const formData = new FormData()
   formData.append('file', file)
   const res = await apiFetch<{ success: boolean; data: any }>('api/sphera/generate/mindmap/', {
     method: 'POST',
     body: formData,
     requireAuth: true,
+    signal,
   })
   notifyQuotaUpdated()
   return res
 }
 
-export async function generateAudioSummary(file: File) {
+export async function generateAudioSummary(file: File, signal?: AbortSignal) {
   const formData = new FormData()
   formData.append('file', file)
   const res = await apiFetch<{ success: boolean; data: any }>('api/sphera/generate/audio/', {
     method: 'POST',
     body: formData,
     requireAuth: true,
+    signal,
   })
   notifyQuotaUpdated()
   return res
@@ -583,7 +726,7 @@ export async function getSuggestions(sessionId: number | string): Promise<string
   }
 }
 
-export async function generateAnnale(params: { file?: File; resource_id?: number; mode?: 'complete' | 'rapide'; init_only?: boolean }) {
+export async function generateAnnale(params: { file?: File; resource_id?: number; mode?: 'complete' | 'rapide'; init_only?: boolean; signal?: AbortSignal }) {
   const formData = new FormData()
   if (params.file) formData.append('file', params.file)
   if (params.resource_id) formData.append('resource_id', String(params.resource_id))
@@ -591,16 +734,16 @@ export async function generateAnnale(params: { file?: File; resource_id?: number
   if (params.init_only) formData.append('init_only', 'true')
   const res = await apiFetch<{ success: boolean; data: any }>(
     'api/sphera/generate/annale/',
-    { method: 'POST', body: formData, requireAuth: true }
+    { method: 'POST', body: formData, requireAuth: true, signal: params.signal }
   )
   notifyQuotaUpdated()
   return res
 }
 
-export async function correctAnnale(id: number | string, mode: 'complete' | 'rapide' = 'complete') {
+export async function correctAnnale(id: number | string, mode: 'complete' | 'rapide' = 'complete', signal?: AbortSignal) {
   const res = await apiFetch<{ success: boolean; data: any }>(
     `api/sphera/annales/${id}/correct/`,
-    { method: 'POST', body: { mode }, requireAuth: true }
+    { method: 'POST', body: { mode }, requireAuth: true, signal }
   )
   notifyQuotaUpdated()
   return res
@@ -1014,13 +1157,12 @@ export async function getMyQuizSessions() {
   });
 }
 
-export function getQuizSocketUrl(roomCode: string): string {
+export function getQuizSocketUrl(roomCode: string, ticket?: string | null): string {
   const baseUrl = getApiBase();
   const wsBase = baseUrl.replace(/^http/, 'ws');
-  const token = getToken();
-  let url = `${wsBase}/ws/quiz-live/${roomCode}/`;
-  if (token) {
-    url += `?token=${token}`;
+  let url = `${wsBase}/ws/quiz-live/${encodeURIComponent(roomCode)}/`;
+  if (ticket) {
+    url += `?ticket=${encodeURIComponent(ticket)}`;
   }
   return url;
 }
@@ -1097,13 +1239,6 @@ export async function updateQuizQuestions(roomCode: string, questions: any[], ti
 }
 
 // ─── Quota ──────────────────────────────────────────────────────
-export interface GenerationQuota {
-  used: number;
-  remaining: number;
-  limit: number;
-  resetsOn: string;
-}
-
 export async function getQuota(): Promise<{ success: boolean; data: GenerationQuota }> {
   return apiFetch<{ success: boolean; data: GenerationQuota }>('api/sphera/quota/', {
     method: 'GET',
@@ -1112,42 +1247,6 @@ export async function getQuota(): Promise<{ success: boolean; data: GenerationQu
 }
 
 // ─── Sphera Preferences & Settings ──────────────────────────────
-export interface SpheraPreferencesData {
-  id: number;
-  user_id: number;
-  default_language: 'auto' | 'fr' | 'en';
-  detail_level: 'court' | 'standard' | 'detaille';
-  tone: 'decontracte' | 'formel';
-  quiz_question_count: number | null;
-  quiz_time_limit: number;
-  flashcard_count: number | null;
-  theme: 'system' | 'sombre' | 'clair';
-  created_at: string;
-  updated_at: string;
-}
-
-export interface SpheraProfileData {
-  id: number;
-  username: string;
-  first_name: string;
-  last_name: string;
-  full_name: string;
-  avatar: string | null;
-  university: string;
-  faculty: string;
-  study_year: string;
-  edit_url: string;
-}
-
-export interface SpheraStatsData {
-  total_sessions: number;
-  current_streak: number;
-  longest_streak: number;
-  favorite_tool: string;
-  tool_counts: Record<string, number>;
-  activity_grid: Record<string, number>;
-}
-
 export async function getSpheraPreferences(): Promise<{ success: boolean; data: SpheraPreferencesData }> {
   return apiFetch<{ success: boolean; data: SpheraPreferencesData }>('api/sphera/preferences/', {
     method: 'GET',
@@ -1184,6 +1283,8 @@ export async function exportPdfFromBackend(
   type: 'fiche' | 'annale',
   data: unknown,
   sourceName?: string,
+  signal?: AbortSignal,
+  _retry = false,
 ): Promise<{ blob: Blob; filename: string }> {
   const url = `${API_BASE.replace(/\/$/, '')}/api/sphera/export-pdf/`;
   const token = getToken();
@@ -1197,10 +1298,30 @@ export async function exportPdfFromBackend(
     headers,
     body: JSON.stringify({ type, data, sourceName }),
     credentials: 'include',
+    signal,
   });
 
   if (!res.ok) {
-    throw new Error(`PDF export failed (HTTP ${res.status})`);
+    if (res.status === 401 && !_retry) {
+      const newAccess = await refreshAccessTokenOnce();
+      if (newAccess && newAccess !== 'TEMPORARY_ERROR') {
+        return exportPdfFromBackend(type, data, sourceName, signal, true);
+      }
+      if (newAccess === 'TEMPORARY_ERROR') {
+        throw new SpheraApiError(
+          tApiErr("temporaryConnectionError"),
+          503,
+          'temporary_error',
+        );
+      }
+      clearTokens();
+    }
+    const ct = res.headers.get('content-type') || '';
+    if (ct.includes('application/json')) {
+      const err = await res.json().catch(() => ({}));
+      throw new SpheraApiError(translateSpheraApiError(err, res.status), res.status);
+    }
+    throw new SpheraApiError(tApiErr("pdfExportFailed", { status: res.status }), res.status);
   }
 
   const blob = await res.blob();
@@ -1455,6 +1576,128 @@ export async function saveSessionStudyProgress(
     body: patch,
     requireAuth: true,
   });
+}
+
+// ─── Help Center: Feedback & Reviews ────────────────────────────
+
+export interface SpheraFeedbackReceipt {
+  id: number;
+  app: 'campus' | 'sphera';
+  category: 'bug' | 'idea' | 'ux' | 'support' | 'other';
+  status: string;
+  created_at: string;
+}
+
+export interface SpheraReviewResponse {
+  id: number;
+  app: 'campus' | 'sphera';
+  rating: number;
+  comment: string;
+  allow_public_testimonial: boolean;
+  is_featured: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export async function submitSpheraFeedback(payload: {
+  app: 'campus' | 'sphera';
+  category: 'bug' | 'idea' | 'ux' | 'support' | 'other';
+  subject?: string;
+  message: string;
+  name?: string;
+  email?: string;
+  page_url?: string;
+  app_version?: string;
+  user_agent?: string;
+}) {
+  return apiFetch<{ success: boolean; data: SpheraFeedbackReceipt }>('api/feedback/', {
+    method: 'POST',
+    body: payload,
+  });
+}
+
+export async function getMySpheraReview(app: 'campus' | 'sphera' = 'sphera') {
+  const res = await apiFetch<{ success: boolean; data: SpheraReviewResponse | null }>(
+    `api/feedback/my-review/?app=${encodeURIComponent(app)}`,
+    { method: 'GET', requireAuth: true },
+  );
+  return res?.data ?? null;
+}
+
+export async function submitSpheraReview(payload: {
+  app: 'campus' | 'sphera';
+  rating: number;
+  comment?: string;
+  allow_public_testimonial?: boolean;
+}) {
+  const res = await apiFetch<{ success: boolean; data: SpheraReviewResponse }>('api/feedback/review/', {
+    method: 'POST',
+    body: payload,
+    requireAuth: true,
+  });
+  return res?.data ?? null;
+}
+
+// ─── Campus Resource Handoff ────────────────────────────────────
+
+export interface HandoffStudySessionResult {
+  id: number;
+  tool_types?: string[];
+  source_filename?: string;
+}
+
+export interface HandoffQuizLiveResult {
+  id: number;
+  roomCode: string;
+  title: string;
+}
+
+export async function generateStudyFromResource(payload: {
+  resource_id?: string | number;
+  sphere_file_id?: string | number;
+  tool_types: Array<'fiche' | 'quiz' | 'flashcards' | 'mindmap' | 'audio'>;
+}): Promise<{ data: HandoffStudySessionResult; cached?: boolean }> {
+  const res = await apiFetch<{ success: boolean; data: HandoffStudySessionResult; cached?: boolean }>(
+    'api/sphera/generate/from-resource/',
+    {
+      method: 'POST',
+      body: payload,
+      requireAuth: true,
+    },
+  );
+  return { data: res.data, cached: res.cached };
+}
+
+export async function generateAnnaleFromResource(payload: {
+  resource_id: string | number;
+  mode?: 'complete' | 'rapide';
+  init_only?: boolean;
+  cours_resource_id?: string | number;
+}): Promise<{ data: HandoffStudySessionResult; cached?: boolean }> {
+  const res = await apiFetch<{ success: boolean; data: HandoffStudySessionResult; cached?: boolean }>(
+    'api/sphera/generate/annale/',
+    {
+      method: 'POST',
+      body: payload,
+      requireAuth: true,
+    },
+  );
+  return { data: res.data, cached: res.cached };
+}
+
+export async function createQuizLiveFromResource(payload: {
+  resource_id: string | number;
+  title?: string;
+}): Promise<HandoffQuizLiveResult> {
+  const res = await apiFetch<{ success: boolean; data: HandoffQuizLiveResult }>(
+    'api/quiz-live/generate-and-create/',
+    {
+      method: 'POST',
+      body: payload,
+      requireAuth: true,
+    },
+  );
+  return res.data;
 }
 
 

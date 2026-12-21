@@ -25,6 +25,7 @@ import { formatRelativeTime } from "@/lib/date";
 import { findInvalidMentions, getActiveMentionQuery, renderMentionText } from "@/lib/mentions";
 import { CommentSkeleton } from "@/components/ui/skeletons";
 import { useAuth } from "@/contexts/AuthContext";
+import { useAccountCapabilities } from "@/hooks/useAccountCapabilities";
 import { useQuery } from "@tanstack/react-query";
 import { cn } from "@/lib/utils";
 
@@ -83,6 +84,29 @@ function normalizeCommentAuthor(rawAuthor: any, fallbackName?: string) {
   };
 }
 
+function mapApiComment(apiComment: any, parentId?: string): Comment {
+  return {
+    id: String(apiComment.id),
+    authorId: apiComment.author_id
+      ? String(apiComment.author_id)
+      : apiComment.author?.id
+      ? String(apiComment.author.id)
+      : undefined,
+    canEdit: typeof apiComment.can_edit === "boolean" ? apiComment.can_edit : undefined,
+    canDelete: typeof apiComment.can_delete === "boolean" ? apiComment.can_delete : undefined,
+    author: normalizeCommentAuthor(apiComment.author_info ?? apiComment.author, apiComment.author_name),
+    content: apiComment.content || "",
+    timestamp: apiComment.created_at || new Date().toISOString(),
+    likes: Number(apiComment.likes_count || apiComment.likes || 0),
+    isLiked: Boolean(apiComment.is_liked),
+    isReply: Boolean(parentId),
+    parentId,
+    replies: (apiComment.replies || []).map((reply: any) =>
+      mapApiComment(reply, String(apiComment.id))
+    ),
+  };
+}
+
 export function CommentsModal({ open, onOpenChange, postId, allowComments = true }: CommentsModalProps) {
   const { t } = useTranslation("feed");
   const { toast } = useToast();
@@ -106,6 +130,7 @@ export function CommentsModal({ open, onOpenChange, postId, allowComments = true
   const [isDeletingComment, setIsDeletingComment] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const { user: currentUser } = useAuth();
+  const capabilities = useAccountCapabilities();
   const normalizedMentionQuery = useMemo(() => mentionQuery.trim().toLowerCase(), [mentionQuery]);
   const commentsQuery = useQuery({
     queryKey: ["comments", postId],
@@ -129,21 +154,6 @@ export function CommentsModal({ open, onOpenChange, postId, allowComments = true
   useEffect(() => {
     setCurrentUserId(currentUser?.id ? String(currentUser.id) : null);
   }, [currentUser?.id]);
-
-  const mapApiComment = (apiComment: any, parentId?: string): Comment => ({
-    id: String(apiComment.id),
-    authorId: apiComment.author_id ? String(apiComment.author_id) : apiComment.author?.id ? String(apiComment.author.id) : undefined,
-    canEdit: typeof apiComment.can_edit === "boolean" ? apiComment.can_edit : undefined,
-    canDelete: typeof apiComment.can_delete === "boolean" ? apiComment.can_delete : undefined,
-    author: normalizeCommentAuthor(apiComment.author_info ?? apiComment.author, apiComment.author_name),
-    content: apiComment.content || "",
-    timestamp: apiComment.created_at || new Date().toISOString(),
-    likes: Number(apiComment.likes_count || apiComment.likes || 0),
-    isLiked: Boolean(apiComment.is_liked),
-    isReply: Boolean(parentId),
-    parentId,
-    replies: (apiComment.replies || []).map((reply: any) => mapApiComment(reply, String(apiComment.id))),
-  });
 
   const findCommentDepth = (items: Comment[], targetId: string, depth = 0): number | null => {
     for (const item of items) {
@@ -298,6 +308,7 @@ export function CommentsModal({ open, onOpenChange, postId, allowComments = true
   };
 
   const handleLikeComment = async (commentId: string) => {
+    if (!capabilities.interactions.canLikeComments) return;
     try {
       await likeComment(commentId);
       setComments((prev) => toggleLikeInTree(prev, commentId));
@@ -525,15 +536,17 @@ export function CommentsModal({ open, onOpenChange, postId, allowComments = true
                 {formatRelativeTime(comment.timestamp)}
               </span>
 
-              <button
-                type="button"
-                className={`flex items-center gap-1 hover:text-primary transition-colors ${comment.isLiked ? "text-red-500 font-medium" : ""}`}
-                aria-label={t("comments.like")}
-                onClick={() => handleLikeComment(comment.id)}
-              >
-                <Heart className={`h-3 w-3 ${comment.isLiked ? "fill-current" : ""}`} />
-                <span>{comment.likes}</span>
-              </button>
+              {capabilities.interactions.canLikeComments && (
+                <button
+                  type="button"
+                  className={`flex items-center gap-1 hover:text-primary transition-colors ${comment.isLiked ? "text-red-500 font-medium" : ""}`}
+                  aria-label={t("comments.like")}
+                  onClick={() => handleLikeComment(comment.id)}
+                >
+                  <Heart className={`h-3 w-3 ${comment.isLiked ? "fill-current" : ""}`} />
+                  <span>{comment.likes}</span>
+                </button>
+              )}
 
               {canReply && (
                 <button

@@ -17,7 +17,7 @@ export function detectChaptersFromText(text: string): DetectedChapter[] {
   let chapterIndex = 1
 
   // Regex patterns to detect headings
-  const chapterRegex = /^(?:#{1,3}\s+|(?:\*{1,2})?(?:chapitre|chapter|partie|section|module|thème|theme|leçon|cours)\s+(\d+|[IVXLCDM]+)[\s:.\-\)]+)(.+)$/i
+  const chapterRegex = /^(?:#{1,3}\s+|(?:\*{1,2})?(?:chapitre|chapter|partie|section|module|thème|theme|leçon|cours)\s+(\d+|[IVXLCDM]+)[\s:.\-)]+)(.+)$/i
   const standaloneHeadingRegex = /^#{1,3}\s+([^#\n]+)$/
   const boldHeadingRegex = /^\*\*(?:chapitre|partie|section|module)?\s*([^*]+)\*\*$/i
 
@@ -44,7 +44,7 @@ export function detectChaptersFromText(text: string): DetectedChapter[] {
 
     // Clean title
     title = title
-      .replace(/^[\dIVXLCDM\s:.\-\)]+/, '')
+      .replace(/^[\dIVXLCDM\s:.\-)]+/, '')
       .replace(/^[*\s:.-]+|[*\s:.-]+$/g, '')
       .trim()
 

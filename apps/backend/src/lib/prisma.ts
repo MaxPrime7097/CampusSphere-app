@@ -58,9 +58,11 @@ function isRetryable(error: unknown): boolean {
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-function createClient() {
-  const base = new PrismaClient({ log: env.debug ? ["warn", "error"] : ["error"] });
+function createBaseClient(): PrismaClient {
+  return new PrismaClient({ log: env.debug ? ["warn", "error"] : ["error"] });
+}
 
+function extendClient(base: PrismaClient) {
   return base.$extends({
     name: "retry-on-connection-error",
     query: {
@@ -91,20 +93,40 @@ function createClient() {
   });
 }
 
-type ExtendedClient = ReturnType<typeof createClient>;
+type ExtendedClient = ReturnType<typeof extendClient>;
 
-const globalForPrisma = globalThis as unknown as { prisma?: ExtendedClient };
+const globalForPrisma = globalThis as unknown as {
+  basePrisma?: PrismaClient;
+  prisma?: ExtendedClient;
+};
 
-export const prisma: ExtendedClient = globalForPrisma.prisma ?? createClient();
+const basePrisma: PrismaClient = globalForPrisma.basePrisma ?? createBaseClient();
+export const prisma: ExtendedClient = globalForPrisma.prisma ?? extendClient(basePrisma);
 
-if (!env.isProduction) globalForPrisma.prisma = prisma;
+if (!env.isProduction) {
+  globalForPrisma.basePrisma = basePrisma;
+  globalForPrisma.prisma = prisma;
+}
 
-/** Liveness probe for the health endpoint. Never throws. */
-export async function databaseReachable(): Promise<boolean> {
+/**
+ * Bounded liveness/readiness probe for the health endpoints.
+ * Runs directly on the unextended base PrismaClient so health checks never stall
+ * for the 12.4s serverless cold-start retry loop. Never throws.
+ */
+export async function databaseReachable(timeoutMs = 2_000): Promise<boolean> {
+  let timer: NodeJS.Timeout | undefined;
   try {
-    await prisma.$queryRaw`SELECT 1`;
+    await Promise.race([
+      basePrisma.$queryRaw`SELECT 1`,
+      new Promise<never>((_resolve, reject) => {
+        timer = setTimeout(() => reject(new Error("DB health probe timeout")), timeoutMs);
+        timer.unref();
+      }),
+    ]);
     return true;
   } catch {
     return false;
+  } finally {
+    if (timer) clearTimeout(timer);
   }
 }

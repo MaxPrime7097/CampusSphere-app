@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
 import {
+  isLocalHostname,
   isAllowedSpheraOrigin,
   isAllowedCampusOrigin,
   sendSsoTokens,
@@ -10,6 +11,15 @@ import {
 } from "./index";
 
 describe("@cs/sso security & bridge", () => {
+  describe("isLocalHostname", () => {
+    it("should match exact localhost and 127.0.0.1 only", () => {
+      expect(isLocalHostname("localhost")).toBe(true);
+      expect(isLocalHostname("127.0.0.1")).toBe(true);
+      expect(isLocalHostname("localhost.evil.com")).toBe(false);
+      expect(isLocalHostname("evil-127.0.0.1.nip.io")).toBe(false);
+    });
+  });
+
   describe("isAllowedSpheraOrigin", () => {
     it("should allow legitimate Sphera production domain", () => {
       expect(isAllowedSpheraOrigin("https://sphera.campussphere.app")).toBe(true);
@@ -17,12 +27,14 @@ describe("@cs/sso security & bridge", () => {
 
     it("should allow local development ports", () => {
       expect(isAllowedSpheraOrigin("http://localhost:5174")).toBe(true);
-      expect(isAllowedSpheraOrigin("http://localhost:5174")).toBe(true);
+      expect(isAllowedSpheraOrigin("http://127.0.0.1:5174")).toBe(true);
     });
 
-    it("should reject malicious or unapproved domains", () => {
+    it("should reject malicious, http-scheme, or unapproved subdomain origins", () => {
       expect(isAllowedSpheraOrigin("https://evil.com")).toBe(false);
       expect(isAllowedSpheraOrigin("https://sphera.campussphere.app.evil.com")).toBe(false);
+      expect(isAllowedSpheraOrigin("http://evil.campussphere.app")).toBe(false);
+      expect(isAllowedSpheraOrigin("https://evil.campussphere.app")).toBe(false);
       expect(isAllowedSpheraOrigin("")).toBe(false);
     });
   });
@@ -33,12 +45,15 @@ describe("@cs/sso security & bridge", () => {
       expect(isAllowedCampusOrigin("https://www.campussphere.app")).toBe(true);
     });
 
-    it("should allow local development port 5173", () => {
+    it("should allow local development ports", () => {
       expect(isAllowedCampusOrigin("http://localhost:5173")).toBe(true);
+      expect(isAllowedCampusOrigin("http://localhost:8080")).toBe(true);
     });
 
-    it("should reject malicious domains", () => {
+    it("should reject malicious or rogue subdomain origins", () => {
       expect(isAllowedCampusOrigin("https://phishing.com")).toBe(false);
+      expect(isAllowedCampusOrigin("http://evil.campussphere.app")).toBe(false);
+      expect(isAllowedCampusOrigin("https://evil.campussphere.app")).toBe(false);
       expect(isAllowedCampusOrigin("")).toBe(false);
     });
   });

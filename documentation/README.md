@@ -11,7 +11,8 @@ Ce dossier rassemble l'ensemble de la documentation technique, des spécificatio
 | Fichier | Description |
 |---|---|
 | [ARCHITECTURE.md](./ARCHITECTURE.md) | Architecture monorepo, structure des dossiers (`apps/`, `packages/`), flux de données |
-| [DEPLOYMENT.md](./DEPLOYMENT.md) | Déploiement multi-projets Vercel (`apps/campus`, `apps/sphera`) + Render (`apps/backend`) |
+| [DEPLOYMENT.md](./DEPLOYMENT.md) | Déploiement multi-projets Vercel (`apps/campus`, `apps/sphera`) + EC2 Docker Compose (`apps/backend`) |
+| [SERVER_OPERATIONS_HANDBOOK.md](./SERVER_OPERATIONS_HANDBOOK.md) | Manuel d'exploitation EC2 (Ubuntu ARM64, Docker, Nginx, Certbot, CloudWatch, dépannage) |
 | [AUTH.md](./AUTH.md) | Flux d'authentification Supabase, JWT applicatif et handshake SSO cross-domain |
 | [COMPONENTS.md](./COMPONENTS.md) | Guide des composants UI, package partagé `@cs/ui` et composants spécifiques |
 

@@ -11,28 +11,39 @@ import { prisma } from "./lib/prisma.js";
 import { closeRedis, redisEnabled } from "./lib/redis.js";
 import { startJobs, stopJobs } from "./jobs/index.js";
 import { attachWebSockets } from "./realtime/websocket.js";
+import { logger } from "./lib/logger.js";
 
 assertProductionConfig();
 
 const app = createApp();
 const server = app.listen(env.port, () => {
-  console.log(`[server] CampusSphere API listening on :${env.port} (${env.isProduction ? "production" : "development"})`);
+  logger.info("server_listening", {
+    port: env.port,
+    mode: env.isProduction ? "production" : "development",
+  });
   if (!redisEnabled) {
     // Loud, and repeated on every boot: this is correct on one instance and silently
     // broken on two, and nothing in the running system can tell the difference.
-    console.warn(
-      "[server] REDIS_URL unset: realtime fan-out, rate limits and jobs are process-local.\n" +
-        "[server] This is correct for ONE instance only. Adding a second instance without Redis\n" +
-        "[server] will deliver chat events to only some clients, multiply every rate limit by the\n" +
-        "[server] instance count, and run every scheduled job once per instance.",
-    );
+    logger.warn("redis_unset_process_local_mode", {
+      singleInstance: env.singleInstance,
+      isProduction: env.isProduction,
+    });
     if (env.isProduction && env.singleInstance) {
-      console.warn("[server] running with SINGLE_INSTANCE=true — remove it and set REDIS_URL before scaling out");
+      logger.warn("single_instance_flag_active");
     }
   } else if (env.singleInstance) {
-    console.warn("[server] SINGLE_INSTANCE is set but REDIS_URL is configured — the flag is redundant and can be removed");
+    logger.warn("single_instance_flag_redundant");
   }
 });
+
+// Tune HTTP timeouts for EC2 reverse proxies (Nginx/ALB/Cloudflare) and long-running file transfers.
+// Node's default keepAliveTimeout (5s) is shorter than upstream proxy keep-alive (60s),
+// which causes sporadic net::ERR_CONNECTION_RESET / 502 errors under load or slow networks.
+server.keepAliveTimeout = 65_000;
+server.headersTimeout = 66_000;
+// Bound HTTP request duration (5 minutes) so slow-loris or stuck AI/upload sockets
+// cannot pin Node resources indefinitely while still covering long PDF/OCR + LLM requests.
+server.requestTimeout = 300_000;
 
 // Realtime chat shares the HTTP listener, so Render needs no extra port or service.
 attachWebSockets(server);
@@ -45,21 +56,37 @@ startJobs();
  * requests and closing the pool avoids dropped responses and leaked connections
  * mid-deploy.
  */
+let shuttingDown = false;
+
 function shutdown(signal: string): void {
-  console.log(`[server] ${signal} received, draining`);
+  if (shuttingDown) return;
+  shuttingDown = true;
+  logger.info("server_shutdown_started", { signal });
   stopJobs();
   server.close(() => {
     void Promise.allSettled([prisma.$disconnect(), closeRedis()]).finally(() => {
-      console.log("[server] shutdown complete");
+      logger.info("server_shutdown_complete");
       process.exit(0);
     });
   });
 
   setTimeout(() => {
-    console.error("[server] drain timed out, forcing exit");
+    logger.error("server_drain_timeout_forcing_exit");
     process.exit(1);
   }, 10_000).unref();
 }
 
 process.on("SIGTERM", () => shutdown("SIGTERM"));
 process.on("SIGINT", () => shutdown("SIGINT"));
+process.on("unhandledRejection", (reason) => {
+  logger.error("process_unhandled_rejection", {
+    reason: reason instanceof Error ? reason.message : String(reason),
+  });
+});
+process.on("uncaughtException", (error) => {
+  logger.error("process_uncaught_exception", {
+    error: error.message,
+    stack: error.stack,
+  });
+  shutdown("uncaughtException");
+});

@@ -1,4 +1,11 @@
 import { useSyncExternalStore } from 'react'
+import {
+  bindNativeMediaSessionHandlers,
+  syncNativeMediaMetadata,
+  syncNativeMediaPlaybackState,
+  syncNativeMediaPosition,
+} from '@cs/mobile'
+import { cacheAudioForOffline } from './offlineStudyStore'
 
 export interface PodcastState {
   isActive: boolean
@@ -43,6 +50,149 @@ let speechWordStartTime = 0
 
 function emit() {
   listeners.forEach((l) => l())
+}
+
+// ─── MediaSession API (Lockscreen & Bluetooth controls on iOS / Android / Web) ─
+
+function resolveArtworkUrl(path: string): string {
+  try {
+    if (typeof window !== 'undefined' && window.location.origin.startsWith('http')) {
+      return new URL(path, window.location.origin).href
+    }
+  } catch {
+    // fallback below
+  }
+  return `https://sphera.campussphere.app${path}`
+}
+
+function syncMediaSessionMetadata(title: string) {
+  const resolvedTitle = title || 'Cours en audio'
+  const artist = 'Sphera — Compagnon de révision'
+  const album = 'Sphera by CampusSphere'
+  const artwork = [
+    { src: resolveArtworkUrl('/web-app-manifest-192x192.png'), sizes: '192x192', type: 'image/png' },
+    { src: resolveArtworkUrl('/web-app-manifest-512x512.png'), sizes: '512x512', type: 'image/png' },
+  ]
+
+  void syncNativeMediaMetadata({
+    title: resolvedTitle,
+    artist,
+    album,
+    artwork,
+  })
+
+  if (typeof navigator === 'undefined' || !('mediaSession' in navigator) || typeof MediaMetadata === 'undefined') {
+    return
+  }
+  try {
+    navigator.mediaSession.metadata = new MediaMetadata({
+      title: resolvedTitle,
+      artist,
+      album,
+      artwork,
+    })
+  } catch {
+    // Ignore unsupported browsers
+  }
+}
+
+function syncMediaSessionPlaybackState(playbackState: MediaSessionPlaybackState) {
+  void syncNativeMediaPlaybackState(playbackState)
+
+  if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return
+  try {
+    navigator.mediaSession.playbackState = playbackState
+  } catch {
+    // Ignore unsupported browsers
+  }
+}
+
+function syncMediaSessionPosition() {
+  if (!state.audioUrl || !Number.isFinite(state.duration) || state.duration <= 0) return
+  const position = Math.max(0, Math.min(state.currentTime || 0, state.duration))
+  const playbackRate = state.playbackSpeed || 1
+
+  void syncNativeMediaPosition({
+    duration: state.duration,
+    playbackRate,
+    position,
+  })
+
+  if (
+    typeof navigator === 'undefined' ||
+    !('mediaSession' in navigator) ||
+    typeof navigator.mediaSession.setPositionState !== 'function'
+  ) {
+    return
+  }
+  try {
+    navigator.mediaSession.setPositionState({
+      duration: state.duration,
+      playbackRate,
+      position,
+    })
+  } catch {
+    // Some browsers throw if position > duration during metadata transitions
+  }
+}
+
+let mediaSessionHandlersBound = false
+
+function ensureMediaSessionHandlers() {
+  if (mediaSessionHandlersBound) return
+  mediaSessionHandlersBound = true
+
+  bindNativeMediaSessionHandlers({
+    play: () => {
+      if (!state.isPlaying) podcastStore.togglePlay()
+    },
+    pause: () => {
+      if (state.isPlaying) podcastStore.pause()
+    },
+    stop: () => {
+      podcastStore.close()
+    },
+    seekbackward: () => {
+      podcastStore.skip(-15)
+    },
+    seekforward: () => {
+      podcastStore.skip(15)
+    },
+    seekto: (seekTime) => {
+      podcastStore.seek(seekTime)
+    },
+  })
+
+  if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return
+
+  const safeSet = (action: MediaSessionAction, handler: MediaSessionActionHandler | null) => {
+    try {
+      navigator.mediaSession.setActionHandler(action, handler)
+    } catch {
+      // Action not supported on this platform
+    }
+  }
+
+  safeSet('play', () => {
+    if (!state.isPlaying) podcastStore.togglePlay()
+  })
+  safeSet('pause', () => {
+    if (state.isPlaying) podcastStore.pause()
+  })
+  safeSet('stop', () => {
+    podcastStore.close()
+  })
+  safeSet('seekbackward', (details) => {
+    podcastStore.skip(-(details.seekOffset || 15))
+  })
+  safeSet('seekforward', (details) => {
+    podcastStore.skip(details.seekOffset || 15)
+  })
+  safeSet('seekto', (details) => {
+    if (typeof details.seekTime === 'number') {
+      podcastStore.seek(details.seekTime)
+    }
+  })
 }
 
 function cleanSpokenText(text: string): string {
@@ -145,26 +295,43 @@ function speakNextTurn() {
 
 function getAudio(): HTMLAudioElement {
   if (!audioElement && typeof window !== 'undefined') {
-    audioElement = new Audio()
+    audioElement = document.createElement('audio')
     audioElement.preload = 'auto'
+    audioElement.setAttribute('playsinline', 'true')
+    audioElement.setAttribute('webkit-playsinline', 'true')
+    audioElement.setAttribute('aria-hidden', 'true')
+    audioElement.style.display = 'none'
+    if (document.body) {
+      document.body.appendChild(audioElement)
+    }
     audioElement.addEventListener('timeupdate', () => {
       state = { ...state, currentTime: audioElement?.currentTime || 0 }
       emit()
     })
     audioElement.addEventListener('loadedmetadata', () => {
       state = { ...state, duration: audioElement?.duration || 0 }
+      syncMediaSessionMetadata(state.title)
+      syncMediaSessionPosition()
       emit()
     })
     audioElement.addEventListener('ended', () => {
       state = { ...state, isPlaying: false, currentTime: 0 }
+      syncMediaSessionPlaybackState('paused')
+      syncMediaSessionPosition()
       emit()
     })
     audioElement.addEventListener('play', () => {
       state = { ...state, isPlaying: true }
+      ensureMediaSessionHandlers()
+      syncMediaSessionMetadata(state.title)
+      syncMediaSessionPlaybackState('playing')
+      syncMediaSessionPosition()
       emit()
     })
     audioElement.addEventListener('pause', () => {
       state = { ...state, isPlaying: false }
+      syncMediaSessionPlaybackState('paused')
+      syncMediaSessionPosition()
       emit()
     })
     audioElement.addEventListener('error', () => {
@@ -215,7 +382,11 @@ export const podcastStore = {
       duration: audioUrl ? state.duration : (dialogue?.length || 0),
     }
 
+    ensureMediaSessionHandlers()
+    syncMediaSessionMetadata(state.title)
+
     if (audioUrl) {
+      void cacheAudioForOffline(audioUrl)
       const audio = getAudio()
       audio.muted = state.isMuted
       if (audio.src !== audioUrl) {
@@ -315,6 +486,7 @@ export const podcastStore = {
     speechVoiceEnergy = 0
     currentUtterance = null
     state = { ...state, isPlaying: false }
+    syncMediaSessionPlaybackState('paused')
     emit()
   },
 
@@ -324,6 +496,7 @@ export const podcastStore = {
       audio.currentTime = time
     }
     state = { ...state, currentTime: time }
+    syncMediaSessionPosition()
     emit()
   },
 
@@ -333,6 +506,7 @@ export const podcastStore = {
       const newTime = Math.max(0, Math.min(state.duration || 9999, (audio.currentTime || 0) + seconds))
       audio.currentTime = newTime
       state = { ...state, currentTime: newTime }
+      syncMediaSessionPosition()
       emit()
     } else if (state.dialogue && state.dialogue.length > 0) {
       const nextTurn = Math.max(0, Math.min(state.dialogue.length - 1, currentTurnIndex + (seconds > 0 ? 1 : -1)))
@@ -386,6 +560,7 @@ export const podcastStore = {
       audio.playbackRate = speed
     }
     state = { ...state, playbackSpeed: speed }
+    syncMediaSessionPosition()
     emit()
   },
 
@@ -405,8 +580,12 @@ export const podcastStore = {
       ...state,
       isActive: false,
       isPlaying: false,
+      sessionId: undefined,
+      audioUrl: undefined,
+      dialogue: undefined,
       currentTime: 0,
     }
+    syncMediaSessionPlaybackState('none')
     emit()
   },
 }

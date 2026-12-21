@@ -1,13 +1,26 @@
 /**
  * Presence and Online Status Tracking.
  *
- * Tracks live socket connections per user across instances via Redis (with local fallback).
+ * Tracks live socket connections per user across instances via expiring Redis keys
+ * (`cs:presence:user:<userId>` with 90s TTL refreshed on WS heartbeat pong) so an
+ * unclean crash or OOM kill can never leave ghost "online" users behind.
  */
 
 import type { WebSocket } from "ws";
 import { redisCommands, redisKey, redisAvailable } from "../lib/redis.js";
 
+const PRESENCE_TTL_SECONDS = 90;
 const userSockets = new Map<number, Set<WebSocket>>();
+
+const presenceUserKey = (userId: number): string => redisKey("presence", "user", userId);
+
+/** Refresh the expiring Redis presence lease for an active socket. */
+export function refreshPresence(userId: number): void {
+  if (!redisAvailable()) return;
+  const redis = redisCommands();
+  if (!redis) return;
+  redis.set(presenceUserKey(userId), "1", "EX", PRESENCE_TTL_SECONDS).catch(() => undefined);
+}
 
 /** Returns true if the user has at least one active socket on this instance. */
 export function isUserOnlineLocally(userId: number): boolean {
@@ -22,7 +35,7 @@ export async function isUserOnline(userId: number): Promise<boolean> {
     const redis = redisCommands();
     if (redis) {
       try {
-        const res = await redis.sismember(redisKey("presence:online"), String(userId));
+        const res = await redis.exists(presenceUserKey(userId));
         return res === 1;
       } catch {
         return false;
@@ -42,16 +55,9 @@ export function recordConnect(userId: number, socket: WebSocket): boolean {
   }
   sockets.add(socket);
 
-  if (!wasOnline) {
-    if (redisAvailable()) {
-      const redis = redisCommands();
-      if (redis) {
-        redis.sadd(redisKey("presence:online"), String(userId)).catch(() => undefined);
-      }
-    }
-    return true;
-  }
-  return false;
+  // Always refresh TTL on connect so newly attached tabs keep the lease alive.
+  refreshPresence(userId);
+  return !wasOnline;
 }
 
 /** Record socket disconnection for a user. Returns true if the user just went completely offline. */
@@ -64,7 +70,7 @@ export function recordDisconnect(userId: number, socket: WebSocket): boolean {
     if (redisAvailable()) {
       const redis = redisCommands();
       if (redis) {
-        redis.srem(redisKey("presence:online"), String(userId)).catch(() => undefined);
+        redis.del(presenceUserKey(userId)).catch(() => undefined);
       }
     }
     return true;
@@ -77,14 +83,35 @@ export function getLocalOnlineUserIds(): number[] {
   return Array.from(userSockets.keys());
 }
 
-/** Given a list of user IDs, returns those that are currently online. */
+/** Given a list of user IDs, returns those that are currently online (batched via Redis MGET). */
 export async function getOnlineUserIds(userIds: number[]): Promise<number[]> {
   if (userIds.length === 0) return [];
+  const uniqueIds = Array.from(new Set(userIds));
   const online: number[] = [];
-  for (const id of userIds) {
-    if (await isUserOnline(id)) {
+  const remoteCheckIds: number[] = [];
+
+  for (const id of uniqueIds) {
+    if (isUserOnlineLocally(id)) {
       online.push(id);
+    } else {
+      remoteCheckIds.push(id);
     }
   }
+
+  if (remoteCheckIds.length > 0 && redisAvailable()) {
+    const redis = redisCommands();
+    if (redis) {
+      try {
+        const keys = remoteCheckIds.map((id) => presenceUserKey(id));
+        const values = await redis.mget(...keys);
+        for (let i = 0; i < remoteCheckIds.length; i += 1) {
+          if (values[i] !== null) online.push(remoteCheckIds[i]);
+        }
+      } catch {
+        // Fall back to local presence only if Redis fails
+      }
+    }
+  }
+
   return online;
 }

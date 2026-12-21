@@ -33,16 +33,12 @@
 
 /* Polices dédiées uniquement aux pages publiques & auth (n'affecte jamais l'app connectée) */
 .cs-pub-font,
-.cs-pub-font .font-poppins,
-.cs-pub-font .font-nunito,
 .cs-pub-font .font-raleway,
 .cs-pub-font .font-sans {
   font-family: 'Manrope', system-ui, sans-serif;
 }
 .cs-pub-font h1,
-.cs-pub-font h2,
-.cs-pub-font h1.font-poppins,
-.cs-pub-font h2.font-poppins {
+.cs-pub-font h2 {
   font-family: 'Space Grotesk', system-ui, sans-serif;
   font-weight: 700;
   letter-spacing: -0.03em;
@@ -429,10 +425,19 @@
   .animate-pulse-glow { animation: pulse-glow 2s ease-in-out infinite; }
 
   /* ── App height helpers ────────────── */
-  .app-height-fix { height: calc(100vh - 64px); }
+  .app-height-fix {
+    height: calc(100vh - 64px);
+    height: calc(100dvh - 64px);
+  }
   @media (max-width: 768px) {
-    .app-height-fix { height: calc(100vh - 110px); }
-    .app-height-fix-no-nav { height: 100vh; }
+    .app-height-fix {
+      height: calc(100vh - 110px);
+      height: calc(100dvh - 110px);
+    }
+    .app-height-fix-no-nav {
+      height: 100vh;
+      height: 100dvh;
+    }
   }
 
   /* ── Scrollbar hide ─────────────────── */

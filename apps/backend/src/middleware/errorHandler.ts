@@ -13,6 +13,7 @@ import { ZodError } from "zod";
 import { Prisma } from "@prisma/client";
 import { ApiError } from "../lib/errors.js";
 import { env } from "../config/env.js";
+import { logger } from "../lib/logger.js";
 
 function envelope(res: Response, status: number, body: Record<string, unknown>): void {
   res.status(status).json({ success: false, ...body, timestamp: new Date().toISOString() });
@@ -39,12 +40,15 @@ export function errorHandler(err: unknown, req: Request, res: Response, _next: N
     return;
   }
 
-  // Surface AI provider failures explicitly so the client sees exactly which API keys or models failed
+  // Surface AI provider errors cleanly while keeping raw provider attempt details out of prod responses
   if (err && typeof err === "object" && "name" in err && err.name === "AllProvidersFailedError") {
+    const attempts = (err as { attempts?: unknown }).attempts;
+    logger.error("ai_providers_failed", { requestId: req.requestId, attempts });
     envelope(res, 503, {
-      error: (err as any).message,
+      error: (err as { message?: string }).message ?? "AI providers unavailable.",
       code: "ai_providers_failed",
-      attempts: (err as any).attempts,
+      ...(env.debug ? { attempts } : {}),
+      ...(req.requestId ? { request_id: req.requestId } : {}),
     });
     return;
   }
@@ -87,10 +91,17 @@ export function errorHandler(err: unknown, req: Request, res: Response, _next: N
     return;
   }
 
-  console.error(`[error] unhandled on ${req.method} ${req.originalUrl}`, err);
+  logger.error("unhandled_request_error", {
+    requestId: req.requestId,
+    method: req.method,
+    path: req.originalUrl,
+    error: err instanceof Error ? err.message : String(err),
+    stack: err instanceof Error ? err.stack : undefined,
+  });
   envelope(res, 500, {
     error: "An unexpected error occurred.",
     code: "internal_error",
+    ...(req.requestId ? { request_id: req.requestId } : {}),
     ...(env.debug && err instanceof Error ? { detail: err.stack } : {}),
   });
 }

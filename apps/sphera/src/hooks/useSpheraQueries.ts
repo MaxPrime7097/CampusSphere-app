@@ -18,7 +18,22 @@ import {
   type StudyProgressData,
 } from '../services/spheraApi'
 import { getCached, setCached, getOngoingGenerations } from '../utils/sessionCache'
+import { getOfflineRecord } from '../utils/offlineStudyStore'
 import { queryClient } from '../lib/queryClient'
+
+async function withOfflineFallback<T>(cacheKey: string, fetcher: () => Promise<T>): Promise<T> {
+  try {
+    const fresh = await fetcher()
+    setCached(cacheKey, fresh)
+    return fresh
+  } catch (err) {
+    const offline = await getOfflineRecord<T>(cacheKey)
+    if (offline !== null) {
+      return offline
+    }
+    throw err
+  }
+}
 
 const CACHE_QUOTA_KEY = 'sphera_cached_quota'
 
@@ -43,48 +58,51 @@ export const spheraKeys = {
 export function useSessionsQuery(enabled = true) {
   return useQuery({
     queryKey: spheraKeys.sessions(),
-    queryFn: async () => {
-      const res = await getSessions()
-      const d = (res as any)?.data
-      const list = Array.isArray(d) ? d : Array.isArray(res) ? (res as any) : []
-      setCached('sessions_list', list)
-      return list
-    },
+    queryFn: () =>
+      withOfflineFallback('sessions_list', async () => {
+        const res = await getSessions()
+        const d = (res as any)?.data
+        return Array.isArray(d) ? d : Array.isArray(res) ? (res as any) : []
+      }),
     initialData: () => getCached<any[]>('sessions_list') || undefined,
+    initialDataUpdatedAt: 0,
     enabled,
-    staleTime: 5 * 60 * 1000,
+    networkMode: 'offlineFirst',
+    staleTime: 60 * 1000,
   })
 }
 
 export function useAnnalesQuery(enabled = true) {
   return useQuery({
     queryKey: spheraKeys.annales(),
-    queryFn: async () => {
-      const res = await getAnnales()
-      const d = (res as any)?.data
-      const list = Array.isArray(d) ? d : Array.isArray(res) ? (res as any) : []
-      setCached('annales_list', list)
-      return list
-    },
+    queryFn: () =>
+      withOfflineFallback('annales_list', async () => {
+        const res = await getAnnales()
+        const d = (res as any)?.data
+        return Array.isArray(d) ? d : Array.isArray(res) ? (res as any) : []
+      }),
     initialData: () => getCached<any[]>('annales_list') || undefined,
+    initialDataUpdatedAt: 0,
     enabled,
-    staleTime: 5 * 60 * 1000,
+    networkMode: 'offlineFirst',
+    staleTime: 60 * 1000,
   })
 }
 
 export function useQuizSessionsQuery(enabled = true) {
   return useQuery({
     queryKey: spheraKeys.quizSessions(),
-    queryFn: async () => {
-      const res = await getMyQuizSessions()
-      const d = (res as any)?.data
-      const list = Array.isArray(d) ? d : Array.isArray(res) ? (res as any) : []
-      setCached('quiz_sessions_list', list)
-      return list
-    },
+    queryFn: () =>
+      withOfflineFallback('quiz_sessions_list', async () => {
+        const res = await getMyQuizSessions()
+        const d = (res as any)?.data
+        return Array.isArray(d) ? d : Array.isArray(res) ? (res as any) : []
+      }),
     initialData: () => getCached<any[]>('quiz_sessions_list') || undefined,
+    initialDataUpdatedAt: 0,
     enabled,
-    staleTime: 5 * 60 * 1000,
+    networkMode: 'offlineFirst',
+    staleTime: 60 * 1000,
   })
 }
 
@@ -120,8 +138,9 @@ export function useQuotaQuery(enabled = true) {
       } catch {}
       return undefined
     },
+    initialDataUpdatedAt: 0,
     enabled,
-    staleTime: 2 * 60 * 1000, // 2 minutes
+    staleTime: 60 * 1000,
   })
 }
 
@@ -133,27 +152,28 @@ export function useSessionDetailQuery(id: string | number | undefined, type: 'se
     queryKey: spheraKeys.detail(id || '', type),
     queryFn: async () => {
       if (!id) throw new Error('ID manquant')
-      const primaryFn = type === 'annale' ? getAnnale : getSession
-      try {
-        const res = await primaryFn(id)
-        const payload = (res as any)?.data ?? res
-        setCached(`session_detail_${id}`, payload)
-        return payload
-      } catch (err) {
-        // Fallback to other endpoint if route doesn't match backend classification
-        const fallbackFn = type === 'annale' ? getSession : getAnnale
-        const res = await fallbackFn(id)
-        const payload = (res as any)?.data ?? res
-        setCached(`session_detail_${id}`, payload)
-        return payload
-      }
+      const cacheKey = `session_detail_${id}`
+      return withOfflineFallback(cacheKey, async () => {
+        const primaryFn = type === 'annale' ? getAnnale : getSession
+        try {
+          const res = await primaryFn(id)
+          return (res as any)?.data ?? res
+        } catch {
+          // Fallback to other endpoint if route doesn't match backend classification
+          const fallbackFn = type === 'annale' ? getSession : getAnnale
+          const res = await fallbackFn(id)
+          return (res as any)?.data ?? res
+        }
+      })
     },
     initialData: () => {
       if (!id) return undefined
       return getCached(`session_detail_${id}`) || undefined
     },
+    initialDataUpdatedAt: 0,
     enabled: Boolean(id),
-    staleTime: 5 * 60 * 1000,
+    networkMode: 'offlineFirst',
+    staleTime: 60 * 1000,
     // Poll every 3 seconds if an ongoing AI generation is in progress in the background!
     refetchInterval: hasOngoing ? 3000 : false,
   })
@@ -175,11 +195,13 @@ export function invalidateSpheraQuota() {
 export function usePlannerSubjectsQuery(enabled = true) {
   return useQuery<StudySubjectItem[]>({
     queryKey: spheraKeys.plannerSubjects(),
-    queryFn: async () => {
-      const res = await getPlannerSubjects()
-      return Array.isArray(res?.data) ? res.data : []
-    },
+    queryFn: () =>
+      withOfflineFallback('planner_subjects', async () => {
+        const res = await getPlannerSubjects()
+        return Array.isArray(res?.data) ? res.data : []
+      }),
     enabled,
+    networkMode: 'offlineFirst',
     staleTime: 60 * 1000,
   })
 }
@@ -187,11 +209,13 @@ export function usePlannerSubjectsQuery(enabled = true) {
 export function usePlannerTodayQuery(enabled = true) {
   return useQuery<PlannerTodayData>({
     queryKey: spheraKeys.plannerToday(),
-    queryFn: async () => {
-      const res = await getPlannerToday()
-      return res.data
-    },
+    queryFn: () =>
+      withOfflineFallback('planner_today', async () => {
+        const res = await getPlannerToday()
+        return res.data
+      }),
     enabled,
+    networkMode: 'offlineFirst',
     staleTime: 30 * 1000,
   })
 }
@@ -199,11 +223,13 @@ export function usePlannerTodayQuery(enabled = true) {
 export function usePlannerPlanQuery(enabled = true) {
   return useQuery<RevisionPlanData | null>({
     queryKey: spheraKeys.plannerPlan(),
-    queryFn: async () => {
-      const res = await getPlannerPlan()
-      return res?.data ?? null
-    },
+    queryFn: () =>
+      withOfflineFallback('planner_plan', async () => {
+        const res = await getPlannerPlan()
+        return res?.data ?? null
+      }),
     enabled,
+    networkMode: 'offlineFirst',
     staleTime: 30 * 1000,
   })
 }

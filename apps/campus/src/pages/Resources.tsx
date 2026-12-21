@@ -1,5 +1,5 @@
 import { useState, useMemo, useEffect } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import {
   listResources,
@@ -17,6 +17,7 @@ import { openVerificationModal } from "@/lib/events";
 import { Button } from "@/components/ui/button";
 import { normalizeResourceType } from "@/constants/resourceTypes";
 import { useAuth } from "@/contexts/AuthContext";
+import { useDownloadQueue } from "@/contexts/DownloadQueueContext";
 import { getVerificationAccessStatus } from "@/utils/verification";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { GridFour as LayoutGrid, List } from "@phosphor-icons/react";
@@ -45,14 +46,15 @@ function mapResourceCard(r: Resource | any): ResourceCardData {
     tags: r.tags || [],
     impactScore: r.impactScore || r.impact_score || 0,
     createdAt: r.createdAt || r.created_at || null,
-    downloadCount: r.downloadCount || r.download_count || r.stats?.downloads || 0,
-    viewCount: r.viewCount || r.view_count || r.stats?.views || 0,
+    downloadCount: Number(r.downloadCount ?? r.download_count ?? r.downloads_count ?? r.stats?.downloads ?? 0),
+    viewCount: Number(r.viewCount ?? r.view_count ?? r.views_count ?? r.stats?.views ?? 0),
     isSaved: Boolean(r.isSaved || r.is_saved),
   };
 }
 
 export function Resources() {
   const navigate = useNavigate();
+  const location = useLocation();
   const { t } = useTranslation("resources");
   const { toast } = useToast();
   const { user: currentUser } = useAuth();
@@ -66,6 +68,14 @@ export function Resources() {
   const [isUploadResourceOpen, setIsUploadResourceOpen] = useState(false);
   const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
 
+  // Open UploadResourceModal automatically when a file is shared from Android ("Partager → CampusSphere")
+  useEffect(() => {
+    const state = location.state as { fromAndroidShare?: boolean; sharedAt?: number } | null;
+    if (state?.fromAndroidShare) {
+      setIsUploadResourceOpen(true);
+    }
+  }, [location.state]);
+
   const [viewAllCategory, setViewAllCategory] = useState<string | null>(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
 
@@ -76,7 +86,16 @@ export function Resources() {
   const [folderResources, setFolderResources] = useState<ResourceCardData[]>([]);
 
   // Action states
-  const [downloadingIds, setDownloadingIds] = useState<Set<string>>(new Set());
+  const downloadQueue = useDownloadQueue();
+  const downloadingIds = useMemo(() => {
+    const set = new Set<string>();
+    for (const it of downloadQueue.items) {
+      if (it.kind === "resource" && (it.status === "queued" || it.status === "downloading")) {
+        set.add(it.targetId);
+      }
+    }
+    return set;
+  }, [downloadQueue.items]);
   const [savedResources, setSavedResources] = useState<Set<string>>(new Set());
   const [resources, setResources] = useState<ResourceCardData[]>([]);
 
@@ -191,7 +210,7 @@ export function Resources() {
     }
   };
 
-  const handleDownload = async (e: React.MouseEvent, resourceId: string) => {
+  const handleDownload = (e: React.MouseEvent, resourceId: string) => {
     e.stopPropagation();
     if (!canPerformAction) {
       toast({
@@ -207,19 +226,15 @@ export function Resources() {
       return;
     }
 
-    setDownloadingIds((prev) => new Set(prev).add(resourceId));
-    try {
-      await downloadResource(resourceId);
-      toast({ title: t("page.toasts.downloadSuccess"), description: t("page.toasts.downloadSuccessDesc") });
-    } catch (error: any) {
-      toast({ title: t("page.toasts.error"), description: error?.message || t("page.toasts.downloadError"), variant: "destructive" });
-    } finally {
-      setDownloadingIds((prev) => {
-        const next = new Set(prev);
-        next.delete(resourceId);
-        return next;
-      });
-    }
+    const match =
+      resources.find((r) => String(r.id) === String(resourceId)) ||
+      folderResources.find((r) => String(r.id) === String(resourceId));
+
+    downloadQueue.enqueueResourceDownload({
+      resourceId,
+      title: match?.title || `Ressource #${resourceId}`,
+      fileSize: (match as any)?.fileSize ?? (match as any)?.file_size ?? null,
+    });
   };
 
   const handleSave = async (e: React.MouseEvent, resourceId: string) => {
@@ -302,12 +317,14 @@ export function Resources() {
         (selectedType === "project" && (r.type === "project" || r.type === "projects")) ||
         (selectedType === "book" && (r.type === "book" || r.type === "books"));
 
-      const ext = r.fileUrl?.split(".").pop()?.toLowerCase() || "";
+      const ext = r.fileUrl?.split("?")[0]?.split(".").pop()?.toLowerCase() || "";
       const matchesFormat =
         selectedFileFormat === "all" ||
         (selectedFileFormat === "pdf" && ext === "pdf") ||
-        (selectedFileFormat === "doc" && (ext === "doc" || ext === "docx")) ||
-        (selectedFileFormat === "image" && ["jpg", "jpeg", "png", "webp"].includes(ext));
+        (selectedFileFormat === "ebook" &&
+          ["epub", "mobi", "prc", "azw", "azw3", "djvu", "djv", "fb2", "cbz", "cbr"].includes(ext)) ||
+        (selectedFileFormat === "doc" && ["doc", "docx", "odt", "rtf"].includes(ext)) ||
+        (selectedFileFormat === "image" && ["jpg", "jpeg", "png", "webp", "gif"].includes(ext));
 
       return matchesSearch && matchesType && matchesFormat;
     });
@@ -454,8 +471,11 @@ export function Resources() {
                     });
                     return;
                   }
-                  await downloadFolderZip(f.id, f.name);
-                  toast({ title: t("page.toasts.downloadingZip") });
+                  downloadQueue.enqueueFolderDownload({
+                    folderId: f.id,
+                    name: f.name,
+                    totalSize: (f as any)?.total_size ?? null,
+                  });
                 }}
                 onEditFolder={(f) => {
                   setEditingFolder(f);

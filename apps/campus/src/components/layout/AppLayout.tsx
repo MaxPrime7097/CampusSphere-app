@@ -1,5 +1,6 @@
 import { ReactNode, Suspense, lazy, useEffect, useRef, useState } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
+import { useQueryClient } from "@tanstack/react-query";
 import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import { AppSidebar } from "./AppSidebar";
 import { Button } from "@/components/ui/button";
@@ -12,14 +13,17 @@ import { ProfileBubble } from "./ProfileBubble";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { CookieBanner } from "./CookieBanner";
 import { OfflineBanner } from "./OfflineBanner";
-import { getCurrentUser } from "@/services/api";
+import { getCurrentUser, createWsTicket, submitAppFeedback, getMyAppReview, submitAppReview } from "@/services/api";
 import { useToast } from "@/hooks/use-toast";
 import { SearchDropdown } from "./SearchDropdown";
 import { useUnreadCounts, refreshCounts } from "@/hooks/useUnreadCounts";
 import { useAuth } from "@/contexts/AuthContext";
+import { useAccountCapabilities } from "@/hooks/useAccountCapabilities";
 import { getVerificationAccessStatus } from "@/utils/verification";
 import ModalLoadingFallback from "@/components/shared/ModalLoadingFallback";
-import { LanguageSwitcher, useTranslation } from "@cs/i18n";
+import { LanguageSwitcher, useLanguage, useTranslation } from "@cs/i18n";
+import { HelpCenterModal, type HelpCenterTab } from "@cs/ui";
+import { APP_VERSION_WITH_BUILD } from "@/lib/appVersion";
 
 const CreateHubModal = lazy(() => import("@/components/modals/CreateHubModal").then((module) => ({ default: module.CreateHubModal })));
 const VerificationModal = lazy(() => import("@/components/modals/VerificationModal").then((module) => ({ default: module.VerificationModal })));
@@ -31,10 +35,12 @@ interface AppLayoutProps {
 
 export function AppLayout({ children }: AppLayoutProps) {
   const { t } = useTranslation('navigation');
+  const { currentLanguage } = useLanguage();
   const navigate = useNavigate();
   const location = useLocation();
   const isMobile = useIsMobile();
   const { toast } = useToast();
+  const queryClient = useQueryClient();
   const counts = useUnreadCounts();
   const [searchQuery, setSearchQuery] = useState("");
   const [isSearchDropdownVisible, setIsSearchDropdownVisible] = useState(false);
@@ -42,6 +48,8 @@ export function AppLayout({ children }: AppLayoutProps) {
   const [darkMode, setDarkMode] = useState(false);
   const [isVerificationModalOpen, setIsVerificationModalOpen] = useState(false);
   const [isCreateHubModalOpen, setIsCreateHubModalOpen] = useState(false);
+  const [isHelpModalOpen, setIsHelpModalOpen] = useState(false);
+  const [helpModalTab, setHelpModalTab] = useState<HelpCenterTab>("help");
 
   // ⌘K / Ctrl+K keyboard shortcut to focus search
   useEffect(() => {
@@ -57,8 +65,17 @@ export function AppLayout({ children }: AppLayoutProps) {
 
   useEffect(() => {
     const handleOpen = () => setIsVerificationModalOpen(true);
+    const handleOpenHelp = (event: Event) => {
+      const tab = (event as CustomEvent<{ tab?: HelpCenterTab }>).detail?.tab ?? "help";
+      setHelpModalTab(tab);
+      setIsHelpModalOpen(true);
+    };
     window.addEventListener("open-verification-modal", handleOpen);
-    return () => window.removeEventListener("open-verification-modal", handleOpen);
+    window.addEventListener("open-help-center-modal", handleOpenHelp);
+    return () => {
+      window.removeEventListener("open-verification-modal", handleOpen);
+      window.removeEventListener("open-help-center-modal", handleOpenHelp);
+    };
   }, []);
 
   useEffect(() => {
@@ -95,9 +112,16 @@ export function AppLayout({ children }: AppLayoutProps) {
   };
 
   const { user, isAuthenticated, isLoading: isAuthLoading } = useAuth();
+  const capabilities = useAccountCapabilities();
   const isProfileLoading = isAuthLoading;
   const verificationStatus = getVerificationAccessStatus(user);
-  const isVerified = verificationStatus.isVerified;
+  const canUseStudentCardModal = capabilities.verificationPolicy === "student_card";
+
+  useEffect(() => {
+    if (!canUseStudentCardModal) {
+      setIsVerificationModalOpen(false);
+    }
+  }, [canUseStudentCardModal]);
 
   // Real-time notifications
   useEffect(() => {
@@ -107,20 +131,37 @@ export function AppLayout({ children }: AppLayoutProps) {
     const apiUrl = (import.meta.env.VITE_API_URL as string | undefined) || "";
     const host = (import.meta.env.VITE_API_WS_HOST as string | undefined) ||
       (apiUrl ? apiUrl.replace(/^https?:\/\//, "").replace(/\/$/, "") : window.location.host);
-    const token = localStorage.getItem("access_token") || localStorage.getItem("access");
-    const wsUrl = `${proto}://${host}/ws/notifications/${token ? `?token=${token}` : ""}`;
     
+    let cancelled = false;
     let socket: WebSocket | null = null;
     let retryTimeout: number | null = null;
     let retryCount = 0;
     const MAX_RETRIES = 5;
 
-    const connect = () => {
-      if (retryCount >= MAX_RETRIES) {
+    const connect = async (): Promise<void> => {
+      if (cancelled || retryCount >= MAX_RETRIES) {
         // Stop infinite reconnection spam when WebSockets are disabled upstream (e.g. Cloudflare proxy).
         // Background polling via useUnreadCounts continues to keep badge counts accurate.
         return;
       }
+
+      let ticket: string | null = null;
+      try {
+        ticket = await createWsTicket();
+      } catch {
+        // Handled by retry / background polling fallback
+      }
+      if (cancelled) return;
+      if (!ticket) {
+        retryCount++;
+        if (retryCount < MAX_RETRIES) {
+          const delay = Math.min(5000 * Math.pow(2, retryCount - 1), 60000);
+          retryTimeout = window.setTimeout((): void => { void connect(); }, delay);
+        }
+        return;
+      }
+
+      const wsUrl = `${proto}://${host}/ws/notifications/?ticket=${encodeURIComponent(ticket)}`;
 
       try {
         socket = new WebSocket(wsUrl);
@@ -145,10 +186,12 @@ export function AppLayout({ children }: AppLayoutProps) {
             description: data.message,
             duration: 5000,
           });
-          // Refresh global counts
+          // Refresh global counts & invalidate realtime notification/message queries
           refreshCounts();
+          void queryClient.invalidateQueries({ queryKey: ["notifications"] });
 
-          if (data.type === "MESSAGE" || data.notification_type === "MESSAGE" || data.conversation_id) {
+          if (data.type === "MESSAGE" || data.type === "message" || data.notification_type === "MESSAGE" || data.conversation_id) {
+            void queryClient.invalidateQueries({ queryKey: ["messages", "conversations"] });
             window.dispatchEvent(new CustomEvent("campus:message_received", { detail: data }));
           }
         } catch (e) {
@@ -161,21 +204,29 @@ export function AppLayout({ children }: AppLayoutProps) {
       };
 
       socket.onclose = () => {
+        if (cancelled) return;
         retryCount++;
         if (retryCount < MAX_RETRIES) {
           const delay = Math.min(5000 * Math.pow(2, retryCount - 1), 60000);
-          retryTimeout = window.setTimeout(connect, delay);
+          retryTimeout = window.setTimeout((): void => { void connect(); }, delay);
         }
       };
     };
 
-    connect();
+    void connect();
 
     return () => {
-      if (socket) socket.close();
+      cancelled = true;
+      if (socket) {
+        socket.onopen = null;
+        socket.onmessage = null;
+        socket.onerror = null;
+        socket.onclose = null;
+        socket.close();
+      }
       if (retryTimeout) window.clearTimeout(retryTimeout);
     };
-  }, [isAuthenticated, toast]);
+  }, [isAuthenticated, toast, queryClient]);
 
   const handleCreateAction = (e: React.MouseEvent, callback: () => void) => {
     if (isProfileLoading) return;
@@ -221,7 +272,7 @@ export function AppLayout({ children }: AppLayoutProps) {
     <SidebarProvider>
       <div className="min-h-screen flex w-full bg-background overflow-x-clip">
         <div className="hidden md:block shrink-0">
-          <AppSidebar user={user} />
+          <AppSidebar user={user ?? undefined} />
         </div>
         
         <div className="flex-1 flex flex-col min-w-0">
@@ -278,19 +329,21 @@ export function AppLayout({ children }: AppLayoutProps) {
                       </Suspense>
                     )}
 
-                    <Button
-                      variant="ghost"
-                      onClick={() => navigate('/notifications')}
-                      className="relative h-10 w-10 p-0 rounded-full hover:bg-muted text-foreground flex items-center justify-center transition-colors"
-                      aria-label={t('notifications', { defaultValue: 'Notifications' })}
-                    >
-                      <Bell className="h-6 w-6" weight={counts.notifications > 0 ? "fill" : "regular"} />
-                      {counts.notifications > 0 && (
-                        <span className="absolute top-1.5 right-1.5 min-w-[16px] h-4 bg-destructive text-destructive-foreground text-[10px] font-bold rounded-full flex items-center justify-center px-1 ring-2 ring-background">
-                          {counts.notifications > 99 ? "99+" : counts.notifications}
-                        </span>
-                      )}
-                    </Button>
+                    {capabilities.modules.notifications && (
+                      <Button
+                        variant="ghost"
+                        onClick={() => navigate('/notifications')}
+                        className="relative h-10 w-10 p-0 rounded-full hover:bg-muted text-foreground flex items-center justify-center transition-colors"
+                        aria-label={t('notifications', { defaultValue: 'Notifications' })}
+                      >
+                        <Bell className="h-6 w-6" weight={counts.notifications > 0 ? "fill" : "regular"} />
+                        {counts.notifications > 0 && (
+                          <span className="absolute top-1.5 right-1.5 min-w-[16px] h-4 bg-destructive text-destructive-foreground text-[10px] font-bold rounded-full flex items-center justify-center px-1 ring-2 ring-background">
+                            {counts.notifications > 99 ? "99+" : counts.notifications}
+                          </span>
+                        )}
+                      </Button>
+                    )}
                   </>
                 )}
 
@@ -306,12 +359,12 @@ export function AppLayout({ children }: AppLayoutProps) {
           </main>
           
           {/* Mobile Bottom Navigation - Fixed */}
-          {!hideNavOnMobile && !isMenuPage && <MobileNavigation user={user} />}
+          {!hideNavOnMobile && !isMenuPage && <MobileNavigation user={user ?? undefined} />}
         </div>
       </div>
       <CookieBanner />
       <OfflineBanner />
-      {isVerificationModalOpen && (
+      {canUseStudentCardModal && isVerificationModalOpen && (
         <Suspense fallback={<ModalLoadingFallback />}>
           <VerificationModal
             open={isVerificationModalOpen}
@@ -319,6 +372,24 @@ export function AppLayout({ children }: AppLayoutProps) {
           />
         </Suspense>
       )}
+      <HelpCenterModal
+        open={isHelpModalOpen}
+        onOpenChange={setIsHelpModalOpen}
+        brand="campus"
+        initialTab={helpModalTab}
+        language={currentLanguage}
+        isAuthenticated={isAuthenticated}
+        user={user ? { name: user.name, email: user.email, username: user.username } : null}
+        appVersion={APP_VERSION_WITH_BUILD}
+        onSubmitFeedback={async (payload) => {
+          await submitAppFeedback(payload);
+        }}
+        onLoadMyReview={(app) => getMyAppReview(app)}
+        onSubmitReview={async (payload) => {
+          return (await submitAppReview(payload)) ?? undefined;
+        }}
+        onRequireLogin={() => navigate("/login")}
+      />
     </SidebarProvider>
   );
 }

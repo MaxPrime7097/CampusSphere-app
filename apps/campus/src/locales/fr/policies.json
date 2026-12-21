@@ -104,10 +104,10 @@
   },
   "privacy": {
     "meta": {
-      "title": "Politique de Confidentialité (RGPD) | CampusSphere",
-      "description": "Politique de protection de la vie privée et conformité RGPD de CampusSphere : collecte, utilisation et sécurisation de vos données personnelles.",
+      "title": "Politique de Confidentialité | CampusSphere",
+      "description": "Comment CampusSphere collecte, protège et sécurise tes données personnelles ainsi que tes documents de cours.",
       "ogTitle": "Politique de Confidentialité — CampusSphere",
-      "ogDescription": "Découvrez comment CampusSphere protège vos données personnelles et respecte votre vie privée."
+      "ogDescription": "Découvre comment CampusSphere protège tes données personnelles et respecte ta vie privée."
     },
     "header": {
       "title": "Politique de",
@@ -188,9 +188,9 @@
   "terms": {
     "meta": {
       "title": "Conditions Générales d’Utilisation (CGU) | CampusSphere",
-      "description": "Conditions Générales d’Utilisation de CampusSphere régissant l’accès à la plateforme, les droits et devoirs des étudiants et des sphères.",
+      "description": "Les règles d’accès et d’utilisation de la plateforme étudiante CampusSphere et de ses Sphères collaboratives.",
       "ogTitle": "Conditions Générales d’Utilisation — CampusSphere",
-      "ogDescription": "Prenez connaissance des conditions d’utilisation et des règles d’engagement sur le réseau CampusSphere."
+      "ogDescription": "Consulte les conditions d’utilisation et les règles d’engagement sur CampusSphere."
     },
     "header": {
       "title": "Conditions Générales",
@@ -277,9 +277,9 @@
   "termsOfSale": {
     "meta": {
       "title": "Conditions Générales de Vente (CGV) | CampusSphere",
-      "description": "Consultez les Conditions Générales de Vente (CGV) de CampusSphere et Sphera : modalités de paiement Mobile Money via l’API Campay, abonnements, pass d’étude et politique de rétractation.",
+      "description": "Consulte les Conditions Générales de Vente (CGV) de CampusSphere et Sphera : offres IA, pass d’étude et paiements Mobile Money via Campay.",
       "ogTitle": "Conditions Générales de Vente (CGV) — CampusSphere",
-      "ogDescription": "Modalités d’achat, abonnements et paiements Mobile Money via Campay sur CampusSphere."
+      "ogDescription": "Modalités d’achat, abonnements et paiements Mobile Money via Campay sur CampusSphere et Sphera."
     },
     "header": {
       "title": "Conditions Générales",
@@ -336,7 +336,7 @@
   "legalNotice": {
     "meta": {
       "title": "Mentions Légales | CampusSphere",
-      "description": "Consultez les mentions légales de la plateforme CampusSphere : éditeur, hébergement, infrastructure cloud et coordonnées officielles.",
+      "description": "Consulte les mentions légales de CampusSphere : éditeur, hébergement cloud et coordonnées officielles.",
       "ogTitle": "Mentions Légales — CampusSphere",
       "ogDescription": "Informations juridiques, éditeur et hébergeurs de CampusSphere."
     },
@@ -391,9 +391,9 @@
   "dataDeletion": {
     "meta": {
       "title": "Suppression de Compte & Données | CampusSphere",
-      "description": "Consultez les modalités de suppression définitive de votre compte et de vos données personnelles sur CampusSphere et Sphera.",
+      "description": "Procédure claire pour demander la suppression définitive de ton compte et de tes données personnelles sur CampusSphere et Sphera.",
       "ogTitle": "Suppression de Compte & Données — CampusSphere",
-      "ogDescription": "Procédure d’exercice de votre droit à l’effacement sur CampusSphere."
+      "ogDescription": "Comment exercer ton droit à l’effacement sur CampusSphere et Sphera."
     },
     "header": {
       "title": "Suppression",
@@ -448,9 +448,9 @@
   "communityGuidelines": {
     "meta": {
       "title": "Règles de la Communauté & Charte Étudiante | CampusSphere",
-      "description": "Découvrez les règles de bienveillance, de respect mutuel et de modération à respecter au sein de la communauté étudiante CampusSphere.",
+      "description": "Les principes d’entraide, de respect mutuel et de modération qui font vivre les campus sur CampusSphere.",
       "ogTitle": "Règles de la Communauté — CampusSphere",
-      "ogDescription": "Nos principes de respect, d’entraide et de sécurité dans les sphères étudiantes."
+      "ogDescription": "Nos principes de respect, d’entraide et de sécurité dans les Sphères étudiantes."
     },
     "header": {
       "title": "Règles de",
@@ -565,7 +565,7 @@
   "copyright": {
     "meta": {
       "title": "Propriété Intellectuelle & Droits d’Auteur | CampusSphere",
-      "description": "Consultez la politique de respect du droit d’auteur, de la propriété intellectuelle et les procédures de signalement sur CampusSphere.",
+      "description": "Respect de la propriété intellectuelle, protection des créateurs de cours et procédure de signalement sur CampusSphere.",
       "ogTitle": "Droits d’Auteur & Propriété Intellectuelle — CampusSphere",
       "ogDescription": "Protection des auteurs, respect des droits intellectuels et signalement de contenus sur CampusSphere."
     },

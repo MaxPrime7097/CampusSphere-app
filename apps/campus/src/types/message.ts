@@ -56,6 +56,9 @@ export interface Message {
   // Reactions
   reactions?: MessageReactionItem[];
   reactionsSummary?: Record<string, string[]>;
+  // Sphere/Group topic tag & pin
+  topicTag?: string | null;
+  isPinned?: boolean;
   [key: string]: unknown;
 }
 

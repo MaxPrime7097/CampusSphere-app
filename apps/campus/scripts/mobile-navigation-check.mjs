@@ -9,14 +9,20 @@ const navConfigFile = fs.readFileSync(
 );
 
 const appRoutes = [...appFile.matchAll(/<Route\s+path="([^"]+)"/g)].map((m) => m[1]);
-const mobileRouteLiterals = [...navConfigFile.matchAll(/title:\s*"[^"]+",\s*url:\s*"([^"]+)"/g)].map((m) => m[1]);
+const mobileRouteLiterals = [...navConfigFile.matchAll(/url:\s*"([^"]+)"/g)].map((m) => m[1]);
 
-const requiredMobileRoutes = ["/", "/resources", "/spheres", "/messages", "/saved", "/settings"];
+const requiredMobileRoutes = ["/", "/resources", "/events", "/spheres", "/messages", "/saved", "/settings"];
 const missingRequired = requiredMobileRoutes.filter((route) => !mobileRouteLiterals.includes(route));
 const missingInApp = requiredMobileRoutes.filter((route) => !appRoutes.includes(route));
 
-const hasRoleGating = navConfigFile.includes("isAdminUser") && navConfigFile.includes("...adminEntry");
-const hasAdminRoute = appRoutes.includes("/cs/private/admin");
+const hasRoleGating =
+  navConfigFile.includes("isAdminUser") &&
+  navConfigFile.includes("...adminEntry") &&
+  navConfigFile.includes('url: "/admin/dashboard"');
+const hasAdminRoute =
+  appFile.includes('<Route path="/admin/*"') &&
+  appFile.includes('path="dashboard"') &&
+  appFile.includes("<RequireAdminRole>");
 
 if (missingRequired.length > 0) {
   console.error(`Missing required mobile routes in navigation config: ${missingRequired.join(", ")}`);

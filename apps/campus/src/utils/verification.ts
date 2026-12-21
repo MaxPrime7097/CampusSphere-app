@@ -1,4 +1,5 @@
 import type { UserProfile } from "@/types";
+import { getAccountCapabilities, type VerificationPolicy } from "@/config/accountCapabilities";
 
 export const GRACE_PERIOD_HOURS = 24;
 
@@ -8,14 +9,15 @@ export interface VerificationAccessStatus {
   isWithinGracePeriod: boolean;
   hoursRemainingInGrace: number;
   hasPendingVerification: boolean;
+  requiresStudentCard: boolean;
+  policy: VerificationPolicy;
 }
 
 /**
- * Calcule les droits d'action d'un utilisateur selon sa certification et la période de grâce de 24h.
- * L'accès complet (publier, créer des hubs, commenter) est accordé si :
- * 1. Le compte est certifié (isVerified === true), OU
- * 2. Le compte est dans sa période de grâce de 24h post-inscription, OU
- * 3. Une demande de vérification est en cours d'examen.
+ * Calcule les droits d'action d'un utilisateur selon sa politique de vérification.
+ * - Les comptes non-étudiants (ex. Impact Partners) n'utilisent jamais la carte étudiante
+ *   ni la période de grâce de 24h.
+ * - Les étudiants ont accès si certifiés, dans la fenêtre de grâce de 24h, ou en examen.
  */
 export function getVerificationAccessStatus(user: UserProfile | null | undefined): VerificationAccessStatus {
   if (!user) {
@@ -25,10 +27,26 @@ export function getVerificationAccessStatus(user: UserProfile | null | undefined
       isWithinGracePeriod: false,
       hoursRemainingInGrace: 0,
       hasPendingVerification: false,
+      requiresStudentCard: false,
+      policy: "none",
     };
   }
 
-  const isVerified = Boolean(user.isVerified || (user as any).is_verified);
+  const { verificationPolicy } = getAccountCapabilities(user, true);
+  const isVerified = Boolean(user.isVerified || (user as { is_verified?: boolean }).is_verified);
+
+  if (verificationPolicy !== "student_card") {
+    return {
+      isVerified,
+      canPerformAction: true,
+      isWithinGracePeriod: false,
+      hoursRemainingInGrace: 0,
+      hasPendingVerification: false,
+      requiresStudentCard: false,
+      policy: verificationPolicy,
+    };
+  }
+
   if (isVerified) {
     return {
       isVerified: true,
@@ -36,6 +54,8 @@ export function getVerificationAccessStatus(user: UserProfile | null | undefined
       isWithinGracePeriod: false,
       hoursRemainingInGrace: 0,
       hasPendingVerification: false,
+      requiresStudentCard: false,
+      policy: verificationPolicy,
     };
   }
 
@@ -44,15 +64,23 @@ export function getVerificationAccessStatus(user: UserProfile | null | undefined
     ? localStorage.getItem(`cs_verification_submitted_${user.id}`) === "true"
     : false;
 
+  const extra = user as {
+    verificationStatus?: string;
+    cardImage?: string | null;
+    card_image?: string | null;
+    created_at?: string | null;
+    createdAt?: string | null;
+  };
+
   const hasPendingVerification = Boolean(
-    (user as any).verificationStatus === "PENDING" ||
-    (user as any).cardImage ||
-    (user as any).card_image ||
+    extra.verificationStatus === "PENDING" ||
+    extra.cardImage ||
+    extra.card_image ||
     userPendingStorage
   );
 
   // Calcul de la période de grâce de 24h depuis dateJoined / createdAt
-  const joinedDate = user.dateJoined || (user as any).created_at || (user as any).createdAt;
+  const joinedDate = user.dateJoined || extra.created_at || extra.createdAt;
   let isWithinGracePeriod = false;
   let hoursRemainingInGrace = 0;
 
@@ -80,5 +108,7 @@ export function getVerificationAccessStatus(user: UserProfile | null | undefined
     isWithinGracePeriod,
     hoursRemainingInGrace,
     hasPendingVerification,
+    requiresStudentCard: true,
+    policy: verificationPolicy,
   };
 }

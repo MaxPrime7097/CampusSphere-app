@@ -1,5 +1,16 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import { isNativePlatform, openExternalUrl } from "@cs/mobile";
 import { supabase } from "@/lib/supabase";
+
+const CAMPUS_PUBLIC_ORIGIN = "https://campussphere.app";
+
+function getPublicCampusOrigin(): string {
+  if (isNativePlatform()) return CAMPUS_PUBLIC_ORIGIN;
+  if (typeof window !== "undefined" && window.location.origin) {
+    return window.location.origin;
+  }
+  return CAMPUS_PUBLIC_ORIGIN;
+}
 import {
   apiFetch,
   clearTokens,
@@ -7,6 +18,7 @@ import {
   getRefreshToken,
   normalizeUser,
   performRefreshRaw,
+  setAccountType,
   setTokens,
   withSupabaseRateLimitError,
 } from "./client";
@@ -30,7 +42,7 @@ export async function supabaseSignUp(
     password,
     options: {
       data: metadata,
-      emailRedirectTo: `${window.location.origin}/register?verified=true`,
+      emailRedirectTo: `${getPublicCampusOrigin()}/register?verified=true`,
     },
   });
   if (error) withSupabaseRateLimitError(error);
@@ -44,24 +56,52 @@ export async function supabaseSignIn(email: string, password: string) {
 }
 
 export async function supabaseSignInWithGoogle() {
+  if (isNativePlatform()) {
+    const { data, error } = await supabase.auth.signInWithOAuth({
+      provider: "google",
+      options: {
+        redirectTo: `${CAMPUS_PUBLIC_ORIGIN}/auth/callback?mobile=1`,
+        skipBrowserRedirect: true,
+      },
+    });
+    if (error) throw new Error(error.message);
+    if (data?.url) {
+      await openExternalUrl(data.url);
+    }
+    return;
+  }
   const { error } = await supabase.auth.signInWithOAuth({
     provider: "google",
-    options: { redirectTo: `${window.location.origin}/auth/callback` },
+    options: { redirectTo: `${getPublicCampusOrigin()}/auth/callback` },
   });
   if (error) throw new Error(error.message);
 }
 
 export async function supabaseSignInWithFacebook() {
+  if (isNativePlatform()) {
+    const { data, error } = await supabase.auth.signInWithOAuth({
+      provider: "facebook",
+      options: {
+        redirectTo: `${CAMPUS_PUBLIC_ORIGIN}/auth/callback?mobile=1`,
+        skipBrowserRedirect: true,
+      },
+    });
+    if (error) throw new Error(error.message);
+    if (data?.url) {
+      await openExternalUrl(data.url);
+    }
+    return;
+  }
   const { error } = await supabase.auth.signInWithOAuth({
     provider: "facebook",
-    options: { redirectTo: `${window.location.origin}/auth/callback` },
+    options: { redirectTo: `${getPublicCampusOrigin()}/auth/callback` },
   });
   if (error) throw new Error(error.message);
 }
 
 export async function supabaseResetPassword(email: string) {
   const { error } = await supabase.auth.resetPasswordForEmail(email, {
-    redirectTo: `${window.location.origin}/reset-password`,
+    redirectTo: `${getPublicCampusOrigin()}/reset-password`,
   });
   if (error) withSupabaseRateLimitError(error);
 }
@@ -101,6 +141,7 @@ export async function exchangeSupabaseToken(supabaseAccessToken: string) {
       });
       const tokens = response?.data?.tokens;
       if (tokens?.accessToken) {
+        setAccountType("user");
         setTokens(tokens.accessToken, tokens.refreshToken);
       }
       return response;
@@ -210,6 +251,7 @@ export async function login(payload: { email: string; password: string }) {
   const dataAny = (response as any)?.data ?? (response as any);
   const access = dataAny?.tokens?.accessToken || dataAny?.tokens?.access || dataAny?.access || null;
   const refresh = dataAny?.tokens?.refreshToken || dataAny?.tokens?.refresh || null;
+  if (access) setAccountType("user");
   setTokens(access, refresh);
 
   return response;
@@ -220,11 +262,16 @@ export async function refreshToken(refresh: string) {
 }
 
 export async function changeUserPassword(payload: { current_password: string; new_password: string }, token?: string) {
-  return apiFetch<any>("api/users/auth/change-password/", {
+  const response = await apiFetch<any>("api/users/auth/change-password/", {
     method: "POST",
     body: payload,
     token: token || getAccessToken(),
   });
+  const tokens = response?.data?.tokens;
+  if (tokens?.accessToken && tokens?.refreshToken) {
+    setTokens(tokens.accessToken, tokens.refreshToken);
+  }
+  return response;
 }
 
 export async function changeUserEmail(payload: { current_email: string; new_email: string }, token?: string) {
@@ -279,5 +326,45 @@ export async function getCampusStatus(slug?: string): Promise<CampusStatusData> 
   const response = await apiFetch<any>(`api/auth/campus-status/${query}`);
   const payload = (response as any)?.data ?? response;
   return payload as CampusStatusData;
+}
+
+export async function createSsoCode(): Promise<string> {
+  const response = await apiFetch<any>("api/auth/sso/code/", {
+    method: "POST",
+    token: getAccessToken(),
+  });
+  const code = response?.data?.code ?? response?.code;
+  if (!code || typeof code !== "string") {
+    throw new Error("Failed to create SSO exchange code.");
+  }
+  return code;
+}
+
+export async function exchangeSsoCode(code: string): Promise<{ access: string; refresh: string | null }> {
+  const response = await apiFetch<any>("api/auth/sso/exchange/", {
+    method: "POST",
+    body: { code },
+  });
+  const payload = response?.data ?? response;
+  const access = payload?.tokens?.accessToken ?? payload?.access ?? payload?.accessToken;
+  const refresh = payload?.tokens?.refreshToken ?? payload?.refresh ?? payload?.refreshToken ?? null;
+  if (!access || typeof access !== "string") {
+    throw new Error("Invalid SSO exchange response.");
+  }
+  setAccountType("user");
+  setTokens(access, refresh);
+  return { access, refresh };
+}
+
+export async function createWsTicket(): Promise<string> {
+  const response = await apiFetch<any>("api/auth/ws-ticket/", {
+    method: "POST",
+    token: getAccessToken(),
+  });
+  const ticket = response?.data?.ticket ?? response?.ticket;
+  if (!ticket || typeof ticket !== "string") {
+    throw new Error("Failed to create WebSocket ticket.");
+  }
+  return ticket;
 }
 

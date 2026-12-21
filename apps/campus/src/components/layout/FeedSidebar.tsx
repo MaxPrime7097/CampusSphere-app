@@ -37,6 +37,7 @@ import {
 } from "@/lib/resourceMetadata";
 import { cn, formatSlugToLabel, getSphereUrl, getEventUrl, getResourceUrl, encodeHashId } from "@/lib/utils";
 import { useAuth } from "@/contexts/AuthContext";
+import { useAccountCapabilities } from "@/hooks/useAccountCapabilities";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 
 const RESOURCE_TYPE_STYLES: Record<string, { icon: string; bg: string }> = {
@@ -78,14 +79,15 @@ export function FeedSidebar() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { user: currentUser } = useAuth();
-  const appVersion = import.meta.env.VITE_APP_VERSION || "2.0.0";
+  const capabilities = useAccountCapabilities();
+  const actorScopeKey = currentUser?.id || "anon";
 
   const [connectedUserIds, setConnectedUserIds] = useState<Set<string>>(new Set());
   const [connectingUserId, setConnectingUserId] = useState<string | null>(null);
 
   // Spheres query
   const spheresQuery = useQuery({
-    queryKey: ["sidebar", "popular-spheres"],
+    queryKey: ["sidebar", "popular-spheres", actorScopeKey],
     queryFn: () => listSpheres(),
     staleTime: 2 * 60 * 1000,
     gcTime: 10 * 60 * 1000,
@@ -99,7 +101,7 @@ export function FeedSidebar() {
 
   // Upcoming Events query (single fast request with client-side sort & 3 items limit)
   const eventsQuery = useQuery({
-    queryKey: ["sidebar", "upcoming-events"],
+    queryKey: ["sidebar", "upcoming-events", actorScopeKey],
     queryFn: async () => {
       try {
         const allEvents = await getEvents();
@@ -160,7 +162,7 @@ export function FeedSidebar() {
         return [];
       }
     },
-    enabled: Boolean(currentUser?.id),
+    enabled: Boolean(currentUser?.id) && capabilities.feed.showFriendSuggestions,
     staleTime: 5 * 60 * 1000,
     gcTime: 15 * 60 * 1000,
     refetchOnWindowFocus: false,
@@ -169,8 +171,9 @@ export function FeedSidebar() {
 
   // Resources query
   const resourcesQuery = useQuery({
-    queryKey: ["sidebar", "recent-resources"],
+    queryKey: ["sidebar", "recent-resources", actorScopeKey],
     queryFn: () => listResources({ ordering: "-created_at" }),
+    enabled: capabilities.feed.showResources,
     staleTime: 2 * 60 * 1000,
     gcTime: 10 * 60 * 1000,
     refetchOnWindowFocus: false,
@@ -187,8 +190,8 @@ export function FeedSidebar() {
   const upcomingEvents = eventsQuery.data || [];
   const suggestedStudents = suggestionsQuery.data || [];
   const recentResources = resourcesQuery.data || [];
-  const isLoading = spheresQuery.isLoading || resourcesQuery.isLoading;
-  const loadError = spheresQuery.error || resourcesQuery.error;
+  const isLoading = spheresQuery.isLoading || (capabilities.feed.showResources && resourcesQuery.isLoading);
+  const loadError = spheresQuery.error || (capabilities.feed.showResources ? resourcesQuery.error : null);
 
   useEffect(() => {
     if (!loadError) return;
@@ -380,7 +383,7 @@ export function FeedSidebar() {
       </div>
 
       {/* ─── 3. Suggestions d'étudiants (Qui suivre) ─── */}
-      {suggestedStudents.length > 0 && (
+      {capabilities.feed.showFriendSuggestions && suggestedStudents.length > 0 && (
         <div className="py-2 border-b border-border/40 pb-4">
           <div className="flex items-center justify-between px-2 mb-2.5">
             <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground/80">
@@ -447,6 +450,7 @@ export function FeedSidebar() {
       )}
 
       {/* ─── 4. Ressources récentes (comme la vue liste) ─── */}
+      {capabilities.feed.showResources && (
       <div className="py-2 border-b border-border/40 pb-4">
         <div className="flex items-center justify-between px-2 mb-2.5">
           <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground/80">
@@ -504,11 +508,11 @@ export function FeedSidebar() {
           )}
         </div>
       </div>
+      )}
 
-      {/* ─── Footer version ─── */}
-      <div className="px-4 py-2 text-center space-y-0.5">
+      {/* ─── Brand footer ─── */}
+      <div className="px-4 py-2 text-center">
         <span className="font-automata text-xs text-muted-foreground/70 tracking-wide">CampusSphere</span>
-        <span className="block text-[10px] text-muted-foreground/40">v{appVersion}</span>
       </div>
     </div>
   );

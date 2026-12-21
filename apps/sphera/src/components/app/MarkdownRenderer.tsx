@@ -1,44 +1,22 @@
-import React, { useState } from 'react'
+import React, { useMemo, useState } from 'react'
 import { Check, Copy } from "@phosphor-icons/react";
-import katex from 'katex'
-
-function renderKatexHtml(expr: string, displayMode: boolean): string {
-  try {
-    return katex.renderToString(expr.trim(), {
-      displayMode,
-      throwOnError: false,
-      strict: false,
-    })
-  } catch {
-    return expr
-  }
-}
+import { sanitizeHref } from '../../utils/urlSafety'
+import { renderKatexHtml, splitTableRow, isTableSeparator } from './markdownHelpers'
 
 interface MarkdownRendererProps {
   content: string
   className?: string
 }
 
-function splitTableRow(rowStr: string): string[] {
-  let s = rowStr.trim()
-  if (s.startsWith('|')) s = s.slice(1)
-  if (s.endsWith('|')) s = s.slice(0, -1)
-  return s.split('|').map(c => c.trim())
-}
+export const MarkdownRenderer = React.memo(function MarkdownRenderer({
+  content,
+  className = '',
+}: MarkdownRendererProps) {
+  const renderedElements = useMemo(() => {
+    if (!content) return null
 
-function isTableSeparator(line: string): boolean {
-  const trimmed = line.trim()
-  if (!trimmed.includes('-')) return false
-  const cells = splitTableRow(trimmed)
-  if (cells.length === 0) return false
-  return cells.every(c => /^:?-{2,}:?$/.test(c.trim()))
-}
-
-export function MarkdownRenderer({ content, className = '' }: MarkdownRendererProps) {
-  if (!content) return null
-
-  const lines = content.split('\n')
-  const elements: React.ReactNode[] = []
+    const lines = content.split('\n')
+    const elements: React.ReactNode[] = []
 
   let inCodeBlock = false
   let codeBlockLang = ''
@@ -133,10 +111,14 @@ export function MarkdownRenderer({ content, className = '' }: MarkdownRendererPr
 
       const linkMatch = part.match(/^\[([^\]]+)\]\(([^)]+)\)$/)
       if (linkMatch) {
+        const safeUrl = sanitizeHref(linkMatch[2])
+        if (!safeUrl) {
+          return <span key={i} className="text-white/80">{linkMatch[1]}</span>
+        }
         return (
           <a
             key={i}
-            href={linkMatch[2]}
+            href={safeUrl}
             target="_blank"
             rel="noopener noreferrer"
             className="text-sphera-green hover:underline"
@@ -347,8 +329,13 @@ export function MarkdownRenderer({ content, className = '' }: MarkdownRendererPr
     )
   }
 
-  return <div className={`space-y-1 leading-relaxed ${className}`}>{elements}</div>
-}
+    return elements
+  }, [content])
+
+  if (!renderedElements) return null
+
+  return <div className={`space-y-1 leading-relaxed ${className}`}>{renderedElements}</div>
+})
 
 function CodeBlockItem({ code, lang }: { code: string; lang: string }) {
   const [copied, setCopied] = useState(false)

@@ -12,13 +12,15 @@ import { ShareModal } from '../components/app/ShareModal'
 import { DeleteConfirmModal } from '../components/app/DeleteConfirmModal'
 import { CourseTextReader } from '../components/app/CourseTextReader'
 import { DocumentImageViewer } from '../components/app/DocumentImageViewer'
-import { CommandMenu, COMMANDS, type Command } from '../components/app/CommandMenu'
+import { CommandMenu } from '../components/app/CommandMenu'
+import { COMMANDS, type Command } from '../components/app/commandMenuData'
 import { QuestionSuggestions } from '../components/app/QuestionSuggestions'
 import { AiMessageItem } from '../components/app/AiMessageItem'
 import { TextSelectionToolbar, type SelectionActionType } from '../components/app/TextSelectionToolbar'
 import { isTextEnglish } from '../utils/detectLanguage'
 import { getCached, setCached, getOngoingGenerations, addOngoingGeneration, removeOngoingGeneration } from '../utils/sessionCache'
 import { useSessionDetailQuery, invalidateSessionDetail, updateSessionDetailCache } from '../hooks/useSpheraQueries'
+import { buildPublicShareUrl, trackGrowthEvent } from '../utils/growthAttribution'
 
 export default function SessionDetail({ type = 'session' }: { type?: 'session' | 'annale' }) {
   const { t } = useTranslation('study')
@@ -332,6 +334,7 @@ export default function SessionDetail({ type = 'session' }: { type?: 'session' |
         await shareFn(id as string)
         setSession({ ...session, is_shared: true })
       }
+      void trackGrowthEvent('share_click')
       setIsShareModalOpen(true)
     } catch (e: any) {
       showFeedback(e?.message || t('sessionDetail.shareError'), 'error')
@@ -357,7 +360,7 @@ export default function SessionDetail({ type = 'session' }: { type?: 'session' |
     if (hash && typeof window !== "undefined" && window.history.replaceState) {
       const canonicalUrl = `/${type === "annale" ? "annales" : "sessions"}/${slug ? `${slug}-${hash}` : hash}`
       if (window.location.pathname !== canonicalUrl) {
-        window.history.replaceState(null, "", canonicalUrl)
+        window.history.replaceState(null, "", `${canonicalUrl}${window.location.search}${window.location.hash}`)
       }
     }
 
@@ -1254,7 +1257,12 @@ export default function SessionDetail({ type = 'session' }: { type?: 'session' |
       <ShareModal 
         isOpen={isShareModalOpen} 
         setIsOpen={setIsShareModalOpen} 
-        url={window.location.href}
+        url={(() => {
+          const isAnnaleDoc = type === 'annale' || session?.mode !== undefined || session?.sections !== undefined || session?.content?.sections !== undefined || session?.content?.isAnnaleWorkspace !== undefined
+          const targetId = session?.id ? (encodeHashId(session.id) || session.id) : (id || '')
+          return targetId ? buildPublicShareUrl(isAnnaleDoc ? 'annale' : 'session', targetId) : window.location.href
+        })()}
+        title={session?.title || session?.source_filename || undefined}
       />
       
       <DeleteConfirmModal 

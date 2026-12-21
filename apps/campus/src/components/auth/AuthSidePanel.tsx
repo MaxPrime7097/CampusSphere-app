@@ -52,7 +52,7 @@ export function AuthLanguageToggle({
             type="button"
             onClick={() => changeLanguage(lang.code)}
             aria-pressed={isActive}
-            className={`px-2.5 py-1 rounded-full font-poppins text-[11px] font-bold uppercase tracking-wider transition-all cursor-pointer ${
+            className={`px-2.5 py-1 rounded-full font-manrope text-[11px] font-bold uppercase tracking-wider transition-all cursor-pointer ${
               isActive
                 ? isDark
                   ? "bg-[#ff9800] text-white shadow-sm shadow-[#ff9800]/30"
@@ -152,7 +152,7 @@ export function AuthSidePanel() {
 
         {/* Barre supérieure : signature éditoriale + sélecteur de langue FR | EN */}
         <div className="relative z-20 flex items-center justify-between gap-4">
-          <span className="font-poppins text-[11px] font-bold uppercase tracking-[0.18em] text-[#ff9800]/90">
+          <span className="font-manrope text-[11px] font-bold uppercase tracking-[0.18em] text-[#ff9800]/90">
             Connect · Share · Grow
           </span>
           <AuthLanguageToggle tone="dark" />
@@ -202,7 +202,7 @@ export function AuthSidePanel() {
                   >
                     <TopIcon size={15} weight="duotone" />
                   </span>
-                  <span className="font-poppins text-xs font-semibold text-zinc-100 whitespace-nowrap">
+                  <span className="font-manrope text-xs font-semibold text-zinc-100 whitespace-nowrap">
                     {t(`sidePanel.scenes.${current.topKey}`)}
                   </span>
                 </motion.div>
@@ -226,7 +226,7 @@ export function AuthSidePanel() {
                   <span className="w-7 h-7 rounded-lg bg-[#ff9800]/15 text-[#ff9800] flex items-center justify-center shrink-0">
                     <BottomIcon size={15} weight="duotone" />
                   </span>
-                  <span className="font-poppins text-xs font-semibold text-zinc-100 whitespace-nowrap">
+                  <span className="font-manrope text-xs font-semibold text-zinc-100 whitespace-nowrap">
                     {t(`sidePanel.scenes.${current.bottomKey}`)}
                   </span>
                 </motion.div>
@@ -249,7 +249,7 @@ export function AuthSidePanel() {
               {t("sidePanel.headlineLine2", { defaultValue: "au même endroit." })}
             </span>
           </h2>
-          <p className="font-nunito text-sm text-zinc-400 leading-relaxed mt-3 max-w-md">
+          <p className="font-manrope text-sm text-zinc-400 leading-relaxed mt-3 max-w-md">
             {t("sidePanel.editorialDesc", {
               defaultValue:
                 "Retrouve ta promo, tes supports de cours, tes sphères de travail et Sphera IA dès ta connexion.",
@@ -276,13 +276,13 @@ export function AuthSidePanel() {
                       isActive ? "bg-[#ff9800] opacity-100" : "bg-transparent opacity-0"
                     }`}
                   />
-                  <span className="block font-poppins text-[11px] font-bold tracking-[0.12em] text-[#ff9800]">
+                  <span className="block font-manrope text-[11px] font-bold tracking-[0.12em] text-[#ff9800]">
                     {num}
                   </span>
-                  <p className="font-poppins text-xs xl:text-[13px] font-bold text-white mt-1 truncate">
+                  <p className="font-manrope text-xs xl:text-[13px] font-bold text-white mt-1 truncate">
                     {t(`sidePanel.pillars.${titleKey}`)}
                   </p>
-                  <p className="font-nunito text-[11px] text-zinc-400 mt-0.5 truncate">
+                  <p className="font-manrope text-[11px] text-zinc-400 mt-0.5 truncate">
                     {t(`sidePanel.pillars.${subKey}`)}
                   </p>
                 </button>

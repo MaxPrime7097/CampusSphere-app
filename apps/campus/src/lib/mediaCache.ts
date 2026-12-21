@@ -153,7 +153,7 @@ export async function getCachedMediaUrl(src: string, autoFetch = true): Promise<
 export async function triggerDirectDownload(url: string, filename?: string) {
   // S3 / cross-origin: can't fetch without CORS; open directly
   if (isCrossOrigin(url)) {
-    window.open(url, "_blank");
+    window.open(url, "_blank", "noopener,noreferrer");
     return;
   }
 
@@ -170,6 +170,6 @@ export async function triggerDirectDownload(url: string, filename?: string) {
     document.body.removeChild(a);
     setTimeout(() => URL.revokeObjectURL(blobUrl), 2000);
   } catch {
-    window.open(url, "_blank");
+    window.open(url, "_blank", "noopener,noreferrer");
   }
 }

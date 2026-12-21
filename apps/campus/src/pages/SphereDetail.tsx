@@ -8,7 +8,9 @@ import {
   getSphere,
   listSphereMembers,
   listSphereTasks,
+  listSphereMilestones,
   joinSphere,
+  leaveSphere,
   cancelSphereJoinRequest,
   updateSphereMember,
   removeSphereMember,
@@ -25,6 +27,7 @@ import { getSphereFeatures, normalizeSphereType } from "@/config/sphereFeatures"
 import { useToast } from "@/hooks/use-toast";
 import { openVerificationModal } from "@/lib/events";
 import { useAuth } from "@/contexts/AuthContext";
+import { useAccountCapabilities } from "@/hooks/useAccountCapabilities";
 import { getVerificationAccessStatus } from "@/utils/verification";
 import { EmptyState } from "@/components/ui/empty-state";
 import { MiniChat } from "@/components/chat/MiniChat";
@@ -38,6 +41,8 @@ import {
   SphereOverview,
   SphereSpheraTab,
   AnnouncementsTab,
+  SphereEventsTab,
+  ProjectHubExtras,
 } from "@/components/sphere";
 import type { KanbanTask } from "@/components/kanban/KanbanBoard";
 
@@ -55,6 +60,8 @@ export function SphereDetail() {
   const navigate = useNavigate();
   const { toast } = useToast();
   const { user: currentUser } = useAuth();
+  const capabilities = useAccountCapabilities();
+  const canJoinSpheres = capabilities.interactions.canJoinSpheres;
   const { canPerformAction } = getVerificationAccessStatus(currentUser);
   const queryClient = useQueryClient();
 
@@ -108,9 +115,11 @@ export function SphereDetail() {
   const [isMember, setIsMember] = useState(false);
   const [isPendingRequest, setIsPendingRequest] = useState(false);
   const [isJoining, setIsJoining] = useState(false);
+  const [isLeaving, setIsLeaving] = useState(false);
   const [isCancellingRequest, setIsCancellingRequest] = useState(false);
   const [isSharing, setIsSharing] = useState(false);
   const [activeTab, setActiveTab] = useState("overview");
+  const [auditTargetFileId, setAuditTargetFileId] = useState<number | null>(null);
   const [isChatExpanded, setIsChatExpanded] = useState(false);
   const [showShareModal, setShowShareModal] = useState(false);
   const [showBannerModal, setShowBannerModal] = useState(false);
@@ -180,6 +189,10 @@ export function SphereDetail() {
     assignedToAvatar: t.assigned_to_info?.avatar || null,
     is_overdue: t.is_overdue || false,
     isOverdue: t.is_overdue || false,
+    is_blocked: Boolean(t.is_blocked),
+    blocked_reason: t.blocked_reason || "",
+    milestone_id: t.milestone_id ?? null,
+    milestone_title: t.milestone_title ?? null,
   });
 
   const sphereQuery = useQuery({
@@ -239,6 +252,14 @@ export function SphereDetail() {
     refetchOnMount: true,
   });
 
+  const milestonesQuery = useQuery({
+    queryKey: ["sphere-milestones", id],
+    queryFn: () => listSphereMilestones(String(id)),
+    enabled: Boolean(id) && isMember,
+    staleTime: 60 * 1000,
+    refetchOnWindowFocus: false,
+  });
+
   const isInitialLoading =
     sphereQuery.isLoading && !sphereQuery.data && !sphere;
 
@@ -248,6 +269,8 @@ export function SphereDetail() {
       membersQuery.refetch(),
       tasksQuery.refetch(),
       filesQuery.refetch(),
+      queryClient.invalidateQueries({ queryKey: ["sphere-overview", String(id)] }),
+      queryClient.invalidateQueries({ queryKey: ["sphere-milestones", String(id)] }),
     ]);
   };
 
@@ -281,6 +304,7 @@ export function SphereDetail() {
       userId: String(m.user_info?.id ?? m.user ?? ""),
       user_info: m.user_info,
       role: normalizeRole(m.role || m.role_display || "member"),
+      projectRole: m.project_role || m.projectRole || "",
       status: m.status || "active",
       name:
         m.user_info?.name ||
@@ -403,7 +427,7 @@ export function SphereDetail() {
         { id: "annonces", label: t("detail.tabs.announcements") },
         { id: "files", label: `${t("detail.tabs.files")} (${resources.length})` },
         { id: "chat", label: t("detail.tabs.chat") },
-        { id: "sphera", label: t("detail.tabs.sphera") },
+        ...(capabilities.modules.spheraSso ? [{ id: "sphera", label: t("detail.tabs.sphera") }] : []),
         ...(canModerateMembers ? [{ id: "pending", label: `${t("detail.tabs.pending")} (${pendingMembers.length})` }] : []),
       ];
     }
@@ -411,9 +435,10 @@ export function SphereDetail() {
       return [
         { id: "overview", label: t("detail.tabs.overview") },
         { id: "tasks", label: `${t("detail.tabs.tasks")} (${tasks.length})` },
+        { id: "suivi", label: "Suivi & Oral" },
         { id: "files", label: `${t("detail.tabs.files")} (${resources.length})` },
         { id: "chat", label: t("detail.tabs.chat") },
-        { id: "sphera", label: t("detail.tabs.sphera") },
+        ...(capabilities.modules.spheraSso ? [{ id: "sphera", label: t("detail.tabs.sphera") }] : []),
         ...(canModerateMembers ? [{ id: "pending", label: `${t("detail.tabs.pending")} (${pendingMembers.length})` }] : []),
       ];
     }
@@ -421,6 +446,7 @@ export function SphereDetail() {
     return [
       { id: "overview", label: t("detail.tabs.overview") },
       { id: "annonces", label: t("detail.tabs.announcements") },
+      { id: "events", label: "Événements" },
       { id: "files", label: `${t("detail.tabs.files")} (${resources.length})` },
       { id: "chat", label: t("detail.tabs.chat") },
       ...(canModerateMembers ? [{ id: "pending", label: `${t("detail.tabs.pending")} (${pendingMembers.length})` }] : []),
@@ -431,6 +457,7 @@ export function SphereDetail() {
     tasks.length,
     pendingMembers.length,
     canModerateMembers,
+    capabilities.modules.spheraSso,
     t,
   ]);
 
@@ -520,11 +547,14 @@ export function SphereDetail() {
   };
 
   const handleTaskDelete = async (taskId: string) => {
+    const prevTasks = tasks;
+    setTasks((prev) => prev.filter((t) => t.id !== taskId));
     try {
       await deleteTask(taskId);
-      setTasks((prev) => prev.filter((t) => t.id !== taskId));
+      void queryClient.invalidateQueries({ queryKey: ["sphere-overview", id] });
       toast({ title: t("detail.toasts.taskDeleted") });
     } catch (e: any) {
+      setTasks(prevTasks);
       toast({ title: t("detail.toasts.error"), description: e.message, variant: "destructive" });
     }
   };
@@ -550,6 +580,28 @@ export function SphereDetail() {
       await loadSphereData();
     } catch (e: any) {
       toast({ title: t("detail.toasts.error"), description: e?.message, variant: "destructive" });
+    }
+  };
+
+  const handleLeaveSphere = async () => {
+    if (!id || isLeaving) return;
+    setIsLeaving(true);
+    try {
+      await leaveSphere(String(id));
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["spheres"] }),
+        queryClient.invalidateQueries({ queryKey: ["user-spheres"] }),
+      ]);
+      toast({ title: "Vous avez quitté la sphère", description: `Vous n'êtes plus membre de "${sphereFallback.name}".` });
+      navigate("/spheres");
+    } catch (e: any) {
+      toast({
+        title: t("detail.toasts.error"),
+        description: e?.message || "Impossible de quitter cette sphère.",
+        variant: "destructive",
+      });
+    } finally {
+      setIsLeaving(false);
     }
   };
 
@@ -631,11 +683,14 @@ export function SphereDetail() {
   };
 
   const handleDeleteFile = async (fileId: string | number) => {
+    const prevResources = resources;
+    setResources((prev: any[]) => prev.filter((r: any) => r.id !== fileId));
     try {
       await deleteSphereFile(String(id), fileId);
-      setResources((prev: any[]) => prev.filter((r: any) => r.id !== fileId));
+      void queryClient.invalidateQueries({ queryKey: ["sphere-overview", id] });
       toast({ title: t("detail.toasts.fileDeleted") });
     } catch (e: any) {
+      setResources(prevResources);
       toast({ title: t("detail.toasts.error"), description: e?.message, variant: "destructive" });
     }
   };
@@ -713,8 +768,10 @@ export function SphereDetail() {
             sphereMemberCount={sphereMemberCount}
             filesCount={resources.length}
             isMember={isMember}
+            canJoin={canJoinSpheres}
             isPendingRequest={isPendingRequest}
             isJoining={isJoining}
+            isLeaving={isLeaving}
             isCancellingRequest={isCancellingRequest}
             isSharing={isSharing}
             membershipStateLabel={membershipStateLabel}
@@ -725,6 +782,7 @@ export function SphereDetail() {
             activeTab={activeTab}
             onOpenBannerModal={() => setShowBannerModal(true)}
             onJoinSphere={handleJoinSphere}
+            onLeaveSphere={handleLeaveSphere}
             onCancelRequest={handleCancelRequest}
             onShare={() => setShowShareModal(true)}
             onSelectTab={setActiveTab}
@@ -752,7 +810,9 @@ export function SphereDetail() {
                     objective={sphere?.objective || sphereFallback.objective}
                     targetAudience={sphere?.target_audience || sphere?.targetAudience}
                     duration={sphere?.duration}
+                    canEditProject={canManageSphereSettings || canModerateMembers}
                     onTabChange={setActiveTab}
+                    onSphereMutated={() => void loadSphereData()}
                   />
                 </TabsContent>
 
@@ -767,18 +827,39 @@ export function SphereDetail() {
                 </TabsContent>
 
                 {sphereFeatures.has_kanban && (
-                  <TabsContent value="tasks" forceMount className="mt-4 data-[state=inactive]:hidden">
-                    <SphereTasksTab
+                  <>
+                    <TabsContent value="tasks" forceMount className="mt-4 data-[state=inactive]:hidden">
+                      <SphereTasksTab
+                        sphereId={String(id)}
+                        hasKanban={sphereFeatures.has_kanban}
+                        taskState={taskState}
+                        tasks={tasks}
+                        milestones={milestonesQuery.data ?? []}
+                        currentUserId={currentUserId}
+                        onTasksChange={setTasks}
+                        onDeleteTask={handleTaskDelete}
+                        canModerate={canModerateMembers}
+                        isVerifiedUser={canPerformAction}
+                        members={members}
+                        onTaskCreated={loadSphereData}
+                      />
+                    </TabsContent>
+
+                    <TabsContent value="suivi" forceMount className="mt-4 data-[state=inactive]:hidden">
+                      <ProjectHubExtras
+                        sphereId={String(id)}
+                        members={members}
+                        onTasksCreated={() => void loadSphereData()}
+                      />
+                    </TabsContent>
+                  </>
+                )}
+
+                {sphereFeatures.has_events && (
+                  <TabsContent value="events" forceMount className="mt-4 data-[state=inactive]:hidden">
+                    <SphereEventsTab
                       sphereId={String(id)}
-                      hasKanban={sphereFeatures.has_kanban}
-                      taskState={taskState}
-                      tasks={tasks}
-                      onTasksChange={setTasks}
-                      onDeleteTask={handleTaskDelete}
-                      canModerate={canModerateMembers}
-                      isVerifiedUser={canPerformAction}
-                      members={members}
-                      onTaskCreated={loadSphereData}
+                      canCreateEvent={canModerateMembers || canManageSphereSettings}
                     />
                   </TabsContent>
                 )}
@@ -786,11 +867,20 @@ export function SphereDetail() {
                 <TabsContent value="files" forceMount className="mt-4 data-[state=inactive]:hidden">
                   <SphereFilesTab
                     sphereId={String(id)}
+                    sphereType={canonicalSphereType}
                     resources={resources}
                     isLoading={filesQuery.isLoading}
                     canModerateMembers={canModerateMembers}
                     currentUserId={currentUserId}
                     onDeleteFile={handleDeleteFile}
+                    onAuditWithSphera={
+                      canonicalSphereType === "projet" && sphereFeatures.has_sphera && capabilities.modules.spheraSso
+                        ? (fileId) => {
+                            setAuditTargetFileId(fileId);
+                            setActiveTab("sphera");
+                          }
+                        : undefined
+                    }
                     onFileUploaded={async () => {
                       const updated: any[] = await getSphereFiles(String(id)).catch((): any[] => []);
                       setResources(updated);
@@ -811,11 +901,14 @@ export function SphereDetail() {
                     </Button>
                   </div>
                   <SphereMembersTab
+                    sphereId={String(id)}
+                    isProjectSphere={canonicalSphereType === "projet"}
                     members={members}
                     canModerateMembers={canModerateMembers}
                     currentUserId={currentUserId}
                     onUpdateRole={handleUpdateRole}
                     onRemoveMember={handleRemoveMember}
+                    onProjectRoleUpdated={loadSphereData}
                   />
                 </TabsContent>
 
@@ -830,11 +923,16 @@ export function SphereDetail() {
                   </TabsContent>
                 )}
 
-                {sphereFeatures.has_sphera && (
+                {sphereFeatures.has_sphera && capabilities.modules.spheraSso && (
                   <TabsContent value="sphera" forceMount className="mt-4 data-[state=inactive]:hidden">
                     <SphereSpheraTab
                       sphereId={String(id)}
                       sphereType={canonicalSphereType}
+                      members={members}
+                      initialBrief={sphere?.project_brief || ""}
+                      initialDeadline={sphere?.project_deadline || null}
+                      initialAuditFileId={auditTargetFileId}
+                      onAuditFileConsumed={() => setAuditTargetFileId(null)}
                       onTabChange={setActiveTab}
                     />
                   </TabsContent>
@@ -855,12 +953,14 @@ export function SphereDetail() {
               icon={Shield}
               title={t("detail.protectedTitle")}
               description={
-                isPendingRequest
-                  ? t("detail.protectedPendingDesc")
-                  : t("detail.protectedNonMemberDesc")
+                !canJoinSpheres
+                  ? "Les comptes Impact Partner peuvent consulter les informations publiques de cette sphère en lecture seule."
+                  : isPendingRequest
+                    ? t("detail.protectedPendingDesc")
+                    : t("detail.protectedNonMemberDesc")
               }
-              actionLabel={!isPendingRequest ? t("detail.joinSphere") : undefined}
-              onAction={!isPendingRequest ? handleJoinSphere : undefined}
+              actionLabel={canJoinSpheres && !isPendingRequest ? t("detail.joinSphere") : undefined}
+              onAction={canJoinSpheres && !isPendingRequest ? handleJoinSphere : undefined}
               className="mx-4 md:mx-0"
             />
           )}

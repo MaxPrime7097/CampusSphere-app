@@ -1,5 +1,8 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import { getApiBase, createSingleFlightRefresh } from "@cs/api-client";
+import { isNativePlatform, nativeStorage } from "@cs/mobile";
 import { normalizeResourceType } from "@/constants/resourceTypes";
+import { parseBackendError } from "@/lib/errorUtils";
 import type { UserProfile, Sphere, Post, Resource, PostFile } from "@/types";
 
 export {
@@ -74,24 +77,7 @@ export function withSupabaseRateLimitError(error: unknown): never {
 // URL RESOLUTION & TOKENS
 // ============================================================================
 
-const getDetectedApiUrl = (): string => {
-  if (import.meta.env.VITE_API_URL) return import.meta.env.VITE_API_URL;
-  const { hostname } = window.location;
-  if (
-    hostname === "www.campussphere.app" ||
-    hostname === "campussphere.app" ||
-    hostname.includes("campussphere.app") ||
-    hostname.includes("vercel.app")
-  ) {
-    return "https://api.campussphere.app";
-  }
-  if (hostname.includes("onrender.com") && !hostname.includes("-backend")) {
-    return `https://campus-sphere-backend-dyfu.onrender.com`;
-  }
-  return "http://127.0.0.1:3000";
-};
-
-export const API_BASE_URL = getDetectedApiUrl();
+export const API_BASE_URL = getApiBase(import.meta.env.VITE_API_URL);
 
 export function getFullUrl(path: string | null | undefined): string {
   if (!path) return "";
@@ -121,20 +107,76 @@ export function getRefreshToken(): string | undefined {
 
 export function setTokens(access?: string | null, refresh?: string | null) {
   try {
+    // Always clear legacy @cs/api-client sphera_* keys on token change/logout so a
+    // stale token never overrides the active Campus user session.
+    localStorage.removeItem("sphera_access");
+    localStorage.removeItem("sphera_refresh");
+
     if (access == null) {
       localStorage.removeItem("access");
       localStorage.removeItem("access_token");
+      if (isNativePlatform()) void nativeStorage.remove("campus_access");
     } else {
       localStorage.setItem("access", access);
       localStorage.setItem("access_token", access);
+      if (isNativePlatform()) void nativeStorage.set("campus_access", access);
     }
 
     if (refresh == null) {
       localStorage.removeItem("refresh");
       localStorage.removeItem("refresh_token");
+      if (isNativePlatform()) void nativeStorage.remove("campus_refresh");
     } else {
       localStorage.setItem("refresh", refresh);
       localStorage.setItem("refresh_token", refresh);
+      if (isNativePlatform()) void nativeStorage.set("campus_refresh", refresh);
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export async function hydrateNativeTokens(): Promise<void> {
+  if (!isNativePlatform()) return;
+  try {
+    if (!getAccessToken()) {
+      const savedAccess = await nativeStorage.get("campus_access");
+      if (savedAccess) {
+        localStorage.setItem("access", savedAccess);
+        localStorage.setItem("access_token", savedAccess);
+      }
+    }
+    if (!getRefreshToken()) {
+      const savedRefresh = await nativeStorage.get("campus_refresh");
+      if (savedRefresh) {
+        localStorage.setItem("refresh", savedRefresh);
+        localStorage.setItem("refresh_token", savedRefresh);
+      }
+    }
+  } catch {
+    // ignore hydration errors
+  }
+}
+
+export type AuthAccountType = "user" | "partner";
+
+const ACCOUNT_TYPE_STORAGE_KEY = "cs_account_type";
+
+export function getAccountType(): AuthAccountType | null {
+  try {
+    const val = localStorage.getItem(ACCOUNT_TYPE_STORAGE_KEY);
+    return val === "partner" || val === "user" ? val : null;
+  } catch {
+    return null;
+  }
+}
+
+export function setAccountType(type: AuthAccountType | null) {
+  try {
+    if (!type) {
+      localStorage.removeItem(ACCOUNT_TYPE_STORAGE_KEY);
+    } else {
+      localStorage.setItem(ACCOUNT_TYPE_STORAGE_KEY, type);
     }
   } catch {
     // ignore storage errors
@@ -147,6 +189,11 @@ export function clearTokens() {
     localStorage.removeItem("refresh");
     localStorage.removeItem("access_token");
     localStorage.removeItem("refresh_token");
+    localStorage.removeItem(ACCOUNT_TYPE_STORAGE_KEY);
+    if (isNativePlatform()) {
+      void nativeStorage.remove("campus_access");
+      void nativeStorage.remove("campus_refresh");
+    }
   } catch {
     // ignore
   }
@@ -253,7 +300,7 @@ export function normalizeUser(user: any): UserProfile | null {
     profileVisibility: user.profileVisibility ?? user.profile_visibility ?? "public",
     postVisibility: user.postVisibility ?? user.post_visibility ?? "public",
     dataExportRequestedAt: user.dataExportRequestedAt ?? user.data_export_requested_at ?? null,
-    impactScore: user.impactScore ?? user.impact_score ?? 0,
+    impactScore: Math.max(0, toNumber(user.impactScore ?? user.impact_score, 0)),
     currentMood,
     current_mood: currentMood,
     skills: toArray(user.skills),
@@ -265,6 +312,11 @@ export function normalizeUser(user: any): UserProfile | null {
     connectionsCount: user.connectionsCount ?? user.connections_count ?? 0,
     followersCount: toNumber(user.followersCount ?? user.followers_count, 0),
     isFollowing: Boolean(user.isFollowing ?? user.is_following ?? false),
+    isPartner: Boolean(user.isPartner ?? user.is_partner ?? ((user.role || "").toLowerCase() === "impact_partner")),
+    is_partner: Boolean(user.is_partner ?? user.isPartner ?? ((user.role || "").toLowerCase() === "impact_partner")),
+    partnerId: user.partnerId ?? user.partner_id ?? null,
+    partner_id: user.partner_id ?? user.partnerId ?? null,
+    slug: user.slug ?? undefined,
     role: (user.role || "student").toLowerCase(),
     partnerProfile: user.partnerProfile ?? user.partner_profile ?? null,
     partner_profile: user.partnerProfile ?? user.partner_profile ?? null,
@@ -274,7 +326,7 @@ export function normalizeUser(user: any): UserProfile | null {
     dateOfBirth: user.dateOfBirth ?? user.date_of_birth ?? "",
     isVerified: Boolean(user.is_verified ?? user.isVerified ?? false),
     is_profile_complete:
-      (user.role || "").toLowerCase() === "impact_partner"
+      Boolean(user.isPartner ?? user.is_partner) || (user.role || "").toLowerCase() === "impact_partner"
         ? true
         : Boolean(
             user.is_profile_complete ??
@@ -305,9 +357,21 @@ export function normalizeSphere(sphere: any): Sphere | null {
   const expiresAt = sphere.expires_at ?? sphere.expiresAt ?? null;
   const autoDeleteOnExpiry = Boolean(sphere.auto_delete_on_expiry ?? sphere.autoDeleteOnExpiry ?? false);
   const collaborationTypes = toArray(sphere.collaboration_types ?? sphere.collaborationTypes);
+  const projectDeadline = sphere.project_deadline ?? sphere.projectDeadline ?? null;
+  const projectBrief = sphere.project_brief ?? sphere.projectBrief ?? "";
+  const expectedFormat = sphere.expected_format ?? sphere.expectedFormat ?? "";
+  const pinnedRubricFileId = sphere.pinned_rubric_file_id ?? sphere.pinnedRubricFileId ?? null;
 
   return {
     ...sphere,
+    project_deadline: projectDeadline,
+    projectDeadline,
+    project_brief: projectBrief,
+    projectBrief,
+    expected_format: expectedFormat,
+    expectedFormat,
+    pinned_rubric_file_id: pinnedRubricFileId,
+    pinnedRubricFileId,
     name: sphere.name ?? "",
     description: sphere.description ?? "",
     category: sphere.category ?? "",
@@ -379,6 +443,18 @@ export function normalizeResource(resource: any): Resource | null {
   if (!resource) return null;
 
   const authorInfo = normalizeUser(resource.author_info ?? resource.authorInfo);
+  const downloads = toNumber(
+    resource.download_count ?? resource.downloadCount ?? resource.downloads_count ?? resource.stats?.downloads,
+    0
+  );
+  const views = toNumber(
+    resource.view_count ?? resource.viewCount ?? resource.views_count ?? resource.stats?.views,
+    0
+  );
+  const saves = toNumber(
+    resource.saves_count ?? resource.savesCount ?? resource.stats?.saves,
+    0
+  );
 
   return {
     ...resource,
@@ -389,14 +465,21 @@ export function normalizeResource(resource: any): Resource | null {
     category: resource.category ?? "",
     tags: toArray(resource.tags),
     visibility: resource.visibility ?? "public",
-    fileUrl: resource.file_url ?? resource.fileUrl ?? "",
+    fileUrl: resource.file_url ?? resource.fileUrl ?? resource.file ?? "",
     fileSize: resource.file_size ?? resource.fileSize ?? "",
     isSaved: resource.is_saved ?? resource.isSaved ?? false,
     canEdit: resource.can_edit ?? resource.canEdit ?? false,
     canDelete: resource.can_delete ?? resource.canDelete ?? false,
-    downloadCount: toNumber(resource.download_count ?? resource.downloadCount, 0),
-    viewCount: toNumber(resource.view_count ?? resource.viewCount, 0),
-    impactScore: toNumber(resource.impact_score ?? resource.impactScore, 0),
+    downloadCount: downloads,
+    viewCount: views,
+    stats: {
+      ...(resource.stats ?? {}),
+      downloads,
+      views,
+      saves,
+    },
+    impactScore: Math.max(0, toNumber(resource.impact_score ?? resource.impactScore, 0)),
+    userImpactRating: resource.user_impact_rating ?? resource.userImpactRating ?? null,
     author: authorInfo,
     authorId: resource.author ?? resource.author_id ?? authorInfo?.id ?? null,
     authorName: authorInfo?.name ?? resource.author_name ?? "",
@@ -431,7 +514,7 @@ export function normalizePost(post: any): Post | null {
     isPinned: post.is_pinned ?? post.isPinned ?? false,
     likesCount: toNumber(post.likes_count ?? post.likesCount, 0),
     commentsCount: toNumber(post.comments_count ?? post.commentsCount, 0),
-    impactScore: toNumber(post.impact_score ?? post.impactScore, 0),
+    impactScore: Math.max(0, toNumber(post.impact_score ?? post.impactScore, 0)),
     userImpactRating: post.user_impact_rating ?? post.userImpactRating ?? null,
     isLiked: post.is_liked ?? post.isLiked ?? false,
     isSaved: post.is_saved ?? post.isSaved ?? false,
@@ -455,29 +538,44 @@ export function normalizePosts(posts: any[] = []): Post[] {
 // CORE API FETCH WITH AUTO REFRESH
 // ============================================================================
 
-let refreshPromise: Promise<string | null> | null = null;
+const refreshController = createSingleFlightRefresh({
+  getApiBase: () => API_BASE_URL,
+  getRefreshToken: () => getRefreshToken() ?? null,
+  setTokens,
+});
 
-export async function performRefreshRaw(refresh: string): Promise<string | null> {
-  try {
-    const url = `${API_BASE_URL.replace(/\/$/, "")}/api/auth/refresh/`;
-    const res = await fetch(url, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ refresh }),
+export const performRefreshRaw = refreshController.performRefreshRaw;
+export const refreshAccessTokenOnce = refreshController.refreshOnce;
+
+/** Executes fetch with credentials and a single-flight 401 refresh retry when using stored auth. */
+export async function fetchWithAuthRefresh(
+  url: string,
+  options: { method?: string; token?: string; signal?: AbortSignal; headers?: Record<string, string> } = {},
+): Promise<Response> {
+  const { method = "GET", token, signal, headers: extraHeaders } = options;
+  const effectiveToken = token || getAccessToken();
+
+  const doFetch = (bearer?: string) =>
+    fetch(url, {
+      method,
+      headers: {
+        ...(extraHeaders ?? {}),
+        ...(bearer ? { Authorization: `Bearer ${bearer}` } : {}),
+      },
       credentials: "include",
+      signal,
     });
-    if (!res.ok) {
-      if (res.status === 401 || res.status === 403) {
-        return null; // genuinely expired or revoked by server
-      }
-      return "TEMPORARY_ERROR";
+
+  let response = await doFetch(effectiveToken);
+
+  if (response.status === 401 && !token) {
+    const nextToken = await refreshAccessTokenOnce();
+    if (nextToken && nextToken !== "TEMPORARY_ERROR") {
+      response = await doFetch(nextToken);
     }
-    const json = await res.json().catch(() => null as any);
-    return json?.access || json?.accessToken || json?.data?.access || null;
-  } catch {
-    // Network offline, timeout, server restarting: keep tokens
-    return "TEMPORARY_ERROR";
   }
+
+  return response;
 }
 
 export async function apiFetch<T>(
@@ -488,13 +586,14 @@ export async function apiFetch<T>(
     token?: string;
     headers?: Record<string, string>;
     signal?: AbortSignal;
+    skipAuth?: boolean;
     _retry?: boolean;
   } = {}
 ): Promise<T> {
-  const { method = "GET", body, token, headers = {}, signal, _retry = false } = options as any;
+  const { method = "GET", body, token, headers = {}, signal, skipAuth = false, _retry = false } = options as any;
   const url = path.startsWith("http") ? path : `${API_BASE_URL.replace(/\/$/, "")}/${path.replace(/^\//, "")}`;
 
-  const effectiveToken = token ?? getAccessToken();
+  const effectiveToken = skipAuth ? undefined : (token ?? getAccessToken());
 
   const builtHeaders: Record<string, string> = {
     ...(effectiveToken ? { Authorization: `Bearer ${effectiveToken}` } : {}),
@@ -529,36 +628,26 @@ export async function apiFetch<T>(
   const contentType = (res.headers.get("content-type") || "").toLowerCase();
 
   if (!res.ok) {
+    if (res.status === 401 && !_retry && !skipAuth) {
+      const refreshRes = await refreshAccessTokenOnce();
+      if (refreshRes && refreshRes !== "TEMPORARY_ERROR") {
+        return apiFetch<T>(path, { ...options, token: refreshRes, _retry: true });
+      }
+      if (refreshRes === "TEMPORARY_ERROR") {
+        // Network issue or server hiccup: DO NOT wipe user session!
+        throw new ApiRequestError("Problème temporaire de connexion. Veuillez réessayer.", 401);
+      }
+      // Only clear tokens when the refresh token was definitively rejected (401/403)
+      clearTokens();
+    }
+
     let errMsg = `Request failed: ${res.status}`;
 
     if (contentType.includes("application/json")) {
       try {
         const errJson = await res.json();
-        const { parseBackendError } = await import("@/lib/errorUtils");
         errMsg = parseBackendError(errJson, res.status) || errMsg;
-
-        if (res.status === 401 && !_retry) {
-          const refresh = getRefreshToken();
-          if (refresh) {
-            if (!refreshPromise) {
-              refreshPromise = performRefreshRaw(refresh);
-            }
-            const refreshRes = await refreshPromise.catch((): null => null);
-            refreshPromise = null;
-            if (refreshRes && refreshRes !== "TEMPORARY_ERROR") {
-              setTokens(refreshRes, refresh);
-              return apiFetch<T>(path, { ...options, token: refreshRes, _retry: true });
-            }
-            if (refreshRes === "TEMPORARY_ERROR") {
-              // Network issue or server hiccup: DO NOT wipe user session!
-              throw new ApiRequestError("Problème temporaire de connexion. Veuillez réessayer.", 401);
-            }
-          }
-          // Only clear tokens when the refresh token was definitively rejected (401/403)
-          clearTokens();
-        }
-      } catch (innerErr) {
-        if (innerErr instanceof ApiRequestError) throw innerErr;
+      } catch {
         // parsing json failed, fallback will be used
       }
     } else {

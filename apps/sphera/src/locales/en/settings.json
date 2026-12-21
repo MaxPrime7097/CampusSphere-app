@@ -5,6 +5,7 @@
     "tools": { "label": "Quiz & Memory cards", "desc": "Volume & time per tool" },
     "quota": { "label": "Usage & Quota", "desc": "Weekly consumption" },
     "stats": { "label": "Activity & Streak", "desc": "14-week grid & stats" },
+    "notifications": { "label": "Notifications", "desc": "Mobile push & email reminders" },
     "appearance": { "label": "Appearance", "desc": "Dark & light themes" }
   },
   "tabs": {
@@ -27,6 +28,10 @@
     "stats": {
       "title": "Study Activity & Streak",
       "desc": "Consistency history and training matrix over the last 14 weeks"
+    },
+    "notifications": {
+      "title": "Notifications & Study Reminders",
+      "desc": "Control how Sphera alerts you on this device and by email"
     },
     "appearance": {
       "title": "Appearance & Visual Comfort",
@@ -60,6 +65,28 @@
     "activeBadge": "Active",
     "interfaceLanguageTitle": "Interface language",
     "interfaceLanguageDesc": "Choose the global display language for Sphera"
+  },
+  "notifications": {
+    "deviceCardTitle": "Push notifications on this device",
+    "statusSubscribed": "Enabled on this device",
+    "statusPrompt": "Disabled on this device",
+    "statusDenied": "Blocked in browser settings",
+    "statusIosInstall": "Add Sphera to your Home Screen (Safari) to enable iPhone push",
+    "statusUnsupported": "Not supported in this browser (reminders will fall back to email)",
+    "statusUnconfigured": "Server push setup pending (email reminders remain active)",
+    "enableButton": "Enable push",
+    "disableButton": "Disable",
+    "installIosButton": "iPhone guide",
+    "emailCascadeNote": "Multi-channel resilience: when no push device is reachable, Sphera falls back to targeted email without spam.",
+    "categoriesTitle": "Sphera alerts",
+    "studyRemindersTitle": "Planner & exam reminders",
+    "studyRemindersDesc": "Daily study schedule and D-3 / D-1 exam countdowns",
+    "generationReadyTitle": "AI generations ready",
+    "generationReadyDesc": "Push alert as soon as a summary, quiz, or audio lesson finishes",
+    "weeklyQuotaTitle": "Weekly free quota reset (10 generations)",
+    "weeklyQuotaDesc": "Monday morning reminder when your free weekly generations recharge",
+    "emailFallbackTitle": "Email reminders (safety net)",
+    "emailFallbackDesc": "Receive key reminders via email when push is not enabled"
   },
   "buttons": {
     "saving": "Saving...",

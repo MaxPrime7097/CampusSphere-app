@@ -13,6 +13,7 @@ interface SphereCardProps {
   sphere: Sphere;
   isJoining?: boolean;
   membership?: "active" | "pending" | "none";
+  canJoin?: boolean;
   onJoin?: () => void;
   className?: string;
   layout?: "list" | "grid";
@@ -49,6 +50,7 @@ export const SphereCard = React.memo(
     sphere,
     isJoining = false,
     membership = "none",
+    canJoin = true,
     onJoin,
     className,
     layout = "list",
@@ -73,7 +75,7 @@ export const SphereCard = React.memo(
 
     const handleActionClick = (e: React.MouseEvent) => {
       e.stopPropagation();
-      if (isMember) {
+      if (isMember || !canJoin) {
         navigate(getSphereUrl(sphere));
       } else if (!isPending && onJoin) {
         onJoin();
@@ -160,6 +162,16 @@ export const SphereCard = React.memo(
                   >
                     <Clock className="h-3 w-3 mr-1" />
                     <span>{t("card.requested")}</span>
+                  </Button>
+                ) : !canJoin ? (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="h-7 px-2 text-[11px] text-muted-foreground hover:text-foreground rounded-lg font-medium gap-1"
+                    onClick={handleActionClick}
+                  >
+                    <span>{t("card.view", { defaultValue: "Voir" })}</span>
+                    <ArrowRight className="h-3 w-3" />
                   </Button>
                 ) : (
                   <Button
@@ -264,6 +276,16 @@ export const SphereCard = React.memo(
             >
               <Clock className="h-3.5 w-3.5 mr-1" />
               <span>{t("card.requested")}</span>
+            </Button>
+          ) : !canJoin ? (
+            <Button
+              size="sm"
+              variant="ghost"
+              className="h-8 px-2.5 text-xs text-muted-foreground hover:text-foreground font-medium gap-1"
+              onClick={handleActionClick}
+            >
+              <span>{t("card.view", { defaultValue: "Voir" })}</span>
+              <ArrowRight className="h-3.5 w-3.5" />
             </Button>
           ) : (
             <Button

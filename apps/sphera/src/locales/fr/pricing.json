@@ -1,11 +1,11 @@
 {
   "seo": {
-    "title": "Tarifs Sphera — 10 Générations Gratuites / Semaine & Outils de Révision IA",
-    "description": "Sphera est gratuit pendant la bêta ouverte : 10 générations offertes chaque semaine (fiches de cours, corrigés d'examens, quiz, cartes mémoire, cours en audio, schémas) et tuteur IA illimité.",
-    "ogTitle": "Tarifs Sphera — Accès Gratuit Bêta Ouverte",
-    "ogDescription": "Accède gratuitement aux outils Sphera pendant la bêta : 10 générations par semaine, fiches, corrigés d'examens, cartes mémoire et tuteur IA illimité.",
-    "twitterTitle": "Tarifs Sphera — Accès Gratuit Bêta",
-    "twitterDescription": "10 générations offertes chaque semaine + tuteur IA illimité pendant toute la bêta ouverte Sphera."
+    "title": "Tarifs & Bêta gratuite — Sphera",
+    "description": "Profite de 10 générations IA offertes chaque semaine pendant la bêta ouverte (fiches de cours, corrigés d'examens, quiz, cartes mémoire, cours en audio, schémas), plus le Tuteur IA et tes notes en illimité.",
+    "ogTitle": "Tarifs & Bêta gratuite — Sphera",
+    "ogDescription": "10 générations offertes chaque semaine + Tuteur IA, surlignage et notes personnelles en illimité pendant la bêta ouverte.",
+    "twitterTitle": "Tarifs & Bêta gratuite — Sphera",
+    "twitterDescription": "10 générations offertes chaque semaine + Tuteur IA illimité pendant toute la bêta ouverte Sphera."
   },
   "hero": {
     "eyebrow": "Tarification simple",
@@ -26,13 +26,15 @@
     "quotaTargetedCost": "0.5 gén",
     "quotaFreeLabel": "Tuteur IA illimité & Notes personnelles",
     "quotaFreeCost": "Gratuit",
+    "quotaReferralLabel": "Parrainage étudiant (bonus permanent / ami activé)",
+    "quotaReferralCost": "+3 gén (max 5/mois)",
     "features": [
       "Fiches de cours par chapitres & Corrigés d'examens (Complet / Rapide)",
       "Quiz d'entraînement & Cartes mémoire (cours entier, chapitre ou notion)",
-      "Cours en audio téléchargeables en MP3 & Schémas de cours visuels",
-      "Lecteur interactif, surlignage IA, scans/photos lisibles & notes collées",
-      "Accès complet à Sphera Live (quiz en direct entre camarades)",
-      "Partage par lien, exports PDF / MP3 / Image & suivi sur 14 semaines"
+      "Cours en audio écran verrouillé (MP3) & Schémas de cours visuels",
+      "App mobile Android & iPhone, scan photo de cahier & révision hors-ligne",
+      "Partage public sur WhatsApp sans compte pour tes camarades + Sphera Live",
+      "+3 générations bonus permanentes offertes pour chaque ami parrainé"
     ],
     "cta": "Commencer gratuitement"
   },
@@ -92,6 +94,67 @@
         "description": "Quiz en direct avec ta promo, suivi d'activité sur 14 semaines, style d'explication au choix et thèmes Sombre / Clair."
       }
     }
+  },
+  "simulator": {
+    "eyebrow": "Simulateur de quota gratuit",
+    "title": "Concrètement, que fais-tu avec 10 générations / semaine ?",
+    "usedLabel": "utilisées / 10 gratuites",
+    "bonusHint": "+3 gén. permanentes par ami parrainé",
+    "profiles": {
+      "calm": {
+        "tab": "Semaine normale",
+        "used": "6.5",
+        "percent": 65,
+        "summary": "Largement suffisant pour suivre tous tes cours de la semaine sans stress.",
+        "items": [
+          "3 Fiches de cours complètes (3.0 gén)",
+          "3 Quiz ou Flashcards par chapitre (1.5 gén)",
+          "2 Podcasts audio MP3 pour les trajets (2.0 gén)",
+          "Tuteur IA & Notes personnelles (Illimité · 0 gén)"
+        ]
+      },
+      "cc": {
+        "tab": "Veille de CC",
+        "used": "9.5",
+        "percent": 95,
+        "summary": "Tu couvres 3 à 4 matières d'examen avec zéro centime dépensé.",
+        "items": [
+          "4 Fiches synthétiques par chapitres (4.0 gén)",
+          "2 Corrigés d'anciennes épreuves détaillés (2.0 gén)",
+          "5 Quiz & Flashcards ciblés par chapitre (2.5 gén)",
+          "1 Schéma de cours + Tuteur IA illimité (1.0 gén)"
+        ]
+      },
+      "exams": {
+        "tab": "Rush Partiels",
+        "used": "13",
+        "percent": 100,
+        "summary": "Parraine 1 ou 2 camarades (+3 à +6 gén. permanentes) ou réserve le Pass Examen.",
+        "items": [
+          "10 générations hebdomadaires renouvelées chaque lundi",
+          "+3 à +15 générations bonus permanentes via parrainage",
+          "Partage de fiches sur WhatsApp & révision en groupe Sphera Live",
+          "Pass Examen Pro (bientôt) pour générer sans aucune limite"
+        ]
+      }
+    }
+  },
+  "comparison": {
+    "eyebrow": "Comparatif clair",
+    "title": "Gratuit Bêta vs Sphera Pro",
+    "colFeature": "Fonctionnalité",
+    "colFree": "Gratuit Bêta",
+    "colPro": "Pro / Pass Exam",
+    "rows": [
+      { "label": "Générations IA par semaine", "free": "10 / semaine", "pro": "Illimitées" },
+      { "label": "Fiches, Corrigés, Quiz, Cartes, Audio & Schémas", "free": "Tous inclus", "pro": "Tous inclus" },
+      { "label": "Tuteur IA, Surlignage & Notes personnelles", "free": "Illimité", "pro": "Illimité" },
+      { "label": "App mobile Android/iPhone, Scan cahier & Hors-ligne", "free": "Inclus", "pro": "Inclus" },
+      { "label": "Partage WhatsApp sans compte & Sphera Live", "free": "Inclus", "pro": "Inclus" },
+      { "label": "Bonus parrainage étudiant", "free": "+3 gén / ami", "pro": "Inclus" },
+      { "label": "Gros polycopiés & traitement prioritaire", "free": "Standard", "pro": "Jusqu'à 50 Mo · Prioritaire" },
+      { "label": "Pass Examen flexible (Mobile Money)", "free": "—", "pro": "Sans abonnement obligatoire" }
+    ]
   },
   "waitlist": {
     "eyebrow": "Accès anticipé",

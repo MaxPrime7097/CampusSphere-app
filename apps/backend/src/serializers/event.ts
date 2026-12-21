@@ -4,9 +4,11 @@
 
 import { EventAttendeeStatus, type Prisma, type Event, type EventAttendee } from "@prisma/client";
 import { serializeUser, userSelect, type SerializableUser } from "./user.js";
+import { partnerSelect, serializePartnerAsActor, type SerializablePartner } from "./partner.js";
 
 export const eventInclude = {
   organizer: { select: userSelect },
+  partner: { select: partnerSelect },
   sphere: {
     select: {
       id: true,
@@ -20,7 +22,8 @@ export const eventInclude = {
 } satisfies Prisma.EventInclude;
 
 export type SerializableEvent = Event & {
-  organizer: SerializableUser;
+  organizer: SerializableUser | null;
+  partner: SerializablePartner | null;
   sphere?: {
     id: number;
     name: string;
@@ -52,14 +55,21 @@ export function serializeEvent(
   const endDate = event.endDate ? event.endDate.toISOString() : null;
   const isPast = event.startDate <= new Date();
 
+  const organizerData = event.partner
+    ? serializePartnerAsActor(event.partner)
+    : event.organizer
+      ? serializeUser(event.organizer, { viewerId })
+      : null;
+
   return {
     id: event.id,
     title: event.title,
     description: event.description,
     category: event.category.toLowerCase(),
 
-    organizer: serializeUser(event.organizer, { viewerId }),
-    organizer_id: event.organizerId,
+    organizer: organizerData,
+    organizer_id: event.partner ? `partner:${event.partner.id}` : event.organizerId,
+    partner_id: event.partnerId,
 
     sphere: event.sphere
       ? {
@@ -91,8 +101,13 @@ export function serializeEvent(
     is_public: event.isPublic,
     isPublic: event.isPublic,
     is_featured: event.isFeatured,
-    has_ticketing: Boolean(event.hasTicketing),
-    hasTicketing: Boolean(event.hasTicketing),
+    isFeatured: event.isFeatured,
+    event_mode: event.eventMode.toLowerCase(),
+    eventMode: event.eventMode.toLowerCase(),
+    organizer_name: event.organizerName || null,
+    organizerName: event.organizerName || null,
+    has_ticketing: event.eventMode === "EXTERNAL" ? false : Boolean(event.hasTicketing),
+    hasTicketing: event.eventMode === "EXTERNAL" ? false : Boolean(event.hasTicketing),
     registration_url: event.registrationUrl || null,
     registrationUrl: event.registrationUrl || null,
 
@@ -108,22 +123,26 @@ export function serializeEvent(
     is_past: isPast,
 
     created_at: event.createdAt.toISOString(),
+    createdAt: event.createdAt.toISOString(),
     updated_at: event.updatedAt.toISOString(),
+    updatedAt: event.updatedAt.toISOString(),
   };
 }
 
 export function serializeEventAttendee(
   attendee: EventAttendee & { user: SerializableUser },
-  viewerId: number | null = null
+  viewerId: number | null = null,
+  opts: { includeTicketCode?: boolean } = {}
 ): Record<string, unknown> {
+  const showTicket = Boolean(opts.includeTicketCode || (viewerId !== null && viewerId === attendee.userId));
   return {
     id: attendee.id,
     event_id: attendee.eventId,
     eventId: attendee.eventId,
     user: serializeUser(attendee.user, { viewerId }),
     status: attendee.status.toLowerCase(),
-    ticket_code: attendee.ticketCode,
-    ticketCode: attendee.ticketCode,
+    ticket_code: showTicket ? attendee.ticketCode : null,
+    ticketCode: showTicket ? attendee.ticketCode : null,
     checked_in_at: attendee.checkedInAt ? attendee.checkedInAt.toISOString() : null,
     checkedInAt: attendee.checkedInAt ? attendee.checkedInAt.toISOString() : null,
     registered_at: attendee.registeredAt.toISOString(),

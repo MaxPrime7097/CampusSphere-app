@@ -11,6 +11,7 @@
  */
 
 import type { NextFunction, Request, Response } from "express";
+import { getAccessTokenCookie } from "../lib/authCookies.js";
 
 export function appendSlash(req: Request, res: Response, next: NextFunction): void {
   const [path, query] = req.originalUrl.split("?");
@@ -31,9 +32,15 @@ export function appendSlash(req: Request, res: Response, next: NextFunction): vo
  */
 export function noStore(req: Request, res: Response, next: NextFunction): void {
   const mutating = req.method !== "GET" && req.method !== "HEAD";
+  const hasAuthHeader = Boolean(
+    typeof req.header === "function" ? req.header("authorization") : req.headers?.authorization,
+  );
+  const hasAuthCookie = Boolean(getAccessTokenCookie(req));
 
   if (mutating) {
     res.setHeader("Cache-Control", "no-store");
+  } else if (hasAuthHeader || hasAuthCookie) {
+    res.setHeader("Cache-Control", "private, no-cache");
   } else {
     res.setHeader("Cache-Control", "no-cache");
   }

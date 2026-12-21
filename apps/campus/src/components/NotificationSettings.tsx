@@ -1,12 +1,13 @@
-import { useState, useEffect } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
-import { Gear as Settings, Spinner as Loader2 } from "@phosphor-icons/react";
+import { Gear as Settings, Spinner as Loader2, Bell, CheckCircle } from "@phosphor-icons/react";
 import { useToast } from "@/hooks/use-toast";
 import { useTranslation } from "react-i18next";
 import { getNotificationSettings, updateNotificationSettings } from "@/services/api";
+import { useCampusPushNotifications } from "@/hooks/useCampusPushNotifications";
 
 interface NotificationSettingsProps {
   children?: React.ReactNode;
@@ -23,7 +24,9 @@ export function NotificationSettings({
   const { toast } = useToast();
   const [showSettings, setShowSettings] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
+  const isLoadingRef = useRef(false);
   const [isSaving, setIsSaving] = useState(false);
+  const pushDevice = useCampusPushNotifications(showSettings || variant === "inline");
   const [notificationSettings, setNotificationSettings] = useState({
     // Email notifications
     email_post_likes: true,
@@ -32,7 +35,7 @@ export function NotificationSettings({
     email_task_assignments: true,
     email_messages: true,
     // Push notifications
-    push_post_likes: false,
+    push_post_likes: true,
     push_post_comments: true,
     push_sphere_invitations: true,
     push_task_assignments: true,
@@ -48,14 +51,8 @@ export function NotificationSettings({
     marketing_emails: false
   });
 
-  // Load notification settings when dialog opens
-  useEffect(() => {
-    if (showSettings && !isLoading) {
-      loadNotificationSettings();
-    }
-  }, [showSettings]);
-
-  const loadNotificationSettings = async () => {
+  const loadNotificationSettings = useCallback(async () => {
+    isLoadingRef.current = true;
     setIsLoading(true);
     try {
       const settings = await getNotificationSettings();
@@ -71,9 +68,17 @@ export function NotificationSettings({
         variant: "destructive",
       });
     } finally {
+      isLoadingRef.current = false;
       setIsLoading(false);
     }
-  };
+  }, [t, toast]);
+
+  // Load notification settings when dialog opens
+  useEffect(() => {
+    if (showSettings && !isLoadingRef.current) {
+      void loadNotificationSettings();
+    }
+  }, [showSettings, loadNotificationSettings]);
 
   const handleSettingsChange = async (key: string, value: boolean) => {
     // Update local state immediately for UI responsiveness
@@ -170,6 +175,58 @@ export function NotificationSettings({
             <h4 className="font-medium mb-3 text-sm text-muted-foreground uppercase tracking-wide">
               {t("settings.pushSection")}
             </h4>
+            <div className="mb-3 rounded-xl border border-border/60 bg-secondary/40 p-3 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5 min-w-0">
+                {pushDevice.state === "subscribed" || pushDevice.state === "native" ? (
+                  <CheckCircle className="h-4 w-4 text-emerald-500 shrink-0" weight="fill" />
+                ) : (
+                  <Bell className="h-4 w-4 text-[#FF9800] shrink-0" weight="fill" />
+                )}
+                <div className="min-w-0">
+                  <p className="text-xs font-semibold text-foreground">
+                    {pushDevice.state === "native"
+                      ? "Alertes natives Android actives"
+                      : pushDevice.state === "subscribed"
+                        ? "Alertes push activées sur cet appareil"
+                        : pushDevice.state === "ios_safari_needs_pwa"
+                          ? "Installe CampusSphere sur l'écran d'accueil"
+                          : pushDevice.state === "denied"
+                            ? "Notifications bloquées dans le navigateur"
+                            : "Alertes push sur cet appareil"}
+                  </p>
+                  <p className="text-[11px] text-muted-foreground">
+                    {pushDevice.state === "ios_safari_needs_pwa"
+                      ? "Sur iPhone : Partager → Sur l'écran d'accueil pour activer les notifications."
+                      : pushDevice.state === "native"
+                        ? "Gérées automatiquement par l'application CampusSphere."
+                        : "Reçois tes messages et notifications même quand l'app est fermée."}
+                  </p>
+                </div>
+              </div>
+              {pushDevice.state === "prompt" && (
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={pushDevice.isBusy}
+                  onClick={() => void pushDevice.enable()}
+                  className="bg-[#FF9800] hover:bg-[#e68900] text-white shrink-0 h-8 text-xs"
+                >
+                  {pushDevice.isBusy ? "..." : "Activer"}
+                </Button>
+              )}
+              {pushDevice.state === "subscribed" && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={pushDevice.isBusy}
+                  onClick={() => void pushDevice.disable()}
+                  className="shrink-0 h-8 text-xs"
+                >
+                  Désactiver
+                </Button>
+              )}
+            </div>
             <div className="space-y-3">
               <div className="flex items-center justify-between">
                 <Label htmlFor="push_post_likes" className="text-sm">{t("settings.postLikes")}</Label>
@@ -186,6 +243,24 @@ export function NotificationSettings({
                   id="push_post_comments"
                   checked={notificationSettings.push_post_comments}
                   onCheckedChange={(value) => handleSettingsChange("push_post_comments", value)}
+                  disabled={isSaving}
+                />
+              </div>
+              <div className="flex items-center justify-between">
+                <Label htmlFor="push_sphere_invitations" className="text-sm">{t("settings.sphereInvitations")}</Label>
+                <Switch
+                  id="push_sphere_invitations"
+                  checked={notificationSettings.push_sphere_invitations}
+                  onCheckedChange={(value) => handleSettingsChange("push_sphere_invitations", value)}
+                  disabled={isSaving}
+                />
+              </div>
+              <div className="flex items-center justify-between">
+                <Label htmlFor="push_task_assignments" className="text-sm">{t("settings.taskAssignments")}</Label>
+                <Switch
+                  id="push_task_assignments"
+                  checked={notificationSettings.push_task_assignments}
+                  onCheckedChange={(value) => handleSettingsChange("push_task_assignments", value)}
                   disabled={isSaving}
                 />
               </div>

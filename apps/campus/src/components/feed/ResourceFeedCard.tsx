@@ -31,15 +31,18 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { SpheraIcon } from "@/components/ui/sphera-icon";
-import { StudyToolsModal } from "@/sphera/components/study/StudyToolsModal";
+import { SpheraResourceLauncher } from "@/sphera/components/SpheraResourceLauncher";
+import { isSpheraSupportedResource } from "@/sphera/lib/resourceSupport";
 import { AddToFolderModal } from "@/components/modals/AddToFolderModal";
 import { cn, getResourceUrl, formatFileSize } from "@/lib/utils";
 import { formatRelativeTime } from "@/lib/date";
 import { downloadResource, saveResource, impactRateResource } from "@/services/api";
-import { getStoredResourceRating, getStoredResourceImpactScore, setStoredResourceRating } from "@/lib/resourceImpact";
+import { setStoredResourceRating } from "@/lib/resourceImpact";
 import { getAccessToken } from "@/services/api/client";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/contexts/AuthContext";
+import { useAccountCapabilities } from "@/hooks/useAccountCapabilities";
+import { useDownloadQueue } from "@/contexts/DownloadQueueContext";
 import { normalizeResourceType } from "@/constants/resourceTypes";
 import type { Resource } from "@/types";
 
@@ -80,10 +83,17 @@ export function ResourceFeedCard({ resource }: ResourceFeedCardProps) {
   const navigate = useNavigate();
   const { toast } = useToast();
   const { user } = useAuth();
-  const [isDownloading, setIsDownloading] = useState(false);
+  const capabilities = useAccountCapabilities();
+  const canUseSphera =
+    Boolean(user) && capabilities.modules.spheraSso && isSpheraSupportedResource(resource);
+  const downloadQueue = useDownloadQueue();
+  const isDownloading = downloadQueue.isDownloadingResource(resource.id);
+  const serverImpactRating = resource.userImpactRating ?? (resource as any).user_impact_rating ?? null;
   const [isSaved, setIsSaved] = useState(Boolean(resource.isSaved));
-  const [impactScore, setImpactScore] = useState(Number(resource.impactScore || 0));
-  const [userImpactRating, setUserImpactRating] = useState<number | null>(null);
+  const [impactScore, setImpactScore] = useState(Math.max(0, Number(resource.impactScore || 0)));
+  const [userImpactRating, setUserImpactRating] = useState<number | null>(serverImpactRating);
+  const [isRating, setIsRating] = useState(false);
+  const isRatingRef = useRef(false);
   const [studyOpen, setStudyOpen] = useState(false);
   const [folderModalOpen, setFolderModalOpen] = useState(false);
 
@@ -99,24 +109,18 @@ export function ResourceFeedCard({ resource }: ResourceFeedCardProps) {
   const resourceUrl = getResourceUrl({ id: resource.id, title: resource.title });
   const canonicalId = String(resource.id);
 
-  // Sync stored user rating & impact score
+  // Sync impact score & user rating from server props and cross-component custom events
   useEffect(() => {
-    const storedRating = getStoredResourceRating(canonicalId);
-    const storedScore = getStoredResourceImpactScore(canonicalId);
-    if (storedRating !== null) {
-      setUserImpactRating(storedRating);
-    }
-    if (storedScore !== null) {
-      setImpactScore(storedScore);
-    } else if (storedRating !== null) {
-      setImpactScore((prev) => Math.max(prev, storedRating));
-    }
+    setImpactScore(Math.max(0, Number(resource.impactScore || 0)));
+    setUserImpactRating(serverImpactRating);
+  }, [resource.id, resource.impactScore, serverImpactRating]);
 
+  useEffect(() => {
     const handler = (e: any) => {
       if (e.detail?.resourceId === canonicalId) {
         setUserImpactRating(e.detail.value ?? null);
         if (typeof e.detail.impactScore === "number") {
-          setImpactScore(e.detail.impactScore);
+          setImpactScore(Math.max(0, e.detail.impactScore));
         }
       }
     };
@@ -159,27 +163,13 @@ export function ResourceFeedCard({ resource }: ResourceFeedCardProps) {
     }
   };
 
-  const handleDownload = async (e: React.MouseEvent) => {
+  const handleDownload = (e: React.MouseEvent) => {
     e.stopPropagation();
-    if (isDownloading) return;
-    setIsDownloading(true);
-    try {
-      await downloadResource(resource.id);
-      toast({
-        title: t("feedCard.toasts.downloadStarted"),
-        description: resource.title,
-        duration: 2000,
-      });
-    } catch {
-      toast({
-        title: t("feedCard.toasts.error"),
-        description: t("feedCard.toasts.downloadError"),
-        variant: "destructive",
-        duration: 2000,
-      });
-    } finally {
-      setIsDownloading(false);
-    }
+    downloadQueue.enqueueResourceDownload({
+      resourceId: resource.id,
+      title: resource.title,
+      fileSize: (resource as any).fileSize ?? (resource as any).file_size ?? null,
+    });
   };
 
   const handleSave = async (e: React.MouseEvent) => {
@@ -228,11 +218,28 @@ export function ResourceFeedCard({ resource }: ResourceFeedCardProps) {
     }
   };
 
+  const isOwnResource = Boolean(
+    resource.canEdit ||
+      (user?.id && resource.authorId && String(user.id) === String(resource.authorId))
+  );
+
   const handleImpactRate = async (value: number | null) => {
     if (!user && !getAccessToken()) {
       toast({ title: t("feedCard.toasts.loginRequired"), description: t("feedCard.toasts.loginToVote"), duration: 2000 });
       return;
     }
+    if (isRatingRef.current) return;
+    if (isOwnResource) {
+      toast({
+        title: t("feedCard.toasts.error"),
+        description: "Vous ne pouvez pas noter votre propre ressource.",
+        duration: 2500,
+      });
+      return;
+    }
+
+    isRatingRef.current = true;
+    setIsRating(true);
 
     const prevScore = impactScore;
     const prevRating = userImpactRating;
@@ -243,7 +250,6 @@ export function ResourceFeedCard({ resource }: ResourceFeedCardProps) {
 
     setImpactScore(optimisticScore);
     setUserImpactRating(value);
-    setStoredResourceRating(canonicalId, value, optimisticScore);
 
     toast({
       title: value === null ? t("feedCard.toasts.voteRemoved") : t("feedCard.toasts.impactVoted", { value }),
@@ -251,8 +257,8 @@ export function ResourceFeedCard({ resource }: ResourceFeedCardProps) {
     });
 
     try {
-      const response = await impactRateResource(canonicalId, value, prevRating);
-      const nextScore = response?.impactScore ?? optimisticScore;
+      const response = await impactRateResource(canonicalId, value);
+      const nextScore = Math.max(0, Number(response?.impactScore ?? optimisticScore));
       const nextRating = response?.userImpactRating ?? value;
 
       setImpactScore(nextScore);
@@ -261,13 +267,15 @@ export function ResourceFeedCard({ resource }: ResourceFeedCardProps) {
     } catch (error: any) {
       setImpactScore(prevScore);
       setUserImpactRating(prevRating);
-      setStoredResourceRating(canonicalId, prevRating, prevScore);
       toast({
         title: t("feedCard.toasts.error"),
         description: error?.message || t("feedCard.toasts.voteFailed"),
         variant: "destructive",
         duration: 2000,
       });
+    } finally {
+      isRatingRef.current = false;
+      setIsRating(false);
     }
   };
 
@@ -303,6 +311,7 @@ export function ResourceFeedCard({ resource }: ResourceFeedCardProps) {
   };
 
   const handleMouseEnterImpact = () => {
+    if (isOwnResource || isRatingRef.current) return;
     if (leaveTimerRef.current) {
       clearTimeout(leaveTimerRef.current);
       leaveTimerRef.current = null;
@@ -357,6 +366,13 @@ export function ResourceFeedCard({ resource }: ResourceFeedCardProps) {
   const relativeTime = resource.createdAt ? formatRelativeTime(resource.createdAt) : null;
   const rawSize = resource.fileSize || (resource as any).file_size || (resource as any).size;
   const formattedSize = rawSize ? formatFileSize(rawSize) : null;
+  const downloadCount = Number(
+    resource.downloadCount ??
+      (resource as any).download_count ??
+      (resource as any).downloads_count ??
+      (resource as any).stats?.downloads ??
+      0
+  );
 
   return (
     <>
@@ -491,10 +507,10 @@ export function ResourceFeedCard({ resource }: ResourceFeedCardProps) {
               <span className="text-muted-foreground text-[11px] flex items-center gap-1.5">
                 <Download className="h-3.5 w-3.5 shrink-0" />
                 <span>
-                  {resource.downloadCount != null && resource.downloadCount > 0
-                    ? (resource.downloadCount > 1
-                      ? t("feedCard.downloadCount_plural", { count: resource.downloadCount })
-                      : t("feedCard.downloadCount", { count: resource.downloadCount }))
+                  {downloadCount > 0
+                    ? (downloadCount > 1
+                      ? t("feedCard.downloadCount_plural", { count: downloadCount })
+                      : t("feedCard.downloadCount", { count: downloadCount }))
                     : t("feedCard.zeroDownloads")}
                 </span>
               </span>
@@ -505,8 +521,8 @@ export function ResourceFeedCard({ resource }: ResourceFeedCardProps) {
             </div>
           </div>
 
-          {/* ─── Bottom Action Bar (Identical 3 Pills to PostCard) ──────────── */}
-          <div className="grid grid-cols-3 gap-2 pt-3">
+          {/* ─── Bottom Action Bar ──────────── */}
+          <div className={cn("grid gap-2 pt-3", canUseSphera ? "grid-cols-3" : "grid-cols-2")}>
             {/* Pill 1: Impact with Option A floating picker */}
             <div
               className="relative w-full"
@@ -565,6 +581,7 @@ export function ResourceFeedCard({ resource }: ResourceFeedCardProps) {
               <Button
                 variant="ghost"
                 type="button"
+                disabled={isRating}
                 onTouchStart={handleTouchStartImpact}
                 onTouchEnd={handleTouchEndImpact}
                 onTouchMove={handleTouchMoveImpact}
@@ -584,14 +601,16 @@ export function ResourceFeedCard({ resource }: ResourceFeedCardProps) {
             </div>
 
             {/* Pill 2: Sphera Study */}
-            <Button
-              variant="ghost"
-              className="w-full h-9 sm:h-9.5 px-2 flex items-center justify-center gap-1.5 sm:gap-2 rounded-full text-xs sm:text-sm font-medium bg-muted/50 hover:bg-muted/80 text-muted-foreground hover:text-foreground border border-border/30 transition-all active:scale-95"
-              onClick={handleSpheraStudy}
-            >
-              <SpheraIcon size="sm" />
-              <span>Sphera</span>
-            </Button>
+            {canUseSphera && (
+              <Button
+                variant="ghost"
+                className="w-full h-9 sm:h-9.5 px-2 flex items-center justify-center gap-1.5 sm:gap-2 rounded-full text-xs sm:text-sm font-medium bg-muted/50 hover:bg-emerald-500/10 text-muted-foreground hover:text-emerald-600 dark:hover:text-emerald-400 border border-border/30 transition-all active:scale-95"
+                onClick={handleSpheraStudy}
+              >
+                <SpheraIcon size="sm" />
+                <span>Sphera</span>
+              </Button>
+            )}
 
             {/* Pill 3: Download */}
             <Button
@@ -607,13 +626,17 @@ export function ResourceFeedCard({ resource }: ResourceFeedCardProps) {
         </div>
       </article>
 
-      {/* ─── Sphera Study Modal ──────────────────────────────────────────── */}
-      <StudyToolsModal
-        isOpen={studyOpen}
-        onClose={() => setStudyOpen(false)}
-        resourceId={resource.id}
-        resourceTitle={resource.title}
-      />
+      {/* ─── Sphera Resource Launcher ──────────────────────────────────────── */}
+      {canUseSphera && (
+        <SpheraResourceLauncher
+          open={studyOpen}
+          onOpenChange={setStudyOpen}
+          resourceId={resource.id}
+          resourceTitle={resource.title}
+          resourceType={resource.type}
+          fileType={resource.fileType || (resource as { file_type?: string }).file_type}
+        />
+      )}
 
       {/* ─── Add to Folder Modal ────────────────────────────────────────── */}
       <AddToFolderModal

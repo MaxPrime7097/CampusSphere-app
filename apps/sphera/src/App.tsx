@@ -1,13 +1,26 @@
 // Force Vite HMR reload
-import React, { Suspense, lazy, useEffect } from 'react';
+import React, { Component, Suspense, lazy, useEffect } from 'react';
 import { Routes, Route, Navigate, useNavigate, useLocation, Outlet } from 'react-router-dom';
 import { Helmet } from 'react-helmet-async';
+import { isNativePlatform } from '@cs/mobile';
+import { isStandaloneMode } from './utils/platform';
 import { useSpheraAuth } from './contexts/SpheraAuthContext';
 import Landing from './pages/Landing';
 import Login from './pages/Login';
 import Register from './pages/Register';
 import Dashboard from './pages/Dashboard';
 import { SidebarLayout } from './components/layout/SidebarLayout';
+import { AppUpdatePrompt } from './components/AppUpdatePrompt';
+import { MobileExperiencePrompts } from './components/mobile/MobileExperiencePrompts';
+import { PushSoftAskBanner } from './components/mobile/PushSoftAskBanner';
+import { NativeMobileBridge } from './components/mobile/NativeMobileBridge';
+import { podcastStore } from './utils/podcastPlayerStore';
+import {
+  captureAttributionFromUrl,
+  claimStoredAttributionIfAuthenticated,
+  getMyGrowthSummary,
+  trackGrowthEvent,
+} from './utils/growthAttribution';
 
 const GuestResult = lazy(() => import('./pages/GuestResult'));
 const SessionDetail = lazy(() => import('./pages/SessionDetail'));
@@ -25,6 +38,9 @@ const SpheraLiveShowcase = lazy(() => import('./pages/SpheraLiveShowcase'));
 const QuizLiveHome = lazy(() => import('./pages/QuizLiveHome'));
 const QuizLiveHost = lazy(() => import('./pages/QuizLiveHost'));
 const QuizLiveJoin = lazy(() => import('./pages/QuizLiveJoin'));
+const OpenResourceHandoff = lazy(() => import('./pages/OpenResourceHandoff'));
+const DownloadApp = lazy(() => import('./pages/DownloadApp'));
+const PublicSharedView = lazy(() => import('./pages/PublicSharedView'));
 
 function RouteLoader() {
   return (
@@ -35,12 +51,51 @@ function RouteLoader() {
   );
 }
 
+const NON_STUDY_AUDIO_ROUTES = new Set([
+  '/',
+  '/login',
+  '/register',
+  '/live/host',
+  '/live/join',
+  '/result',
+]);
+
 function ScrollToTop() {
   const { pathname } = useLocation();
 
   useEffect(() => {
     window.scrollTo({ top: 0, left: 0, behavior: 'instant' as ScrollBehavior });
+    if (NON_STUDY_AUDIO_ROUTES.has(pathname)) {
+      podcastStore.close();
+    }
   }, [pathname]);
+
+  return null;
+}
+
+function GrowthAttributionTracker() {
+  const location = useLocation();
+  const { isAuthenticated, user } = useSpheraAuth();
+
+  // Capture ?ref= & ?utm_* on any navigation and log a deduplicated visit event
+  useEffect(() => {
+    const captured = captureAttributionFromUrl();
+    if (
+      captured?.refCode ||
+      captured?.utmSource ||
+      location.pathname === '/' ||
+      location.pathname === '/download'
+    ) {
+      void trackGrowthEvent('visit', { path: location.pathname });
+    }
+  }, [location.pathname, location.search]);
+
+  // Claim stored attribution and warm the user's personal referral code once signed in
+  useEffect(() => {
+    if (!isAuthenticated || !user?.id) return;
+    void claimStoredAttributionIfAuthenticated(user.id);
+    void getMyGrowthSummary();
+  }, [isAuthenticated, user?.id]);
 
   return null;
 }
@@ -50,30 +105,45 @@ function SSOCatcher() {
   const { setUser } = useSpheraAuth();
   useEffect(() => {
     const searchParams = new URLSearchParams(window.location.search);
-    const hash = window.location.hash.startsWith('#') ? window.location.hash.slice(1) : '';
-    const hashParams = new URLSearchParams(hash);
-    const token = hashParams.get('access_token') || searchParams.get('access_token');
-    const refresh = hashParams.get('refresh_token') || searchParams.get('refresh_token');
-    if (token) {
-      localStorage.setItem('sphera_access', token);
-      if (refresh) localStorage.setItem('sphera_refresh', refresh);
-      // Clean URL (both query and hash)
-      if (window.history.replaceState) {
-        window.history.replaceState({}, document.title, window.location.pathname);
-      }
-      // Fetch user and update auth context BEFORE navigating so ProtectedRoute
-      // sees isAuthenticated=true immediately (fixes SSO-redirects-to-login bug).
-      import('./services/spheraApi').then(({ getCurrentUser }) => {
-        getCurrentUser()
-          .then((u) => {
-            if (u) setUser(u);
-          })
-          .catch(() => { /* token invalid — leave boot() to handle it */ })
-          .finally(() => {
-            navigate('/app', { replace: true });
-          });
-      });
+    const ssoCode = searchParams.get('sso_code');
+    if (!ssoCode) return;
+
+    const landedPath = window.location.pathname;
+    const landedHash = window.location.hash;
+
+    // Clean URL immediately so the single-use code is stripped from history
+    searchParams.delete('sso_code');
+    const remaining = searchParams.toString();
+    const nextRelativeUrl = `${landedPath}${remaining ? `?${remaining}` : ''}${landedHash}`;
+    if (window.history.replaceState) {
+      window.history.replaceState({}, document.title, nextRelativeUrl);
     }
+
+    const destination =
+      landedPath && landedPath !== '/' && landedPath !== '/login' && landedPath !== '/register'
+        ? nextRelativeUrl
+        : '/app';
+
+    let cancelled = false;
+    import('./services/spheraApi').then(async ({ exchangeSsoCode, getCurrentUser }) => {
+      try {
+        await exchangeSsoCode(ssoCode);
+        const u = await getCurrentUser();
+        if (!cancelled && u) {
+          setUser(u);
+        }
+      } catch {
+        // Code invalid or expired — fall through cleanly
+      } finally {
+        if (!cancelled) {
+          navigate(destination, { replace: true });
+        }
+      }
+    });
+
+    return () => {
+      cancelled = true;
+    };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   return null;
@@ -81,8 +151,10 @@ function SSOCatcher() {
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const { isAuthenticated, isLoading } = useSpheraAuth();
+  const location = useLocation();
+  const hasPendingSso = new URLSearchParams(location.search).has('sso_code');
 
-  if (isLoading) {
+  if (isLoading || hasPendingSso) {
     return (
       <div className="min-h-screen flex flex-col items-center justify-center gap-6">
         <div className="flex items-center justify-center relative overflow-hidden">
@@ -99,12 +171,90 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
     );
   }
 
-  if (!isAuthenticated) return <Navigate to="/login" replace />;
+  if (!isAuthenticated) {
+    const nextPath = `${location.pathname}${location.search}${location.hash}`;
+    const loginUrl =
+      nextPath && nextPath !== '/' && nextPath !== '/app'
+        ? `/login?next=${encodeURIComponent(nextPath)}`
+        : '/login';
+    return <Navigate to={loginUrl} replace />;
+  }
   return <>{children}</>;
+}
+
+class AppErrorBoundary extends Component<
+  { children: React.ReactNode },
+  { hasError: boolean; message: string }
+> {
+  constructor(props: { children: React.ReactNode }) {
+    super(props);
+    this.state = { hasError: false, message: '' };
+  }
+
+  static getDerivedStateFromError(error: unknown) {
+    const message = error instanceof Error ? error.message : String(error || 'Erreur inattendue');
+    return { hasError: true, message };
+  }
+
+  componentDidCatch(error: unknown) {
+    console.error('[sphera] Uncaught render error:', error);
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="min-h-screen bg-sphera-bg text-white flex flex-col items-center justify-center p-6 text-center gap-4">
+          <img src="/sphera_logo.svg" alt="Sphera" className="w-14 h-auto" />
+          <h1 className="font-display text-xl font-bold">Une erreur est survenue</h1>
+          <p className="text-xs text-sphera-text-muted max-w-sm leading-relaxed">
+            Sphera a rencontré un problème d&apos;affichage. Clique ci-dessous pour relancer l&apos;application.
+          </p>
+          {this.state.message && (
+            <code className="text-[11px] font-mono text-zinc-400 bg-sphera-surface border border-sphera-border rounded-lg px-3 py-1.5 max-w-sm break-words">
+              {this.state.message}
+            </code>
+          )}
+          <button
+            type="button"
+            onClick={() => window.location.replace('/login')}
+            className="sphera-primary-btn text-sm px-6 py-2.5 cursor-pointer"
+          >
+            Relancer Sphera
+          </button>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
+/**
+ * Inside the native mobile APK or installed PWA, users already chose Sphera:
+ * send them directly to `/app` (if logged in) or `/login` (if logged out)
+ * instead of showing the marketing landing page.
+ */
+function HomeRoute() {
+  const { isAuthenticated, isLoading } = useSpheraAuth();
+  const isAppShell = isNativePlatform() || isStandaloneMode();
+
+  if (!isAppShell) {
+    return <Landing />;
+  }
+
+  if (isLoading) {
+    return (
+      <div className="min-h-screen bg-sphera-bg flex flex-col items-center justify-center gap-5">
+        <img src="/sphera_logo.svg" alt="Sphera" className="w-16 h-auto animate-pulse" />
+      </div>
+    );
+  }
+
+  return <Navigate to={isAuthenticated ? '/app' : '/login'} replace />;
 }
 
 export default function App() {
   return (
+    <AppErrorBoundary>
     <div className="flex flex-col min-h-screen">
       <ScrollToTop />
       {/* SEO meta tags */}
@@ -122,21 +272,30 @@ export default function App() {
         />
         <meta property="og:url" content="https://sphera.campussphere.app/" />
         <meta property="og:type" content="website" />
-        <meta property="og:image" content="https://sphera.campussphere.app/sphera_preview.webp" />
+        <meta property="og:image" content="https://sphera.campussphere.app/sphera_preview.png" />
         <meta name="twitter:card" content="summary_large_image" />
         <meta name="twitter:title" content="Sphera — Assistante IA de Révision · CampusSphere" />
         <meta
           name="twitter:description"
           content="Ton assistante IA pour réviser, générer des quiz, flashcards, corriger d’anciennes épreuves et jouer sur Sphera Live."
         />
-        <meta name="twitter:image" content="https://sphera.campussphere.app/sphera_preview.webp" />
+        <meta name="twitter:image" content="https://sphera.campussphere.app/sphera_preview.png" />
       </Helmet>
+      <GrowthAttributionTracker />
       <SSOCatcher />
-      <main className="flex-1">
+      <NativeMobileBridge />
+      <AppUpdatePrompt />
+      <MobileExperiencePrompts />
+      <PushSoftAskBanner />
+      <div className="flex-1">
         <Suspense fallback={<RouteLoader />}>
         <Routes>
           {/* Public */}
-          <Route path="/" element={<Landing />} />
+          <Route path="/" element={<HomeRoute />} />
+          <Route path="/download" element={<DownloadApp />} />
+          <Route path="/demo" element={<PublicSharedView kind="demo" />} />
+          <Route path="/s/:id" element={<PublicSharedView kind="session" />} />
+          <Route path="/a/:id" element={<PublicSharedView kind="annale" />} />
           <Route path="/sphera-live" element={<SpheraLiveShowcase />} />
           <Route path="/pricing" element={<Pricing />} />
           <Route path="/blogs" element={<Blogs />} />
@@ -159,6 +318,7 @@ export default function App() {
             <Route path="/chat" element={<ChatPage />} />
             <Route path="/chat/:threadId" element={<ChatPage />} />
             <Route path="/create" element={<CreateSession />} />
+            <Route path="/open-resource" element={<OpenResourceHandoff />} />
             <Route path="/sessions/:id" element={<SessionDetail type="session" />} />
             <Route path="/annales/:id" element={<SessionDetail type="annale" />} />
             <Route path="/live" element={<QuizLiveHome />} />
@@ -173,7 +333,8 @@ export default function App() {
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
         </Suspense>
-      </main>
+      </div>
     </div>
+    </AppErrorBoundary>
   );
 }

@@ -1,5 +1,5 @@
 import type { AdminNavigationItem } from "../types/common";
-import { SquaresFour as LayoutDashboard, UsersThree as Users, ShieldCheck, Sphere, FileText, ShieldWarning as ShieldAlert, Pulse as Activity, Envelope as Mail, Sparkle as Sparkles, Buildings } from "@phosphor-icons/react";
+import { SquaresFour as LayoutDashboard, UsersThree as Users, ShieldCheck, Sphere, FileText, ShieldWarning as ShieldAlert, Pulse as Activity, Envelope as Mail, Sparkle as Sparkles, Buildings, Megaphone } from "@phosphor-icons/react";
 
 export const ADMIN_NAVIGATION: AdminNavigationItem[] = [
   {
@@ -22,9 +22,10 @@ export const ADMIN_NAVIGATION: AdminNavigationItem[] = [
     key: "partners",
     label: "Impact Partners",
     to: "/admin/partners",
-    description: "Candidatures & validation",
+    description: "Pages organisations & certification",
     icon: Buildings,
     group: "Communauté & Contenu",
+    badgeKey: "unverifiedPartners",
   },
   {
     key: "verification",
@@ -60,6 +61,14 @@ export const ADMIN_NAVIGATION: AdminNavigationItem[] = [
     group: "Communauté & Contenu",
   },
   {
+    key: "ambassadors",
+    label: "Ambassadeurs & Growth",
+    to: "/admin/ambassadors",
+    description: "Funnel, Influenceurs & Parrainages",
+    icon: Megaphone,
+    group: "Communauté & Contenu",
+  },
+  {
     key: "moderation",
     label: "Modération",
     to: "/admin/moderation",
@@ -70,9 +79,9 @@ export const ADMIN_NAVIGATION: AdminNavigationItem[] = [
   },
   {
     key: "contact",
-    label: "Messages de Contact",
+    label: "Support & Feedbacks",
     to: "/admin/contact",
-    description: "Demandes & support",
+    description: "Contacts, feedbacks & avis",
     icon: Mail,
     group: "Sécurité & Audit",
     badgeKey: "unreadContact",

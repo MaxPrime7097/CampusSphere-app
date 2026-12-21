@@ -1,19 +1,33 @@
 import React, { useEffect, useState } from 'react'
 import { Link, Outlet, useLocation } from 'react-router-dom'
-import { Plus, SignOut as LogOut, FileText, ArrowSquareOut as ExternalLink, Lightning as Zap, NotePencil as FilePenLine, CaretLeft as ChevronLeft, CaretRight as ChevronRight, MagnifyingGlass as Search, X, List as Menu, Sliders, Question as HelpCircle, DotsThreeVertical as MoreVertical, BookOpen, Exam, ChatCircle, CalendarCheck } from "@phosphor-icons/react";
+import { Plus, SignOut as LogOut, FileText, ArrowSquareOut as ExternalLink, Lightning as Zap, NotePencil as FilePenLine, CaretLeft as ChevronLeft, CaretRight as ChevronRight, MagnifyingGlass as Search, X, List as Menu, Sliders, Question as HelpCircle, DotsThreeVertical as MoreVertical, BookOpen, Exam, ChatCircle, CalendarCheck, DownloadSimple, Gift } from "@phosphor-icons/react";
 import { useTranslation } from 'react-i18next'
+import { HelpCenterModal } from '@cs/ui'
+import { openExternalUrl } from '@cs/mobile'
 import { useSpheraAuth } from '../../contexts/SpheraAuthContext'
-import { getMyQuizSessions, getSessions, getAnnales } from '../../services/spheraApi'
+import { usePwaInstall, openInstallAppGuide } from '../../hooks/usePwaInstall'
+import {
+  getMyQuizSessions,
+  getSessions,
+  getAnnales,
+  createSsoCode,
+  submitSpheraFeedback,
+  getMySpheraReview,
+  submitSpheraReview,
+} from '../../services/spheraApi'
 import { QuotaIndicator } from '../app/QuotaIndicator'
 import { SearchModal } from '../app/SearchModal'
 import { SpheraSettingsModal } from '../settings/SpheraSettingsModal'
 import { useSessionsQuery, useAnnalesQuery, useQuizSessionsQuery, useChatThreadsQuery, invalidateSpheraSessions } from '../../hooks/useSpheraQueries'
 import { encodeHashId } from '../../lib/hashids'
+import { APP_VERSION_WITH_BUILD } from '../../lib/appVersion'
 
 interface UserProfileMenuProps {
   isOpen: boolean
   onClose: () => void
   onOpenSettings: () => void
+  onOpenInvite: () => void
+  onOpenHelp: () => void
   user: any
   logout: () => void
   className?: string
@@ -23,11 +37,15 @@ const UserProfileMenu: React.FC<UserProfileMenuProps> = ({
   isOpen,
   onClose,
   onOpenSettings,
+  onOpenInvite,
+  onOpenHelp,
   user,
   logout,
   className = '',
 }) => {
   const { t } = useTranslation('navigation')
+  const { isInstalled, canPromptNative, os } = usePwaInstall()
+  const showInstallItem = !isInstalled && (canPromptNative || os === 'ios')
   if (!isOpen) return null
 
   return (
@@ -94,12 +112,39 @@ const UserProfileMenu: React.FC<UserProfileMenuProps> = ({
             </div>
           </button>
 
-          <a
-            href="https://campussphere.app"
-            target="_blank"
-            rel="noopener noreferrer"
-            onClick={onClose}
-            className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-xs font-medium text-white hover:bg-sphera-surface-2 transition-colors text-left group"
+          <button
+            type="button"
+            onClick={() => {
+              onClose()
+              onOpenInvite()
+            }}
+            className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-xs font-medium text-white hover:bg-sphera-surface-2 hover:text-sphera-green transition-colors text-left group cursor-pointer"
+          >
+            <div className="w-6 h-6 rounded-lg bg-sphera-green/15 text-sphera-green flex items-center justify-center shrink-0">
+              <Gift className="w-3.5 h-3.5" weight="duotone" />
+            </div>
+            <div className="flex-1 truncate">
+              <div className="font-semibold flex items-center gap-1.5">
+                <span>Inviter un ami</span>
+                <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-sphera-green/15 text-sphera-green border border-sphera-green/30">
+                  +3
+                </span>
+              </div>
+              <div className="text-[10px] text-sphera-text-muted truncate">Gagnez 3 générations bonus chacun</div>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={async () => {
+              onClose()
+              const code = await createSsoCode()
+              const target = code
+                ? `https://campussphere.app/?sso_code=${encodeURIComponent(code)}`
+                : 'https://campussphere.app'
+              await openExternalUrl(target, { preferAppLinkHandoff: true })
+            }}
+            className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-xs font-medium text-white hover:bg-sphera-surface-2 transition-colors text-left group cursor-pointer"
           >
             <div className="w-6 h-6 rounded-lg bg-orange-500/10 text-orange-400 flex items-center justify-center shrink-0">
               <ExternalLink className="w-3.5 h-3.5" />
@@ -108,14 +153,34 @@ const UserProfileMenu: React.FC<UserProfileMenuProps> = ({
               <div className="font-semibold">{t('sidebar.campusSphereTitle')}</div>
               <div className="text-[10px] text-sphera-text-muted truncate">{t('sidebar.campusSphereDesc')}</div>
             </div>
-          </a>
+          </button>
 
-          <a
-            href="https://campussphere.app/contact"
-            target="_blank"
-            rel="noopener noreferrer"
-            onClick={onClose}
-            className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-xs font-medium text-white hover:bg-sphera-surface-2 transition-colors text-left group"
+          {showInstallItem && (
+            <button
+              type="button"
+              onClick={() => {
+                onClose()
+                openInstallAppGuide()
+              }}
+              className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-xs font-medium text-white hover:bg-sphera-surface-2 hover:text-sphera-green transition-colors text-left group cursor-pointer"
+            >
+              <div className="w-6 h-6 rounded-lg bg-sphera-green/10 text-sphera-green flex items-center justify-center shrink-0">
+                <DownloadSimple className="w-3.5 h-3.5" weight="bold" />
+              </div>
+              <div className="flex-1 truncate">
+                <div className="font-semibold">{t('sidebar.installAppTitle')}</div>
+                <div className="text-[10px] text-sphera-text-muted truncate">{t('sidebar.installAppDesc')}</div>
+              </div>
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={() => {
+              onClose()
+              onOpenHelp()
+            }}
+            className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-xs font-medium text-white hover:bg-sphera-surface-2 transition-colors text-left group cursor-pointer"
           >
             <div className="w-6 h-6 rounded-lg bg-blue-500/10 text-blue-400 flex items-center justify-center shrink-0">
               <HelpCircle className="w-3.5 h-3.5" />
@@ -124,7 +189,7 @@ const UserProfileMenu: React.FC<UserProfileMenuProps> = ({
               <div className="font-semibold">{t('sidebar.helpTitle')}</div>
               <div className="text-[10px] text-sphera-text-muted truncate">{t('sidebar.helpDesc')}</div>
             </div>
-          </a>
+          </button>
         </div>
 
         {/* Logout */}
@@ -146,9 +211,23 @@ const UserProfileMenu: React.FC<UserProfileMenuProps> = ({
   )
 }
 
+interface SidebarSessionItem {
+  id: string | number
+  _type: 'session' | 'annale' | 'quiz' | 'chat'
+  title?: string
+  resource_title?: string
+  source_filename?: string
+  source_title?: string
+  roomCode?: string
+  updatedAt?: string
+  updated_at?: string
+  created_at?: string
+  createdAt?: string
+}
+
 export function SidebarLayout() {
-  const { t } = useTranslation('navigation')
-  const { user, logout } = useSpheraAuth()
+  const { t, i18n } = useTranslation('navigation')
+  const { user, isAuthenticated, logout } = useSpheraAuth()
   const location = useLocation()
   const isLivePage = location.pathname.includes('/live')
 
@@ -159,16 +238,19 @@ export function SidebarLayout() {
 
   const isLoadingRecent = isLivePage ? isLoadingQuiz : (isLoadingSessions || isLoadingAnnales || isLoadingChats)
 
-  const { recentSessions, allSearchItems } = React.useMemo(() => {
-    const sess = (rawSessions || [])
+  const { recentSessions, allSearchItems } = React.useMemo<{
+    recentSessions: SidebarSessionItem[]
+    allSearchItems: SidebarSessionItem[]
+  }>(() => {
+    const sess: SidebarSessionItem[] = (rawSessions || [])
       .filter((s: any) => s.source_filename !== 'Discussion libre' && s.sourceFilename !== 'Discussion libre' && s.source_filename !== '__sphera_standalone_chat__' && s.sourceFilename !== '__sphera_standalone_chat__')
       .map((s: any) => {
         const isAnn = s.content?.isAnnaleWorkspace || s.content?.sections || s.content?.mode || (Array.isArray(s.artefacts) && s.artefacts.some((a: any) => a.type === 'annale_rapide' || a.type === 'annale_complete'))
         return { ...s, _type: isAnn ? 'annale' : 'session' }
       })
-    const ann = (rawAnnales || []).map((a: any) => ({ ...a, _type: 'annale' }))
-    const quiz = (rawQuiz || []).map((q: any) => ({ ...q, _type: 'quiz' }))
-    const chats = (rawChats || []).map((c: any) => ({ ...c, _type: 'chat' }))
+    const ann: SidebarSessionItem[] = (rawAnnales || []).map((a: any) => ({ ...a, _type: 'annale' }))
+    const quiz: SidebarSessionItem[] = (rawQuiz || []).map((q: any) => ({ ...q, _type: 'quiz' }))
+    const chats: SidebarSessionItem[] = (rawChats || []).map((c: any) => ({ ...c, _type: 'chat' }))
 
     const combined = [...sess, ...ann, ...chats, ...quiz].sort((a, b) => {
       const da = new Date(a.updatedAt || a.updated_at || a.created_at || a.createdAt || 0).getTime()
@@ -191,6 +273,13 @@ export function SidebarLayout() {
   const [isSearchModalOpen, setIsSearchModalOpen] = useState(false)
   const [isUserMenuOpen, setIsUserMenuOpen] = useState(false)
   const [isSettingsModalOpen, setIsSettingsModalOpen] = useState(false)
+  const [settingsInitialTab, setSettingsInitialTab] = useState<'profile' | 'quota'>('profile')
+  const [isHelpModalOpen, setIsHelpModalOpen] = useState(false)
+
+  const openSettingsAt = (tab: 'profile' | 'quota') => {
+    setSettingsInitialTab(tab)
+    setIsSettingsModalOpen(true)
+  }
   const [isCollapsed, setIsCollapsed] = useState<boolean>(() => {
     return localStorage.getItem('sphera_sidebar_collapsed') === 'true'
   })
@@ -253,7 +342,7 @@ export function SidebarLayout() {
     <div className="flex h-[100dvh] bg-sphera-bg overflow-hidden font-sans">
       {/* Mobile Top Header (Screens < md) - Hidden inside sessions so we don't have 3 stacked headers */}
       {!isSessionPage && (
-        <div className="md:hidden fixed top-0 left-0 right-0 h-14 bg-sphera-surface-2 border-b border-sphera-border px-4 flex items-center justify-between z-30">
+        <div className="md:hidden fixed top-0 left-0 right-0 min-h-14 safe-pt bg-sphera-surface-2 border-b border-sphera-border px-4 flex items-center justify-between z-30">
           <Link to="/app" className="flex items-center gap-2.5">
             <img src="/sphera_logo.svg" alt="Sphera logo" className="h-7 w-auto dark-logo" />
             <img src="/sphera_logo.svg" alt="Sphera logo" className="h-7 w-auto light-logo" />
@@ -280,7 +369,7 @@ export function SidebarLayout() {
 
       {/* Mobile Drawer Sidebar */}
       <div
-        className={`md:hidden fixed top-0 bottom-0 left-0 w-72 bg-sphera-surface-2 border-r border-sphera-border z-50 flex flex-col transition-transform duration-300 ${
+        className={`md:hidden fixed top-0 bottom-0 left-0 w-72 bg-sphera-surface-2 border-r border-sphera-border z-50 flex flex-col safe-pt safe-pb transition-transform duration-300 ${
           mobileDrawerOpen ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
@@ -437,7 +526,9 @@ export function SidebarLayout() {
           <UserProfileMenu
             isOpen={isUserMenuOpen}
             onClose={() => setIsUserMenuOpen(false)}
-            onOpenSettings={() => setIsSettingsModalOpen(true)}
+            onOpenSettings={() => openSettingsAt('profile')}
+            onOpenInvite={() => openSettingsAt('quota')}
+            onOpenHelp={() => setIsHelpModalOpen(true)}
             user={user}
             logout={logout}
             className="absolute bottom-full left-3 right-3 mb-2"
@@ -774,7 +865,9 @@ export function SidebarLayout() {
           <UserProfileMenu
             isOpen={isUserMenuOpen}
             onClose={() => setIsUserMenuOpen(false)}
-            onOpenSettings={() => setIsSettingsModalOpen(true)}
+            onOpenSettings={() => openSettingsAt('profile')}
+            onOpenInvite={() => openSettingsAt('quota')}
+            onOpenHelp={() => setIsHelpModalOpen(true)}
             user={user}
             logout={logout}
             className={isCollapsed ? 'fixed bottom-4 left-20 w-64' : 'absolute bottom-full left-3 right-3 mb-2'}
@@ -834,7 +927,9 @@ export function SidebarLayout() {
       </aside>
 
       {/* Main Content Area */}
-      <main className={`flex-1 ${isSessionPage ? 'h-full flex flex-col min-h-0 overflow-hidden pt-0' : 'overflow-y-auto pt-14 md:pt-0'} bg-sphera-bg relative`}>
+      <main
+        className={`flex-1 ${isSessionPage ? 'h-full flex flex-col min-h-0 overflow-hidden pt-0' : 'overflow-y-auto sphera-mobile-header-offset md:pt-0'} bg-sphera-bg relative safe-pb`}
+      >
         <Outlet />
       </main>
 
@@ -849,6 +944,33 @@ export function SidebarLayout() {
       <SpheraSettingsModal
         isOpen={isSettingsModalOpen}
         onClose={() => setIsSettingsModalOpen(false)}
+        initialTab={settingsInitialTab}
+      />
+
+      {/* Shared Help, Feedback & Rating Modal */}
+      <HelpCenterModal
+        open={isHelpModalOpen}
+        onOpenChange={setIsHelpModalOpen}
+        brand="sphera"
+        language={i18n.language}
+        isAuthenticated={isAuthenticated}
+        user={
+          user
+            ? {
+                name: `${user.first_name || ''} ${user.last_name || ''}`.trim() || user.username,
+                email: user.email,
+                username: user.username,
+              }
+            : null
+        }
+        appVersion={APP_VERSION_WITH_BUILD}
+        onSubmitFeedback={async (payload) => {
+          await submitSpheraFeedback(payload)
+        }}
+        onLoadMyReview={(app) => getMySpheraReview(app)}
+        onSubmitReview={async (payload) => {
+          return (await submitSpheraReview(payload)) ?? undefined
+        }}
       />
     </div>
   )

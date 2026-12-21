@@ -71,6 +71,12 @@ export function PublicMenu(): JSX.Element {
           <span>Sphera</span>
         </DropdownMenuItem>
         <DropdownMenuItem
+          onClick={() => handleNavigate("/download")}
+          className="cursor-pointer rounded-xl px-3 py-2.5 text-[#ff9800] focus:bg-[#ff9800]/15 focus:text-[#ff9800]"
+        >
+          <span>{t('mobileApp', { defaultValue: 'App mobile' })}</span>
+        </DropdownMenuItem>
+        <DropdownMenuItem
           onClick={() => handleNavigate("/cs/about")}
           className="cursor-pointer rounded-xl px-3 py-2.5 text-zinc-200 focus:bg-white/10 focus:text-white"
         >
@@ -97,7 +103,7 @@ export function PublicMenu(): JSX.Element {
         </DropdownMenuItem>
         <DropdownMenuItem
           onClick={() => handleNavigate("/register")}
-          className="cursor-pointer mt-1 rounded-full px-4 py-2.5 bg-[#ff9800] text-white font-poppins font-semibold justify-center gap-1.5 focus:bg-[#f57c00] focus:text-white"
+          className="cursor-pointer mt-1 rounded-full px-4 py-2.5 bg-[#ff9800] text-white font-manrope font-semibold justify-center gap-1.5 focus:bg-[#f57c00] focus:text-white"
         >
           <span>{t('joinCommunity', { defaultValue: 'Rejoindre CampusSphere' })}</span>
           <ArrowUpRight size={15} weight="duotone" aria-hidden="true" />

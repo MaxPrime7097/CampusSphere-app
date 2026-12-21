@@ -26,9 +26,21 @@
   </url>
   <url>
     <loc>https://campussphere.app/cs/faq</loc>
-    <lastmod>2026-09-13</lastmod>
+    <lastmod>2026-12-09</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://campussphere.app/cs/impact-score</loc>
+    <lastmod>2026-12-09</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.85</priority>
+  </url>
+  <url>
+    <loc>https://campussphere.app/cs/become-partner</loc>
+    <lastmod>2026-12-09</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.85</priority>
   </url>
   <url>
     <loc>https://campussphere.app/cs/policies</loc>

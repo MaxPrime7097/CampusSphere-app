@@ -35,7 +35,6 @@ datasource db {
 enum UserRole {
   STUDENT
   TEACHER
-  IMPACT_PARTNER
   ADMIN
 }
 
@@ -44,12 +43,6 @@ enum PartnerOrgType {
   CLUB
   ASSOCIATION
   INSTITUTION
-}
-
-enum PartnerApplicationStatus {
-  PENDING
-  APPROVED
-  REJECTED
 }
 
 enum ProfileVisibility {
@@ -211,6 +204,22 @@ enum NotificationType {
   VERIFICATION_STATUS
   NEW_EVENT
   EVENT_REMINDER
+  TASK_BLOCKED
+  TASK_DEADLINE_REMINDER
+  MILESTONE_REMINDER
+  SPHERE_ANNOUNCEMENT
+}
+
+enum MilestoneStatus {
+  TODO
+  IN_PROGRESS
+  DONE
+}
+
+enum SphereArtifactType {
+  AUTO_PLAN
+  AUDIT
+  DEFENSE_COACH
 }
 
 enum EventCategory {
@@ -220,6 +229,11 @@ enum EventCategory {
   COMPETITION
   WORKSHOP
   OTHER
+}
+
+enum EventMode {
+  CAMPUS
+  EXTERNAL
 }
 
 enum EventAttendeeStatus {
@@ -308,11 +322,25 @@ model User {
 
   dataExportRequestedAt DateTime? @map("data_export_requested_at")
 
-  partnerProfile      PartnerProfile?
-  followsGiven        Follow[]                  @relation("FollowerRelation")
-  followsReceived     Follow[]                  @relation("PartnerRelation")
-  partnerApplicationsReviewed PartnerApplication[] @relation("ApplicationReviewer")
-  partnersVerified    PartnerProfile[]          @relation("PartnerVerifier")
+  // Growth, Referral & Campus Ambassadors attribution
+  referralCode     String? @unique @map("referral_code")
+  referredByUserId Int?    @map("referred_by_user_id")
+  ambassadorId     Int?    @map("ambassador_id")
+  bonusGenerations Float   @default(0) @map("bonus_generations")
+  utmSource        String? @map("utm_source")
+  utmMedium        String? @map("utm_medium")
+  utmCampaign      String? @map("utm_campaign")
+  signupPlatform   String? @map("signup_platform")
+
+  referredBy             User?            @relation("UserReferrals", fields: [referredByUserId], references: [id], onDelete: SetNull)
+  referrals              User[]           @relation("UserReferrals")
+  ambassador             Ambassador?      @relation("AmbassadorReferredUsers", fields: [ambassadorId], references: [id], onDelete: SetNull)
+  ambassadorProfile      Ambassador?      @relation("UserAmbassadorProfile")
+  referralRewardsGiven   ReferralReward[] @relation("ReferrerRewards")
+  referralRewardReceived ReferralReward?  @relation("InviteeReward")
+
+  partnerFollows      PartnerFollow[]
+  partnersVerified    ImpactPartner[]           @relation("ImpactPartnerVerifier")
 
   sentConnections     Connection[]              @relation("ConnectionRequester")
   receivedConnections Connection[]              @relation("ConnectionRecipient")
@@ -328,10 +356,16 @@ model User {
   spheresCreated      Sphere[]
   sphereMemberships   SphereMember[]
   sphereFiles         SphereFile[]
+  sphereAnnouncements SphereAnnouncement[]
+  sphereLinks         SphereLink[]
+  sphereMeetingNotes  SphereMeetingNote[]
+  sphereChecklistAssigned SphereChecklistItem[]
+  sphereProjectArtifacts  SphereProjectArtifact[]
   resources           Resource[]
   resourceFolders     ResourceFolder[]
   resourceSaves       ResourceSave[]
   resourceViews       ResourceView[]
+  resourceImpactRatings ResourceImpactRating[]
   resourceReports     ResourceReport[]
   resourceShareEvents ResourceShareEvent[]
   tasksCreated        Task[]                    @relation("TaskCreator")
@@ -344,6 +378,7 @@ model User {
   readReceipts        ConversationReadReceipt[]
   notifications       Notification[]
   notificationSetting NotificationSettings?
+  pushDevices         PushDevice[]
   studySessions       StudySession[]
   annaleSessions      AnnaleSession[]
   artefacts           Artefact[]
@@ -362,9 +397,14 @@ model User {
   studySubjects       StudySubject[]
   revisionPlans       RevisionPlan[]
   studyProgresses     StudyProgress[]
+  appFeedbacks        AppFeedback[]
+  appReviews          AppReview[]
 
   @@index([university])
   @@index([faculty])
+  @@index([role, isActive])
+  @@index([referredByUserId])
+  @@index([ambassadorId])
   @@map("users")
 }
 
@@ -426,6 +466,70 @@ model ContactMessage {
   @@map("contact_messages")
 }
 
+enum FeedbackApp {
+  CAMPUS
+  SPHERA
+}
+
+enum FeedbackCategory {
+  BUG
+  IDEA
+  UX
+  SUPPORT
+  OTHER
+}
+
+enum FeedbackStatus {
+  NEW
+  IN_PROGRESS
+  RESOLVED
+  ARCHIVED
+}
+
+model AppFeedback {
+  id         Int              @id @default(autoincrement())
+  userId     Int?             @map("user_id")
+  name       String           @default("")
+  email      String           @default("")
+  app        FeedbackApp      @default(CAMPUS)
+  category   FeedbackCategory @default(IDEA)
+  subject    String           @default("")
+  message    String
+  pageUrl    String           @default("") @map("page_url")
+  appVersion String           @default("") @map("app_version")
+  userAgent  String           @default("") @map("user_agent")
+  status     FeedbackStatus   @default(NEW)
+  adminNote  String           @default("") @map("admin_note")
+  createdAt  DateTime         @default(now()) @map("created_at")
+  updatedAt  DateTime         @updatedAt @map("updated_at")
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([app, status, createdAt])
+  @@index([userId])
+  @@map("app_feedbacks")
+}
+
+model AppReview {
+  id                     Int         @id @default(autoincrement())
+  userId                 Int         @map("user_id")
+  app                    FeedbackApp @default(CAMPUS)
+  rating                 Int
+  comment                String      @default("")
+  allowPublicTestimonial Boolean     @default(false) @map("allow_public_testimonial")
+  isFeatured             Boolean     @default(false) @map("is_featured")
+  isRead                 Boolean     @default(false) @map("is_read")
+  createdAt              DateTime    @default(now()) @map("created_at")
+  updatedAt              DateTime    @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, app])
+  @@index([app, rating])
+  @@index([isFeatured, allowPublicTestimonial])
+  @@map("app_reviews")
+}
+
 model AdminAuditLog {
   id          Int      @id @default(autoincrement())
   actorId     Int?     @map("actor_id")
@@ -467,25 +571,40 @@ model Sphere {
   autoDeleteOnExpiry Boolean   @default(false) @map("auto_delete_on_expiry")
   collaborationTypes Json      @default("[]") @map("collaboration_types")
 
+  // Project framing (Day 1 brief, official deadline, expected format, pinned rubric)
+  projectDeadline    DateTime? @map("project_deadline")
+  projectBrief       String    @default("") @map("project_brief")
+  expectedFormat     String    @default("") @map("expected_format")
+  pinnedRubricFileId Int?      @map("pinned_rubric_file_id")
+
   /// Denormalised count of ACTIVE members. Must be recomputed on every membership
   /// mutation, as Django's update_member_count did.
   memberCount Int @default(0) @map("member_count")
   impactScore Int @default(0) @map("impact_score")
 
-  createdById Int      @map("created_by_id")
+  createdById Int?     @map("created_by_id")
+  partnerId   Int?     @map("partner_id")
   createdAt   DateTime @default(now()) @map("created_at")
   updatedAt   DateTime @updatedAt @map("updated_at")
 
-  createdBy      User            @relation(fields: [createdById], references: [id], onDelete: Cascade)
-  members        SphereMember[]
-  files          SphereFile[]
-  posts          Post[]
-  tasks          Task[]
+  createdBy      User?           @relation(fields: [createdById], references: [id], onDelete: Cascade)
+  partner        ImpactPartner?  @relation("PartnerSpheresCreated", fields: [partnerId], references: [id], onDelete: Cascade)
+  members          SphereMember[]
+  files            SphereFile[]
+  announcements    SphereAnnouncement[]
+  milestones       SphereMilestone[]
+  links            SphereLink[]
+  meetingNotes     SphereMeetingNote[]
+  checklistItems   SphereChecklistItem[]
+  projectArtifacts SphereProjectArtifact[]
+  posts            Post[]
+  tasks            Task[]
   studySessions  StudySession[]
   annaleSessions AnnaleSession[]
   events         Event[]         @relation("SphereEvents")
 
   @@index([isPrivate, expiresAt])
+  @@index([partnerId])
   @@map("spheres")
 }
 
@@ -493,9 +612,10 @@ model SphereMember {
   id       Int                @id @default(autoincrement())
   sphereId Int                @map("sphere_id")
   userId   Int                @map("user_id")
-  role     SphereRole         @default(MEMBER)
-  status   SphereMemberStatus @default(ACTIVE)
-  joinedAt DateTime           @default(now()) @map("joined_at")
+  role        SphereRole         @default(MEMBER)
+  status      SphereMemberStatus @default(ACTIVE)
+  projectRole String             @default("") @map("project_role")
+  joinedAt    DateTime           @default(now()) @map("joined_at")
 
   sphere Sphere @relation(fields: [sphereId], references: [id], onDelete: Cascade)
   user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -512,20 +632,144 @@ model SphereMember {
 model SphereFile {
   id           Int      @id @default(autoincrement())
   sphereId     Int      @map("sphere_id")
-  uploadedById Int      @map("uploaded_by_id")
+  uploadedById Int?     @map("uploaded_by_id")
+  partnerId    Int?     @map("partner_id")
   title        String
   fileUrl      String   @map("file_url")
   storageKey   String?  @map("storage_key")
-  fileSize     Int      @default(0) @map("file_size")
-  fileType     String   @default("") @map("file_type")
-  createdAt    DateTime @default(now()) @map("created_at")
+  fileSize       Int      @default(0) @map("file_size")
+  fileType       String   @default("") @map("file_type")
+  versionGroupId String?  @map("version_group_id")
+  versionNumber  Int      @default(1) @map("version_number")
+  category       String   @default("general")
+  isPinned       Boolean  @default(false) @map("is_pinned")
+  createdAt      DateTime @default(now()) @map("created_at")
 
-  sphere        Sphere         @relation(fields: [sphereId], references: [id], onDelete: Cascade)
-  uploadedBy    User           @relation(fields: [uploadedById], references: [id], onDelete: Cascade)
-  studySessions StudySession[]
+  sphere           Sphere                  @relation(fields: [sphereId], references: [id], onDelete: Cascade)
+  uploadedBy       User?                   @relation(fields: [uploadedById], references: [id], onDelete: Cascade)
+  partner          ImpactPartner?          @relation(fields: [partnerId], references: [id], onDelete: Cascade)
+  studySessions    StudySession[]
+  projectArtifacts SphereProjectArtifact[]
 
   @@index([sphereId])
+  @@index([sphereId, createdAt])
+  @@index([sphereId, versionGroupId])
   @@map("sphere_files")
+}
+
+model SphereAnnouncement {
+  id        Int      @id @default(autoincrement())
+  sphereId  Int      @map("sphere_id")
+  authorId  Int?     @map("author_id")
+  partnerId Int?     @map("partner_id")
+  title     String
+  content   String
+  isPinned  Boolean  @default(false) @map("is_pinned")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  sphere  Sphere         @relation(fields: [sphereId], references: [id], onDelete: Cascade)
+  author  User?          @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  partner ImpactPartner? @relation(fields: [partnerId], references: [id], onDelete: Cascade)
+
+  @@index([sphereId, isPinned, createdAt])
+  @@map("sphere_announcements")
+}
+
+model SphereMilestone {
+  id          Int             @id @default(autoincrement())
+  sphereId    Int             @map("sphere_id")
+  title       String
+  description String          @default("")
+  dueDate     DateTime?       @map("due_date")
+  position    Int             @default(0)
+  status      MilestoneStatus @default(TODO)
+  createdAt   DateTime        @default(now()) @map("created_at")
+  updatedAt   DateTime        @updatedAt @map("updated_at")
+
+  sphere Sphere @relation(fields: [sphereId], references: [id], onDelete: Cascade)
+  tasks  Task[]
+
+  @@index([sphereId, position])
+  @@index([dueDate, status])
+  @@map("sphere_milestones")
+}
+
+model SphereLink {
+  id        Int      @id @default(autoincrement())
+  sphereId  Int      @map("sphere_id")
+  addedById Int?     @map("added_by_id")
+  partnerId Int?     @map("partner_id")
+  title     String
+  url       String
+  provider  String   @default("other")
+  category  String   @default("reference")
+  isPinned  Boolean  @default(false) @map("is_pinned")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  sphere  Sphere         @relation(fields: [sphereId], references: [id], onDelete: Cascade)
+  addedBy User?          @relation(fields: [addedById], references: [id], onDelete: Cascade)
+  partner ImpactPartner? @relation(fields: [partnerId], references: [id], onDelete: Cascade)
+
+  @@index([sphereId, isPinned, createdAt])
+  @@map("sphere_links")
+}
+
+model SphereMeetingNote {
+  id            Int       @id @default(autoincrement())
+  sphereId      Int       @map("sphere_id")
+  authorId      Int?      @map("author_id")
+  partnerId     Int?      @map("partner_id")
+  title         String
+  decisions     String
+  actionItems   Json      @default("[]") @map("action_items")
+  nextMeetingAt DateTime? @map("next_meeting_at")
+  isPinned      Boolean   @default(false) @map("is_pinned")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+
+  sphere  Sphere         @relation(fields: [sphereId], references: [id], onDelete: Cascade)
+  author  User?          @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  partner ImpactPartner? @relation(fields: [partnerId], references: [id], onDelete: Cascade)
+
+  @@index([sphereId, isPinned, createdAt])
+  @@map("sphere_meeting_notes")
+}
+
+model SphereChecklistItem {
+  id         Int      @id @default(autoincrement())
+  sphereId   Int      @map("sphere_id")
+  section    String   @default("review")
+  label      String
+  isChecked  Boolean  @default(false) @map("is_checked")
+  assigneeId Int?     @map("assignee_id")
+  position   Int      @default(0)
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  sphere   Sphere @relation(fields: [sphereId], references: [id], onDelete: Cascade)
+  assignee User?  @relation(fields: [assigneeId], references: [id], onDelete: SetNull)
+
+  @@index([sphereId, section, position])
+  @@map("sphere_checklist_items")
+}
+
+model SphereProjectArtifact {
+  id           Int                @id @default(autoincrement())
+  sphereId     Int                @map("sphere_id")
+  type         SphereArtifactType
+  title        String             @default("")
+  payload      Json               @default("{}")
+  sourceFileId Int?               @map("source_file_id")
+  createdById  Int?               @map("created_by_id")
+  createdAt    DateTime           @default(now()) @map("created_at")
+
+  sphere     Sphere      @relation(fields: [sphereId], references: [id], onDelete: Cascade)
+  sourceFile SphereFile? @relation(fields: [sourceFileId], references: [id], onDelete: SetNull)
+  createdBy  User?       @relation(fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@index([sphereId, type, createdAt])
+  @@map("sphere_project_artifacts")
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -533,10 +777,11 @@ model SphereFile {
 // ─────────────────────────────────────────────────────────────
 
 model Post {
-  id       Int    @id @default(autoincrement())
-  content  String
-  authorId Int    @map("author_id")
-  sphereId Int?   @map("sphere_id")
+  id        Int  @id @default(autoincrement())
+  content   String
+  authorId  Int? @map("author_id")
+  partnerId Int? @map("partner_id")
+  sphereId  Int? @map("sphere_id")
 
   category      PostCategory   @default(GENERAL)
   visibility    PostVisibility @default(PUBLIC)
@@ -557,7 +802,8 @@ model Post {
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 
-  author        User               @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  author        User?              @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  partner       ImpactPartner?     @relation(fields: [partnerId], references: [id], onDelete: Cascade)
   sphere        Sphere?            @relation(fields: [sphereId], references: [id], onDelete: Cascade)
   likes         PostLike[]
   saves         PostSave[]
@@ -567,6 +813,7 @@ model Post {
 
   @@index([visibility, createdAt])
   @@index([authorId])
+  @@index([partnerId])
   @@index([sphereId])
   @@map("posts")
 }
@@ -600,15 +847,19 @@ model PostSave {
 model PostImpactRating {
   id        Int      @id @default(autoincrement())
   postId    Int      @map("post_id")
-  userId    Int      @map("user_id")
+  userId    Int?     @map("user_id")
+  partnerId Int?     @map("partner_id")
   /// 1–5, enforced at the API layer.
   value     Int
   createdAt DateTime @default(now()) @map("created_at")
 
-  post Post @relation(fields: [postId], references: [id], onDelete: Cascade)
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  post    Post           @relation(fields: [postId], references: [id], onDelete: Cascade)
+  user    User?          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  partner ImpactPartner? @relation(fields: [partnerId], references: [id], onDelete: Cascade)
 
   @@unique([postId, userId])
+  @@unique([postId, partnerId])
+  @@index([partnerId])
   @@map("post_impact_ratings")
 }
 
@@ -616,19 +867,22 @@ model Comment {
   id         Int      @id @default(autoincrement())
   content    String
   postId     Int      @map("post_id")
-  authorId   Int      @map("author_id")
+  authorId   Int?     @map("author_id")
+  partnerId  Int?     @map("partner_id")
   parentId   Int?     @map("parent_id")
   likesCount Int      @default(0) @map("likes_count")
   createdAt  DateTime @default(now()) @map("created_at")
   updatedAt  DateTime @updatedAt @map("updated_at")
 
-  post    Post          @relation(fields: [postId], references: [id], onDelete: Cascade)
-  author  User          @relation(fields: [authorId], references: [id], onDelete: Cascade)
-  parent  Comment?      @relation("CommentReplies", fields: [parentId], references: [id], onDelete: Cascade)
-  replies Comment[]     @relation("CommentReplies")
+  post    Post           @relation(fields: [postId], references: [id], onDelete: Cascade)
+  author  User?          @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  partner ImpactPartner? @relation(fields: [partnerId], references: [id], onDelete: Cascade)
+  parent  Comment?       @relation("CommentReplies", fields: [parentId], references: [id], onDelete: Cascade)
+  replies Comment[]      @relation("CommentReplies")
   likes   CommentLike[]
 
   @@index([postId, parentId])
+  @@index([partnerId])
   @@map("comments")
 }
 
@@ -729,11 +983,12 @@ model Resource {
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 
-  author         User                 @relation(fields: [authorId], references: [id], onDelete: Cascade)
-  folder         ResourceFolder?      @relation(fields: [folderId], references: [id], onDelete: SetNull)
+  author         User                   @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  folder         ResourceFolder?        @relation(fields: [folderId], references: [id], onDelete: SetNull)
   folderItems    ResourceFolderItem[]
   saves          ResourceSave[]
   views          ResourceView[]
+  impactRatings  ResourceImpactRating[]
   reports        ResourceReport[]
   shareEvents    ResourceShareEvent[]
   studySessions  StudySession[]
@@ -742,6 +997,7 @@ model Resource {
 
   @@index([visibility, createdAt])
   @@index([authorId])
+  @@index([folderId])
   @@map("resources")
 }
 
@@ -755,6 +1011,7 @@ model ResourceSave {
   user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([resourceId, userId])
+  @@index([userId, savedAt])
   @@map("resource_saves")
 }
 
@@ -769,6 +1026,21 @@ model ResourceView {
 
   @@unique([resourceId, userId])
   @@map("resource_views")
+}
+
+model ResourceImpactRating {
+  id         Int      @id @default(autoincrement())
+  resourceId Int      @map("resource_id")
+  userId     Int      @map("user_id")
+  /// 1–5, enforced at the API layer.
+  value      Int
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  resource Resource @relation(fields: [resourceId], references: [id], onDelete: Cascade)
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([resourceId, userId])
+  @@map("resource_impact_ratings")
 }
 
 model ResourceReport {
@@ -813,24 +1085,32 @@ model Task {
   assignedToId Int?         @map("assigned_to_id")
   priority     TaskPriority @default(MEDIUM)
   dueDate      DateTime?    @map("due_date")
-  isCompleted  Boolean      @default(false) @map("is_completed")
-  kanbanStatus KanbanStatus @default(TODO) @map("kanban_status")
-  impactPoints Int          @default(5) @map("impact_points")
+  isCompleted   Boolean      @default(false) @map("is_completed")
+  kanbanStatus  KanbanStatus @default(TODO) @map("kanban_status")
+  impactPoints  Int          @default(5) @map("impact_points")
+  isBlocked     Boolean      @default(false) @map("is_blocked")
+  blockedReason String       @default("") @map("blocked_reason")
+  blockedAt     DateTime?    @map("blocked_at")
+  milestoneId   Int?         @map("milestone_id")
 
   sphereId    Int      @map("sphere_id")
-  createdById Int      @map("created_by_id")
+  createdById Int?     @map("created_by_id")
+  partnerId   Int?     @map("partner_id")
   createdAt   DateTime @default(now()) @map("created_at")
   updatedAt   DateTime @updatedAt @map("updated_at")
 
   // NOTE: assignment takes an integer user id. Django's TaskAssignSerializer
   // declared `assigned_to_id` as a UUIDField against a 64-bit integer PK, so the
   // route rejected every valid id. Unnoticed because no client calls it.
-  assignedTo User?  @relation("TaskAssignee", fields: [assignedToId], references: [id], onDelete: SetNull)
-  sphere     Sphere @relation(fields: [sphereId], references: [id], onDelete: Cascade)
-  createdBy  User   @relation("TaskCreator", fields: [createdById], references: [id], onDelete: Cascade)
+  assignedTo User?            @relation("TaskAssignee", fields: [assignedToId], references: [id], onDelete: SetNull)
+  sphere     Sphere           @relation(fields: [sphereId], references: [id], onDelete: Cascade)
+  milestone  SphereMilestone? @relation(fields: [milestoneId], references: [id], onDelete: SetNull)
+  createdBy  User?            @relation("TaskCreator", fields: [createdById], references: [id], onDelete: Cascade)
+  partner    ImpactPartner?   @relation("PartnerTasksCreated", fields: [partnerId], references: [id], onDelete: Cascade)
 
   @@index([sphereId, kanbanStatus])
   @@index([assignedToId])
+  @@index([partnerId])
   @@map("tasks")
 }
 
@@ -841,16 +1121,20 @@ model Task {
 model Conversation {
   id          Int              @id @default(autoincrement())
   type        ConversationType @default(PRIVATE)
-  name        String           @default("")
-  avatarUrl   String?          @map("avatar_url")
-  createdById Int?             @map("created_by_id")
-  createdAt   DateTime         @default(now()) @map("created_at")
-  updatedAt   DateTime         @updatedAt @map("updated_at")
+  name               String           @default("")
+  avatarUrl          String?          @map("avatar_url")
+  createdById        Int?             @map("created_by_id")
+  createdByPartnerId Int?             @map("created_by_partner_id")
+  createdAt          DateTime         @default(now()) @map("created_at")
+  updatedAt          DateTime         @updatedAt @map("updated_at")
 
-  createdBy    User?                     @relation("ConversationCreator", fields: [createdById], references: [id], onDelete: SetNull)
-  participants ConversationMember[]
-  messages     Message[]
-  readReceipts ConversationReadReceipt[]
+  createdBy           User?                        @relation("ConversationCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  createdByPartner    ImpactPartner?               @relation("PartnerConversationCreator", fields: [createdByPartnerId], references: [id], onDelete: SetNull)
+  participants        ConversationMember[]
+  partnerParticipants PartnerConversationMember[]
+  messages            Message[]
+  readReceipts        ConversationReadReceipt[]
+  partnerReadReceipts PartnerConversationReceipt[]
 
   @@index([updatedAt])
   @@map("conversations")
@@ -878,7 +1162,8 @@ model Message {
   status         MessageStatus @default(SENT)
   content        String
   conversationId Int           @map("conversation_id")
-  authorId       Int           @map("author_id")
+  authorId       Int?          @map("author_id")
+  partnerId      Int?          @map("partner_id")
 
   // Media attachments
   mediaUrl       String?       @map("media_url")
@@ -899,31 +1184,41 @@ model Message {
   // Edit tracking
   isEdited       Boolean       @default(false) @map("is_edited")
 
+  // Sphere/group topic tag & pin
+  topicTag       String?       @map("topic_tag")
+  isPinned       Boolean       @default(false) @map("is_pinned")
+
   createdAt      DateTime      @default(now()) @map("created_at")
   updatedAt      DateTime      @updatedAt @map("updated_at")
 
   conversation   Conversation      @relation(fields: [conversationId], references: [id], onDelete: Cascade)
-  author         User              @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  author         User?             @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  partner        ImpactPartner?    @relation(fields: [partnerId], references: [id], onDelete: Cascade)
   readBy         MessageRead[]
   reactions      MessageReaction[]
 
   @@index([conversationId, createdAt])
   @@index([replyToId])
+  @@index([partnerId])
   @@map("messages")
 }
 
 model MessageReaction {
   id        Int      @id @default(autoincrement())
   messageId Int      @map("message_id")
-  userId    Int      @map("user_id")
+  userId    Int?     @map("user_id")
+  partnerId Int?     @map("partner_id")
   emoji     String
   createdAt DateTime @default(now()) @map("created_at")
 
-  message   Message  @relation(fields: [messageId], references: [id], onDelete: Cascade)
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  message Message        @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  user    User?          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  partner ImpactPartner? @relation(fields: [partnerId], references: [id], onDelete: Cascade)
 
   @@unique([messageId, userId])
+  @@unique([messageId, partnerId])
   @@index([messageId])
+  @@index([partnerId])
   @@map("message_reactions")
 }
 
@@ -983,7 +1278,7 @@ model NotificationSettings {
   emailTaskAssignments   Boolean @default(true) @map("email_task_assignments")
   emailMessages          Boolean @default(true) @map("email_messages")
 
-  pushPostLikes         Boolean @default(false) @map("push_post_likes")
+  pushPostLikes         Boolean @default(true) @map("push_post_likes")
   pushPostComments      Boolean @default(true) @map("push_post_comments")
   pushSphereInvitations Boolean @default(true) @map("push_sphere_invitations")
   pushTaskAssignments   Boolean @default(true) @map("push_task_assignments")
@@ -995,12 +1290,46 @@ model NotificationSettings {
   inAppTaskAssignments   Boolean @default(true) @map("in_app_task_assignments")
   inAppMessages          Boolean @default(true) @map("in_app_messages")
 
-  systemUpdates   Boolean @default(true) @map("system_updates")
-  marketingEmails Boolean @default(false) @map("marketing_emails")
+  systemUpdates         Boolean @default(true) @map("system_updates")
+  marketingEmails       Boolean @default(false) @map("marketing_emails")
+  spheraStudyReminders  Boolean @default(true) @map("sphera_study_reminders")
+  spheraGenerationReady Boolean @default(true) @map("sphera_generation_ready")
+  spheraWeeklyQuota     Boolean @default(true) @map("sphera_weekly_quota")
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@map("notification_settings")
+}
+
+enum PushPlatform {
+  WEB
+  ANDROID
+  IOS
+}
+
+enum PushApp {
+  SPHERA
+  CAMPUS
+}
+
+model PushDevice {
+  id           Int          @id @default(autoincrement())
+  userId       Int          @map("user_id")
+  app          PushApp      @default(SPHERA)
+  platform     PushPlatform
+  tokenKey     String       @unique @map("token_key")
+  endpoint     String?
+  p256dh       String?
+  auth         String?
+  fcmToken     String?      @map("fcm_token")
+  userAgent    String?      @map("user_agent")
+  lastActiveAt DateTime     @default(now()) @map("last_active_at")
+  createdAt    DateTime     @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, app])
+  @@map("push_devices")
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -1159,14 +1488,17 @@ model UploadedFile {
   fileType     String     @map("file_type")
   fileSize     Int        @map("file_size")
   uploadType   UploadType @map("upload_type")
-  uploadedById Int        @map("uploaded_by_id")
+  uploadedById Int?       @map("uploaded_by_id")
+  partnerId    Int?       @map("partner_id")
   isProcessed  Boolean    @default(false) @map("is_processed")
   isPublic     Boolean    @default(false) @map("is_public")
   uploadedAt   DateTime   @default(now()) @map("uploaded_at")
 
-  uploadedBy User @relation(fields: [uploadedById], references: [id], onDelete: Cascade)
+  uploadedBy User?          @relation(fields: [uploadedById], references: [id], onDelete: Cascade)
+  partner    ImpactPartner? @relation(fields: [partnerId], references: [id], onDelete: Cascade)
 
   @@index([uploadedById, uploadedAt])
+  @@index([partnerId, uploadedAt])
   @@map("uploaded_files")
 }
 
@@ -1180,7 +1512,8 @@ model Event {
   description  String        @default("")
   category     EventCategory @default(OTHER)
 
-  organizerId  Int           @map("organizer_id")
+  organizerId  Int?          @map("organizer_id")
+  partnerId    Int?          @map("partner_id")
   sphereId     Int?          @map("sphere_id")
 
   startDate    DateTime      @map("start_date")
@@ -1191,22 +1524,27 @@ model Event {
 
   coverImage   String?       @map("cover_image")
   maxAttendees Int?          @map("max_attendees")
-  isPublic     Boolean       @default(true) @map("is_public")
-  isFeatured   Boolean       @default(false) @map("is_featured")
-  hasTicketing Boolean       @default(false) @map("has_ticketing")
-  registrationUrl String?    @map("registration_url")
+  isPublic        Boolean       @default(true) @map("is_public")
+  isFeatured      Boolean       @default(false) @map("is_featured")
+  eventMode       EventMode     @default(CAMPUS) @map("event_mode")
+  organizerName   String?       @map("organizer_name")
+  hasTicketing    Boolean       @default(false) @map("has_ticketing")
+  registrationUrl String?       @map("registration_url")
 
   createdAt    DateTime      @default(now()) @map("created_at")
   updatedAt    DateTime      @updatedAt @map("updated_at")
 
-  organizer    User          @relation("EventsOrganized", fields: [organizerId], references: [id], onDelete: Cascade)
-  sphere       Sphere?       @relation("SphereEvents", fields: [sphereId], references: [id], onDelete: SetNull)
+  organizer    User?          @relation("EventsOrganized", fields: [organizerId], references: [id], onDelete: Cascade)
+  partner      ImpactPartner? @relation("PartnerEventsOrganized", fields: [partnerId], references: [id], onDelete: Cascade)
+  sphere       Sphere?        @relation("SphereEvents", fields: [sphereId], references: [id], onDelete: SetNull)
   attendees    EventAttendee[]
 
   @@index([startDate])
   @@index([category])
+  @@index([eventMode])
   @@index([sphereId])
   @@index([organizerId])
+  @@index([partnerId])
   @@map("events")
 }
 
@@ -1437,55 +1775,159 @@ model StudyProgress {
 }
 
 // ─────────────────────────────────────────────────────────────
-// Impact Partners & Follows
+// Impact Partners (standalone organization entities) & Follows
 // ─────────────────────────────────────────────────────────────
 
-model PartnerProfile {
+model ImpactPartner {
   id               Int            @id @default(autoincrement())
-  userId           Int            @unique @map("user_id")
-  organizationName String         @map("organization_name")
+  slug             String         @unique
+  name             String
+  email            String         @unique
+  passwordHash     String         @map("password_hash")
   organizationType PartnerOrgType @map("organization_type")
   sector           String         @default("")
+  description      String         @default("")
   website          String         @default("")
-  isVerified       Boolean        @default(true) @map("is_verified")
-  verifiedAt       DateTime?      @map("verified_at")
-  verifiedById     Int?           @map("verified_by_id")
+  city             String         @default("")
+  logo             String?
+  coverPhoto       String?        @map("cover_photo")
+  socialLinks      Json           @default("[]") @map("social_links")
 
-  user       User  @relation(fields: [userId], references: [id], onDelete: Cascade)
-  verifiedBy User? @relation("PartnerVerifier", fields: [verifiedById], references: [id], onDelete: SetNull)
+  isVerified   Boolean   @default(false) @map("is_verified")
+  verifiedAt   DateTime? @map("verified_at")
+  verifiedById Int?      @map("verified_by_id")
+  isActive     Boolean   @default(true) @map("is_active")
 
-  @@map("partner_profiles")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  verifiedBy           User?                        @relation("ImpactPartnerVerifier", fields: [verifiedById], references: [id], onDelete: SetNull)
+  followers            PartnerFollow[]
+  posts                Post[]
+  postImpactRatings    PostImpactRating[]
+  comments             Comment[]
+  events               Event[]                      @relation("PartnerEventsOrganized")
+  spheres              Sphere[]                     @relation("PartnerSpheresCreated")
+  tasksCreated         Task[]                       @relation("PartnerTasksCreated")
+  sphereFiles          SphereFile[]
+  sphereAnnouncements  SphereAnnouncement[]
+  sphereLinks          SphereLink[]
+  sphereMeetingNotes   SphereMeetingNote[]
+  uploadedFiles        UploadedFile[]
+  conversationsCreated Conversation[]               @relation("PartnerConversationCreator")
+  conversationMembers  PartnerConversationMember[]
+  messages             Message[]
+  messageReactions     MessageReaction[]
+  conversationReceipts PartnerConversationReceipt[]
+
+  @@index([organizationType])
+  @@index([isActive, isVerified])
+  @@map("impact_partners")
 }
 
-model Follow {
-  id         Int      @id @default(autoincrement())
-  followerId Int      @map("follower_id")
-  partnerId  Int      @map("partner_id")
-  createdAt  DateTime @default(now()) @map("created_at")
+model PartnerFollow {
+  id        Int      @id @default(autoincrement())
+  userId    Int      @map("user_id")
+  partnerId Int      @map("partner_id")
+  createdAt DateTime @default(now()) @map("created_at")
 
-  follower User @relation("FollowerRelation", fields: [followerId], references: [id], onDelete: Cascade)
-  partner  User @relation("PartnerRelation", fields: [partnerId], references: [id], onDelete: Cascade)
+  user    User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  partner ImpactPartner @relation(fields: [partnerId], references: [id], onDelete: Cascade)
 
-  @@unique([followerId, partnerId])
+  @@unique([userId, partnerId])
   @@index([partnerId])
-  @@index([followerId])
-  @@map("follows")
+  @@index([userId])
+  @@map("partner_follows")
 }
 
-model PartnerApplication {
-  id               Int                      @id @default(autoincrement())
-  organizationName String                   @map("organization_name")
-  organizationType PartnerOrgType           @map("organization_type")
-  contactEmail     String                   @map("contact_email")
-  description      String                   @default("")
-  status           PartnerApplicationStatus @default(PENDING)
-  reviewedById     Int?                     @map("reviewed_by_id")
-  reviewedAt       DateTime?                @map("reviewed_at")
-  createdAt        DateTime                 @default(now()) @map("created_at")
+model PartnerConversationMember {
+  conversationId Int                    @map("conversation_id")
+  partnerId      Int                    @map("partner_id")
+  role           ConversationMemberRole @default(MEMBER)
+  joinedAt       DateTime               @default(now()) @map("joined_at")
 
-  reviewedBy User? @relation("ApplicationReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+  conversation Conversation  @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  partner      ImpactPartner @relation(fields: [partnerId], references: [id], onDelete: Cascade)
 
-  @@index([status])
-  @@map("partner_applications")
+  @@id([conversationId, partnerId])
+  @@index([partnerId])
+  @@map("partner_conversation_members")
 }
+
+model PartnerConversationReceipt {
+  id             Int      @id @default(autoincrement())
+  conversationId Int      @map("conversation_id")
+  partnerId      Int      @map("partner_id")
+  lastReadAt     DateTime @default(now()) @map("last_read_at")
+
+  conversation Conversation  @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  partner      ImpactPartner @relation(fields: [partnerId], references: [id], onDelete: Cascade)
+
+  @@unique([conversationId, partnerId])
+  @@map("partner_conversation_receipts")
+}
+
+// ── Growth, Campus Ambassadors & Viral Referral Attribution ───────────────────
+
+model Ambassador {
+  id        Int      @id @default(autoincrement())
+  code      String   @unique
+  name      String
+  campus    String   @default("")
+  city      String   @default("")
+  channel   String   @default("tiktok")
+  handle    String   @default("")
+  notes     String   @default("")
+  isActive  Boolean  @default(true) @map("is_active")
+  userId    Int?     @unique @map("user_id")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  user          User?              @relation("UserAmbassadorProfile", fields: [userId], references: [id], onDelete: SetNull)
+  referredUsers User[]             @relation("AmbassadorReferredUsers")
+  events        AcquisitionEvent[]
+
+  @@index([isActive])
+  @@index([channel])
+  @@map("ambassadors")
+}
+
+model ReferralReward {
+  id             Int      @id @default(autoincrement())
+  referrerUserId Int      @map("referrer_user_id")
+  inviteeUserId  Int      @unique @map("invitee_user_id")
+  bonusAmount    Float    @default(3) @map("bonus_amount")
+  status         String   @default("GRANTED")
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  referrer User @relation("ReferrerRewards", fields: [referrerUserId], references: [id], onDelete: Cascade)
+  invitee  User @relation("InviteeReward", fields: [inviteeUserId], references: [id], onDelete: Cascade)
+
+  @@index([referrerUserId, createdAt])
+  @@map("referral_rewards")
+}
+
+model AcquisitionEvent {
+  id           Int      @id @default(autoincrement())
+  eventType    String   @map("event_type")
+  refCode      String?  @map("ref_code")
+  ambassadorId Int?     @map("ambassador_id")
+  userId       Int?     @map("user_id")
+  sessionHash  String?  @map("session_hash")
+  utmSource    String?  @map("utm_source")
+  utmMedium    String?  @map("utm_medium")
+  utmCampaign  String?  @map("utm_campaign")
+  platform     String?  @map("platform")
+  path         String?  @map("path")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  ambassador Ambassador? @relation(fields: [ambassadorId], references: [id], onDelete: SetNull)
+
+  @@index([eventType, createdAt])
+  @@index([ambassadorId, eventType])
+  @@index([refCode, eventType])
+  @@index([userId, eventType])
+  @@map("acquisition_events")
+}
+
 

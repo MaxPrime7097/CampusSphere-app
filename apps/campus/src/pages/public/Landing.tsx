@@ -18,6 +18,7 @@ import {
   Sparkle,
   UsersThree,
 } from "@phosphor-icons/react";
+import { isLocalHostname } from "@cs/sso";
 import { Footer } from "@/components/layout/Footer";
 import { Header } from "@/components/layout/Header";
 import { CookieBanner } from "@/components/layout/CookieBanner";
@@ -82,20 +83,16 @@ export function Landing() {
   const currentPillarCaption = t(`landing.manifesto.pillars.${activePillar}.caption`);
 
   const getSpheraUrl = () => {
-    const envUrl = (import.meta.env.VITE_SPHERA_STANDALONE_URL as string)?.trim();
-    const isLocal = ["localhost", "127.0.0.1"].some((h) =>
-      window.location.hostname.includes(h)
-    );
-    const baseUrl =
-      envUrl || (isLocal ? "http://localhost:5174" : "https://sphera.campussphere.app");
     const accessToken =
       localStorage.getItem("access") || localStorage.getItem("access_token");
-    const refreshToken = localStorage.getItem("refresh");
-    const params = new URLSearchParams();
-    if (accessToken) params.set("access_token", accessToken);
-    if (refreshToken) params.set("refresh_token", refreshToken);
-    const query = params.toString();
-    return `${baseUrl.replace(/\/$/, "")}/app${query ? `?${query}` : ""}`;
+    if (accessToken) {
+      return "/sphera/sso";
+    }
+    const envUrl = (import.meta.env.VITE_SPHERA_STANDALONE_URL as string)?.trim();
+    const isLocal = isLocalHostname(window.location.hostname);
+    const baseUrl =
+      envUrl || (isLocal ? "http://localhost:5174" : "https://sphera.campussphere.app");
+    return `${baseUrl.replace(/\/$/, "")}/app`;
   };
 
   return (
@@ -108,9 +105,12 @@ export function Landing() {
         <meta property="og:title" content={t("landing.meta.title")} />
         <meta property="og:description" content={t("landing.meta.ogDescription")} />
         <meta property="og:url" content={canonicalUrl} />
-        <meta property="og:image" content="https://campussphere.app/CS.svg" />
+        <meta property="og:image" content="https://campussphere.app/landing/hero-campus.webp" />
         <meta property="og:site_name" content="CampusSphere" />
         <meta name="twitter:card" content="summary_large_image" />
+        <meta name="twitter:title" content={t("landing.meta.title")} />
+        <meta name="twitter:description" content={t("landing.meta.ogDescription")} />
+        <meta name="twitter:image" content="https://campussphere.app/landing/hero-campus.webp" />
         <script type="application/ld+json">
           {JSON.stringify({
             "@context": "https://schema.org",
@@ -687,12 +687,6 @@ export function Landing() {
               </Reveal>
               <Reveal x={22} y={0} scale={0.97} delay={0.08}>
                 <div className="lp-sphera-frame" data-image-slot="sphera-preview">
-                  <div className="lp-sphera-bar" aria-hidden="true">
-                    <span />
-                    <span />
-                    <span />
-                    <small>sphera.campussphere.app</small>
-                  </div>
                   <img
                     src="/landing/sphera_preview.webp"
                     alt={t("landing.sphera.previewAlt")}

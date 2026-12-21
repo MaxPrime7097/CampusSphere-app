@@ -18,7 +18,7 @@ import { UploadType, type Prisma, type UploadedFile } from "@prisma/client";
 import { prisma } from "../lib/prisma.js";
 import { created, list, ok, paginate, paginationParams } from "../lib/envelope.js";
 import { badRequest, forbidden, notFound, payloadTooLarge } from "../lib/errors.js";
-import { currentUser, requireAuth } from "../middleware/auth.js";
+import { currentActor, currentUser, requireActor, requireAuth } from "../middleware/auth.js";
 import { MAX_SIZES, singleUpload, type UploadKind } from "../middleware/upload.js";
 import { keyFromUrl, storage } from "../services/storage.js";
 import { serializeUser, userSelect } from "../serializers/user.js";
@@ -73,7 +73,7 @@ interface PersistInput {
 async function persistUpload(
   file: PersistInput,
   uploadType: UploadType,
-  uploadedById: number,
+  actor: { type: "user"; id: number } | { type: "partner"; id: number },
 ): Promise<UploadedFile> {
   const stored = await storage.put({
     buffer: file.buffer,
@@ -90,7 +90,8 @@ async function persistUpload(
       fileType: file.mimetype || "application/octet-stream",
       fileSize: file.size,
       uploadType,
-      uploadedById,
+      uploadedById: actor.type === "user" ? actor.id : null,
+      partnerId: actor.type === "partner" ? actor.id : null,
       // Avatars and covers are rendered by any profile viewer, so they are public;
       // everything else inherits the visibility of whatever references it.
       isPublic: uploadType === UploadType.AVATAR || uploadType === UploadType.COVER,
@@ -100,16 +101,8 @@ async function persistUpload(
 
 // ── Generic upload ──────────────────────────────────────────────────────────
 
-/**
- * POST /api/upload/
- *
- * `type` is a body field, but the size cap it selects has to be applied by multer
- * *before* the body is parsed. The upload is therefore admitted at the largest cap
- * (resource, 50MB) and the per-type cap enforced immediately after, so an oversized
- * avatar is still a 413 rather than a silent acceptance.
- */
-const uploadHandler = async (req: Parameters<typeof currentUser>[0], res: Parameters<typeof created>[0]) => {
-  const me = currentUser(req);
+const uploadHandler = async (req: import("express").Request, res: Parameters<typeof created>[0]) => {
+  const actor = currentActor(req);
   const file = (req as { file?: PersistInput }).file;
   if (!file) throw badRequest("No file provided.");
 
@@ -121,14 +114,19 @@ const uploadHandler = async (req: Parameters<typeof currentUser>[0], res: Parame
     throw payloadTooLarge(`File exceeds the ${Math.round(cap / 1024 / 1024)}MB limit for ${requested} uploads.`);
   }
 
-  created(res, serializeUpload(await persistUpload(file, mapping.enum, me.id)), "File uploaded successfully");
+  const persisted = await persistUpload(
+    file,
+    mapping.enum,
+    actor.type === "partner" ? { type: "partner", id: actor.partner.id } : { type: "user", id: actor.user.id },
+  );
+  created(res, serializeUpload(persisted), "File uploaded successfully");
 };
 
-uploadsRouter.post("/upload/", requireAuth, singleUpload("file", "resource"), uploadHandler);
-uploadsRouter.post("/upload", requireAuth, singleUpload("file", "resource"), uploadHandler);
-uploadsRouter.post("/uploads/image/", requireAuth, singleUpload("file", "resource"), uploadHandler);
-uploadsRouter.post("/uploads/image", requireAuth, singleUpload("file", "resource"), uploadHandler);
-uploadsRouter.post("/uploads/", requireAuth, singleUpload("file", "resource"), uploadHandler);
+uploadsRouter.post("/upload/", requireActor, singleUpload("file", "resource"), uploadHandler);
+uploadsRouter.post("/upload", requireActor, singleUpload("file", "resource"), uploadHandler);
+uploadsRouter.post("/uploads/image/", requireActor, singleUpload("file", "resource"), uploadHandler);
+uploadsRouter.post("/uploads/image", requireActor, singleUpload("file", "resource"), uploadHandler);
+uploadsRouter.post("/uploads/", requireActor, singleUpload("file", "resource"), uploadHandler);
 
 /** @status UNUSED — owner-scoped read. */
 uploadsRouter.get("/upload/:id/", requireAuth, async (req, res) => {
@@ -231,7 +229,7 @@ function profileImageHandler(field: "avatar" | "coverPhoto", uploadType: UploadT
     const file = (req as { file?: PersistInput }).file;
     if (!file) throw badRequest("No file provided.");
 
-    const uploaded = await persistUpload(file, uploadType, me.id);
+    const uploaded = await persistUpload(file, uploadType, { type: "user", id: me.id });
 
     const previous = await prisma.user.findUnique({
       where: { id: me.id },

@@ -1,8 +1,8 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { Calendar, Plus, UsersThree as Users, ArrowClockwise as RefreshCw, GridFour as LayoutGrid, List, MapPin, ArrowRight } from "@phosphor-icons/react";
+import { Calendar, Plus, UsersThree as Users, ArrowClockwise as RefreshCw, GridFour as LayoutGrid, List, MapPin, ArrowRight, ArrowSquareOut, Buildings } from "@phosphor-icons/react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Tabs } from "@/components/ui/tabs";
@@ -32,10 +32,29 @@ export function Events() {
   const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
   const [filters, setFilters] = useState<EventFilters>({
     category: "all",
+    mode: "all",
     search: "",
     timeframe: "all",
   });
+  const [debouncedSearch, setDebouncedSearch] = useState(filters.search || "");
   const [shareEvent, setShareEvent] = useState<Event | null>(null);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setDebouncedSearch(filters.search || "");
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [filters.search]);
+
+  const queryFilters = useMemo<EventFilters>(
+    () => ({
+      category: filters.category,
+      mode: filters.mode,
+      timeframe: filters.timeframe,
+      search: debouncedSearch,
+    }),
+    [filters.category, filters.mode, filters.timeframe, debouncedSearch],
+  );
 
   // Fetch events via React Query
   const {
@@ -44,8 +63,8 @@ export function Events() {
     isRefetching,
     refetch,
   } = useQuery({
-    queryKey: ["events", filters],
-    queryFn: () => getEvents(filters),
+    queryKey: ["events", currentUser?.id ?? "anon", queryFilters],
+    queryFn: () => getEvents(queryFilters),
     staleTime: 5 * 60 * 1000,
     gcTime: 15 * 60 * 1000,
     refetchOnWindowFocus: false,
@@ -69,8 +88,8 @@ export function Events() {
         return (
           event.userStatus === "going" ||
           event.userStatus === "interested" ||
-          event.organizer.id === currentUser?.id ||
-          event.organizer.id === "current-user"
+          Boolean(currentUser?.id && event.organizer?.id && String(event.organizer.id) === String(currentUser.id)) ||
+          event.organizer?.id === "current-user"
         );
       }
       return true; // 'all'
@@ -106,6 +125,7 @@ export function Events() {
   const handleResetFilters = () => {
     setFilters({
       category: "all",
+      mode: "all",
       search: "",
       timeframe: "all",
     });
@@ -229,10 +249,26 @@ export function Events() {
                 )}
 
                 <div className="flex items-center gap-3 pt-1 text-xs text-muted-foreground flex-wrap">
-                  <span className="flex items-center gap-1 font-medium">
-                    <Users className="h-3.5 w-3.5 text-muted-foreground" />
-                    <span>{t("card.attendees", { count: featuredEvent.attendeesCount || 0 })}</span>
-                  </span>
+                  {featuredEvent.eventMode === "external" ? (
+                    <span className="flex items-center gap-1 font-medium text-primary">
+                      {featuredEvent.organizerName ? (
+                        <>
+                          <Buildings className="h-3.5 w-3.5" />
+                          <span>{t("page.organizedBy", { name: featuredEvent.organizerName })}</span>
+                        </>
+                      ) : (
+                        <>
+                          <ArrowSquareOut className="h-3.5 w-3.5" />
+                          <span>{t("page.externalBadge")}</span>
+                        </>
+                      )}
+                    </span>
+                  ) : (
+                    <span className="flex items-center gap-1 font-medium">
+                      <Users className="h-3.5 w-3.5 text-muted-foreground" />
+                      <span>{t("card.attendees", { count: featuredEvent.attendeesCount || 0 })}</span>
+                    </span>
+                  )}
                   <span>·</span>
                   <span className="flex items-center gap-1">
                     <MapPin className="h-3.5 w-3.5 text-muted-foreground" />

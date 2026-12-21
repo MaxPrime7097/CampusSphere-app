@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useRef, useEffect, useCallback } from "react";
+import React, { createContext, useContext, useState, useRef, useEffect, useCallback, useMemo } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
 import { createResource } from "@/services/api/resources.api";
@@ -210,22 +210,39 @@ export function UploadQueueProvider({ children }: { children: React.ReactNode })
     ? Math.round(items.reduce((acc, curr) => acc + curr.progress, 0) / items.length)
     : 0;
 
-  const value: UploadQueueContextValue = {
-    items,
-    isDockOpen,
-    setIsDockOpen,
-    toggleDock,
-    enqueueItems,
-    cancelItem,
-    retryItem,
-    removeItem,
-    clearCompleted,
-    isProcessing,
-    activeCount,
-    completedCount,
-    errorCount,
-    overallProgress,
-  };
+  const value = useMemo<UploadQueueContextValue>(
+    () => ({
+      items,
+      isDockOpen,
+      setIsDockOpen,
+      toggleDock,
+      enqueueItems,
+      cancelItem,
+      retryItem,
+      removeItem,
+      clearCompleted,
+      isProcessing,
+      activeCount,
+      completedCount,
+      errorCount,
+      overallProgress,
+    }),
+    [
+      items,
+      isDockOpen,
+      toggleDock,
+      enqueueItems,
+      cancelItem,
+      retryItem,
+      removeItem,
+      clearCompleted,
+      isProcessing,
+      activeCount,
+      completedCount,
+      errorCount,
+      overallProgress,
+    ],
+  );
 
   return <UploadQueueContext.Provider value={value}>{children}</UploadQueueContext.Provider>;
 }

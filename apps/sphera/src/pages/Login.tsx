@@ -1,11 +1,14 @@
-import React, { useState, useEffect } from 'react'
+import React, { useState } from 'react'
+import { Helmet } from 'react-helmet-async'
 import { useNavigate, Link, useLocation } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { loginWithCS, getCurrentUser, setTokens, clearTokens } from '../services/spheraApi'
 import { useSpheraAuth } from '../contexts/SpheraAuthContext'
 import { SpheraAuthSidePanel, SpheraAuthLanguageToggle } from '../components/auth/SpheraAuthSidePanel'
 import { openSsoPopup } from '@cs/sso'
+import { isNativePlatform, openExternalUrl } from '@cs/mobile'
 import { GoogleIcon } from '../components/icons/GoogleIcon'
+import { ReferralInviteBanner } from '../components/growth/ReferralInviteBanner'
 import { Eye, EyeSlash as EyeOff, Spinner as Loader2, Envelope as Mail, Lock, CheckCircle as CheckCircle2, WarningCircle as AlertCircle } from "@phosphor-icons/react";
 
 export default function Login() {
@@ -23,27 +26,13 @@ export default function Login() {
   const location = useLocation()
   const { setUser } = useSpheraAuth()
 
-  const isRegisteredSuccess = new URLSearchParams(location.search).get('registered') === 'true'
-
-  // ─── Catch direct OAuth return with tokens in URL ─────────────
-  useEffect(() => {
-    const params = new URLSearchParams(location.search)
-    const ssoAccess = params.get('sso_access')
-    const ssoRefresh = params.get('sso_refresh')
-
-    if (ssoAccess) {
-      setTokens(ssoAccess, ssoRefresh || '')
-      getCurrentUser()
-        .then(u => {
-          setUser(u)
-          navigate('/app', { replace: true })
-        })
-        .catch(err => {
-          clearTokens()
-          setError(err?.message || t('login.ssoError'))
-        })
-    }
-  }, [location.search, navigate, setUser, t])
+  const searchParams = new URLSearchParams(location.search)
+  const isRegisteredSuccess = searchParams.get('registered') === 'true'
+  const rawNext = searchParams.get('next') || ''
+  const redirectTarget =
+    rawNext.startsWith('/') && !rawNext.startsWith('//') && !rawNext.startsWith('/\\')
+      ? rawNext
+      : '/app'
 
   // ─── Classic email/password login ─────────────────────────────
   const handleLogin = async (e: React.FormEvent) => {
@@ -56,7 +45,7 @@ export default function Login() {
       if (rememberMe) {
         localStorage.setItem("sphera_remember_email", email)
       }
-      navigate('/app')
+      navigate(redirectTarget, { replace: true })
     } catch (err: any) {
       setError(err.message || t('login.defaultError'))
     } finally {
@@ -64,10 +53,25 @@ export default function Login() {
     }
   }
 
+  const buildNativeSsoUrl = (provider?: 'google') => {
+    const params = new URLSearchParams({
+      origin: 'https://sphera.campussphere.app',
+      native_callback: 'sphera',
+    })
+    if (provider) params.set('provider', provider)
+    if (redirectTarget !== '/app') params.set('next', redirectTarget)
+    return `https://campussphere.app/sso/popup?${params.toString()}`
+  }
+
   // ─── Popup SSO (CampusSphere) ─────────────────────────────────
   const handleCampusSphereSSO = async () => {
     setSsoLoading(true)
     setError(null)
+    if (isNativePlatform()) {
+      await openExternalUrl(buildNativeSsoUrl())
+      window.setTimeout(() => setSsoLoading(false), 1200)
+      return
+    }
     try {
       const tokens = await openSsoPopup()
       if (!tokens) {
@@ -78,13 +82,14 @@ export default function Login() {
       setTokens(tokens.access, tokens.refresh || "")
       const user = await getCurrentUser()
       setUser(user)
-      navigate("/app")
+      navigate(redirectTarget, { replace: true })
     } catch (err: any) {
       clearTokens()
-      const msg = err?.message || ''
-      if (msg.includes('blocked') || msg.includes('popup')) {
+      const msg = (err?.message || '') as string
+      const lower = msg.toLowerCase()
+      if (lower.includes('blocked') || lower.includes('popup')) {
         setError(t('errors.csPopupBlocked'))
-      } else if (msg.includes('cancelled') || msg.includes('closed')) {
+      } else if (lower.includes('cancelled') || lower.includes('closed')) {
         setError(t('errors.csPopupCancelled'))
       } else {
         setError(msg || t('login.ssoError'))
@@ -97,6 +102,11 @@ export default function Login() {
   const handleGoogleSSO = async () => {
     setGoogleLoading(true)
     setError(null)
+    if (isNativePlatform()) {
+      await openExternalUrl(buildNativeSsoUrl('google'))
+      window.setTimeout(() => setGoogleLoading(false), 1200)
+      return
+    }
 
     try {
       const tokens = await openSsoPopup({ provider: 'google' })
@@ -108,13 +118,14 @@ export default function Login() {
       setTokens(tokens.access, tokens.refresh || "")
       const user = await getCurrentUser()
       setUser(user)
-      navigate("/app")
+      navigate(redirectTarget, { replace: true })
     } catch (err: any) {
       clearTokens()
-      const msg = err?.message || ''
-      if (msg.includes('blocked') || msg.includes('popup')) {
+      const msg = (err?.message || '') as string
+      const lower = msg.toLowerCase()
+      if (lower.includes('blocked') || lower.includes('popup')) {
         setError(t('errors.googlePopupBlocked'))
-      } else if (msg.includes('cancelled') || msg.includes('closed')) {
+      } else if (lower.includes('cancelled') || lower.includes('closed')) {
         setError(t('errors.googlePopupCancelled'))
       } else {
         setError(msg || t('login.ssoError'))
@@ -125,6 +136,11 @@ export default function Login() {
 
   return (
     <div className="min-h-screen bg-sphera-bg grid lg:grid-cols-2 overflow-hidden font-sans selection:bg-sphera-green/30">
+      <Helmet>
+        <title>{t('login.metaTitle')}</title>
+        <meta name="description" content={t('login.metaDesc')} />
+        <link rel="canonical" href="https://sphera.campussphere.app/login" />
+      </Helmet>
       
       {/* ── Left Column: Auth Form ──────────────────────────────── */}
       <div className="flex flex-col justify-between p-6 sm:p-12 overflow-y-auto relative z-10">
@@ -156,6 +172,9 @@ export default function Login() {
               {t('login.subtitle')}
             </p>
           </div>
+
+          {/* Sponsored Referral / Ambassador Banner */}
+          <ReferralInviteBanner />
 
           {/* Success message from registration */}
           {isRegisteredSuccess && (

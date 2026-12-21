@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { getNamespaceVersion, invalidateCache, autoInvalidate } from "../../src/lib/cache.js";
+import { getNamespaceVersion, invalidateCache, autoInvalidate, buildCacheActorScope } from "../../src/lib/cache.js";
 import { ok, list } from "../../src/lib/envelope.js";
 import { noStore } from "../../src/middleware/trailingSlash.js";
 
@@ -136,5 +136,14 @@ describe("Atomic Cache Versioning & Invalidation (Option C)", () => {
 
     const v2 = await getNamespaceVersion("mutation-ns");
     expect(v2).toBe(v1 + 1);
+  });
+
+  it("isolates HTTP cache scope keys between students, partners, and anonymous callers", () => {
+    expect(buildCacheActorScope({})).toBe("u:anon");
+    expect(buildCacheActorScope({ user: { id: 42 } as any })).toBe("u:42");
+    expect(buildCacheActorScope({ partner: { id: 7 } as any })).toBe("p:7");
+    expect(
+      buildCacheActorScope({ user: { id: 42 } as any, partner: { id: 7 } as any }),
+    ).toBe("p:7");
   });
 });

@@ -9,12 +9,19 @@ import { AppLayout } from "./components/layout/AppLayout";
 import { RequireAdminRole } from "./components/auth/RequireAdminRole";
 import { AdminLayout } from "./admin/components/AdminLayout";
 import { AuthProvider, useAuth } from "./contexts/AuthContext";
+import { getProfilePath, type AccountCapabilities } from "./config/accountCapabilities";
+import { useAccountCapabilities } from "./hooks/useAccountCapabilities";
 import { Spinner as Loader2 } from "@phosphor-icons/react";
 import { SpeedInsights } from "@vercel/speed-insights/react";
 import { GlobalErrorBoundary } from "./components/errors/GlobalErrorBoundary";
 import { getCampusStatus } from "./services/api";
 import { UploadQueueProvider } from "./contexts/UploadQueueContext";
+import { DownloadQueueProvider } from "./contexts/DownloadQueueContext";
 import { UploadProgressDock } from "./components/upload/UploadProgressDock";
+import { AppUpdatePrompt } from "./components/shared/AppUpdatePrompt";
+import { CampusNativeBridge } from "./components/mobile/CampusNativeBridge";
+import { CampusMobilePrompts } from "./components/mobile/CampusMobilePrompts";
+import { isNativePlatform } from "@cs/mobile";
 
 // Lazy loaded pages
 const Landing = lazy(() => import("./pages/public/Landing").then(m => ({ default: m.Landing })));
@@ -42,20 +49,19 @@ const AdminPanelRouter = lazy(() => import("./pages/admin/AdminPanelRouter").the
 const AdminDashboard = lazy(() => import("./pages/admin/AdminDashboard").then(m => ({ default: m.AdminDashboard })));
 const About = lazy(() => import("./pages/public/About").then(m => ({ default: m.About })));
 const Contact = lazy(() => import("./pages/public/Contact").then(m => ({ default: m.Contact })));
+const DownloadApp = lazy(() => import("./pages/public/DownloadApp").then(m => ({ default: m.DownloadApp })));
 const FAQ = lazy(() => import("./pages/public/FAQ").then(m => ({ default: m.FAQ })));
 const ForgotPassword = lazy(() => import("./pages/public/ForgotPassword").then(m => ({ default: m.ForgotPassword })));
+const ResetPassword = lazy(() => import("./pages/public/ResetPassword").then(m => ({ default: m.ResetPassword })));
 const AuthCallback = lazy(() => import("./pages/public/AuthCallback").then(m => ({ default: m.AuthCallback })));
 const Onboarding = lazy(() => import("./pages/public/Onboarding").then(m => ({ default: m.Onboarding })));
 const Privacy = lazy(() => import("./pages/public/Privacy").then(m => ({ default: m.Privacy })));
 const Terms = lazy(() => import("./pages/public/Terms").then(m => ({ default: m.Terms })));
 const Connections = lazy(() => import("./pages/Connections").then(m => ({ default: m.Connections })));
 const MobileMenu = lazy(() => import("./pages/MobileMenu").then(m => ({ default: m.MobileMenu })));
-const SpheraHome = lazy(() => import("./sphera/pages/SpheraHome").then(m => ({ default: m.SpheraHome })));
 const SpheraSSORedirect = lazy(() => import("./sphera/pages/SpheraSSORedirect").then(m => ({ default: m.SpheraSSORedirect })));
 const SSOBridge = lazy(() => import("./pages/sso/SSOBridge").then(m => ({ default: m.SSOBridge })));
 const SSOPopup = lazy(() => import("./pages/sso/SSOPopup").then(m => ({ default: m.SSOPopup })));
-const StudySessionDetail = lazy(() => import("./sphera/pages/StudySessionDetail").then(m => ({ default: m.StudySessionDetail })));
-const AnnaleDetail = lazy(() => import("./sphera/pages/AnnaleDetail").then(m => ({ default: m.AnnaleDetail })));
 const CommunityGuidelines = lazy(() => import("./pages/public/CommunityGuidelines").then(m => ({ default: m.CommunityGuidelines })));
 const Copyright = lazy(() => import("./pages/public/Copyright").then(m => ({ default: m.Copyright })));
 const CookiePolicy = lazy(() => import("./pages/public/CookiePolicy").then(m => ({ default: m.CookiePolicy })));
@@ -75,8 +81,13 @@ const AdminLogsPage = lazy(() => import("./admin/pages/AdminLogsPage").then(m =>
 const AdminVerificationPage = lazy(() => import("./admin/pages/AdminVerificationPage").then(m => ({ default: m.AdminVerificationPage })));
 const AdminContactMessagesPage = lazy(() => import("./admin/pages/AdminContactMessagesPage").then(m => ({ default: m.AdminContactMessagesPage })));
 const AdminSpheraPage = lazy(() => import("./admin/pages/AdminSpheraPage").then(m => ({ default: m.AdminSpheraPage })));
-const AdminPartnerApplicationsPage = lazy(() => import("./admin/pages/AdminPartnerApplicationsPage").then(m => ({ default: m.AdminPartnerApplicationsPage })));
+const AdminAmbassadorsPage = lazy(() => import("./admin/pages/AdminAmbassadorsPage").then(m => ({ default: m.AdminAmbassadorsPage })));
+const AdminPartnersPage = lazy(() => import("./admin/pages/AdminPartnersPage").then(m => ({ default: m.AdminPartnersPage })));
 const BecomePartner = lazy(() => import("./pages/public/BecomePartner").then(m => ({ default: m.BecomePartner })));
+const PartnerRegister = lazy(() => import("./pages/public/PartnerRegister").then(m => ({ default: m.PartnerRegister })));
+const PartnerLogin = lazy(() => import("./pages/public/PartnerLogin").then(m => ({ default: m.PartnerLogin })));
+const PartnersDirectory = lazy(() => import("./pages/PartnersDirectory").then(m => ({ default: m.PartnersDirectory })));
+const PartnerProfile = lazy(() => import("./pages/PartnerProfile").then(m => ({ default: m.PartnerProfile })));
 
 const PageLoader = () => (
   <div className="min-h-screen w-full flex items-center justify-center bg-background">
@@ -125,6 +136,7 @@ const CampusGate = ({ children, university }: { children: React.ReactNode; unive
 
 const Protected = ({ children, requireCompleteProfile = true }: { children: React.ReactNode, requireCompleteProfile?: boolean }) => {
   const { user, isAuthenticated, isLoading } = useAuth();
+  const capabilities = useAccountCapabilities();
   const location = useLocation();
 
   if (isLoading) {
@@ -133,7 +145,7 @@ const Protected = ({ children, requireCompleteProfile = true }: { children: Reac
 
   if (!isAuthenticated) return <Navigate to="/login" replace />;
 
-  const isPartner = (user?.role || "").toLowerCase() === "impact_partner";
+  const isPartner = capabilities.kind === "partner";
 
   if (!isPartner && requireCompleteProfile && user && (!user.is_profile_complete || !user.university)) {
     return <Navigate to="/onboarding" replace />;
@@ -154,18 +166,44 @@ const Protected = ({ children, requireCompleteProfile = true }: { children: Reac
   return children;
 };
 
+interface RequireCapabilityProps {
+  check: (capabilities: AccountCapabilities) => boolean;
+  fallback?: string | ((capabilities: AccountCapabilities, user: ReturnType<typeof useAuth>["user"]) => string);
+  children: React.ReactNode;
+}
+
+const RequireCapability = ({ check, fallback = "/", children }: RequireCapabilityProps) => {
+  const { user, isLoading } = useAuth();
+  const capabilities = useAccountCapabilities();
+
+  if (isLoading) {
+    return <PageLoader />;
+  }
+
+  if (!check(capabilities)) {
+    const target = typeof fallback === "function" ? fallback(capabilities, user) : fallback;
+    return <Navigate to={target} replace />;
+  }
+
+  return <>{children}</>;
+};
+
 const HomeOrLanding = () => {
   const { isAuthenticated, isLoading } = useAuth();
   if (isLoading) return <PageLoader />;
-  return isAuthenticated ? (
-    <Protected>
-      <AppLayout>
-        <Home />
-      </AppLayout>
-    </Protected>
-  ) : (
-    <Landing />
-  );
+  if (isAuthenticated) {
+    return (
+      <Protected>
+        <AppLayout>
+          <Home />
+        </AppLayout>
+      </Protected>
+    );
+  }
+  if (isNativePlatform()) {
+    return <Navigate to="/login" replace />;
+  }
+  return <Landing />;
 };
 
 const LegacyCsIncRedirect = () => {
@@ -174,14 +212,94 @@ const LegacyCsIncRedirect = () => {
   return <Navigate to={`${nextPath}${search}${hash}`} replace />;
 };
 
+const ResourceDownloadSync = (): null => {
+  useEffect(() => {
+    const bumpResource = (item: any, targetId: string) => {
+      if (!item || typeof item !== "object") return item;
+      if (String(item.id) !== targetId) return item;
+      const current = Number(
+        item.downloadCount ?? item.download_count ?? item.downloads_count ?? item.stats?.downloads ?? 0
+      );
+      const next = (Number.isFinite(current) ? current : 0) + 1;
+      return {
+        ...item,
+        downloadCount: next,
+        download_count: next,
+        stats: item.stats ? { ...item.stats, downloads: next } : { downloads: next },
+      };
+    };
+
+    const handler = (event: Event) => {
+      const resourceId = String((event as CustomEvent<{ resourceId?: string }>).detail?.resourceId ?? "");
+      if (!resourceId) return;
+
+      const listKeys: readonly (readonly unknown[])[] = [
+        ["resources"],
+        ["home", "recent-resources"],
+        ["saved-resources"],
+        ["search-discovery-resources"],
+      ];
+
+      for (const queryKey of listKeys) {
+        queryClient.setQueryData(queryKey, (old: any) => {
+          if (Array.isArray(old)) {
+            return old.map((item) => bumpResource(item, resourceId));
+          }
+          if (old && Array.isArray(old.data)) {
+            return { ...old, data: old.data.map((item: any) => bumpResource(item, resourceId)) };
+          }
+          return old;
+        });
+      }
+
+      queryClient.setQueriesData({ queryKey: ["profile-resources"] }, (old: any) =>
+        Array.isArray(old) ? old.map((item) => bumpResource(item, resourceId)) : old
+      );
+
+      queryClient.setQueryData(["resource", resourceId], (old: any) =>
+        old ? bumpResource(old, resourceId) : old
+      );
+
+      queryClient.setQueriesData({ queryKey: ["search"] }, (old: any) => {
+        if (!old?.search?.data?.resources || !Array.isArray(old.search.data.resources)) return old;
+        return {
+          ...old,
+          search: {
+            ...old.search,
+            data: {
+              ...old.search.data,
+              resources: old.search.data.resources.map((item: any) => bumpResource(item, resourceId)),
+            },
+          },
+        };
+      });
+    };
+
+    window.addEventListener("resource-downloaded", handler);
+    return () => window.removeEventListener("resource-downloaded", handler);
+  }, []);
+
+  return null;
+};
+
 const ScrollToTop = (): null => {
   const { pathname } = useLocation();
   const { isAuthenticated } = useAuth();
   useEffect(() => {
     window.scrollTo({ top: 0, left: 0, behavior: "instant" });
-    const isPublic = pathname === '/cs' || pathname.startsWith('/cs/') || pathname === '/login' || pathname === '/register' || pathname === '/forgot-password' || pathname === '/onboarding' || pathname === '/campus-unlock' || (!isAuthenticated && pathname === '/');
+    const isPublic = pathname === '/cs' || pathname.startsWith('/cs/') || pathname === '/download' || pathname === '/login' || pathname === '/register' || pathname === '/partners/login' || pathname === '/partners/register' || pathname === '/become-partner' || pathname === '/forgot-password' || pathname === '/reset-password' || pathname === '/onboarding' || pathname === '/campus-unlock' || (!isAuthenticated && pathname === '/');
     if (isPublic) {
-      document.documentElement.classList.remove('dark');
+      document.documentElement.classList.remove("dark");
+    } else {
+      try {
+        const storedTheme = localStorage.getItem("theme");
+        const shouldBeDark =
+          storedTheme === "dark" ||
+          (!storedTheme && window.matchMedia?.("(prefers-color-scheme: dark)").matches);
+        document.documentElement.classList.toggle("dark", Boolean(shouldBeDark));
+      } catch {
+        // ignore storage access errors
+      }
     }
   }, [pathname, isAuthenticated]);
   return null;
@@ -192,6 +310,7 @@ const App = (): React.ReactElement => (
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
         <UploadQueueProvider>
+        <DownloadQueueProvider>
           <Helmet>
           <title>CampusSphere - Le réseau social qui connecte les étudiants</title>
           <meta name="description" content="CampusSphere est le réseau social moderne dédié aux étudiants. Connectez-vous, partagez et grandissez avec la communauté." />
@@ -201,6 +320,9 @@ const App = (): React.ReactElement => (
         <Toaster />
         <Sonner />
         <BrowserRouter>
+          <CampusNativeBridge />
+          <CampusMobilePrompts />
+          <ResourceDownloadSync />
           <ScrollToTop />
           <Suspense fallback={<PageLoader />}>
             <Routes>
@@ -216,6 +338,7 @@ const App = (): React.ReactElement => (
               </Protected>
             } />
             <Route path="/forgot-password" element={<ForgotPassword />} />
+            <Route path="/reset-password" element={<ResetPassword />} />
             <Route path="/campus-unlock" element={<CampusUnlock />} />
 
             {/* SSO endpoints for Sphera cross-app authentication */}
@@ -224,6 +347,7 @@ const App = (): React.ReactElement => (
 
             {/* Root: Landing for guests/crawlers, Home for authenticated members */}
             <Route path="/" element={<HomeOrLanding />} />
+            <Route path="/home" element={<Navigate to="/" replace />} />
             <Route path="/profile" element={
               <Protected>
                 <AppLayout>
@@ -233,9 +357,14 @@ const App = (): React.ReactElement => (
             } />
             <Route path="/profile/edit" element={
               <Protected>
-                <AppLayout>
-                  <EditProfile />
-                </AppLayout>
+                <RequireCapability
+                  check={(c) => c.modules.profileEdit}
+                  fallback={(_c, user) => getProfilePath(user)}
+                >
+                  <AppLayout>
+                    <EditProfile />
+                  </AppLayout>
+                </RequireCapability>
               </Protected>
             } />
             <Route path="/profile/:username" element={
@@ -245,26 +374,32 @@ const App = (): React.ReactElement => (
                 </AppLayout>
               </Protected>
             } />
-            <Route path="/profile/partner/:username" element={
-              <Protected>
-                <AppLayout>
-                  <Profile />
-                </AppLayout>
-              </Protected>
+            <Route path="/partners/register" element={<PartnerRegister />} />
+            <Route path="/partners/login" element={<PartnerLogin />} />
+            <Route path="/partners" element={
+              <AppLayout>
+                <PartnersDirectory />
+              </AppLayout>
             } />
-            <Route path="/profile/impact-partner/:username" element={
-              <Protected>
-                <AppLayout>
-                  <Profile />
-                </AppLayout>
-              </Protected>
+            <Route path="/partners/:slug" element={
+              <AppLayout>
+                <PartnerProfile />
+              </AppLayout>
             } />
-            <Route path="/partner/:username" element={
-              <Protected>
-                <AppLayout>
-                  <Profile />
-                </AppLayout>
-              </Protected>
+            <Route path="/profile/partner/:slug" element={
+              <AppLayout>
+                <PartnerProfile />
+              </AppLayout>
+            } />
+            <Route path="/profile/impact-partner/:slug" element={
+              <AppLayout>
+                <PartnerProfile />
+              </AppLayout>
+            } />
+            <Route path="/partner/:slug" element={
+              <AppLayout>
+                <PartnerProfile />
+              </AppLayout>
             } />
             <Route path="/messages" element={
               <Protected>
@@ -289,9 +424,11 @@ const App = (): React.ReactElement => (
             } />
             <Route path="/notifications" element={
               <Protected>
-                <AppLayout>
-                  <Notifications />
-                </AppLayout>
+                <RequireCapability check={(c) => c.modules.notifications}>
+                  <AppLayout>
+                    <Notifications />
+                  </AppLayout>
+                </RequireCapability>
               </Protected>
             } />
             <Route path="/search" element={
@@ -303,22 +440,28 @@ const App = (): React.ReactElement => (
             } />
             <Route path="/saved" element={
               <Protected>
-                <AppLayout>
-                  <SavedItems />
-                </AppLayout>
+                <RequireCapability check={(c) => c.modules.savedItems}>
+                  <AppLayout>
+                    <SavedItems />
+                  </AppLayout>
+                </RequireCapability>
               </Protected>
             } />
             <Route path="/resources" element={
               <Protected>
-                <AppLayout>
-                  <Resources />
-                </AppLayout>
+                <RequireCapability check={(c) => c.modules.resources}>
+                  <AppLayout>
+                    <Resources />
+                  </AppLayout>
+                </RequireCapability>
               </Protected>
             } />
             <Route path="/resources/:id" element={
-              <AppLayout>
-                <ResourceDetailRoute />
-              </AppLayout>
+              <RequireCapability check={(c) => c.modules.resources}>
+                <AppLayout>
+                  <ResourceDetailRoute />
+                </AppLayout>
+              </RequireCapability>
             } />
             <Route path="/posts/:id" element={
               <AppLayout>
@@ -369,9 +512,11 @@ const App = (): React.ReactElement => (
             } />
             <Route path="/connections" element={
               <Protected>
-                <AppLayout>
-                  <Connections />
-                </AppLayout>
+                <RequireCapability check={(c) => c.modules.connections}>
+                  <AppLayout>
+                    <Connections />
+                  </AppLayout>
+                </RequireCapability>
               </Protected>
             } />
             {/* ─── Mobile Menu ─── */}
@@ -382,17 +527,13 @@ const App = (): React.ReactElement => (
             } />
 
             {/* ─── Sphera SSO Direct Redirect ─── */}
-            <Route path="/sphera" element={<Navigate to="/sphera/sso" replace />} />
-            <Route path="/sphera/sso" element={
-              <Protected>
-                <SpheraSSORedirect />
-              </Protected>
-            } />
-            <Route path="/sphera/*" element={<Navigate to="/sphera/sso" replace />} />
+            <Route path="/sphera" element={<Protected><RequireCapability check={(c) => c.modules.spheraSso}><SpheraSSORedirect /></RequireCapability></Protected>} />
+            <Route path="/sphera/sso" element={<Protected><RequireCapability check={(c) => c.modules.spheraSso}><SpheraSSORedirect /></RequireCapability></Protected>} />
+            <Route path="/sphera/*" element={<Protected><RequireCapability check={(c) => c.modules.spheraSso}><SpheraSSORedirect /></RequireCapability></Protected>} />
 
             {/* Rétrocompatibilité : anciennes URLs → nouvelles */}
-            <Route path="/study-sessions" element={<Navigate to="/sphera" replace />} />
-            <Route path="/study-sessions/:id" element={<Navigate to="/sphera/sessions/:id" replace />} />
+            <Route path="/study-sessions" element={<Protected><RequireCapability check={(c) => c.modules.spheraSso}><SpheraSSORedirect /></RequireCapability></Protected>} />
+            <Route path="/study-sessions/:id" element={<Protected><RequireCapability check={(c) => c.modules.spheraSso}><SpheraSSORedirect /></RequireCapability></Protected>} />
 
             {/* Admin routes - v2 panel */}
             <Route path="/admin" element={
@@ -411,12 +552,13 @@ const App = (): React.ReactElement => (
             }>
               <Route path="dashboard" element={<AdminDashboardPage />} />
               <Route path="users" element={<AdminUsersPage />} />
-              <Route path="partners" element={<AdminPartnerApplicationsPage />} />
+              <Route path="partners" element={<AdminPartnersPage />} />
               <Route path="verification" element={<AdminVerificationPage />} />
               <Route path="spheres" element={<AdminSpheresPage />} />
               <Route path="moderation" element={<AdminModerationPage />} />
               <Route path="resources" element={<AdminResourcesPage />} />
               <Route path="sphera" element={<AdminSpheraPage />} />
+              <Route path="ambassadors" element={<AdminAmbassadorsPage />} />
               <Route path="logs" element={<AdminLogsPage />} />
               <Route path="contact" element={<AdminContactMessagesPage />} />
               <Route path="*" element={<Navigate to="/admin/dashboard" replace />} />
@@ -433,6 +575,8 @@ const App = (): React.ReactElement => (
 
             {/* Public pages */}
             <Route path="/cs" element={<Landing />} />
+            <Route path="/download" element={<DownloadApp />} />
+            <Route path="/cs/download" element={<DownloadApp />} />
             <Route path="/cs/about" element={<About />} />
             <Route path="/become-partner" element={<BecomePartner />} />
             <Route path="/cs/become-partner" element={<BecomePartner />} />
@@ -465,9 +609,11 @@ const App = (): React.ReactElement => (
             </Routes>
           </Suspense>
         </BrowserRouter>
-        <SpeedInsights />
+        {!isNativePlatform() && <SpeedInsights />}
         <UploadProgressDock />
+        <AppUpdatePrompt />
       </TooltipProvider>
+      </DownloadQueueProvider>
       </UploadQueueProvider>
     </AuthProvider>
   </QueryClientProvider>

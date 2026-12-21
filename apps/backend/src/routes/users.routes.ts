@@ -11,16 +11,19 @@
 
 import { Router, type Request, type Response } from "express";
 import { z } from "zod";
-import { Prisma, type ProfileVisibility, type Connection } from "@prisma/client";
+import { Prisma, type ProfileVisibility, type Connection, type SphereRole } from "@prisma/client";
 import { prisma } from "../lib/prisma.js";
 import { env } from "../config/env.js";
 import { decoyHash, hashPassword, verifyPassword } from "../lib/password.js";
-import { issueTokenPair, verifyToken } from "../lib/jwt.js";
+import { clearAuthCookies, getAccessTokenCookie, getRefreshTokenCookie, setAuthCookies } from "../lib/authCookies.js";
+import { bearerToken, issueTokenPair, verifyToken } from "../lib/jwt.js";
+import { markUserTokensRevokedBefore, revokeAccessJti } from "../lib/sessionRevocation.js";
 import { loadUserCounts } from "../lib/userCounts.js";
 import { serializeUser, serializeUserSummary, userSelect, type SerializableUser } from "../serializers/user.js";
+import { partnerSelect, serializePartnerAsActor } from "../serializers/partner.js";
 import { ok, created, list, paginate, paginationParams } from "../lib/envelope.js";
 import { badRequest, conflict, forbidden, notFound, unauthenticated } from "../lib/errors.js";
-import { currentUser, requireAdmin, requireAuth } from "../middleware/auth.js";
+import { currentActor, currentUser, requireActor, requireAdmin, requireAuth } from "../middleware/auth.js";
 import { clientIp, rateLimit, RATE_LIMITS } from "../middleware/rateLimit.js";
 import { reset as resetRateLimit } from "../lib/rateLimit.js";
 import { singleUpload } from "../middleware/upload.js";
@@ -46,6 +49,13 @@ const loginAccountRateLimit = rateLimit({
 const loginIpRateLimit = rateLimit({ scope: "login-ip", ...RATE_LIMITS.loginPerIp, key: clientIp });
 
 const registrationRateLimit = rateLimit({ scope: "register", ...RATE_LIMITS.registration, key: clientIp });
+
+const credentialMutationRateLimit = rateLimit({
+  scope: "cred-mutation",
+  limit: 10,
+  windowSeconds: 900,
+  key: (req) => `${clientIp(req)}:u:${req.user?.id ?? "anon"}`,
+});
 
 // ── Connection helpers ──────────────────────────────────────────────────────
 
@@ -133,12 +143,12 @@ const normaliseUsername = (v: string) => v.trim();
 
 const registerSchema = z
   .object({
-    first_name: z.string().min(1).max(100),
-    last_name: z.string().min(1).max(100),
+    first_name: z.string().trim().min(1).max(100),
+    last_name: z.string().trim().max(100).optional().default(""),
     username: z.string().min(3).max(50).regex(USERNAME_RE, "Username may contain letters, digits, dots, dashes and underscores."),
     email: z.string().email(),
     password: z.string().min(8),
-    confirm_password: z.string(),
+    confirm_password: z.string().optional(),
     university: z.string().max(100).optional(),
     faculty: z.string().max(100).optional(),
     study_year: z.string().max(20).optional(),
@@ -146,7 +156,7 @@ const registerSchema = z
     campus: z.string().max(100).optional(),
     town: z.string().max(100).optional(),
   })
-  .refine((d) => d.password === d.confirm_password, {
+  .refine((d) => d.confirm_password === undefined || d.password === d.confirm_password, {
     message: "Passwords do not match.",
     path: ["confirm_password"],
   });
@@ -184,11 +194,14 @@ usersRouter.post("/auth/register/", registrationRateLimit, async (req, res) => {
     select: userSelect,
   });
 
+  const tokens = issueTokenPair(user.id);
+  setAuthCookies(res, tokens);
+
   created(
     res,
     {
       user: serializeUser(user, { viewerId: user.id, counts: await loadUserCounts(user.id) }),
-      tokens: issueTokenPair(user.id),
+      tokens,
     },
     "User registered successfully.",
   );
@@ -217,6 +230,7 @@ async function verifySupabasePassword(email: string, password: string): Promise<
         "Content-Type": "application/json",
       },
       body: JSON.stringify({ email, password }),
+      signal: AbortSignal.timeout(15_000),
     });
     return res.ok;
   } catch (err) {
@@ -275,22 +289,62 @@ usersRouter.post("/auth/login/", loginIpRateLimit, loginAccountRateLimit, async 
   await resetRateLimit(`${LOGIN_ACCOUNT_SCOPE}:${email}`);
 
   const { passwordHash: _passwordHash, isActive: _isActive, ...user } = record;
+  const tokens = issueTokenPair(user.id);
+  setAuthCookies(res, tokens);
 
   ok(
     res,
     {
       user: serializeUser(user, { viewerId: user.id, counts: await loadUserCounts(user.id) }),
-      tokens: issueTokenPair(user.id),
+      tokens,
     },
     "Login successful.",
   );
 });
 
+async function revokeRequestAccessToken(req: Request, userId: number): Promise<void> {
+  const accessRaw = req.accessTokenRaw ?? bearerToken(req.header("authorization")) ?? getAccessTokenCookie(req);
+  if (!accessRaw) return;
+  try {
+    const accessClaims = verifyToken(accessRaw, "access");
+    if (accessClaims.user_id === userId) {
+      const remainingTtl = accessClaims.exp - Math.floor(Date.now() / 1000);
+      await revokeAccessJti(accessClaims.jti, remainingTtl);
+    }
+  } catch {
+    // Ignore invalid/expired access token during logout or credential mutation.
+  }
+}
+
 const logoutSchema = z.object({ refresh: z.string().optional() });
 
-usersRouter.post("/auth/logout/", requireAuth, async (req, res) => {
-  const { refresh } = logoutSchema.parse(req.body ?? {});
-  const me = currentUser(req);
+usersRouter.post("/auth/logout/", requireActor, async (req, res) => {
+  const body = logoutSchema.parse(req.body ?? {});
+  const refresh = body.refresh ?? getRefreshTokenCookie(req);
+  const actor = currentActor(req);
+
+  if (actor.type === "partner") {
+    const accessRaw = req.accessTokenRaw ?? bearerToken(req.header("authorization")) ?? getAccessTokenCookie(req);
+    if (accessRaw) {
+      try {
+        const accessClaims = verifyToken(accessRaw, "access");
+        if (accessClaims.account_type === "partner" && accessClaims.user_id === actor.partner.id) {
+          const remainingTtl = accessClaims.exp - Math.floor(Date.now() / 1000);
+          await revokeAccessJti(accessClaims.jti, remainingTtl);
+        }
+      } catch {
+        // Ignore invalid/expired token
+      }
+    }
+    await markUserTokensRevokedBefore(`partner:${actor.partner.id}`);
+    clearAuthCookies(res);
+    ok(res, null, "Logout successful.");
+    return;
+  }
+
+  const me = actor.user;
+
+  await revokeRequestAccessToken(req, me.id);
 
   if (refresh) {
     try {
@@ -308,6 +362,7 @@ usersRouter.post("/auth/logout/", requireAuth, async (req, res) => {
     }
   }
 
+  clearAuthCookies(res);
   ok(res, null, "Logout successful.");
 });
 
@@ -328,6 +383,26 @@ usersRouter.post("/auth/password-reset/", registrationRateLimit, passwordReset);
 // ── Current user ────────────────────────────────────────────────────────────
 
 usersRouter.get("/auth/me/", async (req, res) => {
+  if (req.partner) {
+    const partner = await prisma.impactPartner.findUnique({
+      where: { id: req.partner.id },
+      select: partnerSelect,
+    });
+    if (!partner) throw unauthenticated("Partner account no longer exists.");
+    const [followers, posts, events, spheres] = await Promise.all([
+      prisma.partnerFollow.count({ where: { partnerId: partner.id } }),
+      prisma.post.count({ where: { partnerId: partner.id } }),
+      prisma.event.count({ where: { partnerId: partner.id } }),
+      prisma.sphere.count({ where: { partnerId: partner.id } }),
+    ]);
+    res.status(200).json({
+      success: true,
+      authenticated: true,
+      data: serializePartnerAsActor(partner, { counts: { followers, posts, events, spheres } }),
+    });
+    return;
+  }
+
   // Dual-mode by contract: anonymous callers get authenticated:false, not a 401.
   if (!req.user) {
     res.status(200).json({ success: true, authenticated: false, data: null });
@@ -351,7 +426,7 @@ const changePasswordSchema = z.object({
   new_password: z.string().min(8),
 });
 
-usersRouter.post("/auth/change-password/", requireAuth, async (req, res) => {
+usersRouter.post("/auth/change-password/", requireAuth, credentialMutationRateLimit, async (req, res) => {
   const input = changePasswordSchema.parse(req.body);
   const me = currentUser(req);
 
@@ -364,12 +439,18 @@ usersRouter.post("/auth/change-password/", requireAuth, async (req, res) => {
     where: { id: me.id },
     data: { passwordHash: await hashPassword(input.new_password) },
   });
-  ok(res, null, "Password updated successfully.");
+
+  await revokeRequestAccessToken(req, me.id);
+  await markUserTokensRevokedBefore(me.id);
+
+  const tokens = issueTokenPair(me.id);
+  setAuthCookies(res, tokens);
+  ok(res, { tokens }, "Password updated successfully.");
 });
 
 const changeEmailSchema = z.object({ current_email: z.string().email(), new_email: z.string().email() });
 
-usersRouter.post("/auth/change-email/", requireAuth, async (req, res) => {
+usersRouter.post("/auth/change-email/", requireAuth, credentialMutationRateLimit, async (req, res) => {
   const input = changeEmailSchema.parse(req.body);
   const me = currentUser(req);
   const newEmail = normaliseEmail(input.new_email);
@@ -395,7 +476,13 @@ usersRouter.post("/auth/change-email/", requireAuth, async (req, res) => {
 
 const deleteAccountSchema = z.object({ confirmation_text: z.string() });
 
-usersRouter.delete("/auth/delete-account/", requireAuth, async (req, res) => {
+const SPHERE_ROLE_PRIORITY: Record<SphereRole, number> = {
+  ADMIN: 0,
+  MODERATOR: 1,
+  MEMBER: 2,
+};
+
+usersRouter.delete("/auth/delete-account/", requireAuth, credentialMutationRateLimit, async (req, res) => {
   const input = deleteAccountSchema.parse(req.body ?? {});
   if (input.confirmation_text.trim().toUpperCase() !== "SUPPRIMER") {
     throw badRequest("Type SUPPRIMER to confirm account deletion.", {
@@ -403,7 +490,66 @@ usersRouter.delete("/auth/delete-account/", requireAuth, async (req, res) => {
     });
   }
 
-  await prisma.user.delete({ where: { id: currentUser(req).id } });
+  const me = currentUser(req);
+  const existing = await prisma.user.findUnique({
+    where: { id: me.id },
+    select: { supabaseUid: true },
+  });
+
+  await revokeRequestAccessToken(req, me.id);
+  await markUserTokensRevokedBefore(me.id);
+
+  await prisma.$transaction(async (tx) => {
+    // Transfer community spheres to the highest-ranking active member before user delete cascades solo spheres.
+    const ownedSpheres = await tx.sphere.findMany({
+      where: { createdById: me.id },
+      select: { id: true },
+    });
+
+    for (const sphere of ownedSpheres) {
+      const candidates = await tx.sphereMember.findMany({
+        where: { sphereId: sphere.id, userId: { not: me.id }, status: "ACTIVE" },
+        select: { id: true, userId: true, role: true },
+        orderBy: { joinedAt: "asc" },
+      });
+
+      if (candidates.length === 0) continue;
+
+      candidates.sort((a, b) => SPHERE_ROLE_PRIORITY[a.role] - SPHERE_ROLE_PRIORITY[b.role]);
+      const successor = candidates[0];
+
+      await tx.sphere.update({
+        where: { id: sphere.id },
+        data: { createdById: successor.userId },
+      });
+
+      if (successor.role !== "ADMIN") {
+        await tx.sphereMember.update({
+          where: { id: successor.id },
+          data: { role: "ADMIN" },
+        });
+      }
+    }
+
+    await tx.user.delete({ where: { id: me.id } });
+  });
+
+  if (existing?.supabaseUid && env.supabase.url && env.supabase.serviceRoleKey) {
+    try {
+      await fetch(`${env.supabase.url.replace(/\/$/, "")}/auth/v1/admin/users/${existing.supabaseUid}`, {
+        method: "DELETE",
+        headers: {
+          apikey: env.supabase.serviceRoleKey,
+          Authorization: `Bearer ${env.supabase.serviceRoleKey}`,
+        },
+        signal: AbortSignal.timeout(10_000),
+      });
+    } catch (err) {
+      console.warn("[auth] Failed to delete user in Supabase Auth:", err);
+    }
+  }
+
+  clearAuthCookies(res);
   ok(res, null, "Account deleted successfully.");
 });
 
@@ -567,14 +713,14 @@ function parseDate(value: string | null | undefined): Date | null {
 
 // ── Lookup ──────────────────────────────────────────────────────────────────
 
-usersRouter.get("/search/", requireAuth, async (req, res) => {
-  const me = currentUser(req);
+usersRouter.get("/search/", requireActor, async (req, res) => {
+  const actor = currentActor(req);
   const q = String(req.query.q ?? "").trim();
   const { page, pageSize, skip } = paginationParams(req.query as Record<string, unknown>);
 
   const where: Prisma.UserWhereInput = {
     isActive: true,
-    id: { not: me.id },
+    ...(actor.type === "user" ? { id: { not: actor.user.id } } : {}),
     ...(q
       ? {
           OR: [
@@ -602,11 +748,7 @@ usersRouter.get("/by-username/:username/", async (req, res) => {
   if (!user) throw notFound("User not found.");
 
   const viewerId = req.user?.id ?? null;
-  const isFollowing = viewerId
-    ? Boolean(await prisma.follow.findUnique({ where: { followerId_partnerId: { followerId: viewerId, partnerId: user.id } } }))
-    : false;
-
-  ok(res, serializeUser(user, { viewerId, counts: await loadUserCounts(user.id), isFollowing }));
+  ok(res, serializeUser(user, { viewerId, counts: await loadUserCounts(user.id) }));
 });
 
 // ── Privacy ─────────────────────────────────────────────────────────────────
@@ -1026,9 +1168,5 @@ usersRouter.get("/:id/", async (req, res) => {
   if (!user) throw notFound("User not found.");
 
   const viewerId = req.user?.id ?? null;
-  const isFollowing = viewerId
-    ? Boolean(await prisma.follow.findUnique({ where: { followerId_partnerId: { followerId: viewerId, partnerId: user.id } } }))
-    : false;
-
-  ok(res, serializeUser(user, { viewerId, counts: await loadUserCounts(user.id), isFollowing }));
+  ok(res, serializeUser(user, { viewerId, counts: await loadUserCounts(user.id) }));
 });

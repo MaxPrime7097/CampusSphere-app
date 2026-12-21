@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { getSphereOverview } from "@/services/api";
 import { Progress } from "@/components/ui/progress";
 import { Badge } from "@/components/ui/badge";
@@ -16,9 +16,13 @@ import {
   Megaphone,
   CalendarBlank,
   Sparkle,
+  HandPalm,
+  ListChecks,
 } from "@phosphor-icons/react";
 import { normalizeSphereType } from "@/config/sphereFeatures";
 import { cn } from "@/lib/utils";
+import { ProjectBriefCard } from "./ProjectBriefCard";
+import { ProjectMilestonesCard } from "./ProjectMilestonesCard";
 
 interface Props {
   sphereId: string;
@@ -26,7 +30,9 @@ interface Props {
   objective?: string;
   targetAudience?: string;
   duration?: string;
+  canEditProject?: boolean;
   onTabChange: (tab: string) => void;
+  onSphereMutated?: () => void;
 }
 
 const PRI: Record<string, string> = {
@@ -43,30 +49,33 @@ export function SphereOverview({
   objective,
   targetAudience,
   duration,
+  canEditProject = false,
   onTabChange,
+  onSphereMutated,
 }: Props) {
-  const [data, setData] = useState<any>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const queryClient = useQueryClient();
 
   // Normalize sphereType using canonical mapping
   const canonicalType = normalizeSphereType(sphereType);
 
-  const load = async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      setData(await getSphereOverview(sphereId));
-    } catch (e: any) {
-      setError(e?.message || "Erreur de chargement.");
-    } finally {
-      setLoading(false);
-    }
-  };
+  const overviewQuery = useQuery({
+    queryKey: ["sphere-overview", sphereId],
+    queryFn: () => getSphereOverview(sphereId),
+    enabled: Boolean(sphereId),
+    staleTime: 30 * 1000,
+  });
 
-  useEffect(() => {
-    void load();
-  }, [sphereId]);
+  const data = overviewQuery.data;
+  const loading = overviewQuery.isLoading && !data;
+  const error = overviewQuery.error
+    ? (overviewQuery.error as any)?.message || "Erreur de chargement."
+    : null;
+
+  const refreshOverview = () => {
+    void queryClient.invalidateQueries({ queryKey: ["sphere-overview", sphereId] });
+    void queryClient.invalidateQueries({ queryKey: ["sphere-milestones", sphereId] });
+    onSphereMutated?.();
+  };
 
   const fmt = (d?: string | null) =>
     d ? new Date(d).toLocaleDateString("fr-FR", { day: "2-digit", month: "short" }) : null;
@@ -83,7 +92,7 @@ export function SphereOverview({
     return (
       <div className="flex flex-col items-center justify-center py-16 gap-3">
         <p className="text-sm text-destructive">{error}</p>
-        <Button variant="outline" size="sm" onClick={load} className="gap-2">
+        <Button variant="outline" size="sm" onClick={() => void overviewQuery.refetch()} className="gap-2">
           <RefreshCw className="h-4 w-4" /> Réessayer
         </Button>
       </div>
@@ -103,7 +112,7 @@ export function SphereOverview({
           {[
             { icon: <Megaphone className="h-5 w-5 text-blue-500" />, label: "Annonces", value: data?.announcement_count ?? 0, sub: "officielles" },
             { icon: <FileText className="h-5 w-5 text-purple-500" />, label: "Ressources", value: data?.resource_count ?? 0, sub: "cours & TDs" },
-            { icon: <Zap className="h-5 w-5 text-[#ff9800]" weight="fill" />, label: "Sessions IA", value: data?.study_sessions_count ?? 0, sub: "générées" },
+            { icon: <Zap className="h-5 w-5 text-emerald-600 dark:text-emerald-400" weight="fill" />, label: "Sessions IA", value: data?.study_sessions_count ?? 0, sub: "générées" },
             { icon: <Users className="h-5 w-5 text-primary" />, label: "Membres", value: data?.member_count ?? 0, sub: "étudiants" },
           ].map((s) => (
             <div key={s.label} className="bg-card border rounded-xl p-3 space-y-1 hover:border-primary/30 transition-colors">
@@ -162,16 +171,16 @@ export function SphereOverview({
           </div>
 
           {/* Sphera Quick-Study Widget */}
-          <div className="bg-card border rounded-xl p-5 flex flex-col justify-between space-y-4">
+          <div className="bg-card border border-emerald-500/25 rounded-xl p-5 flex flex-col justify-between space-y-4">
             <div className="space-y-3">
               <div className="flex items-center gap-3">
-                <div className="h-10 w-10 rounded-full bg-[#ff9800]/15 flex items-center justify-center flex-shrink-0">
-                  <Zap className="h-5 w-5 text-[#ff9800]" weight="fill" />
+                <div className="h-10 w-10 rounded-full bg-emerald-500/15 flex items-center justify-center flex-shrink-0">
+                  <Zap className="h-5 w-5 text-emerald-600 dark:text-emerald-400" weight="fill" />
                 </div>
                 <div>
                   <h3 className="font-semibold text-sm flex items-center gap-1.5">
                     Entraînement avec Sphera
-                    <Sparkle className="h-3.5 w-3.5 text-[#ff9800]" weight="fill" />
+                    <Sparkle className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" weight="fill" />
                   </h3>
                   <p className="text-xs text-muted-foreground">Intelligence Artificielle d'Étude</p>
                 </div>
@@ -182,7 +191,7 @@ export function SphereOverview({
             </div>
             <Button
               size="sm"
-              className="bg-[#ff9800] hover:bg-[#e68900] text-white w-full gap-2 font-medium"
+              className="bg-emerald-600 hover:bg-emerald-700 active:scale-[0.98] text-white w-full gap-2 font-medium transition-all"
               onClick={() => onTabChange("sphera")}
             >
               <Zap className="h-4 w-4" weight="fill" />
@@ -268,14 +277,61 @@ export function SphereOverview({
   // 2. PROJET OVERVIEW
   // =========================================================================
   if (canonicalType === "projet") {
+    const blockedTasks: any[] = data?.blocked_tasks ?? [];
+    const milestones: any[] = data?.milestones ?? [];
+    const checklistDone = data?.checklist_summary?.done ?? 0;
+    const checklistTotal = data?.checklist_summary?.total ?? 0;
+
     return (
       <div className="space-y-4">
+        {/* Cadrage Jour 1 épinglé */}
+        <ProjectBriefCard
+          sphereId={sphereId}
+          projectDeadline={data?.project_deadline}
+          projectBrief={data?.project_brief}
+          expectedFormat={data?.expected_format}
+          pinnedRubricFile={data?.pinned_rubric_file}
+          canEdit={canEditProject}
+          onUpdated={refreshOverview}
+          onOpenSpheraKickoff={() => onTabChange("sphera")}
+        />
+
+        {/* Alerte immédiate si des tâches sont bloquées */}
+        {blockedTasks.length > 0 && (
+          <div className="rounded-xl border border-red-500/40 bg-red-500/10 p-3.5 space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-xs sm:text-sm font-bold text-red-700 dark:text-red-300 flex items-center gap-1.5">
+                <HandPalm className="h-4 w-4 shrink-0" weight="fill" />
+                {blockedTasks.length} tâche{blockedTasks.length > 1 ? "s" : ""} bloquée{blockedTasks.length > 1 ? "s" : ""} — Besoin d'aide
+              </p>
+              <Button variant="outline" size="sm" className="h-7 text-xs border-red-500/40 text-red-700 dark:text-red-300" onClick={() => onTabChange("tasks")}>
+                Débloquer sur le Kanban
+              </Button>
+            </div>
+            <div className="space-y-1">
+              {blockedTasks.map((bt: any) => (
+                <div key={bt.id} className="text-xs text-red-800 dark:text-red-200 flex items-center justify-between gap-2">
+                  <span className="truncate">
+                    <strong>{bt.title}</strong>
+                    {bt.blocked_reason ? ` — ${bt.blocked_reason}` : ""}
+                  </span>
+                  {bt.assigned_to_name && (
+                    <Badge variant="outline" className="text-[10px] border-red-500/30 shrink-0">
+                      {bt.assigned_to_name}
+                    </Badge>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
         {/* Stats cards for Projet */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
           {[
             { icon: <CheckCircle2 className="h-5 w-5 text-green-500" />, label: "Terminées", value: data?.done_tasks ?? 0, sub: `/ ${data?.total_tasks ?? 0} tâches` },
-            { icon: <AlertTriangle className="h-5 w-5 text-red-500" />, label: "En retard", value: data?.overdue_tasks?.length ?? 0, sub: "tâches bloquantes" },
-            { icon: <MessageSquare className="h-5 w-5 text-blue-500" />, label: "Non lus", value: data?.unread_messages ?? 0, sub: "messages d'équipe" },
+            { icon: <HandPalm className="h-5 w-5 text-red-500" weight={blockedTasks.length > 0 ? "fill" : "regular"} />, label: "Bloquées", value: blockedTasks.length, sub: `${data?.overdue_tasks?.length ?? 0} en retard` },
+            { icon: <ListChecks className="h-5 w-5 text-muted-foreground" />, label: "Checklist rendu", value: checklistTotal > 0 ? `${checklistDone}/${checklistTotal}` : "—", sub: "relecture & oral" },
             { icon: <Users className="h-5 w-5 text-primary" />, label: "Équipe", value: data?.member_count ?? 0, sub: "membres actifs" },
           ].map((s) => (
             <div key={s.label} className="bg-card border rounded-xl p-3 space-y-1 hover:border-primary/30 transition-colors">
@@ -288,6 +344,15 @@ export function SphereOverview({
             </div>
           ))}
         </div>
+
+        {/* Frise des Jalons (Milestones) */}
+        <ProjectMilestonesCard
+          sphereId={sphereId}
+          milestones={milestones}
+          projectDeadline={data?.project_deadline}
+          onChanged={refreshOverview}
+          onOpenKanban={() => onTabChange("tasks")}
+        />
 
         {/* Progression & Livrable Target */}
         <div className="bg-card border rounded-xl p-4 space-y-4">
@@ -403,7 +468,7 @@ export function SphereOverview({
           <div className="bg-card border rounded-xl p-4 space-y-2">
             <div className="flex items-center justify-between">
               <h3 className="font-semibold text-sm flex items-center gap-2">
-                <FileText className="h-4 w-4 text-purple-500" />
+                <FileText className="h-4 w-4 text-muted-foreground" />
                 Livrables & Fichiers de travail
               </h3>
               <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={() => onTabChange("files")}>
@@ -416,7 +481,7 @@ export function SphereOverview({
               (data.recent_resources as any[]).map((r: any) => (
                 <div key={r.id} className="flex items-center justify-between gap-2 py-2 border-b last:border-0">
                   <div className="flex items-center gap-2 min-w-0">
-                    <FileText className="h-4 w-4 text-purple-500 flex-shrink-0" />
+                    <FileText className="h-4 w-4 text-muted-foreground flex-shrink-0" />
                     <p className="text-sm truncate font-medium">{r.title}</p>
                   </div>
                   <div className="flex items-center gap-1.5 flex-shrink-0">
@@ -611,16 +676,30 @@ export function SphereOverview({
           </div>
         </div>
 
-        {/* Membres & Bureau de promo */}
+        {/* Membres & Prochains Événements de promo */}
         <div className="bg-card border rounded-xl p-4 space-y-3 flex flex-col justify-between">
-          <div className="space-y-2">
-            <h3 className="font-semibold text-sm flex items-center gap-2">
-              <Users className="h-4 w-4 text-primary" />
-              Membres & Animation
-            </h3>
-            <p className="text-xs text-muted-foreground leading-relaxed">
-              Découvrez les délégués, responsables et l'ensemble des membres faisant vivre cet espace de promotion.
-            </p>
+          <div className="space-y-2.5">
+            <div className="flex items-center justify-between">
+              <h3 className="font-semibold text-sm flex items-center gap-2">
+                <CalendarBlank className="h-4 w-4 text-sky-500" />
+                Prochains événements
+              </h3>
+              <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={() => onTabChange("events")}>
+                Voir tout
+              </Button>
+            </div>
+            {!(data?.upcoming_events?.length) ? (
+              <p className="text-xs text-muted-foreground py-3 text-center">
+                Aucun événement planifié pour le moment.
+              </p>
+            ) : (
+              (data.upcoming_events as any[]).map((ev: any) => (
+                <div key={ev.id} className="flex items-center justify-between gap-2 py-1.5 border-b last:border-0 text-xs">
+                  <span className="font-medium truncate">{ev.title}</span>
+                  <span className="text-muted-foreground shrink-0">{fmt(ev.start_date)}</span>
+                </div>
+              ))
+            )}
           </div>
           <Button
             variant="outline"

@@ -1,6 +1,5 @@
-import i18n from 'i18next';
-import { initReactI18next } from 'react-i18next';
-import LanguageDetector from 'i18next-browser-languagedetector';
+import type { Resource } from 'i18next';
+import { setupI18n } from '@cs/i18n';
 
 import commonFr from '@cs/i18n/locales/fr/common.json';
 import commonEn from '@cs/i18n/locales/en/common.json';
@@ -44,9 +43,7 @@ import publicEn from './locales/en/public.json';
 import policiesFr from './locales/fr/policies.json';
 import policiesEn from './locales/en/policies.json';
 
-import { DEFAULT_LANGUAGE, STORAGE_KEY_LANGUAGE } from '@cs/i18n';
-
-export const resources = {
+export const resources: Resource = {
   fr: {
     common: commonFr,
     navigation: navigationFr,
@@ -79,70 +76,29 @@ export const resources = {
     public: publicEn,
     policies: policiesEn,
   },
-} as const;
+};
 
-i18n
-  .use(LanguageDetector)
-  .use(initReactI18next)
-  .init({
-    fallbackLng: DEFAULT_LANGUAGE,
-    supportedLngs: ['fr', 'en'],
-    load: 'languageOnly',
-    cleanCode: true,
-    nonExplicitSupportedLngs: true,
-    defaultNS: 'common',
-    fallbackNS: [
-      'common',
-      'navigation',
-      'settings',
-      'messages',
-      'resources',
-      'feed',
-      'spheres',
-      'events',
-      'auth',
-      'notifications',
-      'connections',
-      'profile',
-      'public',
-      'policies',
-    ],
-    ns: [
-      'common',
-      'navigation',
-      'settings',
-      'messages',
-      'resources',
-      'feed',
-      'spheres',
-      'events',
-      'auth',
-      'notifications',
-      'connections',
-      'profile',
-      'public',
-      'policies',
-    ],
-    resources,
-    detection: {
-      order: ['localStorage', 'navigator'],
-      lookupLocalStorage: STORAGE_KEY_LANGUAGE,
-      caches: ['localStorage'],
-    },
-    interpolation: {
-      escapeValue: false,
-    },
-    react: {
-      useSuspense: false,
-    },
-  });
+const CAMPUS_NAMESPACES = [
+  'common',
+  'navigation',
+  'settings',
+  'messages',
+  'resources',
+  'feed',
+  'spheres',
+  'events',
+  'auth',
+  'notifications',
+  'connections',
+  'profile',
+  'public',
+  'policies',
+];
 
-// Keep HTML document lang attribute in sync
-if (typeof document !== 'undefined') {
-  document.documentElement.lang = i18n.language || DEFAULT_LANGUAGE;
-  i18n.on('languageChanged', (lng: string) => {
-    document.documentElement.lang = lng;
-  });
-}
+const i18n = setupI18n({
+  resources,
+  fallbackNS: CAMPUS_NAMESPACES,
+  ns: CAMPUS_NAMESPACES,
+});
 
 export default i18n;

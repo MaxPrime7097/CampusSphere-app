@@ -2,12 +2,12 @@
 
 ## Vue d'ensemble
 
-CampusSphere est une plateforme collaborative étudiante full-stack et Sphera est son application d'apprentissage par IA dédiée. Les deux applications frontend sont organisées en **monorepo pnpm workspaces + Turborepo** et consomment une API centrale commune Node/Express.
+CampusSphere est une plateforme collaborative étudiante full-stack et Sphera est son application d'apprentissage par IA dédiée. Le dépôt est organisé en **monorepo pnpm workspaces + Turborepo** consommant une API centrale Node/Express unique.
 
-```
-┌────────────────────────────┐    SSO Bridge    ┌────────────────────────────┐
+```text
+┌────────────────────────────┐    SSO Opaque   ┌────────────────────────────┐
 │    CampusSphere (Vercel)   │◄──(postMessage)─►│       Sphera (Vercel)      │
-│   campussphere.app         │                  │   sphera.campussphere.app  │
+│   campussphere.app         │   / sso_code    │   sphera.campussphere.app  │
 │   apps/campus (@cs/campus) │                  │   apps/sphera (@cs/sphera) │
 └─────────────┬──────────────┘                  └─────────────┬──────────────┘
               │                                               │
@@ -15,12 +15,12 @@ CampusSphere est une plateforme collaborative étudiante full-stack et Sphera es
               ├───────────────────────┬───────────────────────┤
               │ • @cs/ui              │ • @cs/types           │
               │ • @cs/api-client      │ • @cs/sso             │
-              │                       │                       │
+              │ • @cs/i18n            │                       │
               └───────────────┬───────┴───────────────────────┘
-                              │ HTTPS / REST + WebSockets
+                              │ HTTPS / REST + WebSockets (WSS)
                               ▼
               ┌───────────────────────────────────────────────┐
-              │             BACKEND API (Render)              │
+              │       BACKEND API (EC2 Docker Compose)        │
               │          apps/backend (@cs/backend)           │
               │   Node 22 + Express 5 + TypeScript + Prisma   │
               └───┬──────────────┬──────────────┬─────────────┘
@@ -29,141 +29,140 @@ CampusSphere est une plateforme collaborative étudiante full-stack et Sphera es
               │ PostgreSQL │ │   Redis    │ │  Supabase   │
               │ (Supabase, │ │ fan-out WS │ │    Auth     │
               │  Supavisor)│ │ rate limit │ │ email+OAuth │
+              │            │ │ Quiz Live  │ │   (JWKS)    │
               └────────────┘ └────────────┘ └─────────────┘
 ```
 
 **Rôle de Redis :**
-Tout ce qui doit être partagé entre les instances du backend y vit : la diffusion des événements WebSocket, les compteurs de rate limiting et le verrou de leadership pour les tâches planifiées.
+Tout état devant être partagé entre instances backend vit dans Redis (conteneur `redis:7-alpine` dans `docker-compose.yml` ou service Redis externe) : diffusion WebSocket, compteurs de rate limiting, verrous de tâches planifiées, révocation JTI de session, tickets éphémères SSO/WS et état distribué Quiz Live / présence TTL.
 
 ---
 
 ## Structure du Monorepo
 
-```
+```text
 campussphere-monorepo/
 ├── apps/
-│   ├── campus/              # @cs/campus — Réseau social étudiant & hub de cours
-│   ├── sphera/              # @cs/sphera — Application d'étude interactive (Mindmaps, Audio, Quiz live)
-│   └── backend/             # @cs/backend — API Node 22 / Express 5 + Prisma 5
+│   ├── campus/               # @cs/campus — Réseau social étudiant & hub de cours (Vite 7, port 8080)
+│   ├── sphera/               # @cs/sphera — Application d'étude interactive (Vite 6, port 5174)
+│   └── backend/              # @cs/backend — API Node 22 / Express 5 + Prisma 5 (port 3000)
 ├── packages/
-│   ├── ui/                  # @cs/ui — Design system partagé (Button, Badge, Dialog, Tabs, cn...)
-│   ├── types/               # @cs/types — Modèles de données canoniques
-│   ├── api-client/          # @cs/api-client — Client HTTP unifié avec auto-refresh token
-│   └── sso/                 # @cs/sso — Handshake cross-domain SSO (iframe bridge + popup)
-├── documentation/           # Spécifications techniques et guides
-│   └── features/            # Documentation des fonctionnalités spécifiques
-├── turbo.json               # Orchestration des builds, lints, typechecks et tests
-├── pnpm-workspace.yaml      # Définition des workspaces pnpm
-└── package.json             # Scripts racine
+│   ├── ui/                   # @cs/ui — Design system partagé (Radix UI, cn, SpheraIcon, GoogleIcon)
+│   ├── types/                # @cs/types — Modèles canoniques + hashids unifié (ESM dist/ + src/)
+│   ├── api-client/           # @cs/api-client — getApiBase, createSingleFlightRefresh, helpers Sphera
+│   ├── sso/                  # @cs/sso — Handshake cross-domain postMessage & whitelist HTTPS
+│   └── i18n/                 # @cs/i18n — setupI18n(), LanguageSwitcher, common fr/en, check-locales
+├── .circleci/config.yml      # CI principal (prisma validate, typecheck, lint, i18n:check, tests, build)
+├── .github/workflows/ci.yml  # Workflow GitHub Actions manuel (workflow_dispatch)
+├── docker-compose.yml        # Déploiement EC2 (backend + redis:7-alpine, context: .)
+├── documentation/            # Spécifications techniques, contrat API et guides
+├── turbo.json                # Pipeline builds, lints, typechecks et tests (env/inputs explicites)
+├── pnpm-workspace.yaml       # Workspaces pnpm
+└── package.json              # Scripts racine
 ```
 
 ---
 
 ## 1. Application CampusSphere (`apps/campus`)
 
-Application principale sous React 18, TypeScript, Tailwind CSS, et Vite :
+Application principale sous React 18, TypeScript, Tailwind CSS et Vite 7 :
 
-```
+```text
 apps/campus/src/
-├── admin/                    # Panel d'administration
+├── admin/                    # Panel d'administration (/admin/*)
 ├── components/
-│   ├── auth/                 # Formulaires et flow d'auth
-│   ├── chat/                 # MiniChat intégré aux sphères
-│   ├── feed/                 # Posts, commentaires, suggestions
+│   ├── auth/                 # Formulaires et gardes (RequireAdminRole, Protected)
+│   ├── chat/                 # MiniChat & sous-composants modulaires (mini-chat/*)
+│   ├── feed/                 # Posts, commentaires, cartes ressources
 │   ├── forms/                # Combobox (université, filière, niveau)
 │   ├── kanban/               # Gestionnaire de tâches Kanban
-│   ├── layout/               # AppLayout, Sidebar, Navigation
+│   ├── layout/               # AppLayout, Sidebar, MobileNavigation, OfflineBanner, CookieBanner
 │   ├── modals/               # Modales de création, édition, upload
-│   └── ui/                   # Re-exports de @cs/ui + composants spécifiques
+│   ├── shared/               # AppUpdatePrompt, UniversalShareModal
+│   └── ui/                   # Re-exports @cs/ui + composants spécifiques
 ├── pages/
-│   ├── public/               # Landing, Login, Register, CompleteProfile
-│   ├── sso/                  # SSOBridge (iframe bridge) & SSOPopup
+│   ├── messages/             # Mappers & hooks domaine messagerie (useMessagesRealtime, useMessageCrud...)
+│   ├── public/               # Landing, Login, Register, ForgotPassword, ResetPassword, Onboarding
+│   ├── sso/                  # SSOBridge (CSP frame-ancestors) & SSOPopup (codes SSO opaques)
 │   ├── Home.tsx              # Fil d'actualité
-│   ├── Spheres.tsx           # Sphères étudiantes
+│   ├── Messages.tsx          # Messagerie privée et groupes
+│   ├── SearchResults.tsx     # Recherche unifiée multi-entités
 │   └── ...
-├── services/                 # Appels API (@cs/api-client & api.ts)
-└── sphera/                   # Intégration légère de Sphera
-    ├── components/study/     # StudyToolsModal (génération 1-clic depuis les cours)
-    └── pages/                # Redirection vers Sphera Standalone
+├── services/                 # api/client.ts (délègue à @cs/api-client), resources.api.ts, eventService.ts...
+└── sphera/                   # Intégration allégée + pont SSO vers Sphera Standalone
+    ├── components/study/     # StudyToolsModal & aperçus légers (Fiche, Quiz, Flashcards, Audio, Arbre)
+    └── pages/                # SpheraSSORedirect (préservation des deep links + protection open-redirect)
 ```
 
-### Rôle de CampusSphere vis-à-vis de Sphera :
-- **Génération rapide 1-clic** : L'étudiant peut déclencher la génération d'outils d'étude directement depuis une fiche de cours ou un document dans une sphère via `StudyToolsModal`.
-- **Aperçu léger** : Les fiches mémo et résumés s'affichent instantanément.
-- **Redirection SSO** : Les outils lourds (Mindmaps interactives 2D, lecteurs audio, quiz multijoueurs en direct) renvoient via un bouton « Ouvrir dans Sphera » directement dans l'application dédiée avec session pré-chargée.
+### Rôle de CampusSphere vis-à-vis de Sphera
+- **Génération rapide 1-clic :** `StudyToolsModal` permet de générer et consulter des révisions directement depuis une ressource CampusSphere sans charger `reactflow`.
+- **Redirection SSO sécurisée :** Toutes les routes `/sphera*` et `/study-sessions*` passent par `SpheraSSORedirect`, qui génère un code SSO opaque (`createSsoCode()`), valide l'origine cible et transfère le deep link (`/sessions/:id`, `/annales/:id`, etc.) vers `sphera.campussphere.app`.
 
 ---
 
 ## 2. Application Sphera (`apps/sphera`)
 
-Application d'étude interactive dédiée sous React 18, TypeScript, Tailwind CSS, et Vite :
+Application d'étude interactive dédiée sous React 18, TypeScript, Tailwind CSS et Vite 6 :
 
-```
+```text
 apps/sphera/src/
 ├── components/
-│   ├── app/                  # ResultViews (MindmapView, AudioSummaryView, FicheView...)
-│   ├── auth/                 # Panneaux d'authentification Sphera
-│   ├── common/               # Composants partagés (Navbar, Footer, SEO)
-│   ├── live/                 # Quiz multijoueur en direct (Host, Join, Lobby, LivePlay)
-│   └── study/                # Mindmap React Flow, Flashcards interactives
+│   ├── app/
+│   │   ├── result-views/     # Vues spécialisées (MindmapView, AudioSummaryView, FicheView, QuizView, AnnaleView...)
+│   │   ├── workspace/        # Panneaux d'espace d'étude décomposés (StudyWorkspacePanel + slots)
+│   │   ├── MarkdownRenderer.tsx # Rendu sécurisé (sanitizeHref) + KaTeX mémorisé
+│   │   └── ...
+│   ├── landing/              # Pages vitrine et blogs pré-rendus
+│   ├── quiz-live/            # Quiz multijoueur temps réel (Host, Join, QuestionsDrawer)
+│   └── shared/               # SpheraDrawerModal, DownloadPDFButton (cn @cs/ui)
 ├── contexts/
-│   └── SpheraAuthContext.tsx # Context d'auth avec silent SSO automatique (@cs/sso)
+│   └── SpheraAuthContext.tsx # Silent SSO (@cs/sso), échange sso_code et gestion session
 ├── pages/
-│   ├── Dashboard.tsx         # Tableau de bord des sessions de révision
-│   ├── CreateSession.tsx     # Création guidée avec upload & sélection d'outils
-│   ├── SessionDetail.tsx     # Espace de travail interactif multi-outils
-│   ├── AnnaleDetail.tsx      # Correction détaillée d'annales d'examen
-│   ├── QuizLiveHost.tsx      # Animation de session quiz en direct
-│   ├── QuizLiveJoin.tsx      # Participation joueur avec code PIN
-│   └── ...
+│   ├── Dashboard.tsx         # Tableau de bord & sessions récentes
+│   ├── CreateSession.tsx     # Création guidée annales/cours avec SSE abortable
+│   ├── SessionDetail.tsx     # Espace de travail interactif
+│   ├── ChatPage.tsx          # Chat tuteur multi-fils
+│   ├── PlannerPage.tsx       # Planificateur d'examens
+│   └── QuizLive*.tsx         # Mode Quiz Live temps réel
 └── services/
-    └── spheraApi.ts          # Service API Sphera basé sur @cs/types & @cs/api-client
+    └── spheraApi.ts          # Service API utilisant @cs/types et @cs/api-client (base URL + refresh mutex)
 ```
 
 ---
 
 ## 3. Packages Partagés (`packages/`)
 
-### `@cs/ui`
-- Contient les composants de base : `Button`, `Badge`, `Dialog`, `Tabs`, `SharedTabs`, `Progress`, `Skeleton`, `Alert`, `Select`, `SpheraIcon`.
-- Export de la fonction utilitaire `cn` (`clsx` + `twMerge`).
-- Assure une cohérence visuelle parfaite entre CampusSphere et Sphera.
-
-### `@cs/types`
-- Centralise les interfaces et types du domaine : `StudySession`, `AnnaleSession`, `ToolType`, `GenerationQuota`, `ApiResponse<T>`, `SpheraProfileData`, `SpheraPreferencesData`, etc.
-
-### `@cs/api-client`
-- Client Axios / fetch unifié avec gestion automatique de l'expiration JWT, mutex de rafraîchissement (`performRefreshRaw`), et méthodes typées pour les routes `/api/sphera/*`.
-
-### `@cs/sso`
-- Protocole de messagerie sécurisé `postMessage` avec liste blanche stricte des origines autorisées (`campussphere.app`, `sphera.campussphere.app`, et localhost).
-- `attemptSilentSso()` : Iframe cachée interrogeant automatiquement le localStorage de CampusSphere.
-- `openSsoPopup()` : Fallback popup Google-style pour les navigateurs restreignant les iframes cross-origin.
+- **`@cs/ui`** : Primitives Radix/Tailwind + `cn`, `SpheraIcon`, `GoogleIcon`. Adopté par `@cs/campus` et `@cs/sphera`.
+- **`@cs/types`** : Contrats canoniques (`StudySession`, `AnnaleSession`, `SpheraPreferencesData`, `GenerationQuota`, `ApiResponse<T>`) + utilitaires `hashids` partagés. Compilé en ESM (`dist/`) pour `@cs/backend` tout en exposant `src/` aux apps Vite.
+- **`@cs/api-client`** : Résolution centralisée d'URL API (`getApiBase`), traducteur d'erreurs HTTP et factory `createSingleFlightRefresh` garantissant un seul appel `/api/auth/refresh/` en vol lors de `401` concurrents.
+- **`@cs/sso`** : Handshake `postMessage` durci (validation d'origines HTTPS exactes et de `event.source`, échange par `sso_code` opaque sans fuite JWT en URL).
+- **`@cs/i18n`** : `setupI18n()` partagé (sync `<html lang>`, ressources `common` fusionnées sans écrasement), `LanguageSwitcher` adaptable clair/sombre et script `check-locales.ts`.
 
 ---
 
 ## 4. API Backend (`apps/backend`)
 
-API centrale Node 22 / Express 5 avec ORM Prisma :
+API centrale Node 22 / Express 5 avec ORM Prisma et WebSockets `ws` :
 
-```
+```text
 apps/backend/
 ├── prisma/
-│   ├── schema.prisma         # 33 modèles relationnels PostgreSQL
+│   ├── schema.prisma         # Modèles relationnels PostgreSQL + index de performance
 │   └── migrations/           # Migrations de production
 ├── src/
-│   ├── app.ts                # Montage Express
-│   ├── server.ts             # Écouteur HTTP + WebSockets + jobs
-│   ├── config/env.ts         # Validation stricte des variables d'environnement
-│   ├── routes/               # Routes modulaires (/api/users, /api/spheres, /api/sphera...)
+│   ├── app.ts                # Helmet, CORS, rate limits, limites payload, montage des routeurs
+│   ├── server.ts             # Serveur HTTP, graceful shutdown, WebSockets, cron jobs
+│   ├── config/env.ts         # Validation env & validateProductionConfig() / assertProductionConfig()
+│   ├── lib/                  # logger JSON structuré, jwt, sessionRevocation, hashids (@cs/types), cache Redis, urlSafety
+│   ├── middleware/           # auth, upload (MIME + magic bytes), generationQuota (réservation atomique), trailingSlash
+│   ├── routes/
+│   │   ├── sphera/           # Sous-routeurs domaine (generation, sessions, annales, chat, account)
+│   │   ├── resources/        # Sous-routeurs domaine (crud, folders, downloads, interactions)
+│   │   └── ...               # users, auth, spheres, posts, events, messaging, quizLive, partners, admin, health
 │   ├── services/
-│   │   ├── ai/               # Chaîne de fallback IA (DeepSeek V3.2, Claude Haiku, Groq)
-│   │   ├── extraction.ts     # Extraction de texte PDF/DOCX (poppler, tesseract)
-│   │   └── impact.ts         # Calcul du score d'impact étudiant
-│   └── realtime/
-│       ├── hub.ts            # Diffusion multi-instances Redis
-│       └── websocket.ts      # Gestionnaires de sockets temps réel
+│   │   ├── ai/               # Chaîne de fallback IA (DeepSeek V3.2, Claude Haiku, Groq) avec timeouts
+│   │   ├── pdf/              # Rendu PDF Chromium borné + CSS/polices KaTeX embarqués offline
+│   │   └── extraction.ts     # Extraction texte PDF/DOCX/ZIP bornée anti-OOM/Zip-bomb
+│   └── realtime/             # Hub Redis pub/sub, présence TTL, Quiz Live Redis + tickets WS éphémères
+└── tests/                    # unit/, contract/, integration/ (Vitest)
 ```
-
-- **Compatibilité absolue** : 0 modification de schéma de base de données nécessaire lors du passage en monorepo.
-- **Docker & Render** : Le fichier `Dockerfile` dans `apps/backend/` est autonome et déployé via `render.yaml`.

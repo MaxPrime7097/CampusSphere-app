@@ -63,7 +63,7 @@ export function ForgotPassword() {
             <AuthLanguageToggle tone="light" className="lg:hidden" />
             <Link
               to="/login"
-              className="inline-flex items-center gap-1.5 font-poppins text-xs font-semibold text-zinc-500 hover:text-[#18181b] transition-colors"
+              className="inline-flex items-center gap-1.5 font-manrope text-xs font-semibold text-zinc-500 hover:text-[#18181b] transition-colors"
             >
               <ArrowLeft size={14} weight="bold" aria-hidden="true" />
               {t("forgotPassword.back", { defaultValue: "Connexion" })}
@@ -78,10 +78,10 @@ export function ForgotPassword() {
                 <div className="w-12 h-12 rounded-2xl bg-[#fff7ed] text-[#ff9800] flex items-center justify-center mb-4">
                   <Envelope size={24} weight="duotone" aria-hidden="true" />
                 </div>
-                <h1 className="font-poppins text-2xl sm:text-3xl font-bold text-[#18181b] tracking-tight">
+                <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#18181b] tracking-tight">
                   {t("forgotPassword.title", { defaultValue: "Mot de passe oublié ?" })}
                 </h1>
-                <p className="font-nunito text-sm sm:text-base text-zinc-500 mt-1.5 leading-relaxed">
+                <p className="font-manrope text-sm sm:text-base text-zinc-500 mt-1.5 leading-relaxed">
                   {t("forgotPassword.subtitle", {
                     defaultValue: "Entre ton adresse email pour recevoir un lien de réinitialisation.",
                   })}
@@ -92,7 +92,7 @@ export function ForgotPassword() {
                 <div className="space-y-1.5">
                   <Label
                     htmlFor="forgot-email"
-                    className="font-poppins text-sm font-semibold text-[#18181b]"
+                    className="font-manrope text-sm font-semibold text-[#18181b]"
                   >
                     {t("forgotPassword.emailLabel", { defaultValue: "Adresse email" })}
                   </Label>
@@ -121,7 +121,7 @@ export function ForgotPassword() {
                 <button
                   type="submit"
                   disabled={isLoading}
-                  className="w-full h-11 rounded-full bg-[#ff9800] hover:bg-[#f57c00] text-white font-poppins text-sm font-semibold shadow-md shadow-[#ff9800]/25 inline-flex items-center justify-center gap-2 transition-all disabled:opacity-60 disabled:pointer-events-none"
+                  className="w-full h-11 rounded-full bg-[#ff9800] hover:bg-[#f57c00] text-white font-manrope text-sm font-semibold shadow-md shadow-[#ff9800]/25 inline-flex items-center justify-center gap-2 transition-all disabled:opacity-60 disabled:pointer-events-none"
                 >
                   {isLoading ? (
                     <>
@@ -140,10 +140,10 @@ export function ForgotPassword() {
                 <CheckCircle size={32} weight="duotone" aria-hidden="true" />
               </div>
               <div>
-                <h1 className="font-poppins text-2xl font-bold text-[#18181b] mb-2">
+                <h1 className="font-display text-2xl font-bold text-[#18181b] mb-2">
                   {t("forgotPassword.emailSentTitle", { defaultValue: "Email envoyé !" })}
                 </h1>
-                <p className="font-nunito text-sm text-zinc-600 leading-relaxed">
+                <p className="font-manrope text-sm text-zinc-600 leading-relaxed">
                   {t("forgotPassword.emailSentTo", { defaultValue: "Un lien a été envoyé à" })}{" "}
                   <strong className="text-[#18181b]">{email}</strong>.{" "}
                   {t("forgotPassword.emailSentDesc", {
@@ -155,14 +155,14 @@ export function ForgotPassword() {
                 <button
                   type="button"
                   onClick={() => navigate("/login")}
-                  className="w-full h-11 rounded-full bg-[#09090b] hover:bg-zinc-800 text-white font-poppins text-sm font-semibold transition-colors"
+                  className="w-full h-11 rounded-full bg-[#09090b] hover:bg-zinc-800 text-white font-manrope text-sm font-semibold transition-colors"
                 >
                   {t("forgotPassword.backToLogin", { defaultValue: "Retour à la connexion" })}
                 </button>
                 <button
                   type="button"
                   onClick={() => setSent(false)}
-                  className="font-poppins text-xs font-semibold text-zinc-500 hover:text-[#18181b] py-2 transition-colors"
+                  className="font-manrope text-xs font-semibold text-zinc-500 hover:text-[#18181b] py-2 transition-colors"
                 >
                   {t("forgotPassword.resend", { defaultValue: "Renvoyer l’email" })}
                 </button>
@@ -171,7 +171,7 @@ export function ForgotPassword() {
           )}
         </div>
 
-        <p className="text-center font-nunito text-xs text-zinc-400 max-w-md mx-auto">
+        <p className="text-center font-manrope text-xs text-zinc-400 max-w-md mx-auto">
           {t("sidePanel.needHelp", { defaultValue: "Besoin d’aide ?" })}{" "}
           <Link to="/cs/contact" className="text-zinc-600 hover:text-[#e65100] underline">
             {t("sidePanel.contactSupport", { defaultValue: "Contacter le support" })}

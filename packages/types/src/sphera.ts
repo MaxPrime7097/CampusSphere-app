@@ -180,6 +180,8 @@ export interface AnnaleSessionListItem {
 export interface GenerationQuota {
   used: number;
   remaining: number;
+  weeklyRemaining?: number;
+  bonus?: number;
   limit: number;
   resets_at?: string;
   resetsOn?: string;
@@ -187,8 +189,10 @@ export interface GenerationQuota {
 }
 
 export interface SpheraPreferencesData {
-  language: string;
-  detail_level: 'concis' | 'standard' | 'approfondi';
+  id: number;
+  user_id: number;
+  default_language: 'auto' | 'fr' | 'en';
+  detail_level: 'court' | 'standard' | 'detaille';
   tone: 'decontracte' | 'formel';
   quiz_question_count: number | null;
   quiz_time_limit: number;

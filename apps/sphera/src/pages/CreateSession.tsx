@@ -57,7 +57,8 @@ import {
 import { SubjectPickerPill } from '../components/planner/SubjectPickerPill'
 import { QuestionSuggestions } from '../components/app/QuestionSuggestions'
 import { normalizeAiResponse } from '../utils/normalizeAiResponse'
-import { CommandMenu, COMMANDS, type Command } from '../components/app/CommandMenu'
+import { CommandMenu } from '../components/app/CommandMenu'
+import { COMMANDS, type Command } from '../components/app/commandMenuData'
 import { isTextEnglish } from '../utils/detectLanguage'
 import { QuotaIndicator } from '../components/app/QuotaIndicator'
 import { CourseTextReader } from '../components/app/CourseTextReader'
@@ -391,11 +392,15 @@ export default function CreateSession() {
   const [mobileActiveView, setMobileActiveView] = useState<'doc' | 'workspace'>('workspace')
   const chatInputRef = useRef<HTMLInputElement>(null)
   const abortControllerRef = useRef<AbortController | null>(null)
+  const generationAbortRef = useRef<AbortController | null>(null)
 
   useEffect(() => {
     return () => {
       if (abortControllerRef.current) {
         abortControllerRef.current.abort()
+      }
+      if (generationAbortRef.current) {
+        generationAbortRef.current.abort()
       }
     }
   }, [])
@@ -462,13 +467,25 @@ export default function CreateSession() {
 
   if (!file) return null
 
+  const handleCancelGeneration = () => {
+    if (generationAbortRef.current) {
+      generationAbortRef.current.abort()
+      generationAbortRef.current = null
+    }
+    setGenerating(false)
+    setCreationStep(1)
+  }
+
   const handleStartDirectQa = async () => {
+    generationAbortRef.current?.abort()
+    const controller = new AbortController()
+    generationAbortRef.current = controller
     setGenerating(true)
     setCreationStep(1)
     setError(null)
     const stepTimer = setTimeout(() => setCreationStep(2), 1500)
     try {
-      const result = await generateFromUpload({ file, tool_types: [] })
+      const result = await generateFromUpload({ file, tool_types: [], signal: controller.signal })
       clearTimeout(stepTimer)
       const payload = result?.data ?? result
       setGeneratedContent(payload.content || {})
@@ -490,14 +507,21 @@ export default function CreateSession() {
       setActiveTab('chat')
     } catch (e: any) {
       clearTimeout(stepTimer)
+      if (e?.name === 'AbortError' || controller.signal.aborted) return
       setError(e.message || "Erreur lors de l'initialisation de la session Q&A.")
     } finally {
+      if (generationAbortRef.current === controller) {
+        generationAbortRef.current = null
+      }
       setGenerating(false)
     }
   }
 
   const handleStartAnnale = async () => {
     if (!file) return
+    generationAbortRef.current?.abort()
+    const controller = new AbortController()
+    generationAbortRef.current = controller
     setGenerationMode('annale')
     setGenerating(true)
     setCreationStep(1)
@@ -505,7 +529,7 @@ export default function CreateSession() {
     const stepTimer = setTimeout(() => setCreationStep(2), 1500)
     try {
       // Fast initialization: extract text and create AnnaleSession instantly (1-2s)
-      const result = await generateAnnale({ file, mode: annaleMode, init_only: true })
+      const result = await generateAnnale({ file, mode: annaleMode, init_only: true, signal: controller.signal })
       clearTimeout(stepTimer)
       const payload = result?.data ?? result
       if (payload.id) {
@@ -533,8 +557,12 @@ export default function CreateSession() {
       setActiveTab('chat')
     } catch (e: any) {
       clearTimeout(stepTimer)
+      if (e?.name === 'AbortError' || controller.signal.aborted) return
       setError(e.message || "Erreur lors de la préparation de l'espace annale.")
     } finally {
+      if (generationAbortRef.current === controller) {
+        generationAbortRef.current = null
+      }
       setGenerating(false)
     }
   }
@@ -543,14 +571,17 @@ export default function CreateSession() {
     if (generationMode === 'study' && selectedTools.length === 0) {
       return handleStartDirectQa()
     }
+    generationAbortRef.current?.abort()
+    const controller = new AbortController()
+    generationAbortRef.current = controller
     setGenerating(true)
     setError(null)
     try {
       let result;
       if (generationMode === 'study') {
-        result = await generateFromUpload({ file, tool_types: selectedTools });
+        result = await generateFromUpload({ file, tool_types: selectedTools, signal: controller.signal });
       } else {
-        result = await generateAnnale({ file, mode: annaleMode });
+        result = await generateAnnale({ file, mode: annaleMode, signal: controller.signal });
       }
 
       const payload = result?.data ?? result;
@@ -577,8 +608,12 @@ export default function CreateSession() {
       }
       
     } catch (e: any) {
+      if (e?.name === 'AbortError' || controller.signal.aborted) return;
       setError(e.message || 'Erreur lors de la génération avec le serveur CampusSphere.')
     } finally {
+      if (generationAbortRef.current === controller) {
+        generationAbortRef.current = null
+      }
       setGenerating(false)
     }
   }
@@ -641,6 +676,10 @@ export default function CreateSession() {
         setIsChatting(false);
         return;
       }
+    }
+    if (!activeSessionId) {
+      setIsChatting(false);
+      return;
     }
 
     const controller = new AbortController();
@@ -730,6 +769,10 @@ export default function CreateSession() {
         setIsChatting(false);
         return;
       }
+    }
+    if (!activeSessionId) {
+      setIsChatting(false);
+      return;
     }
 
     const controller = new AbortController();
@@ -868,6 +911,10 @@ export default function CreateSession() {
     } else {
       setChatHistory(prev => [...prev, { question: displayQuestion, answer: '...' }]);
     }
+    if (!activeSessionId) {
+      setIsChatting(false);
+      return;
+    }
 
     const controller = new AbortController();
     abortControllerRef.current = controller;
@@ -945,6 +992,9 @@ export default function CreateSession() {
           const payload = result?.data ?? result;
           activeSessionId = payload.id;
           setSessionId(payload.id);
+        }
+        if (!activeSessionId) {
+          throw new Error('Session introuvable');
         }
 
         const res = await createFromSelection(activeSessionId, action, selectedText);
@@ -1025,6 +1075,10 @@ export default function CreateSession() {
       }
     } else {
       setChatHistory(prev => [...prev, { question: display, answer: '...' }])
+    }
+    if (!activeSessionId) {
+      setIsChatting(false)
+      return
     }
 
     const controller = new AbortController()
@@ -1469,6 +1523,13 @@ export default function CreateSession() {
                     <div className={`h-1.5 flex-1 rounded-full transition-all duration-500 ${creationStep >= 1 ? 'bg-sphera-green' : 'bg-sphera-surface-2'}`} />
                     <div className={`h-1.5 flex-1 rounded-full transition-all duration-500 ${creationStep >= 2 ? 'bg-sphera-green' : 'bg-sphera-surface-2'}`} />
                   </div>
+                  <button
+                    type="button"
+                    onClick={handleCancelGeneration}
+                    className="mt-2 px-4 py-1.5 rounded-lg border border-sphera-border bg-sphera-surface hover:bg-sphera-surface-2 text-xs font-medium text-sphera-text-muted hover:text-white transition-colors"
+                  >
+                    Annuler
+                  </button>
                 </div>
               ) : (
                 <>

@@ -1,7 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { isNativePlatform } from "@cs/mobile";
 import { supabase } from "@/lib/supabase";
-import { exchangeSupabaseToken, getCampusStatus } from "@/services/api";
+import { createSsoCode, exchangeSupabaseToken, getCampusStatus } from "@/services/api";
 import { getAccessToken } from "@/services/api/client";
 import { Spinner as Loader2 } from "@phosphor-icons/react";
 import { useToast } from "@/hooks/use-toast";
@@ -43,6 +44,9 @@ export function AuthCallback() {
   const { toast } = useToast();
   const { refreshUser, user } = useAuth();
   const [status, setStatus] = useState("Finalisation...");
+  const [mobileHandoffUrl, setMobileHandoffUrl] = useState<string | null>(null);
+  const userRef = useRef(user);
+  userRef.current = user;
 
   useEffect(() => {
     let isMounted = true;
@@ -65,11 +69,30 @@ export function AuthCallback() {
 
         if (!isMounted) return;
 
+        // Mobile APK OAuth handoff: when opened inside Chrome Custom Tabs with `?mobile=1`,
+        // mint a one-time SSO code and bounce cleanly back into `campussphere://auth/callback`.
+        const urlParams = new URLSearchParams(window.location.search);
+        const isMobileHandoff = urlParams.get("mobile") === "1" && !isNativePlatform();
+        if (isMobileHandoff) {
+          setStatus("Retour vers l'application CampusSphere...");
+          try {
+            const ssoCode = await createSsoCode();
+            const deepLink = `campussphere://auth/callback?sso_code=${encodeURIComponent(ssoCode)}&next=${encodeURIComponent("/home")}`;
+            if (isMounted) {
+              setMobileHandoffUrl(deepLink);
+            }
+            window.location.href = deepLink;
+            return;
+          } catch (handoffErr) {
+            console.warn("[AuthCallback] Mobile SSO handoff failed, continuing in browser:", handoffErr);
+          }
+        }
+
         const data = response?.data;
         const needsProfileCompletion = data?.needs_profile_completion;
         const isNewUser = data?.is_new_user;
 
-        console.debug("[AuthCallback] Exchange response:", { needsProfileCompletion, isNewUser, fullData: data });
+        console.debug("[AuthCallback] Exchange response:", { needsProfileCompletion, isNewUser });
 
         let shouldCompleteProfile = false;
 
@@ -89,11 +112,12 @@ export function AuthCallback() {
           });
         } else {
           // Fallback: check profile data manually
-          shouldCompleteProfile = !hasCompleteProfile(user as Record<string, unknown>);
+          const latestUser = userRef.current;
+          shouldCompleteProfile = !hasCompleteProfile(latestUser as Record<string, unknown>);
           debugRoutingDecision({
             source: "fallback_profile_check",
             profile_completion_required: shouldCompleteProfile,
-            profile_data: user,
+            profile_data: latestUser,
             destination: shouldCompleteProfile ? "/onboarding" : "/",
           });
         }
@@ -102,7 +126,7 @@ export function AuthCallback() {
           console.info("[AuthCallback] Redirecting to onboarding");
           navigate("/onboarding", { replace: true });
         } else {
-          const authUser = (data?.user || user) as Record<string, any> | undefined;
+          const authUser = (data?.user || userRef.current) as Record<string, any> | undefined;
           const rawUniversity = (authUser?.university || "").toLowerCase().trim();
           const isPilot = rawUniversity === "iuc" || rawUniversity.includes("côte") || rawUniversity.includes("cote");
 
@@ -150,7 +174,7 @@ export function AuthCallback() {
     })();
 
     return () => { isMounted = false; };
-  }, [navigate, toast]);
+  }, [navigate, toast, refreshUser]);
 
   return (
     <div className="min-h-screen flex flex-col items-center justify-center bg-gradient-to-br from-background to-accent/20">
@@ -173,6 +197,14 @@ export function AuthCallback() {
             <Loader2 className="h-4 w-4 animate-spin text-primary" />
             <span>{status}</span>
           </div>
+          {mobileHandoffUrl && (
+            <a
+              href={mobileHandoffUrl}
+              className="mt-4 inline-flex items-center justify-center rounded-xl bg-[#FF9800] px-5 py-2.5 text-sm font-semibold text-white shadow-md hover:bg-[#e68900] transition-colors"
+            >
+              Ouvrir dans l'app CampusSphere
+            </a>
+          )}
         </div>
       </div>
     </div>

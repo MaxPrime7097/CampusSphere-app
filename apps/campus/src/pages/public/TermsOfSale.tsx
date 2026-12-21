@@ -3,7 +3,7 @@ import { Trans, useTranslation } from "react-i18next";
 import { PolicyLayout } from "@/components/layout/PolicyLayout";
 
 export function TermsOfSale(): JSX.Element {
-  const { t, i18n } = useTranslation("policies");
+  const { t } = useTranslation("policies");
 
   const sections = useMemo(
     () => [
@@ -14,7 +14,7 @@ export function TermsOfSale(): JSX.Element {
       { id: "remboursement", title: t("termsOfSale.toc.s5") },
       { id: "litiges", title: t("termsOfSale.toc.s6") },
     ],
-    [t, i18n.language]
+    [t]
   );
 
   return (

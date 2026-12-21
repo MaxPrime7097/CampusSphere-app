@@ -9,8 +9,9 @@
  */
 
 import multer from "multer";
+import path from "node:path";
 import type { NextFunction, Request, Response } from "express";
-import { badRequest, payloadTooLarge } from "../lib/errors.js";
+import { badRequest, payloadTooLarge, serviceUnavailable } from "../lib/errors.js";
 
 export const MAX_SIZES = {
   avatar: 5 * 1024 * 1024,
@@ -20,11 +21,28 @@ export const MAX_SIZES = {
   sphereFile: 250 * 1024 * 1024,
   banner: 10 * 1024 * 1024,
   conversationAvatar: 5 * 1024 * 1024,
-  chatAttachment: 12 * 1024 * 1024,
-  other: 10 * 1024 * 1024,
+  chatAttachment: 25 * 1024 * 1024,
+  other: 25 * 1024 * 1024,
 } as const;
 
 const IMAGE_TYPES = ["image/jpeg", "image/png", "image/gif", "image/webp"];
+
+const AUDIO_MIME_TYPES = [
+  "audio/webm",
+  "audio/ogg",
+  "audio/mp4",
+  "audio/x-m4a",
+  "audio/m4a",
+  "audio/mpeg",
+  "audio/mp3",
+  "audio/wav",
+  "audio/x-wav",
+  "audio/aac",
+  "audio/opus",
+  "audio/flac",
+  "audio/3gpp",
+  "audio/3gpp2",
+];
 
 /** Ported verbatim from legacy/django-backend/resources/constants.py. */
 export const RESOURCE_MIME_TYPES = [
@@ -33,9 +51,25 @@ export const RESOURCE_MIME_TYPES = [
   "image/webp",
   "image/gif",
   "application/pdf",
+  "application/epub+zip",
+  "application/x-mobipocket-ebook",
+  "application/vnd.amazon.ebook",
+  "application/vnd.amazon.mobi8-ebook",
+  "image/vnd.djvu",
+  "image/x-djvu",
+  "application/vnd.comicbook+zip",
+  "application/x-cbz",
+  "application/vnd.comicbook-rar",
+  "application/x-cbr",
+  "application/rtf",
+  "text/rtf",
+  "application/x-tex",
+  "text/x-tex",
   "application/msword",
   "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
   "application/vnd.oasis.opendocument.text",
+  "application/vnd.oasis.opendocument.spreadsheet",
+  "application/vnd.oasis.opendocument.presentation",
   "application/vnd.ms-powerpoint",
   "application/vnd.openxmlformats-officedocument.presentationml.presentation",
   "application/vnd.ms-excel",
@@ -47,7 +81,6 @@ export const RESOURCE_MIME_TYPES = [
   "text/x-web-markdown",
   "text/md",
   "text/x-python",
-  "application/javascript",
   "application/zip",
   "application/x-zip-compressed",
   "application/x-zip",
@@ -70,6 +103,21 @@ const POST_MIME_TYPES = [
   "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
 ];
 
+const CHAT_MIME_TYPES = [
+  ...POST_MIME_TYPES,
+  ...AUDIO_MIME_TYPES,
+  "video/quicktime",
+  "application/vnd.ms-excel",
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  "application/vnd.ms-powerpoint",
+  "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+  "text/plain",
+  "text/csv",
+  "text/markdown",
+  "application/zip",
+  "application/x-zip-compressed",
+];
+
 export type UploadKind = keyof typeof MAX_SIZES;
 
 const ALLOWED: Record<UploadKind, string[] | null> = {
@@ -77,12 +125,142 @@ const ALLOWED: Record<UploadKind, string[] | null> = {
   cover: IMAGE_TYPES,
   banner: IMAGE_TYPES,
   conversationAvatar: IMAGE_TYPES,
-  chatAttachment: [...IMAGE_TYPES, "application/pdf"],
+  chatAttachment: CHAT_MIME_TYPES,
   post: POST_MIME_TYPES,
   resource: RESOURCE_MIME_TYPES,
-  sphereFile: null,
-  other: null,
+  sphereFile: RESOURCE_MIME_TYPES,
+  other: CHAT_MIME_TYPES,
 };
+
+export function normalizeUploadMime(mimetype?: string | null): string {
+  return (mimetype || "").split(";")[0].trim().toLowerCase();
+}
+
+export function isUploadMimeAllowed(kind: UploadKind, mimetype: string, originalname: string): boolean {
+  if (BLOCKED_EXTENSION_RE.test(originalname || "")) return false;
+  const baseMime = normalizeUploadMime(mimetype);
+  const allowed = ALLOWED[kind];
+  if (!allowed) return true;
+  if (allowed.includes(baseMime)) return true;
+
+  // Special allowance for Markdown, text & e-book/academic formats whose MIME type is often blank or generic on OS/mobile
+  if (
+    (kind === "resource" || kind === "sphereFile") &&
+    /\.(md|markdown|txt|epub|mobi|prc|azw|azw3|djvu|djv|cbz|cbr|rtf|tex|odt|ods|odp)$/i.test(originalname || "")
+  ) {
+    return true;
+  }
+
+  // Mobile/desktop browsers sometimes send audio voice notes with empty or application/octet-stream MIME
+  if (
+    (kind === "chatAttachment" || kind === "other") &&
+    (!baseMime || baseMime === "application/octet-stream") &&
+    /\.(webm|ogg|oga|opus|m4a|mp3|wav|aac|3gp)$/i.test(originalname || "")
+  ) {
+    return true;
+  }
+
+  return false;
+}
+
+const BLOCKED_EXTENSION_RE =
+  /\.(html?|xhtml|svg|js|mjs|cjs|jsx|ts|tsx|php|phtml|sh|bash|bat|cmd|ps1|exe|dll|msi|scr|com|vbs|hta)$/i;
+
+const ZIP_EXT_RE = /\.(zip|docx|xlsx|pptx|epub|odt|ods|odp|cbz)$/i;
+
+const MAX_INFLIGHT_UPLOAD_BYTES = 260 * 1024 * 1024;
+let inFlightUploadBytes = 0;
+
+function isZipSignature(buffer: Buffer): boolean {
+  return (
+    buffer.length >= 4 &&
+    buffer[0] === 0x50 &&
+    buffer[1] === 0x4b &&
+    ((buffer[2] === 0x03 && buffer[3] === 0x04) || (buffer[2] === 0x05 && buffer[3] === 0x06))
+  );
+}
+
+/**
+ * Verifies leading file magic bytes for common binary formats to block renamed
+ * scripts/HTML payloads masquerading as safe images, PDFs, or Office/ZIP archives.
+ */
+export function validateFileMagicBytes(buffer: Buffer, mimetype: string, originalname: string): string | null {
+  const ext = path.extname(originalname || "").toLowerCase();
+  const mime = normalizeUploadMime(mimetype);
+
+  if (BLOCKED_EXTENSION_RE.test(originalname || "")) {
+    return `File extension '${ext}' is not allowed.`;
+  }
+
+  if (mime === "image/jpeg" || ext === ".jpg" || ext === ".jpeg") {
+    if (buffer.length < 3 || buffer[0] !== 0xff || buffer[1] !== 0xd8 || buffer[2] !== 0xff) {
+      return "Invalid JPEG file header.";
+    }
+    return null;
+  }
+
+  if (mime === "image/png" || ext === ".png") {
+    if (
+      buffer.length < 8 ||
+      buffer[0] !== 0x89 ||
+      buffer[1] !== 0x50 ||
+      buffer[2] !== 0x4e ||
+      buffer[3] !== 0x47 ||
+      buffer[4] !== 0x0d ||
+      buffer[5] !== 0x0a ||
+      buffer[6] !== 0x1a ||
+      buffer[7] !== 0x0a
+    ) {
+      return "Invalid PNG file header.";
+    }
+    return null;
+  }
+
+  if (mime === "image/gif" || ext === ".gif") {
+    const header = buffer.subarray(0, 6).toString("ascii");
+    if (header !== "GIF87a" && header !== "GIF89a") {
+      return "Invalid GIF file header.";
+    }
+    return null;
+  }
+
+  if (mime === "image/webp" || ext === ".webp") {
+    if (
+      buffer.length < 12 ||
+      buffer.subarray(0, 4).toString("ascii") !== "RIFF" ||
+      buffer.subarray(8, 12).toString("ascii") !== "WEBP"
+    ) {
+      return "Invalid WebP file header.";
+    }
+    return null;
+  }
+
+  if (mime === "application/pdf" || ext === ".pdf") {
+    const head = buffer.subarray(0, 64).toString("latin1").replace(/^\uFEFF/, "").trimStart();
+    if (!head.startsWith("%PDF-")) {
+      return "Invalid PDF file header.";
+    }
+    return null;
+  }
+
+  if (
+    ZIP_EXT_RE.test(originalname || "") ||
+    mime === "application/zip" ||
+    mime === "application/x-zip-compressed" ||
+    mime === "application/x-zip" ||
+    mime === "application/epub+zip" ||
+    mime === "application/vnd.comicbook+zip" ||
+    mime.startsWith("application/vnd.openxmlformats-officedocument.") ||
+    mime.startsWith("application/vnd.oasis.opendocument.")
+  ) {
+    if (!isZipSignature(buffer)) {
+      return "Invalid ZIP/Office archive signature.";
+    }
+    return null;
+  }
+
+  return null;
+}
 
 /**
  * Single-file upload middleware for a given kind.
@@ -95,14 +273,11 @@ export function singleUpload(field: string, kind: UploadKind) {
     storage: multer.memoryStorage(),
     limits: { fileSize: MAX_SIZES[kind], files: 1 },
     fileFilter(_req, file, cb) {
-      const allowed = ALLOWED[kind];
-      // Special allowance for Markdown & text files whose mime type might be blank or generic on Windows/Linux
-      const isMarkdownOrText = /\.(md|markdown|txt)$/i.test(file.originalname);
-      if (kind === "resource" && isMarkdownOrText) {
-        cb(null, true);
+      if (BLOCKED_EXTENSION_RE.test(file.originalname || "")) {
+        cb(badRequest("This executable or script file extension is not permitted."));
         return;
       }
-      if (allowed && !allowed.includes(file.mimetype)) {
+      if (!isUploadMimeAllowed(kind, file.mimetype, file.originalname)) {
         cb(badRequest(`File type '${file.mimetype}' is not allowed for ${kind} uploads.`));
         return;
       }
@@ -111,17 +286,50 @@ export function singleUpload(field: string, kind: UploadKind) {
   }).single(field);
 
   return (req: Request, res: Response, next: NextFunction): void => {
+    const rawLen = Number(req.header("content-length") ?? 0);
+    const reservedBytes =
+      Number.isFinite(rawLen) && rawLen > 0
+        ? Math.min(rawLen, MAX_SIZES[kind])
+        : Math.min(MAX_SIZES[kind], 32 * 1024 * 1024);
+
+    if (inFlightUploadBytes + reservedBytes > MAX_INFLIGHT_UPLOAD_BYTES) {
+      next(serviceUnavailable("Le serveur traite déjà trop de téléversements volumineux. Réessayez dans un instant."));
+      return;
+    }
+
+    inFlightUploadBytes += reservedBytes;
+    let released = false;
+    const release = () => {
+      if (released) return;
+      released = true;
+      inFlightUploadBytes = Math.max(0, inFlightUploadBytes - reservedBytes);
+    };
+    res.once("finish", release);
+    res.once("close", release);
+
     handler(req, res, (error: unknown) => {
-      if (!error) return next();
-      if (error instanceof multer.MulterError) {
-        if (error.code === "LIMIT_FILE_SIZE") {
-          next(payloadTooLarge(`File exceeds the ${Math.round(MAX_SIZES[kind] / 1024 / 1024)}MB limit for ${kind} uploads.`));
+      if (error) {
+        if (error instanceof multer.MulterError) {
+          if (error.code === "LIMIT_FILE_SIZE") {
+            next(payloadTooLarge(`File exceeds the ${Math.round(MAX_SIZES[kind] / 1024 / 1024)}MB limit for ${kind} uploads.`));
+            return;
+          }
+          next(badRequest(`Upload rejected: ${error.message}`));
           return;
         }
-        next(badRequest(`Upload rejected: ${error.message}`));
+        next(error);
         return;
       }
-      next(error);
+
+      const uploaded = (req as { file?: Express.Multer.File }).file;
+      if (uploaded) {
+        const magicError = validateFileMagicBytes(uploaded.buffer, uploaded.mimetype, uploaded.originalname);
+        if (magicError) {
+          next(badRequest(magicError));
+          return;
+        }
+      }
+      next();
     });
   };
 }

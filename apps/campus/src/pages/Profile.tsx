@@ -15,14 +15,15 @@ import {
   getUserConnectionRelation,
   isApiRequestErrorStatus,
   acceptConnection,
-  followPartner,
-  unfollowPartner,
 } from "@/services/api";
 import { useToast } from "@/hooks/use-toast";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { cn, formatFileSize } from "@/lib/utils";
 import { ProfileSkeleton } from "@/components/ui/skeletons";
 import { useAuth } from "@/contexts/AuthContext";
+import { useAccountCapabilities } from "@/hooks/useAccountCapabilities";
+import { isPartnerUser, getProfilePath } from "@/config/accountCapabilities";
+import { useDownloadQueue } from "@/contexts/DownloadQueueContext";
 import {
   STUDY_YEAR_LABELS,
   FACULTY_LABELS,
@@ -33,6 +34,7 @@ import {
 import { useTranslation } from "react-i18next";
 import {
   ProfileHeader,
+  ProfileTabsBar,
   ProfilePostsTab,
   ProfileConnectionsTab,
   ProfileAboutTab,
@@ -59,7 +61,7 @@ function isProfilePayloadValid(profile: any): boolean {
   return hasValidIdentifier && hasValidUsername;
 }
 
-export function getConnectionCounterpart(conn: any, targetUserId: string) {
+function getConnectionCounterpart(conn: any, targetUserId: string) {
   const requesterId = normalizeId(conn?.requester ?? conn?.requester_id ?? conn?.requester_info?.id);
   const recipientId = normalizeId(conn?.recipient ?? conn?.recipient_id ?? conn?.recipient_info?.id);
 
@@ -133,7 +135,6 @@ function mapProfileToViewModel({
       badges: [] as any[],
       isVerified: false,
       role: "student",
-      partnerProfile: null as any,
       followersCount: 0,
       isFollowing: false,
     };
@@ -173,8 +174,11 @@ function mapProfileToViewModel({
       resourceId: resource.id,
       name: resource.title || resource.filename || resource.fileName || "",
       filename: resource.filename || resource.fileName || resource.title || `resource-${resource.id}`,
+      subject: resource.subject || "",
       type: resource.type || "",
       size: formatFileSize(resource.fileSize || 0),
+      viewCount: Number(resource.viewCount ?? resource.view_count ?? resource.stats?.views ?? 0),
+      downloadCount: Number(resource.downloadCount ?? resource.download_count ?? resource.stats?.downloads ?? 0),
     })),
     stats: {
       posts: posts?.length || 0,
@@ -183,15 +187,11 @@ function mapProfileToViewModel({
       followers: profile.followersCount ?? profile.followers_count ?? 0,
     },
     role: (profile.role || "student").toLowerCase(),
-    partnerProfile: profile.partnerProfile ?? profile.partner_profile ?? null,
     followersCount: profile.followersCount ?? profile.followers_count ?? 0,
     isFollowing: Boolean(profile.isFollowing ?? profile.is_following ?? false),
     badges: [
       ...(profile.is_staff || profile.isStaff
         ? [{ id: "admin", label: "CampusSphere Admin", color: "bg-gradient-to-r from-primary to-accent text-white" }]
-        : []),
-      ...((profile.role || "").toLowerCase() === "impact_partner"
-        ? [{ id: "impact_partner", label: "Impact Partner Vérifié", color: "bg-primary/10 text-primary border border-primary/20" }]
         : []),
     ],
   };
@@ -205,6 +205,19 @@ export function Profile() {
   const { toast } = useToast();
   const isMobile = useIsMobile();
   const { user: currentUser, refreshUser } = useAuth();
+  const capabilities = useAccountCapabilities();
+
+  useEffect(() => {
+    const isPartnerAccount = isPartnerUser(currentUser);
+    const isTargetingOwnProfile =
+      !username ||
+      username === "current" ||
+      username === currentUser?.slug ||
+      username === currentUser?.username;
+    if (currentUser && isPartnerAccount && isTargetingOwnProfile) {
+      navigate(getProfilePath(currentUser), { replace: true });
+    }
+  }, [username, currentUser, navigate]);
 
   const [isFollowing, setIsFollowing] = useState(false);
   const [connectionStatus, setConnectionStatus] = useState<string | null>(null);
@@ -217,6 +230,16 @@ export function Profile() {
   const [showAvatarModal, setShowAvatarModal] = useState(false);
   const [showMoodModal, setShowMoodModal] = useState(false);
   const [isSavingMood, setIsSavingMood] = useState(false);
+  const downloadQueue = useDownloadQueue();
+  const downloadingResourceIds = useMemo(() => {
+    const set = new Set<string>();
+    for (const it of downloadQueue.items) {
+      if (it.kind === "resource" && (it.status === "queued" || it.status === "downloading")) {
+        set.add(it.targetId);
+      }
+    }
+    return set;
+  }, [downloadQueue.items]);
 
   const [animateScore, setAnimateScore] = useState(false);
   const prevScoreRef = useRef<number | null>(null);
@@ -266,6 +289,43 @@ export function Profile() {
   const [profileUnavailableDueToOnboarding, setProfileUnavailableDueToOnboarding] = useState(false);
 
   const [activeTab, setActiveTab] = useState("posts");
+  const prevUsernameRef = useRef<string | undefined>(username);
+
+  useEffect(() => {
+    if (prevUsernameRef.current === username) return;
+    prevUsernameRef.current = username;
+
+    const nextTarget =
+      !username || (currentUser && username === currentUser.username)
+        ? (currentUser ?? null)
+        : (queryClient.getQueryData<any>(["profile-user", username]) ?? null);
+
+    setTargetUser(nextTarget);
+    prevScoreRef.current = null;
+    setProfileLoadError(false);
+    setProfileUnavailableDueToOnboarding(false);
+    setLoading(Boolean(username && !nextTarget));
+
+    const ownerId = nextTarget?.id;
+    if (ownerId) {
+      const cachedPosts = queryClient.getQueryData<any[]>(["profile-posts", ownerId]);
+      const cachedConns = queryClient.getQueryData<any[]>(["profile-connections", ownerId]);
+      const cachedRes = queryClient.getQueryData<any[]>(["profile-resources", ownerId]);
+      setUserPosts(Array.isArray(cachedPosts) ? cachedPosts : []);
+      setUserConnections(
+        Array.isArray(cachedConns)
+          ? cachedConns.map((conn: any) => getConnectionCounterpart(conn, String(ownerId))).filter(Boolean)
+          : [],
+      );
+      setUserResources(Array.isArray(cachedRes) ? cachedRes : []);
+      setResourcesAvailable(Array.isArray(cachedRes) && cachedRes.length > 0);
+    } else {
+      setUserPosts([]);
+      setUserConnections([]);
+      setUserResources([]);
+      setResourcesAvailable(false);
+    }
+  }, [username, currentUser, queryClient]);
 
   useEffect(() => {
     if (!username && currentUser) {
@@ -289,11 +349,14 @@ export function Profile() {
     },
   });
 
+  const targetUserRef = useRef(targetUser);
+  targetUserRef.current = targetUser;
+
   useEffect(() => {
     if (!username) return;
 
     if (targetUserQuery.isLoading) {
-      if (!targetUser) setLoading(true);
+      if (!targetUserRef.current) setLoading(true);
       return;
     }
 
@@ -339,7 +402,7 @@ export function Profile() {
     }
   }, [postsQuery.data]);
 
-  const isOwnProfile = !username || (currentUser && username === currentUser.username);
+  const isOwnProfile = Boolean(!username || (currentUser && username === currentUser.username));
 
   const user = useMemo(() => {
     return mapProfileToViewModel({
@@ -367,7 +430,7 @@ export function Profile() {
   const connectionsQuery = useQuery({
     queryKey: ["profile-connections", targetUser?.id],
     queryFn: () => getUserConnections(targetUser!.id),
-    enabled: Boolean(targetUser?.id),
+    enabled: Boolean(targetUser?.id) && capabilities.modules.connections,
     staleTime: 5 * 60 * 1000,
     gcTime: 15 * 60 * 1000,
     refetchOnWindowFocus: false,
@@ -387,7 +450,7 @@ export function Profile() {
   const resourcesQuery = useQuery({
     queryKey: ["profile-resources", targetUser?.id],
     queryFn: () => getUserResources(targetUser!.id),
-    enabled: Boolean(targetUser?.id),
+    enabled: Boolean(targetUser?.id) && capabilities.modules.resources,
     staleTime: 5 * 60 * 1000,
     gcTime: 15 * 60 * 1000,
     refetchOnWindowFocus: false,
@@ -408,7 +471,12 @@ export function Profile() {
   const relationQuery = useQuery({
     queryKey: ["profile-relation", targetUser?.id],
     queryFn: () => getUserConnectionRelation(targetUser!.id),
-    enabled: Boolean(targetUser?.id && currentUser?.id && !isOwnProfile),
+    enabled: Boolean(
+      targetUser?.id &&
+        currentUser?.id &&
+        !isOwnProfile &&
+        capabilities.interactions.canConnectUsers
+    ),
     staleTime: 5 * 60 * 1000,
     gcTime: 15 * 60 * 1000,
     refetchOnWindowFocus: false,
@@ -419,15 +487,6 @@ export function Profile() {
   useEffect(() => {
     if (!currentUser?.id || !targetUser?.id || isOwnProfile) {
       setIsFollowing(false);
-      setConnectionStatus(null);
-      setIsRecipient(false);
-      setCurrentConnectionId(null);
-      setRelationActionUnavailable(false);
-      return;
-    }
-
-    if ((targetUser?.role || "").toLowerCase() === "impact_partner") {
-      setIsFollowing(Boolean(targetUser.isFollowing ?? targetUser.is_following));
       setConnectionStatus(null);
       setIsRecipient(false);
       setCurrentConnectionId(null);
@@ -489,53 +548,8 @@ export function Profile() {
     [user.studyYear]
   );
 
-  const isTargetPartner = (targetUser?.role || "").toLowerCase() === "impact_partner";
-
-  useEffect(() => {
-    if (isTargetPartner && (activeTab === "connections" || activeTab === "contributions")) {
-      setActiveTab("posts");
-    }
-  }, [isTargetPartner, activeTab]);
-
   const handleFollow = async () => {
     if (!currentUser?.id || !targetUser?.id || isFollowingLoading) return;
-
-    if (isTargetPartner) {
-      const previousIsFollowing = isFollowing;
-      setIsFollowing(!previousIsFollowing);
-      setIsFollowingLoading(true);
-
-      try {
-        if (previousIsFollowing) {
-          await unfollowPartner(targetUser.id);
-          setIsFollowing(false);
-          toast({
-            title: "Désabonnement",
-            description: `Vous ne suivez plus ${user.name}.`,
-            duration: 2000,
-          });
-        } else {
-          await followPartner(targetUser.id);
-          setIsFollowing(true);
-          toast({
-            title: "Abonnement réussi",
-            description: `Vous suivez désormais ${user.name}.`,
-            duration: 2000,
-          });
-        }
-        queryClient.invalidateQueries({ queryKey: ["profile-user", username] });
-      } catch (error: any) {
-        setIsFollowing(previousIsFollowing);
-        toast({
-          title: t("toasts.error"),
-          description: error?.message || "Une erreur est survenue lors de l'action de suivi.",
-          variant: "destructive",
-        });
-      } finally {
-        setIsFollowingLoading(false);
-      }
-      return;
-    }
 
     const previousIsFollowing = isFollowing;
     const previousConnectionId = currentConnectionId;
@@ -631,7 +645,7 @@ export function Profile() {
     }
   };
 
-  const handleDownloadFile = async (resourceId?: string | number, fileName?: string) => {
+  const handleDownloadFile = (resourceId?: string | number, fileName?: string) => {
     if (!resourceId) {
       toast({
         title: t("toasts.downloadUnavailable"),
@@ -641,39 +655,12 @@ export function Profile() {
       return;
     }
 
-    try {
-      const result = await downloadResource(resourceId);
-      const objectUrl = window.URL.createObjectURL(result.blob);
-      const link = document.createElement("a");
-      link.href = objectUrl;
-      link.download = result.filename || fileName || `resource-${resourceId}`;
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      window.URL.revokeObjectURL(objectUrl);
-
-      toast({
-        title: t("toasts.downloadStarted"),
-        description: t("toasts.downloadStartedDesc", { name: result.filename || fileName || `resource-${resourceId}` }),
-        duration: 2000,
-      });
-    } catch (error: any) {
-      const message = String(error?.message || "").toLowerCase();
-      const isPermissionError =
-        message.includes("403") ||
-        message.includes("forbidden") ||
-        message.includes("permission") ||
-        message.includes("not allowed") ||
-        message.includes("not authorized");
-
-      toast({
-        title: isPermissionError ? t("toasts.downloadForbidden") : t("toasts.downloadError"),
-        description: isPermissionError
-          ? t("toasts.downloadForbiddenDesc")
-          : error?.message || t("toasts.errorDesc"),
-        variant: "destructive",
-      });
-    }
+    const found = userResources.find((r: any) => String(r.id) === String(resourceId));
+    downloadQueue.enqueueResourceDownload({
+      resourceId,
+      title: fileName || found?.title || `Ressource #${resourceId}`,
+      fileSize: found?.fileSize ?? found?.file_size ?? null,
+    });
   };
 
   const handleMoodChange = async (mood: string) => {
@@ -737,7 +724,7 @@ export function Profile() {
             }}
             title={t("avatarModal.title")}
             description={t("avatarModal.desc")}
-            currentImage={currentUser?.avatar}
+            currentImage={currentUser?.avatar ?? undefined}
             shape="round"
             aspectRatio={1}
           />
@@ -754,7 +741,7 @@ export function Profile() {
             }}
             title={t("coverModal.title")}
             description={t("coverModal.desc")}
-            currentImage={currentUser?.coverPhoto}
+            currentImage={currentUser?.coverPhoto ?? undefined}
             shape="rect"
             aspectRatio={16 / 5}
           />
@@ -781,36 +768,20 @@ export function Profile() {
         />
 
         {/* Custom Tabs Bar */}
-        <div className="mt-4 campus-animate-slide-up w-full overflow-x-auto pb-1 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-          <ul className="inline-grid grid-flow-col text-center border-b border-border/40 text-muted-foreground min-w-full">
-            {(isTargetPartner
-              ? [
-                  { id: "posts", label: t("tabs.posts") },
-                  { id: "about", label: t("tabs.about") },
-                ]
-              : [
-                  { id: "posts", label: t("tabs.posts") },
-                  { id: "about", label: t("tabs.about") },
-                  { id: "connections", label: t("tabs.connections") },
-                  { id: "contributions", label: t("tabs.contributions") },
-                ]
-            ).map((tab) => (
-              <li key={tab.id}>
-                <button
-                  onClick={() => setActiveTab(tab.id)}
-                  className={cn(
-                    "w-full flex justify-center px-4 whitespace-nowrap border-b-4 py-4 transition-all duration-200 text-sm font-medium",
-                    activeTab === tab.id
-                      ? "border-primary text-primary"
-                      : "border-transparent hover:text-primary hover:border-primary"
-                  )}
-                >
-                  {tab.label}
-                </button>
-              </li>
-            ))}
-          </ul>
-
+        <ProfileTabsBar
+          tabs={[
+            { id: "posts", label: t("tabs.posts") },
+            { id: "about", label: t("tabs.about") },
+            ...(capabilities.modules.connections
+              ? [{ id: "connections", label: t("tabs.connections") }]
+              : []),
+            ...(capabilities.modules.resources
+              ? [{ id: "contributions", label: t("tabs.contributions") }]
+              : []),
+          ]}
+          activeTab={activeTab}
+          onTabChange={setActiveTab}
+        >
           {activeTab === "posts" && <ProfilePostsTab isOwnProfile={isOwnProfile} posts={userPostsData} isLoading={postsQuery.isLoading} />}
 
           {activeTab === "connections" && (
@@ -827,10 +798,11 @@ export function Profile() {
               userName={user.name}
               loading={loading}
               resourcesAvailable={resourcesAvailable}
+              downloadingIds={downloadingResourceIds}
               onDownloadFile={handleDownloadFile}
             />
           )}
-        </div>
+        </ProfileTabsBar>
 
         <ProfileMoodModal
           open={showMoodModal}

@@ -5,46 +5,18 @@ import { useTranslation } from "react-i18next";
 import {
   ArrowUpRight,
   CaretRight,
-  Cookie,
-  Copyright as CopyrightIcon,
   Envelope,
-  FileText,
-  Receipt,
-  Scales,
-  ShieldCheck,
-  Trash,
-  UsersThree,
 } from "@phosphor-icons/react";
 import { Header } from "@/components/layout/Header";
 import { Footer } from "@/components/layout/Footer";
+import {
+  POLICY_CATALOG,
+  type PolicyCatalogKey,
+  type PolicyNavItem,
+} from "@/components/layout/policyCatalog";
 import "@/styles/public-pages.css";
 
-export type PolicyCatalogKey =
-  | "privacy"
-  | "terms"
-  | "termsOfSale"
-  | "legalNotice"
-  | "dataDeletion"
-  | "communityGuidelines"
-  | "cookiePolicy"
-  | "copyright";
-
-export interface PolicyNavItem {
-  key: PolicyCatalogKey;
-  slug: string;
-  icon: React.ElementType;
-}
-
-export const POLICY_CATALOG: PolicyNavItem[] = [
-  { key: "privacy", slug: "/cs/policies/privacy", icon: ShieldCheck },
-  { key: "terms", slug: "/cs/policies/terms", icon: FileText },
-  { key: "termsOfSale", slug: "/cs/policies/terms-of-sale", icon: Receipt },
-  { key: "legalNotice", slug: "/cs/policies/legal-notice", icon: Scales },
-  { key: "dataDeletion", slug: "/cs/policies/datadeletion", icon: Trash },
-  { key: "communityGuidelines", slug: "/cs/policies/community-guidelines", icon: UsersThree },
-  { key: "cookiePolicy", slug: "/cs/policies/cookiepolicy", icon: Cookie },
-  { key: "copyright", slug: "/cs/policies/copyright", icon: CopyrightIcon },
-];
+export type { PolicyCatalogKey, PolicyNavItem } from "@/components/layout/policyCatalog";
 
 export interface PolicySectionLink {
   id: string;
@@ -102,8 +74,12 @@ export function PolicyLayout({
         <meta property="og:title" content={ogTitle} />
         <meta property="og:description" content={ogDescription} />
         <meta property="og:url" content={canonical} />
-        <meta property="og:image" content="https://campussphere.app/CS.svg" />
+        <meta property="og:image" content="https://campussphere.app/landing/hero-campus.webp" />
         <meta property="og:site_name" content="CampusSphere" />
+        <meta name="twitter:card" content="summary_large_image" />
+        <meta name="twitter:title" content={ogTitle} />
+        <meta name="twitter:description" content={ogDescription} />
+        <meta name="twitter:image" content="https://campussphere.app/landing/hero-campus.webp" />
       </Helmet>
 
       <Header />

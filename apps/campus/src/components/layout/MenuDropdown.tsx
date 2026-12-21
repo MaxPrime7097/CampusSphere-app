@@ -21,6 +21,7 @@ import {
 import { type MouseEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { getNavigationSections, type NavigationUser } from "./navigationConfig";
+import { getProfilePath, isPartnerUser } from "@/config/accountCapabilities";
 import { resolveAdminRole } from "@/lib/adminPermissions";
 import { useAuth } from "@/contexts/AuthContext";
 
@@ -38,13 +39,14 @@ export function MenuDropdown({ user: externalUser }: { user?: NavigationUser }) 
       ? "bg-accent text-foreground font-medium" 
       : "hover:bg-accent text-primary";
   const { quickActions, utilities, navigationItems } = getNavigationSections(user, t);
-  const profileUrl = navigationItems.find((item) => item.title === t("profile", { defaultValue: "Profil" }))?.url || "/profile/current";
+  const profileUrl = isPartnerUser(user)
+    ? getProfilePath(user)
+    : navigationItems.find((item) => item.title === t("profile", { defaultValue: "Profil" }))?.url || "/profile/current";
 
-  const isAuthenticated = Boolean(user?.username);
+  const isAuthenticated = Boolean(user?.username || user?.slug);
   const displayName = user?.name || user?.username || "Invité";
   const displayUsername = user?.username ? `@${user.username}` : "@guest";
   const avatarUrl = user?.avatar || "/placeholder-avatar.jpg";
-  const appVersion = import.meta.env.VITE_APP_VERSION || "2.0.0";
   const closeMenu = () => setOpen(false);
   const handleContainerClickCapture = (event: MouseEvent<HTMLDivElement>) => {
     const target = event.target as HTMLElement | null;
@@ -171,7 +173,6 @@ export function MenuDropdown({ user: externalUser }: { user?: NavigationUser }) 
 
         <div className="mt-8 mb-4 text-center">
           <h3 className="font-automata text-primary/60 text-lg md:text-xl">CampusSphere</h3>
-          <p className="text-xs text-muted-foreground/60">Version {appVersion}</p>
         </div>
       </SheetContent>
     </Sheet>

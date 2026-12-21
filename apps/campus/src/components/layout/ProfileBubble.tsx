@@ -10,8 +10,9 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { User, Gear as Settings, SignOut as LogOut, CaretDown as ChevronDown, SealCheck as BadgeCheck } from "@phosphor-icons/react";
+import { Buildings, User, Gear as Settings, SignOut as LogOut, CaretDown as ChevronDown, SealCheck as BadgeCheck } from "@phosphor-icons/react";
 import { useAuth } from "@/contexts/AuthContext";
+import { getProfilePath, isPartnerUser } from "@/config/accountCapabilities";
 
 interface ProfileBubbleProps {
   user?: any;
@@ -21,16 +22,17 @@ interface ProfileBubbleProps {
 export function ProfileBubble({ user: externalUser, isLoading: externalLoading }: ProfileBubbleProps) {
   const navigate = useNavigate();
   const [isOpen, setIsOpen] = useState(false);
-  const { user: authUser, isLoading: authLoading } = useAuth();
+  const { user: authUser, isLoading: authLoading, logout } = useAuth();
 
   // Determine which state to use
   const isLoading = externalLoading !== undefined ? externalLoading : authLoading;
   const user = externalUser !== undefined ? externalUser : authUser;
+  const isPartner = isPartnerUser(user);
+  const profilePath = getProfilePath(user);
 
-  const handleLogout = () => {
-    localStorage.removeItem("access");
-    localStorage.removeItem("refresh");
-    navigate("/login");
+  const handleLogout = async () => {
+    await logout();
+    navigate(isPartner ? "/partners/login" : "/login", { replace: true });
   };
 
   if (isLoading) {
@@ -73,17 +75,17 @@ export function ProfileBubble({ user: externalUser, isLoading: externalLoading }
               {user.isVerified && <BadgeCheck className="h-3.5 w-3.5 text-primary" weight="fill" />}
             </div>
             <p className="text-xs leading-none text-muted-foreground">
-              @{user.username}
+              {isPartner ? `Impact Partner · /${user.slug || user.username}` : `@${user.username}`}
             </p>
           </div>
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
-        <DropdownMenuItem 
-          onClick={() => navigate(`/profile/${user.username || 'current'}`)}
+        <DropdownMenuItem
+          onClick={() => navigate(profilePath)}
           className="cursor-pointer"
         >
-          <User className="mr-2 h-4 w-4" />
-          <span>Profil</span>
+          {isPartner ? <Buildings className="mr-2 h-4 w-4" /> : <User className="mr-2 h-4 w-4" />}
+          <span>{isPartner ? "Ma page" : "Profil"}</span>
         </DropdownMenuItem>
         <DropdownMenuItem 
           onClick={() => navigate("/settings")}

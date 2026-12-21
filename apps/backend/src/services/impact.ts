@@ -43,39 +43,54 @@ export async function applyImpactEvent(userId: number, event: ImpactEvent, clien
 }
 
 /**
- * Apply an explicit delta, which may be negative — re-rating a post from 5 to 2
- * must subtract 3 rather than stacking, and removing a rating must subtract it.
+ * Apply an explicit delta, which may be negative — re-rating a post or resource
+ * from 5 to 2 must subtract 3 rather than stacking, and removing a rating must
+ * subtract it. Clamped atomically at 0 in PostgreSQL so a user's impact score
+ * can never go negative.
  */
 export async function applyImpactDelta(userId: number, delta: number, client: Client = prisma): Promise<number> {
   if (delta === 0) return 0;
-  await client.user.update({ where: { id: userId }, data: { impactScore: { increment: delta } } });
+  await client.$executeRaw`
+    UPDATE "users"
+    SET "impact_score" = GREATEST(0, "impact_score" + ${delta})
+    WHERE "id" = ${userId}
+  `;
   return delta;
 }
 
 /**
  * Recompute a post's impact_score by aggregating its ratings.
  *
- * Two round trips, so it is NOT for the hot path — see `adjustPostImpact`. Kept for
- * repair and backfill, where correctness from first principles matters more than
- * latency.
+ * Guarantees the post's score always matches the exact sum of its persisted
+ * `PostImpactRating` rows and can never drift or drop below 0.
  */
 export async function recomputePostImpact(postId: number, client: Client = prisma): Promise<number> {
   const aggregate = await client.postImpactRating.aggregate({ where: { postId }, _sum: { value: true } });
-  const total = aggregate._sum.value ?? 0;
+  const total = Math.max(0, aggregate._sum.value ?? 0);
   await client.post.update({ where: { id: postId }, data: { impactScore: total } });
   return total;
 }
 
 /**
- * Shift a post's impact_score by a delta.
- *
- * `impactScore` is defined as the sum of its ratings, so when one user's rating
- * moves by `delta` the sum moves by exactly `delta` — no aggregate needed. This
- * replaced a read-then-write in the rating path that pushed the enclosing
- * transaction past Prisma's 5s interactive-transaction timeout on a remote
- * database, failing the write intermittently (P2028).
+ * Shift a post's impact_score by a delta, clamped atomically at 0.
  */
 export async function adjustPostImpact(postId: number, delta: number, client: Client = prisma): Promise<void> {
   if (delta === 0) return;
-  await client.post.update({ where: { id: postId }, data: { impactScore: { increment: delta } } });
+  await client.$executeRaw`
+    UPDATE "posts"
+    SET "impact_score" = GREATEST(0, "impact_score" + ${delta})
+    WHERE "id" = ${postId}
+  `;
+}
+
+/**
+ * Shift a resource's impact_score by a delta, clamped atomically at 0.
+ */
+export async function adjustResourceImpact(resourceId: number, delta: number, client: Client = prisma): Promise<void> {
+  if (delta === 0) return;
+  await client.$executeRaw`
+    UPDATE "resources"
+    SET "impact_score" = GREATEST(0, "impact_score" + ${delta})
+    WHERE "id" = ${resourceId}
+  `;
 }

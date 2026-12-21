@@ -207,7 +207,7 @@ export function CampusUnlock(): JSX.Element {
 
   return (
     <PublicMotionProvider>
-      <div className="cs-pub-font min-h-screen bg-[#f6f4ee] text-[#18181b] flex flex-col justify-between font-nunito">
+      <div className="cs-pub-font min-h-screen bg-[#f6f4ee] text-[#18181b] flex flex-col justify-between font-manrope">
         <Helmet>
           <title>{t("campusUnlock.meta.title", { campus: campusName })}</title>
           <meta
@@ -233,7 +233,7 @@ export function CampusUnlock(): JSX.Element {
               {isAuthenticated ? (
                 <>
                   <div className="text-right hidden sm:block">
-                    <p className="font-poppins text-xs font-semibold text-white leading-none">
+                    <p className="font-manrope text-xs font-semibold text-white leading-none">
                       {user?.firstName} {user?.lastName}
                     </p>
                     <p className="text-[11px] text-zinc-400 mt-1">
@@ -245,7 +245,7 @@ export function CampusUnlock(): JSX.Element {
                   <button
                     type="button"
                     onClick={logout}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-white/15 bg-white/5 hover:bg-white/10 text-zinc-200 font-poppins text-xs font-medium transition-colors"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-white/15 bg-white/5 hover:bg-white/10 text-zinc-200 font-manrope text-xs font-medium transition-colors"
                   >
                     <SignOut size={15} weight="duotone" aria-hidden="true" />
                     <span className="hidden sm:inline">{t("campusUnlock.header.logout")}</span>
@@ -255,7 +255,7 @@ export function CampusUnlock(): JSX.Element {
                 <button
                   type="button"
                   onClick={() => navigate("/login")}
-                  className="px-4 py-1.5 rounded-full bg-[#ff9800] hover:bg-[#f57c00] text-white font-poppins text-xs font-semibold transition-colors"
+                  className="px-4 py-1.5 rounded-full bg-[#ff9800] hover:bg-[#f57c00] text-white font-manrope text-xs font-semibold transition-colors"
                 >
                   {t("campusUnlock.header.login")}
                 </button>
@@ -292,7 +292,7 @@ export function CampusUnlock(): JSX.Element {
                 )}
               </motion.div>
 
-              <h1 className="font-poppins text-2xl sm:text-3xl font-extrabold text-[#18181b] tracking-tight">
+              <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-[#18181b] tracking-tight">
                 {campusName}
               </h1>
 
@@ -300,7 +300,7 @@ export function CampusUnlock(): JSX.Element {
                 <button
                   type="button"
                   onClick={() => setIsSwitchingUniversity(!isSwitchingUniversity)}
-                  className="inline-flex items-center gap-1.5 font-poppins text-xs font-semibold text-[#e65100] hover:underline"
+                  className="inline-flex items-center gap-1.5 font-manrope text-xs font-semibold text-[#e65100] hover:underline"
                 >
                   <ArrowsLeftRight size={14} weight="duotone" aria-hidden="true" />
                   {isSwitchingUniversity
@@ -331,7 +331,7 @@ export function CampusUnlock(): JSX.Element {
                     <button
                       type="button"
                       onClick={handleApplyCampusChange}
-                      className="w-full h-10 rounded-full bg-[#09090b] hover:bg-zinc-800 text-white font-poppins text-xs font-semibold transition-colors"
+                      className="w-full h-10 rounded-full bg-[#09090b] hover:bg-zinc-800 text-white font-manrope text-xs font-semibold transition-colors"
                     >
                       {t("campusUnlock.switcher.confirm")}
                     </button>
@@ -348,7 +348,7 @@ export function CampusUnlock(): JSX.Element {
                 animate={{ opacity: 1, scale: 1 }}
                 transition={{ duration: 0.35, ease: PUBLIC_EASE }}
               >
-                <p className="font-poppins text-lg font-bold text-emerald-900">
+                <p className="font-manrope text-lg font-bold text-emerald-900">
                   {t("campusUnlock.open.title")}
                 </p>
                 <p className="text-sm text-emerald-800 max-w-md mx-auto leading-relaxed">
@@ -357,7 +357,7 @@ export function CampusUnlock(): JSX.Element {
                 <button
                   type="button"
                   onClick={() => navigate("/")}
-                  className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white font-poppins text-sm font-semibold shadow-sm transition-all active:scale-[0.98]"
+                  className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white font-manrope text-sm font-semibold shadow-sm transition-all active:scale-[0.98]"
                 >
                   {t("campusUnlock.open.cta")}
                   <ArrowRight size={16} weight="bold" aria-hidden="true" />
@@ -377,15 +377,15 @@ export function CampusUnlock(): JSX.Element {
                 <div className="rounded-2xl bg-[#faf8f5] border border-black/8 p-4 sm:p-5 max-w-lg mx-auto space-y-2.5">
                   <div className="flex items-baseline justify-between gap-2">
                     <div>
-                      <span className="font-poppins text-2xl sm:text-3xl font-extrabold text-[#ff9800]">
+                      <span className="font-manrope text-2xl sm:text-3xl font-extrabold text-[#ff9800]">
                         {currentCount}
                       </span>
-                      <span className="font-poppins text-sm font-semibold text-zinc-500">
+                      <span className="font-manrope text-sm font-semibold text-zinc-500">
                         {" "}
                         {t("campusUnlock.locked.registeredOf", { target: targetCount })}
                       </span>
                     </div>
-                    <span className="font-poppins text-sm font-bold text-[#18181b]">
+                    <span className="font-manrope text-sm font-bold text-[#18181b]">
                       {percentage}%
                     </span>
                   </div>
@@ -411,7 +411,7 @@ export function CampusUnlock(): JSX.Element {
                   <button
                     type="button"
                     onClick={handleWhatsAppShare}
-                    className="w-full h-12 px-5 rounded-full bg-[#25D366] hover:bg-[#1fb857] hover:-translate-y-0.5 text-white font-poppins text-sm sm:text-base font-semibold shadow-md shadow-[#25D366]/20 inline-flex items-center justify-center gap-2.5 transition-all active:scale-[0.98]"
+                    className="w-full h-12 px-5 rounded-full bg-[#25D366] hover:bg-[#1fb857] hover:-translate-y-0.5 text-white font-manrope text-sm sm:text-base font-semibold shadow-md shadow-[#25D366]/20 inline-flex items-center justify-center gap-2.5 transition-all active:scale-[0.98]"
                   >
                     <WhatsappLogo size={22} weight="duotone" aria-hidden="true" />
                     {t("campusUnlock.locked.whatsappBtn")}
@@ -430,7 +430,7 @@ export function CampusUnlock(): JSX.Element {
                     <button
                       type="button"
                       onClick={handleCopyLink}
-                      className="h-10 px-4 rounded-xl border border-black/12 bg-white hover:bg-[#faf8f5] text-[#18181b] font-poppins text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 transition-all active:scale-[0.97]"
+                      className="h-10 px-4 rounded-xl border border-black/12 bg-white hover:bg-[#faf8f5] text-[#18181b] font-manrope text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 transition-all active:scale-[0.97]"
                     >
                       <AnimatePresence mode="wait" initial={false}>
                         {copySuccess ? (
@@ -470,7 +470,7 @@ export function CampusUnlock(): JSX.Element {
                       <BellRinging size={17} weight="duotone" aria-hidden="true" />
                     </div>
                     <div>
-                      <h2 className="font-poppins text-sm font-bold text-[#18181b]">
+                      <h2 className="font-display text-sm font-bold text-[#18181b]">
                         {t("campusUnlock.alert.title")}
                       </h2>
                       <p className="text-xs text-zinc-500 mt-0.5">
@@ -493,7 +493,7 @@ export function CampusUnlock(): JSX.Element {
                     <button
                       type="submit"
                       disabled={isSavingPhone}
-                      className="h-10 px-5 rounded-full bg-[#ff9800] hover:bg-[#f57c00] text-white font-poppins text-xs font-semibold whitespace-nowrap transition-all active:scale-[0.98] disabled:opacity-60"
+                      className="h-10 px-5 rounded-full bg-[#ff9800] hover:bg-[#f57c00] text-white font-manrope text-xs font-semibold whitespace-nowrap transition-all active:scale-[0.98] disabled:opacity-60"
                     >
                       {isSavingPhone
                         ? t("campusUnlock.alert.saving")
@@ -522,7 +522,7 @@ export function CampusUnlock(): JSX.Element {
           {/* Ce que ta promo débloque */}
           <section className="space-y-3.5">
             <Reveal>
-              <h2 className="font-poppins text-xs font-bold uppercase tracking-[0.12em] text-zinc-500 text-center">
+              <h2 className="font-display text-xs font-bold uppercase tracking-[0.12em] text-zinc-500 text-center">
                 {t("campusUnlock.perks.heading", { target: targetCount })}
               </h2>
             </Reveal>
@@ -531,7 +531,7 @@ export function CampusUnlock(): JSX.Element {
                 <div className="w-9 h-9 rounded-xl bg-[#fff7ed] text-[#ff9800] flex items-center justify-center">
                   <Books size={19} weight="duotone" aria-hidden="true" />
                 </div>
-                <h3 className="font-poppins text-sm font-bold text-[#18181b]">
+                <h3 className="font-display text-sm font-bold text-[#18181b]">
                   {t("campusUnlock.perks.p1Title")}
                 </h3>
                 <p className="text-xs text-zinc-500 leading-relaxed">
@@ -543,7 +543,7 @@ export function CampusUnlock(): JSX.Element {
                 <div className="w-9 h-9 rounded-xl bg-[#fff7ed] text-[#ff9800] flex items-center justify-center">
                   <Sparkle size={19} weight="duotone" aria-hidden="true" />
                 </div>
-                <h3 className="font-poppins text-sm font-bold text-[#18181b]">
+                <h3 className="font-display text-sm font-bold text-[#18181b]">
                   {t("campusUnlock.perks.p2Title")}
                 </h3>
                 <p className="text-xs text-zinc-500 leading-relaxed">
@@ -555,7 +555,7 @@ export function CampusUnlock(): JSX.Element {
                 <div className="w-9 h-9 rounded-xl bg-[#fff7ed] text-[#ff9800] flex items-center justify-center">
                   <UsersThree size={19} weight="duotone" aria-hidden="true" />
                 </div>
-                <h3 className="font-poppins text-sm font-bold text-[#18181b]">
+                <h3 className="font-display text-sm font-bold text-[#18181b]">
                   {t("campusUnlock.perks.p3Title")}
                 </h3>
                 <p className="text-xs text-zinc-500 leading-relaxed">
@@ -572,11 +572,11 @@ export function CampusUnlock(): JSX.Element {
                 <div className="w-8 h-8 rounded-lg bg-[#fff7ed] text-[#ff9800] flex items-center justify-center">
                   <Trophy size={17} weight="duotone" aria-hidden="true" />
                 </div>
-                <h2 className="font-poppins text-sm font-bold text-[#18181b]">
+                <h2 className="font-display text-sm font-bold text-[#18181b]">
                   {t("campusUnlock.race.title")}
                 </h2>
               </div>
-              <span className="font-poppins text-xs font-medium text-zinc-500">
+              <span className="font-manrope text-xs font-medium text-zinc-500">
                 {t("campusUnlock.race.goal", { target: targetCount })}
               </span>
             </div>
@@ -602,17 +602,17 @@ export function CampusUnlock(): JSX.Element {
                   >
                     <div className="flex items-center justify-between gap-3 mb-1.5">
                       <div className="flex items-center gap-2 min-w-0">
-                        <span className="font-poppins text-xs sm:text-sm font-semibold text-[#18181b] truncate">
+                        <span className="font-manrope text-xs sm:text-sm font-semibold text-[#18181b] truncate">
                           {c.name}
                         </span>
                         {isSelected && (
-                          <span className="font-poppins text-[10px] font-bold uppercase tracking-wide px-2 py-0.5 rounded-full bg-[#ff9800]/15 text-[#e65100] shrink-0">
+                          <span className="font-manrope text-[10px] font-bold uppercase tracking-wide px-2 py-0.5 rounded-full bg-[#ff9800]/15 text-[#e65100] shrink-0">
                             {t("campusUnlock.race.myCampus")}
                           </span>
                         )}
                       </div>
                       <span
-                        className={`font-poppins text-xs font-bold shrink-0 ${
+                        className={`font-manrope text-xs font-bold shrink-0 ${
                           c.isOpen ? "text-emerald-600" : "text-zinc-600"
                         }`}
                       >
@@ -645,7 +645,7 @@ export function CampusUnlock(): JSX.Element {
               href="https://wa.me/237699404759"
               target="_blank"
               rel="noopener noreferrer"
-              className="text-[#ff9800] hover:underline font-poppins font-semibold"
+              className="text-[#ff9800] hover:underline font-manrope font-semibold"
             >
               +237 699 40 47 59
             </a>

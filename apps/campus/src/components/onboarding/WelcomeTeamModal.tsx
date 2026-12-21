@@ -8,11 +8,12 @@ import { useAuth } from "@/contexts/AuthContext";
 export const WELCOME_FLAG_KEY = "cs_show_welcome_modal";
 
 const TEAM_MEMBERS = [
-  { name: "Max", avatar: "/Team/Nlend.jpg" },
-  { name: "Boris", avatar: "/Team/Boris.jpg" },
-  { name: "Nathan", avatar: "/Team/Nathan.jpg" },
-  { name: "Tommi", avatar: "/Team/Tommi.jpg" },
-  { name: "Gwenaëlle", avatar: "/Team/Gwen.png" },
+  { name: "Max", avatar: "/team/Max.webp" },
+  { name: "Tommi", avatar: "/team/Tommi.webp" },
+  { name: "Boris", avatar: "/team/Boris.webp" },
+  { name: "Nathan", avatar: "/team/Nathan.webp" },
+  { name: "Gwenaëlle", avatar: "/team/Gwen.webp" },
+  { name: "Jacques", avatar: "/team/Jacques.webp" },
 ];
 
 /**
@@ -35,7 +36,7 @@ export function WelcomeTeamModal() {
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogContent className="max-w-xl max-h-[90vh] overflow-y-auto">
+      <DialogContent className="max-w-xl max-h-[90vh] overflow-y-auto font-manrope">
         <div className="text-center">
           <div className="flex items-center justify-center gap-3 mb-3">
             <img src="/CS.svg" alt="CampusSphere" className="w-9 h-9 object-contain" />
@@ -43,7 +44,7 @@ export function WelcomeTeamModal() {
               CampusSphere
             </span>
           </div>
-          <DialogTitle className="text-xl sm:text-2xl font-bold font-raleway text-foreground mb-2">
+          <DialogTitle className="text-xl sm:text-2xl font-bold font-display tracking-tight text-foreground mb-2">
             {t("welcomeTeamModal.title")}
           </DialogTitle>
           <DialogDescription className="sr-only">
@@ -51,7 +52,7 @@ export function WelcomeTeamModal() {
           </DialogDescription>
         </div>
 
-        <div className="text-left text-sm sm:text-base leading-relaxed text-muted-foreground font-nunito space-y-3">
+        <div className="text-left text-sm sm:text-base leading-relaxed text-muted-foreground font-manrope space-y-3">
           <p className="font-semibold text-foreground">
             {t("welcomeTeamModal.greeting", { name: greetingName })}
           </p>
@@ -65,18 +66,18 @@ export function WelcomeTeamModal() {
         </div>
 
         <div className="pt-4 border-t border-border/40 flex flex-col sm:flex-row items-center justify-between gap-3">
-          <div className="flex -space-x-3 p-0.5">
+          <div className="flex -space-x-2.5 p-0.5">
             {TEAM_MEMBERS.map((m) => (
               <img
                 key={m.name}
                 src={m.avatar}
                 alt={m.name}
                 title={m.name}
-                className="inline-block h-10 w-10 rounded-full ring-2 ring-background object-cover shadow-sm"
+                className="inline-block h-10 w-10 rounded-full ring-2 ring-background object-cover object-top shadow-sm"
               />
             ))}
           </div>
-          <span className="font-semibold text-foreground text-sm font-poppins">
+          <span className="font-semibold text-foreground text-sm font-manrope">
             {t("welcomeTeamModal.teamSignature")}
           </span>
         </div>
@@ -84,7 +85,7 @@ export function WelcomeTeamModal() {
         <Button
           onClick={() => setOpen(false)}
           size="lg"
-          className="campus-gradient text-white hover:opacity-90 w-full rounded-xl"
+          className="campus-gradient text-white hover:opacity-90 w-full rounded-xl font-manrope font-semibold"
         >
           {t("welcomeTeamModal.cta")}
         </Button>

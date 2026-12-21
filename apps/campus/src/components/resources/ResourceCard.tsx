@@ -18,9 +18,11 @@ import {
 } from "@phosphor-icons/react";
 import { SpheraIcon } from "@/components/ui/sphera-icon";
 import { formatFileSize, cn, getResourceUrl } from "@/lib/utils";
-import { StudyToolsModal } from "@/sphera/components/study/StudyToolsModal";
+import { SpheraResourceLauncher } from "@/sphera/components/SpheraResourceLauncher";
+import { isSpheraSupportedResource } from "@/sphera/lib/resourceSupport";
 import { AddToFolderModal } from "@/components/modals/AddToFolderModal";
 import { useAuth } from "@/contexts/AuthContext";
+import { useAccountCapabilities } from "@/hooks/useAccountCapabilities";
 import { useToast } from "@/hooks/use-toast";
 import type { ResourceCardData, Resource } from "@/types";
 
@@ -104,12 +106,22 @@ export const ResourceCard = React.memo(
     const navigate = useNavigate();
     const { t } = useTranslation("resources");
     const { user } = useAuth();
+    const capabilities = useAccountCapabilities();
     const { toast } = useToast();
     const style = getTypeStyle(resource.type);
     const [studyOpen, setStudyOpen] = React.useState(false);
     const [folderModalOpen, setFolderModalOpen] = React.useState(false);
+    const canUseSphera =
+      Boolean(user) && capabilities.modules.spheraSso && isSpheraSupportedResource(resource);
 
     const typeLabel = t(`page.chips.${resource.type}` as any, { defaultValue: style.label });
+    const downloadCount = Number(
+      (resource as any).downloadCount ??
+        (resource as any).download_count ??
+        (resource as any).downloads_count ??
+        (resource as any).stats?.downloads ??
+        0
+    );
 
     return (
       <>
@@ -156,6 +168,11 @@ export const ResourceCard = React.memo(
                     <span className="font-mono text-[10px]">{formatFileSize((resource as any).fileSize || (resource as any).file_size)}</span>
                   </>
                 )}
+                <span>·</span>
+                <span className="inline-flex items-center gap-1 shrink-0">
+                  <Download className="h-3 w-3" />
+                  <span>{downloadCount}</span>
+                </span>
               </div>
             </div>
           </div>
@@ -210,43 +227,50 @@ export const ResourceCard = React.memo(
               <BookmarkSimple className="h-4 w-4" weight={isSaved ? "fill" : "regular"} />
             </Button>
 
-            <Button
-              size="icon"
-              variant="ghost"
-              className="h-8 w-8 rounded-lg hover:bg-muted text-muted-foreground hover:text-foreground"
-              onClick={(e) => {
-                e.stopPropagation();
-                setStudyOpen(true);
-              }}
-              title={t("card.reviseAi")}
-            >
-              <SpheraIcon size="sm" />
-            </Button>
+            {canUseSphera && (
+              <Button
+                size="icon"
+                variant="ghost"
+                className="h-8 w-8 rounded-lg hover:bg-emerald-500/10 text-muted-foreground hover:text-emerald-600 dark:hover:text-emerald-400"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setStudyOpen(true);
+                }}
+                title={t("card.reviseAi")}
+              >
+                <SpheraIcon size="sm" />
+              </Button>
+            )}
 
             <Button
               size="sm"
               variant="secondary"
-              className="h-8 text-xs px-2.5 gap-1.5 rounded-lg border border-border/60 hover:bg-muted font-normal text-secondary-foreground"
+              className="h-8 text-xs px-2.5 gap-1.5 rounded-lg border border-border/60 hover:bg-primary hover:text-primary-foreground hover:border-primary transition-colors font-medium text-secondary-foreground"
               onClick={onDownload}
               disabled={isDownloading}
+              title={t("card.download")}
             >
               {isDownloading ? (
-                <Loader2 className="h-3 w-3 animate-spin" />
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
               ) : (
-                <Download className="h-3 w-3" />
+                <Download className="h-3.5 w-3.5" />
               )}
               <span className="hidden sm:inline">{t("card.download")}</span>
             </Button>
           </div>
         </div>
 
-        {/* Modal Réviser avec l'IA */}
-        <StudyToolsModal
-          isOpen={studyOpen}
-          onClose={() => setStudyOpen(false)}
-          resourceId={resource.id}
-          resourceTitle={resource.title}
-        />
+        {/* Modal Étudier avec Sphera */}
+        {canUseSphera && (
+          <SpheraResourceLauncher
+            open={studyOpen}
+            onOpenChange={setStudyOpen}
+            resourceId={resource.id}
+            resourceTitle={resource.title}
+            resourceType={resource.type}
+            fileType={(resource as { fileType?: string; file_type?: string }).fileType || (resource as { file_type?: string }).file_type}
+          />
+        )}
 
         {/* Modal Ajouter à un dossier */}
         <AddToFolderModal

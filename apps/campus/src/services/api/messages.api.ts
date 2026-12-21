@@ -73,6 +73,7 @@ export interface SendMessageOptions {
   file?: File;
   reply_to_id?: number | string;
   duration?: number;
+  topic_tag?: string | null;
 }
 
 export async function sendMessage(
@@ -95,6 +96,7 @@ export async function sendMessage(
     if (contentOrOptions.content) formData.append("content", contentOrOptions.content);
     if (contentOrOptions.reply_to_id) formData.append("reply_to_id", String(contentOrOptions.reply_to_id));
     if (contentOrOptions.duration) formData.append("duration", String(contentOrOptions.duration));
+    if (contentOrOptions.topic_tag) formData.append("topic_tag", contentOrOptions.topic_tag);
 
     const response = await apiFetch<any>(`api/conversations/${conversationId}/messages/`, {
       method: "POST",
@@ -110,7 +112,53 @@ export async function sendMessage(
       content: contentOrOptions.content || "",
       reply_to_id: contentOrOptions.reply_to_id ? Number(contentOrOptions.reply_to_id) : undefined,
       duration: contentOrOptions.duration,
+      topic_tag: contentOrOptions.topic_tag || undefined,
     },
+    token: token || getAccessToken(),
+  });
+  return unwrapItem<any>(response);
+}
+
+export interface LinkPreviewResponse {
+  url: string;
+  title: string | null;
+  description: string | null;
+  image: string | null;
+  site_name: string;
+  provider: string;
+}
+
+const linkPreviewMemoryCache = new Map<string, Promise<LinkPreviewResponse | null>>();
+
+export function getLinkPreview(url: string, token?: string): Promise<LinkPreviewResponse | null> {
+  const key = url.trim();
+  if (!key) return Promise.resolve(null);
+  const existing = linkPreviewMemoryCache.get(key);
+  if (existing) return existing;
+
+  const promise = apiFetch<any>(`api/conversations/link-preview/?url=${encodeURIComponent(key)}`, {
+    token: token || getAccessToken(),
+  })
+    .then((res) => unwrapItem<LinkPreviewResponse>(res))
+    .catch(() => null);
+
+  if (linkPreviewMemoryCache.size > 200) {
+    const firstKey = linkPreviewMemoryCache.keys().next().value;
+    if (firstKey) linkPreviewMemoryCache.delete(firstKey);
+  }
+  linkPreviewMemoryCache.set(key, promise);
+  return promise;
+}
+
+export async function togglePinMessage(
+  conversationId: number | string,
+  messageId: number | string,
+  isPinned?: boolean,
+  token?: string
+) {
+  const response = await apiFetch<any>(`api/conversations/${conversationId}/messages/${messageId}/pin/`, {
+    method: "POST",
+    body: isPinned === undefined ? {} : { is_pinned: isPinned },
     token: token || getAccessToken(),
   });
   return unwrapItem<any>(response);
@@ -178,9 +226,22 @@ export async function deleteMessage(conversationId: number | string, messageId: 
 }
 
 export async function createPrivateConversation(userId: number | string, token?: string) {
+  const raw = String(userId);
+  const body = raw.startsWith("partner:")
+    ? { recipient_partner_id: Number(raw.slice(8)) }
+    : { recipient_id: typeof userId === "string" ? parseInt(userId, 10) : userId };
   const response = await apiFetch<any>("api/conversations/private/create/", {
     method: "POST",
-    body: { recipient_id: typeof userId === 'string' ? parseInt(userId, 10) : userId },
+    body,
+    token: token || getAccessToken(),
+  });
+  return unwrapItem<any>(response);
+}
+
+export async function createPrivateConversationWithPartner(partnerId: number, token?: string) {
+  const response = await apiFetch<any>("api/conversations/private/create/", {
+    method: "POST",
+    body: { recipient_partner_id: partnerId },
     token: token || getAccessToken(),
   });
   return unwrapItem<any>(response);
@@ -189,7 +250,13 @@ export async function createPrivateConversation(userId: number | string, token?:
 export async function createGroupConversation(name: string, participantIds: (number | string)[], token?: string) {
   const response = await apiFetch<any>("api/conversations/group/create/", {
     method: "POST",
-    body: { name, participant_ids: participantIds.map(id => typeof id === 'string' ? parseInt(id, 10) : id) },
+    body: {
+      name,
+      participant_ids: participantIds.map((id) => {
+        const s = String(id);
+        return s.startsWith("partner:") ? s : parseInt(s, 10);
+      }),
+    },
     token: token || getAccessToken(),
   });
   return unwrapItem<any>(response);

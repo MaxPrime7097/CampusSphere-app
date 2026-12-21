@@ -1,10 +1,10 @@
 {
   "landing": {
     "meta": {
-      "title": "CampusSphere — La vie étudiante, connectée",
-      "description": "Découvre CampusSphere : connecte-toi aux autres étudiants, partage des ressources, collabore sur tes projets et fais vivre ta communauté de campus.",
-      "ogDescription": "Tout ce qui fait vivre ton campus, au même endroit.",
-      "schemaDescription": "Le réseau social étudiant qui connecte la communauté universitaire."
+      "title": "CampusSphere — L'espace étudiant pensé pour ton campus",
+      "description": "Retrouve ton campus au même endroit : groupes de travail et projets en équipe, cours et anciennes épreuves, événements, Impact Score et révisions IA avec Sphera.",
+      "ogDescription": "Groupes de travail et projets, bibliothèque de cours et anciennes épreuves, événements campus, Impact Score et révisions IA avec Sphera.",
+      "schemaDescription": "L'espace étudiant collaboratif pensé pour la vie universitaire, les projets d'équipe, le partage de cours et les révisions IA avec Sphera."
     },
     "hero": {
       "titleLine1": "Ton campus.",
@@ -228,10 +228,10 @@
   "about": {
     "meta": {
       "title": "À propos — Notre histoire & l’équipe | CampusSphere",
-      "description": "Découvre l’histoire de CampusSphere, l’équipe étudiante derrière la plateforme et notre mission : rendre la vie universitaire plus connectée et collaborative.",
+      "description": "Découvre l’histoire de CampusSphere, l’équipe étudiante derrière la plateforme et notre mission : rassembler entraide académique, vie de campus et révisions IA.",
       "ogTitle": "À propos de CampusSphere — Notre équipe & vision",
-      "ogDescription": "Découvre les coulisses de CampusSphere, la plateforme conçue par des étudiants pour connecter et dynamiser la vie de campus.",
-      "schemaDescription": "Le réseau social académique et collaboratif conçu pour les étudiants."
+      "ogDescription": "Conçue par des étudiants pour rassembler entraide académique, projets d’équipe, vie de campus et révisions IA avec Sphera.",
+      "schemaDescription": "L'espace étudiant collaboratif dédié aux campus universitaires."
     },
     "hero": {
       "titleLine1": "Un espace pensé",
@@ -437,9 +437,9 @@
   "faq": {
     "meta": {
       "title": "Foire Aux Questions (FAQ) | CampusSphere",
-      "description": "Toutes les réponses à tes questions sur CampusSphere et Sphera : inscription, sphères, Impact Score, révisions IA, paiements Mobile Money et sécurité des données.",
+      "description": "Toutes les réponses claires sur CampusSphere et Sphera : inscription, Sphères et projets, bibliothèque de cours, Impact Score, révisions IA et sécurité des données.",
       "ogTitle": "Foire Aux Questions (FAQ) — CampusSphere",
-      "ogDescription": "Trouve rapidement des réponses claires sur CampusSphere, Sphera et le fonctionnement de la plateforme."
+      "ogDescription": "Des réponses claires sur CampusSphere, les Sphères, l’Impact Score, les Impact Partners et Sphera IA."
     },
     "hero": {
       "titleLine1": "Une question sur CampusSphere ?",
@@ -650,11 +650,11 @@
   "impactScore": {
     "meta": {
       "title": "Impact Score : Barème & Paliers | CampusSphere",
-      "description": "Découvre comment fonctionne l’Impact Score sur CampusSphere : partage de ressources (+5 pts), vote d’impact par les pairs (+1 à +5 pts) et 5 paliers de progression.",
+      "description": "Chaque cours partagé, projet livré et coup de main utile fait évoluer ton Impact Score sur CampusSphere. Découvre le barème et les 5 paliers de progression.",
       "ogTitle": "Impact Score — Barème & Paliers | CampusSphere",
-      "ogDescription": "Sur CampusSphere, l’Impact Score récompense l’utilité réelle de tes partages et ton entraide sur le campus.",
+      "ogDescription": "Sur CampusSphere, l’Impact Score récompense l’utilité réelle de tes partages, projets et coups de main sur le campus.",
       "twitterTitle": "Impact Score — CampusSphere",
-      "twitterDescription": "Barème officiel, règles anti-spam et 5 paliers de progression de l’Impact Score CampusSphere."
+      "twitterDescription": "Barème transparent, règles anti-spam et 5 paliers de progression de l’Impact Score CampusSphere."
     },
     "hero": {
       "titleLine1": "L’Impact Score,",
@@ -806,17 +806,17 @@
   },
   "becomePartner": {
     "meta": {
-      "title": "Devenir Impact Partner | CampusSphere",
-      "description": "Rejoignez les Impact Partners de CampusSphere : publiez vos opportunités, organisez vos événements et engagez la communauté étudiante.",
-      "ogTitle": "Devenir Impact Partner — CampusSphere",
-      "ogDescription": "Entreprises, clubs universitaires, associations et institutions : devenez partenaire officiel sur CampusSphere."
+      "title": "Impact Partners — Devenir Partenaire Campus | CampusSphere",
+      "description": "Entreprises, clubs, écoles et organisations : associez votre marque aux étudiants les plus engagés sur CampusSphere grâce au programme Impact Partners.",
+      "ogTitle": "Impact Partners — CampusSphere",
+      "ogDescription": "Publiez vos opportunités, événements et défis auprès des étudiants les plus engagés sur CampusSphere."
     },
     "hero": {
       "titleLine1": "Devenez Impact Partner",
       "titleLine2": "au cœur des campus.",
       "lede": "Entreprises, clubs étudiants, associations et institutions : donnez de la visibilité à vos opportunités, conférences et initiatives directement auprès de la communauté CampusSphere.",
-      "ctaPrimary": "Déposer une candidature",
-      "ctaSecondary": "Découvrir CampusSphere",
+      "ctaPrimary": "Créer une page Impact Partner",
+      "ctaSecondary": "Découvrir les Impact Partners",
       "pillars": {
         "p1": {
           "num": "01",
@@ -830,15 +830,15 @@
         },
         "p3": {
           "num": "03",
-          "title": "Validation rapide sous 48h",
-          "desc": "Chaque compte Impact Partner est vérifié manuellement par notre équipe."
+          "title": "Publication immédiate & badge certifié",
+          "desc": "Créez votre page en quelques clics et obtenez le badge vérifié de l’équipe CampusSphere."
         }
       }
     },
     "benefits": {
       "b1": {
         "title": "Audience étudiante ciblée",
-        "desc": "Les étudiants peuvent suivre votre page officielle. Vos annonces, offres de stages et actualités apparaissent directement dans leur fil d’actualité."
+        "desc": "Les étudiants peuvent suivre votre page officielle. Vos annonces, offres de stages et actualités apparaissent directement dans le fil d’actualité campus."
       },
       "b2": {
         "title": "Événements, conférences & stages",
@@ -846,49 +846,29 @@
       },
       "b3": {
         "title": "Badge certifié & Sphères dédiées",
-        "desc": "Bénéficiez d’un compte vérifié Impact Partner et animez des Sphères officielles pour fédérer durablement votre communauté étudiante."
+        "desc": "Demandez la certification Impact Partner et animez des Sphères officielles ainsi que des échanges directs avec la communauté étudiante."
       }
     },
-    "form": {
-      "sectionAria": "Candidature Impact Partner",
-      "titleStart": "Formulaire de",
-      "titleHighlight": "candidature.",
-      "subtitle": "Validation manuelle par l’équipe CampusSphere sous 48h ouvrées avant activation de votre espace partenaire.",
-      "orgNameLabel": "Nom de l’organisation *",
-      "orgNamePlaceholder": "Ex. Tech Solutions, Club Informatique, Association...",
-      "orgTypeLabel": "Type d’organisation *",
-      "orgTypePlaceholder": "Sélectionnez le type",
-      "orgTypes": {
-        "entreprise": "Entreprise",
-        "club": "Club universitaire / étudiant",
-        "association": "Association",
-        "institution": "Institution / École"
+    "launch": {
+      "sectionAria": "Créer ou accéder à une page Impact Partner",
+      "titleStart": "Votre page",
+      "titleHighlight": "partenaire.",
+      "subtitle": "Un espace autonome dédié à votre organisation — sans passer par un formulaire de candidature ni attendre de validation préalable.",
+      "features": {
+        "f1": "Page publique dédiée avec logo, couverture, secteur et liens officiels.",
+        "f2": "Publication immédiate de posts, offres d’emploi, stages et annonces.",
+        "f3": "Création d’événements campus, de Sphères officielles et messagerie directe.",
+        "f4": "Certification Impact Partner délivrée par l’équipe CampusSphere."
       },
-      "emailLabel": "Email officiel *",
-      "emailPlaceholder": "contact@organisation.com",
-      "descLabel": "Présentation & objectifs",
-      "descPlaceholder": "Présentez brièvement vos activités et ce que vous souhaitez proposer aux étudiants (stages, conférences, ateliers, concours...)",
-      "submit": "Envoyer ma candidature",
-      "submitting": "Transmission en cours...",
-      "sentTitle": "Candidature transmise !",
-      "sentDescPrefix": "Merci pour votre intérêt. L’équipe CampusSphere étudie votre demande et vous recontactera sous 48h à l’adresse",
-      "sentDescSuffix": "pour activer vos accès.",
-      "backHome": "Retour à l’accueil",
-      "newApplication": "Nouvelle candidature"
-    },
-    "toasts": {
-      "requiredTitle": "Champs requis",
-      "requiredDesc": "Veuillez renseigner au moins le nom de l’organisation et l’email de contact.",
-      "sentTitle": "Candidature transmise !",
-      "sentDesc": "Notre équipe a bien reçu votre demande et vous recontactera sous 48h.",
-      "errorTitle": "Erreur",
-      "errorDesc": "Une erreur est survenue lors de l’envoi de votre candidature."
+      "createBtn": "Créer une page Impact Partner",
+      "loginBtn": "Se connecter à mon espace",
+      "directoryBtn": "Explorer les Impact Partners"
     },
     "cta": {
       "ariaLabel": "Contacter l’équipe partenariats",
       "titleLine1": "Un projet sur mesure",
       "titleLine2": "avec nos campus ?",
-      "body": "Vous souhaitez discuter d’un partenariat académique, d’un parrainage ou d’un événement dédié avant de déposer votre dossier ? Parlons-en directement.",
+      "body": "Vous souhaitez discuter d’un partenariat académique, d’un parrainage ou d’un événement dédié avec nos équipes ? Parlons-en directement.",
       "ctaPrimary": "Nous contacter"
     }
   },

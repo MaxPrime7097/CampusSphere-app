@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react'
 import * as Dialog from '@radix-ui/react-dialog'
 import { LanguageSwitcher } from '@cs/i18n'
 import { useTranslation } from 'react-i18next'
-import { X, User, Sliders, Sparkle as Sparkles, Stack as Layers, ChartPie as PieChart, SunHorizon as SunMoon, ArrowSquareOut as ExternalLink, Check, Spinner as Loader2, Question as HelpCircle, Clock, ChatCircle as MessageSquare, Globe, Gauge, Info, Brain, Plus, CalendarBlank, WarningCircle, Trash } from "@phosphor-icons/react";
+import { X, User, Sliders, Sparkle as Sparkles, Stack as Layers, ChartPie as PieChart, SunHorizon as SunMoon, ArrowSquareOut as ExternalLink, Check, Spinner as Loader2, Question as HelpCircle, Clock, ChatCircle as MessageSquare, Globe, Gauge, Info, Brain, Plus, CalendarBlank, WarningCircle, Trash, Bell } from "@phosphor-icons/react";
 import {
   getSpheraPreferences,
   updateSpheraPreferences,
@@ -21,14 +21,37 @@ import { applyTheme, getSavedTheme, type SpheraTheme } from '../../utils/theme'
 import { formatStudyYear, formatFaculty, formatUniversity } from '../../utils/profileMetadata'
 import { ActivityStreakGrid } from './ActivityStreakGrid'
 import { SPHERA_DRAWER_MODAL_BASE, SpheraDrawerHandle } from '../shared/SpheraDrawerModal'
+import { APP_VERSION } from '../../lib/appVersion'
+import { usePushNotifications } from '../../hooks/usePushNotifications'
+import { openInstallAppGuide } from '../../hooks/usePwaInstall'
+import { useSpheraAuth } from '../../contexts/SpheraAuthContext'
+import { ReferralCard } from '../growth/ReferralCard'
+
+interface SettingsMemoryCache {
+  userId: number | null
+  prefs: SpheraPreferencesData | null
+  profile: SpheraProfileData | null
+  stats: SpheraStatsData | null
+  quota: GenerationQuota | null
+  memory: LearningMemorySnapshot | null
+}
+
+const settingsCache: SettingsMemoryCache = {
+  userId: null,
+  prefs: null,
+  profile: null,
+  stats: null,
+  quota: null,
+  memory: null,
+}
 
 interface SpheraSettingsModalProps {
   isOpen: boolean
   onClose: () => void
-  initialTab?: 'profile' | 'generation' | 'tools' | 'quota' | 'stats' | 'appearance'
+  initialTab?: 'profile' | 'generation' | 'tools' | 'quota' | 'stats' | 'notifications' | 'appearance'
 }
 
-type TabType = 'profile' | 'generation' | 'tools' | 'quota' | 'stats' | 'appearance'
+type TabType = 'profile' | 'generation' | 'tools' | 'quota' | 'stats' | 'notifications' | 'appearance'
 
 export const SpheraSettingsModal: React.FC<SpheraSettingsModalProps> = ({
   isOpen,
@@ -36,7 +59,16 @@ export const SpheraSettingsModal: React.FC<SpheraSettingsModalProps> = ({
   initialTab = 'profile',
 }) => {
   const { t } = useTranslation('settings')
+  const { user: authUser } = useSpheraAuth()
   const [activeTab, setActiveTab] = useState<TabType>(initialTab)
+  const {
+    pushState,
+    prefs: notifPrefs,
+    isBusy: pushBusy,
+    enablePush,
+    disablePush,
+    togglePref: toggleNotifPref,
+  } = usePushNotifications(isOpen)
 
   const NAV_ITEMS: { id: TabType; label: string; icon: React.FC<{ className?: string }>; desc: string }[] = [
     { id: 'profile', label: t('nav.profile.label'), icon: User, desc: t('nav.profile.desc') },
@@ -44,6 +76,7 @@ export const SpheraSettingsModal: React.FC<SpheraSettingsModalProps> = ({
     { id: 'tools', label: t('nav.tools.label'), icon: Layers, desc: t('nav.tools.desc') },
     { id: 'quota', label: t('nav.quota.label'), icon: PieChart, desc: t('nav.quota.desc') },
     { id: 'stats', label: t('nav.stats.label'), icon: Gauge, desc: t('nav.stats.desc') },
+    { id: 'notifications', label: t('nav.notifications.label'), icon: Bell, desc: t('nav.notifications.desc') },
     { id: 'appearance', label: t('nav.appearance.label'), icon: SunMoon, desc: t('nav.appearance.desc') },
   ]
 
@@ -68,64 +101,124 @@ export const SpheraSettingsModal: React.FC<SpheraSettingsModalProps> = ({
       title: t('tabs.stats.title'),
       desc: t('tabs.stats.desc'),
     },
+    notifications: {
+      title: t('tabs.notifications.title'),
+      desc: t('tabs.notifications.desc'),
+    },
     appearance: {
       title: t('tabs.appearance.title'),
       desc: t('tabs.appearance.desc'),
     },
   }
-  const [prefs, setPrefs] = useState<SpheraPreferencesData | null>(null)
-  const [profile, setProfile] = useState<SpheraProfileData | null>(null)
-  const [stats, setStats] = useState<SpheraStatsData | null>(null)
-  const [quota, setQuota] = useState<GenerationQuota | null>(null)
-  const [memory, setMemory] = useState<LearningMemorySnapshot | null>(null)
+  const cachedForCurrentUser = settingsCache.userId === (authUser?.id ?? null)
+  const fallbackProfile: SpheraProfileData | null = authUser
+    ? {
+        id: authUser.id,
+        username: authUser.username,
+        first_name: authUser.first_name || '',
+        last_name: authUser.last_name || '',
+        full_name: `${authUser.first_name || ''} ${authUser.last_name || ''}`.trim() || authUser.username,
+        avatar: authUser.avatar || null,
+        university: '',
+        faculty: '',
+        study_year: '',
+        edit_url: 'https://campussphere.app/settings/profile',
+      }
+    : null
+
+  const [prefs, setPrefs] = useState<SpheraPreferencesData | null>(() =>
+    cachedForCurrentUser ? settingsCache.prefs : null,
+  )
+  const [profile, setProfile] = useState<SpheraProfileData | null>(() =>
+    cachedForCurrentUser ? (settingsCache.profile ?? fallbackProfile) : fallbackProfile,
+  )
+  const [stats, setStats] = useState<SpheraStatsData | null>(() =>
+    cachedForCurrentUser ? settingsCache.stats : null,
+  )
+  const [quota, setQuota] = useState<GenerationQuota | null>(() =>
+    cachedForCurrentUser ? settingsCache.quota : null,
+  )
+  const [memory, setMemory] = useState<LearningMemorySnapshot | null>(() =>
+    cachedForCurrentUser ? settingsCache.memory : null,
+  )
   const [newMemoryNote, setNewMemoryNote] = useState('')
-  const [isLoading, setIsLoading] = useState(true)
+  const [isRefreshing, setIsRefreshing] = useState(false)
   const [isSaving, setIsSaving] = useState(false)
   const [saveSuccess, setSaveSuccess] = useState(false)
 
-  // Sync tab with initialTab when opening
+  // Sync tab with initialTab when opening & refresh slices independently without blocking the UI
   useEffect(() => {
-    if (isOpen) {
-      setActiveTab(initialTab)
-      loadData()
-    }
-  }, [isOpen, initialTab])
+    if (!isOpen) return
+    setActiveTab(initialTab)
 
-  const loadData = async () => {
-    setIsLoading(true)
-    try {
-      const [prefsRes, profRes, statsRes, quotaRes, memRes] = await Promise.allSettled([
-        getSpheraPreferences(),
-        getSpheraProfile(),
-        getSpheraStats(),
-        getQuota(),
-        getChatLearningMemory(),
-      ])
-
-      if (prefsRes.status === 'fulfilled' && prefsRes.value.data) {
-        setPrefs(prefsRes.value.data)
-        if (prefsRes.value.data.theme === 'clair' || prefsRes.value.data.theme === 'sombre') {
-          applyTheme(prefsRes.value.data.theme)
-        }
-      }
-      if (profRes.status === 'fulfilled' && profRes.value.data) {
-        setProfile(profRes.value.data)
-      }
-      if (statsRes.status === 'fulfilled' && statsRes.value.data) {
-        setStats(statsRes.value.data)
-      }
-      if (quotaRes.status === 'fulfilled' && quotaRes.value.data) {
-        setQuota(quotaRes.value.data)
-      }
-      if (memRes.status === 'fulfilled' && memRes.value.data) {
-        setMemory(memRes.value.data)
-      }
-    } catch (err) {
-      console.warn('[sphera-settings] Error loading settings data:', err)
-    } finally {
-      setIsLoading(false)
+    const currentUserId = authUser?.id ?? null
+    if (settingsCache.userId !== currentUserId) {
+      settingsCache.userId = currentUserId
+      settingsCache.prefs = null
+      settingsCache.profile = null
+      settingsCache.stats = null
+      settingsCache.quota = null
+      settingsCache.memory = null
+      setPrefs(null)
+      setProfile(fallbackProfile)
+      setStats(null)
+      setQuota(null)
+      setMemory(null)
     }
-  }
+
+    let cancelled = false
+    setIsRefreshing(true)
+
+    const tasks = [
+      getSpheraPreferences()
+        .then((res) => {
+          if (cancelled || !res.data) return
+          settingsCache.prefs = res.data
+          setPrefs(res.data)
+          if (res.data.theme === 'clair' || res.data.theme === 'sombre') {
+            applyTheme(res.data.theme)
+          }
+        })
+        .catch(() => {}),
+      getSpheraProfile()
+        .then((res) => {
+          if (cancelled || !res.data) return
+          settingsCache.profile = res.data
+          setProfile(res.data)
+        })
+        .catch(() => {}),
+      getSpheraStats()
+        .then((res) => {
+          if (cancelled || !res.data) return
+          settingsCache.stats = res.data
+          setStats(res.data)
+        })
+        .catch(() => {}),
+      getQuota()
+        .then((res) => {
+          if (cancelled || !res.data) return
+          settingsCache.quota = res.data
+          setQuota(res.data)
+        })
+        .catch(() => {}),
+      getChatLearningMemory()
+        .then((res) => {
+          if (cancelled || !res.data) return
+          settingsCache.memory = res.data
+          setMemory(res.data)
+        })
+        .catch(() => {}),
+    ]
+
+    void Promise.allSettled(tasks).finally(() => {
+      if (!cancelled) setIsRefreshing(false)
+    })
+
+    return () => {
+      cancelled = true
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, initialTab, authUser?.id])
 
   const handleUpdateMemory = async (patch: { enabled?: boolean; learningNotes?: string[] }) => {
     if (!memory) return
@@ -139,7 +232,10 @@ export const SpheraSettingsModal: React.FC<SpheraSettingsModalProps> = ({
     setSaveSuccess(false)
     try {
       const res = await updateChatLearningMemory(patch)
-      if (res?.data) setMemory(res.data)
+      if (res?.data) {
+        settingsCache.memory = res.data
+        setMemory(res.data)
+      }
       window.dispatchEvent(new CustomEvent('sphera:memory-updated'))
       setSaveSuccess(true)
       setTimeout(() => setSaveSuccess(false), 2500)
@@ -173,6 +269,7 @@ export const SpheraSettingsModal: React.FC<SpheraSettingsModalProps> = ({
     try {
       const res = await updateSpheraPreferences(updates)
       if (res.data) {
+        settingsCache.prefs = res.data
         setPrefs(res.data)
       }
       setSaveSuccess(true)
@@ -247,7 +344,7 @@ export const SpheraSettingsModal: React.FC<SpheraSettingsModalProps> = ({
 
             {/* Desktop Sidebar Footer */}
             <div className="pt-3 border-t border-sphera-border/70 text-[11px] text-sphera-text-muted flex items-center justify-between px-2">
-              <span className="font-mono text-[10px]">Sphera v2.1</span>
+              <span className="font-mono text-[10px]">Sphera v{APP_VERSION}</span>
               <span className="text-[10px] px-2 py-0.5 rounded-full bg-sphera-surface border border-sphera-border text-sphera-green font-medium">
                 Connecté
               </span>
@@ -314,6 +411,9 @@ export const SpheraSettingsModal: React.FC<SpheraSettingsModalProps> = ({
               </div>
 
               <div className="flex items-center gap-3">
+                {isRefreshing && !isSaving && (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin text-sphera-text-muted/60" />
+                )}
                 {isSaving && (
                   <span className="flex items-center gap-1.5 text-xs text-sphera-text-muted animate-pulse">
                     <Loader2 className="w-3.5 h-3.5 animate-spin text-sphera-green" />
@@ -339,12 +439,6 @@ export const SpheraSettingsModal: React.FC<SpheraSettingsModalProps> = ({
 
             {/* Scrollable Content Body */}
             <div className="flex-1 overflow-y-auto p-5 md:p-6 space-y-6 custom-scrollbar">
-              {isLoading ? (
-                <div className="py-16 flex flex-col items-center justify-center gap-3 text-sphera-text-muted">
-                  <Loader2 className="w-8 h-8 animate-spin text-sphera-green" />
-                  <span className="text-xs">Chargement de vos paramètres...</span>
-                </div>
-              ) : (
                 <>
                   {/* ── TAB 1: MON PROFIL (Lecture seule) ── */}
                   {activeTab === 'profile' && (() => {
@@ -893,9 +987,16 @@ export const SpheraSettingsModal: React.FC<SpheraSettingsModalProps> = ({
                     <div className="p-5 rounded-xl border border-sphera-border bg-sphera-surface-2 space-y-4">
                       <div className="flex items-center justify-between">
                         <h4 className="text-sm font-semibold text-white">Consommation hebdomadaire</h4>
-                        <span className="text-sm font-bold text-sphera-green">
-                          {Number(quota?.used ?? 0).toFixed((quota?.used ?? 0) % 1 === 0 ? 0 : 1)} / {quota?.limit ?? 10} générations
-                        </span>
+                        <div className="flex items-center gap-2">
+                          {(quota?.bonus ?? 0) > 0 && (
+                            <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-sphera-green/15 text-sphera-green border border-sphera-green/35">
+                              +{quota?.bonus} bonus
+                            </span>
+                          )}
+                          <span className="text-sm font-bold text-sphera-green">
+                            {Number(quota?.used ?? 0).toFixed((quota?.used ?? 0) % 1 === 0 ? 0 : 1)} / {quota?.limit ?? 10} générations
+                          </span>
+                        </div>
                       </div>
 
                       {/* Progress Bar */}
@@ -924,6 +1025,9 @@ export const SpheraSettingsModal: React.FC<SpheraSettingsModalProps> = ({
                       </div>
                     </div>
 
+                    {/* Parrainage & Générations Bonus */}
+                    <ReferralCard />
+
                     {/* Quota Rules Card */}
                     <div className="p-5 rounded-xl border border-sphera-border bg-sphera-surface space-y-3">
                       <h4 className="text-xs font-semibold text-white uppercase tracking-wider">
@@ -951,6 +1055,132 @@ export const SpheraSettingsModal: React.FC<SpheraSettingsModalProps> = ({
                 {activeTab === 'stats' && (
                   <div className="animate-in fade-in duration-150">
                     <ActivityStreakGrid stats={stats} />
+                  </div>
+                )}
+
+                {/* ── TAB: NOTIFICATIONS & RAPPELS ── */}
+                {activeTab === 'notifications' && (
+                  <div className="space-y-5 animate-in fade-in duration-200">
+                    {/* Device Push Card */}
+                    <div className="p-4 sm:p-5 rounded-xl bg-sphera-surface-2 border border-sphera-border space-y-3">
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div className="flex items-start gap-3">
+                          <div className="w-9 h-9 rounded-xl bg-sphera-green/15 text-sphera-green flex items-center justify-center shrink-0">
+                            <Bell className="w-4 h-4" />
+                          </div>
+                          <div>
+                            <h3 className="text-sm font-semibold text-white">
+                              {t('notifications.deviceCardTitle')}
+                            </h3>
+                            <p className="text-xs text-sphera-text-muted mt-0.5">
+                              {pushState === 'subscribed'
+                                ? t('notifications.statusSubscribed')
+                                : pushState === 'denied'
+                                  ? t('notifications.statusDenied')
+                                  : pushState === 'ios-needs-install'
+                                    ? t('notifications.statusIosInstall')
+                                    : pushState === 'unsupported'
+                                      ? t('notifications.statusUnsupported')
+                                      : pushState === 'server-unconfigured'
+                                        ? t('notifications.statusUnconfigured')
+                                        : t('notifications.statusPrompt')}
+                            </p>
+                          </div>
+                        </div>
+
+                        {pushState === 'subscribed' ? (
+                          <button
+                            type="button"
+                            onClick={() => void disablePush()}
+                            disabled={pushBusy}
+                            className="h-9 px-3.5 rounded-lg border border-sphera-border bg-sphera-surface text-xs font-medium text-sphera-text-muted hover:text-white transition disabled:opacity-60 cursor-pointer shrink-0"
+                          >
+                            {t('notifications.disableButton')}
+                          </button>
+                        ) : pushState === 'prompt' ? (
+                          <button
+                            type="button"
+                            onClick={() => void enablePush()}
+                            disabled={pushBusy}
+                            className="h-9 px-3.5 rounded-lg bg-sphera-green text-black text-xs font-semibold hover:brightness-110 transition disabled:opacity-60 cursor-pointer shrink-0"
+                          >
+                            {t('notifications.enableButton')}
+                          </button>
+                        ) : pushState === 'ios-needs-install' ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onClose()
+                              openInstallAppGuide()
+                            }}
+                            className="h-9 px-3.5 rounded-lg bg-sphera-green text-black text-xs font-semibold hover:brightness-110 transition cursor-pointer shrink-0"
+                          >
+                            {t('notifications.installIosButton')}
+                          </button>
+                        ) : null}
+                      </div>
+
+                      <div className="flex items-start gap-2 text-[11px] text-sphera-text-muted bg-sphera-surface p-3 rounded-lg border border-sphera-border/60">
+                        <Info className="w-4 h-4 text-sphera-green shrink-0 mt-0.5" />
+                        <span>{t('notifications.emailCascadeNote')}</span>
+                      </div>
+                    </div>
+
+                    {/* Alert Category Toggles */}
+                    <div className="p-4 sm:p-5 rounded-xl bg-sphera-surface-2 border border-sphera-border space-y-3">
+                      <h3 className="text-xs font-semibold uppercase tracking-wider text-sphera-text-muted">
+                        {t('notifications.categoriesTitle')}
+                      </h3>
+
+                      {(
+                        [
+                          {
+                            key: 'sphera_study_reminders',
+                            title: t('notifications.studyRemindersTitle'),
+                            desc: t('notifications.studyRemindersDesc'),
+                          },
+                          {
+                            key: 'sphera_generation_ready',
+                            title: t('notifications.generationReadyTitle'),
+                            desc: t('notifications.generationReadyDesc'),
+                          },
+                          {
+                            key: 'sphera_weekly_quota',
+                            title: t('notifications.weeklyQuotaTitle'),
+                            desc: t('notifications.weeklyQuotaDesc'),
+                          },
+                          {
+                            key: 'system_updates',
+                            title: t('notifications.emailFallbackTitle'),
+                            desc: t('notifications.emailFallbackDesc'),
+                          },
+                        ] as const
+                      ).map((item) => {
+                        const checked = notifPrefs[item.key]
+                        return (
+                          <button
+                            key={item.key}
+                            type="button"
+                            role="switch"
+                            aria-checked={checked}
+                            onClick={() => void toggleNotifPref(item.key)}
+                            className="w-full flex items-center justify-between gap-4 p-3 rounded-xl bg-sphera-surface border border-sphera-border/70 hover:border-sphera-green/40 transition text-left cursor-pointer"
+                          >
+                            <div className="min-w-0">
+                              <p className="text-sm font-medium text-white leading-tight">{item.title}</p>
+                              <p className="text-xs text-sphera-text-muted mt-0.5">{item.desc}</p>
+                            </div>
+                            <span
+                              className={`w-10 h-6 rounded-full p-0.5 transition-colors shrink-0 flex items-center ${
+                                checked ? 'bg-sphera-green justify-end' : 'bg-zinc-700 justify-start'
+                              }`}
+                            >
+                              <span className="w-5 h-5 rounded-full bg-white shadow-sm block" />
+                            </span>
+                          </button>
+                        )
+                      })}
+                    </div>
                   </div>
                 )}
 
@@ -1120,7 +1350,6 @@ export const SpheraSettingsModal: React.FC<SpheraSettingsModalProps> = ({
                   )
                 })()}
               </>
-            )}
           </div>
         </div>
       </Dialog.Content>

@@ -12,6 +12,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Pen as PenLine, Upload, UsersThree as Users, Calendar, ChatCircle as MessageSquare, ArrowRight } from "@phosphor-icons/react";
 import { useAuth } from "@/contexts/AuthContext";
+import { useAccountCapabilities } from "@/hooks/useAccountCapabilities";
 import { getVerificationAccessStatus } from "@/utils/verification";
 import { useToast } from "@/hooks/use-toast";
 import { openVerificationModal } from "@/lib/events";
@@ -55,6 +56,7 @@ export function CreateHubModal({
   const [internalOpen, setInternalOpen] = useState(false);
   const [selectedAction, setSelectedAction] = useState<ActionType | null>(null);
   const { user } = useAuth();
+  const capabilities = useAccountCapabilities();
   const { toast } = useToast();
 
   const { canPerformAction } = getVerificationAccessStatus(user);
@@ -145,7 +147,7 @@ export function CreateHubModal({
       iconColor: "text-amber-500 dark:text-amber-400",
       iconBg: "bg-amber-500/10 border-amber-500/20",
     },
-  ];
+  ].filter((action) => capabilities.creatableTypes.includes(action.id));
 
   return (
     <>

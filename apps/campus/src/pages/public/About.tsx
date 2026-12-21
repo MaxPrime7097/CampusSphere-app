@@ -157,7 +157,8 @@ export function About(): JSX.Element {
         <meta property="og:title" content={t("about.meta.ogTitle")} />
         <meta property="og:description" content={t("about.meta.ogDescription")} />
         <meta property="og:url" content="https://campussphere.app/cs/about" />
-        <meta property="og:image" content="https://campussphere.app/CS.svg" />
+        <meta property="og:image" content="https://campussphere.app/landing/hero-campus.webp" />
+        <meta name="twitter:image" content="https://campussphere.app/landing/hero-campus.webp" />
         <meta property="og:site_name" content="CampusSphere" />
         <meta name="twitter:card" content="summary_large_image" />
         <script type="application/ld+json">{JSON.stringify(teamSchema)}</script>

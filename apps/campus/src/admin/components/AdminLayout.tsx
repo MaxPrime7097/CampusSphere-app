@@ -7,7 +7,8 @@ import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { useAuth } from "@/contexts/AuthContext";
-import { getAdminStats, getAdminVerificationQueue, getContactMessages } from "@/services/api";
+import { getAdminStats, getAdminVerificationQueue, getContactMessages, getAdminFeedbackSummary } from "@/services/api";
+import { APP_VERSION_WITH_BUILD } from "@/lib/appVersion";
 
 const getBreadcrumbLabel = (pathname: string): string => {
   const current = ADMIN_NAVIGATION.find((item) => pathname.startsWith(item.to));
@@ -27,27 +28,32 @@ export function AdminLayout({ children }: { children?: React.ReactNode } = {}) {
     pendingVerification: number;
     pendingReports: number;
     unreadContact: number;
+    unverifiedPartners: number;
   }>({
     pendingVerification: 0,
     pendingReports: 0,
     unreadContact: 0,
+    unverifiedPartners: 0,
   });
 
   useEffect(() => {
     let isMounted = true;
     const fetchBadges = async () => {
       try {
-        const [statsRes, verifyRes, contactRes] = await Promise.allSettled([
+        const [statsRes, verifyRes, contactRes, feedbackSummaryRes] = await Promise.allSettled([
           getAdminStats(),
           getAdminVerificationQueue({ page: 1 }),
           getContactMessages(),
+          getAdminFeedbackSummary(),
         ]);
 
         if (!isMounted) return;
 
         let pendingReports = 0;
+        let unverifiedPartners = 0;
         if (statsRes.status === "fulfilled" && statsRes.value) {
           pendingReports = statsRes.value.pendingReports || 0;
+          unverifiedPartners = statsRes.value.unverifiedPartners || 0;
         }
 
         let pendingVerification = 0;
@@ -61,13 +67,19 @@ export function AdminLayout({ children }: { children?: React.ReactNode } = {}) {
           const list = Array.isArray(contactRes.value)
             ? contactRes.value
             : (contactRes.value as any)?.data || [];
-          unreadContact = list.filter((m: any) => !m.is_read).length;
+          unreadContact += list.filter((m: any) => !m.is_read).length;
+        }
+        if (feedbackSummaryRes.status === "fulfilled" && feedbackSummaryRes.value) {
+          unreadContact +=
+            Number(feedbackSummaryRes.value.new_feedbacks || 0) +
+            Number(feedbackSummaryRes.value.unread_reviews || 0);
         }
 
         setCounts({
           pendingReports,
           pendingVerification,
           unreadContact,
+          unverifiedPartners,
         });
       } catch {
         // Non-blocking
@@ -87,6 +99,7 @@ export function AdminLayout({ children }: { children?: React.ReactNode } = {}) {
     if (badgeKey === "pendingVerification") return counts.pendingVerification;
     if (badgeKey === "pendingReports") return counts.pendingReports;
     if (badgeKey === "unreadContact") return counts.unreadContact;
+    if (badgeKey === "unverifiedPartners") return counts.unverifiedPartners;
     return 0;
   };
 
@@ -212,6 +225,9 @@ export function AdminLayout({ children }: { children?: React.ReactNode } = {}) {
               Retour à l'application
             </Link>
           </Button>
+          <p className="text-center font-mono text-[10px] text-muted-foreground/60">
+            CampusSphere v{APP_VERSION_WITH_BUILD}
+          </p>
         </div>
       </aside>
 

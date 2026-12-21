@@ -8,3 +8,7 @@ export { SphereTasksTab } from "./SphereTasksTab";
 export { SphereFilesTab } from "./SphereFilesTab";
 export { SphereMembersTab } from "./SphereMembersTab";
 export { SpherePendingMembersTab } from "./SpherePendingMembersTab";
+export { SphereEventsTab } from "./SphereEventsTab";
+export { ProjectBriefCard } from "./ProjectBriefCard";
+export { ProjectMilestonesCard } from "./ProjectMilestonesCard";
+export { ProjectHubExtras } from "./ProjectHubExtras";

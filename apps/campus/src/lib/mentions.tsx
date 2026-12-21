@@ -24,7 +24,21 @@ export function findInvalidMentions(text: string): string[] {
   return getMentionedUsernames(text).filter((username) => !MENTION_SYNTAX_REGEX.test(username));
 }
 
-const URL_REGEX = /(https?:\/\/[^\s!@#$%^&*()_+={}[\]|\\:;"'<>,?~`\uD800-\uDFFF]+)/g;
+const URL_REGEX = /(https?:\/\/[^\s<>"'`\uD800-\uDFFF]+)/g;
+
+function splitTrailingUrlPunctuation(raw: string): { cleanUrl: string; trailing: string } {
+  let cleanUrl = raw;
+  let trailing = "";
+  while (/[.,;:!?'"\])>}]+$/.test(cleanUrl)) {
+    const last = cleanUrl[cleanUrl.length - 1];
+    if (last === ")" && (cleanUrl.match(/\(/g)?.length ?? 0) >= (cleanUrl.match(/\)/g)?.length ?? 0)) {
+      break;
+    }
+    trailing = last + trailing;
+    cleanUrl = cleanUrl.slice(0, -1);
+  }
+  return { cleanUrl, trailing };
+}
 
 export function renderMentionText(content: string, onMentionClick?: () => void) {
   if (!content) return null;
@@ -68,18 +82,20 @@ export function renderMentionText(content: string, onMentionClick?: () => void) 
         </Link>
       );
     } else if (url) {
+      const { cleanUrl, trailing } = splitTrailingUrlPunctuation(url);
       result.push(
         <a
           key={`url-${start}`}
-          href={url}
+          href={cleanUrl}
           target="_blank"
           rel="noopener noreferrer"
-          className="text-primary hover:underline break-all inline-flex items-center gap-1"
+          className="text-primary underline underline-offset-2 decoration-primary/40 hover:decoration-primary break-all"
           onClick={(e) => e.stopPropagation()}
         >
-          {url}
+          {cleanUrl}
         </a>
       );
+      if (trailing) result.push(trailing);
     }
 
     lastIndex = start + fullMatch.length;

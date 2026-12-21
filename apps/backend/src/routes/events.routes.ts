@@ -7,10 +7,11 @@ import { parseSlugId } from "../lib/hashids.js";
  */
 
 import crypto from "node:crypto";
-import { Router, type Request } from "express";
+import { Router, type Request, type Response } from "express";
 import { z } from "zod";
 import {
   EventCategory,
+  EventMode,
   EventAttendeeStatus,
   Prisma,
 } from "@prisma/client";
@@ -24,9 +25,10 @@ import {
 import { userSelect } from "../serializers/user.js";
 import { ok, created, list, noContent } from "../lib/envelope.js";
 import { badRequest, forbidden, notFound } from "../lib/errors.js";
-import { currentUser, requireAuth } from "../middleware/auth.js";
+import { currentActor, requireActor, requireAuth } from "../middleware/auth.js";
 import { notifySphereMembersNewEvent } from "../services/eventNotifications.js";
 import { httpCache, autoInvalidate } from "../lib/cache.js";
+import { isSafeHttpUrl, isSafeMediaUrl, normalizeSafeHttpUrl, sanitizeCsvCell } from "../lib/urlSafety.js";
 
 export const eventsRouter: Router = Router();
 eventsRouter.use(autoInvalidate("events"));
@@ -44,10 +46,21 @@ const CategorySchema = z.enum([
 
 const AttendeeStatusSchema = z.enum(["interested", "going", "attended"]);
 
+const EventModeSchema = z.enum(["campus", "external"]);
+
 const CreateEventSchema = z.object({
   title: z.string().trim().min(1, "Le titre est obligatoire").max(200),
   description: z.string().optional().default(""),
   category: CategorySchema.default("other"),
+  eventMode: EventModeSchema.optional().default("campus"),
+  organizerName: z.preprocess(
+    (val) => {
+      if (!val || val === "" || val === null) return null;
+      const s = String(val).trim();
+      return s || null;
+    },
+    z.string().max(150).nullable().optional()
+  ),
   startDate: z.coerce.date(),
   endDate: z.preprocess(
     (val) => (val === "" || val === undefined || val === null ? null : val),
@@ -56,12 +69,12 @@ const CreateEventSchema = z.object({
   location: z.string().optional().default(""),
   isOnline: z.boolean().optional().default(false),
   onlineLink: z.preprocess(
-    (val) => (val === "" || val === undefined || val === null ? null : String(val)),
-    z.string().nullable().optional()
+    (val) => (val === "" || val === undefined || val === null ? null : String(val).trim()),
+    z.string().refine((v) => isSafeHttpUrl(v), "URL de réunion invalide (http/https requis)").nullable().optional()
   ),
   coverImage: z.preprocess(
-    (val) => (val === "" || val === undefined || val === null ? null : String(val)),
-    z.string().nullable().optional()
+    (val) => (val === "" || val === undefined || val === null ? null : String(val).trim()),
+    z.string().refine((v) => isSafeMediaUrl(v), "URL d'image de couverture invalide").nullable().optional()
   ),
   maxAttendees: z.preprocess(
     (val) => (val === "" || val === undefined || val === null ? null : Number(val)),
@@ -72,15 +85,10 @@ const CreateEventSchema = z.object({
   hasTicketing: z.boolean().optional().default(false),
   registrationUrl: z.preprocess(
     (val) => {
-      if (!val || val === "" || val === null) return null;
-      let s = String(val).trim();
-      if (!s) return null;
-      if (!/^https?:\/\//i.test(s)) {
-        s = `https://${s}`;
-      }
-      return s;
+      if (val === "" || val === undefined || val === null) return null;
+      return normalizeSafeHttpUrl(val) ?? "__INVALID_URL__";
     },
-    z.string().nullable().optional()
+    z.string().refine((v) => isSafeHttpUrl(v), "URL d'inscription invalide (http/https requis)").nullable().optional()
   ),
   sphereId: z.preprocess(
     (val) => (val === "" || val === undefined || val === null || val === "none" ? null : Number(val)),
@@ -116,6 +124,10 @@ function toPrismaStatus(status: string): EventAttendeeStatus {
   return map[status.toLowerCase()] || EventAttendeeStatus.INTERESTED;
 }
 
+function toPrismaEventMode(mode?: string | null): EventMode {
+  return mode?.toLowerCase() === "external" ? EventMode.EXTERNAL : EventMode.CAMPUS;
+}
+
 function generateTicketCode(eventId: number, userId: number): string {
   const hash = crypto.randomBytes(3).toString("hex").toUpperCase();
   return `CS-EVT-${eventId}-${userId}-${hash}`;
@@ -131,14 +143,52 @@ function idParam(req: Request, name = "id"): number {
   throw notFound("Événement introuvable.");
 }
 
+async function assertCanViewEvent(
+  event: { id: number; isPublic: boolean; organizerId: number | null; partnerId?: number | null; sphereId: number | null },
+  user: Request["user"] | null | undefined,
+  partner: Request["partner"] | null | undefined = null,
+): Promise<void> {
+  if (event.isPublic) return;
+  if (partner && event.partnerId === partner.id) return;
+  if (!user) throw notFound("Événement introuvable.");
+  if (user.id === event.organizerId || user.isStaff || user.isSuperuser) return;
+  if (event.sphereId) {
+    const member = await prisma.sphereMember.findFirst({
+      where: { sphereId: event.sphereId, userId: user.id, status: "ACTIVE" },
+      select: { id: true },
+    });
+    if (member) return;
+  }
+  const attendee = await prisma.eventAttendee.findUnique({
+    where: { eventId_userId: { eventId: event.id, userId: user.id } },
+    select: { id: true },
+  });
+  if (attendee) return;
+  throw notFound("Événement introuvable.");
+}
+
 // ── Endpoints ───────────────────────────────────────────────────────────────
 
 /**
  * GET /api/events/mine
  * List events organized or registered by current authenticated user.
  */
-eventsRouter.get("/mine", requireAuth, httpCache({ namespace: "events", ttlSeconds: 60 }), async (req, res) => {
-  const user = req.user!;
+eventsRouter.get("/mine", requireActor, httpCache({ namespace: "events", ttlSeconds: 60 }), async (req, res) => {
+  const actor = currentActor(req);
+  if (actor.type === "partner") {
+    const createdEvents = await prisma.event.findMany({
+      where: { partnerId: actor.partner.id },
+      include: eventInclude,
+      orderBy: { startDate: "asc" },
+    });
+    const createdSerialized = createdEvents.map((e) =>
+      serializeEvent(e as unknown as SerializableEvent, { viewerId: null })
+    );
+    res.json({ success: true, data: { created: createdSerialized, registered: [] } });
+    return;
+  }
+
+  const user = actor.user;
   try {
     const [createdEvents, attendances] = await Promise.all([
       prisma.event.findMany({
@@ -160,7 +210,7 @@ eventsRouter.get("/mine", requireAuth, httpCache({ namespace: "events", ttlSecon
     const createdSerialized = createdEvents.map((e) =>
       serializeEvent(e as unknown as SerializableEvent, {
         viewerId: user.id,
-        userStatus: EventAttendeeStatus.GOING,
+        userStatus: e.eventMode === EventMode.EXTERNAL ? null : EventAttendeeStatus.GOING,
       })
     );
 
@@ -194,12 +244,23 @@ eventsRouter.get("/mine", requireAuth, httpCache({ namespace: "events", ttlSecon
  * List all events with optional filters (category, sphereId, upcoming, search, timeframe).
  */
 eventsRouter.get("/", httpCache({ namespace: "events", ttlSeconds: 60 }), async (req, res) => {
-  const user = currentUser(req);
-  const { category, upcoming, sphereId, sphere_id, search, timeframe } = req.query;
+  const user = req.user ?? null;
+  const { category, upcoming, sphereId, sphere_id, search, timeframe, mode, limit, sort } = req.query;
 
-  const where: Prisma.EventWhereInput = {
-    isPublic: true,
-  };
+  const visibilityOr: Prisma.EventWhereInput[] = [{ isPublic: true }];
+  if (req.partner) visibilityOr.push({ partnerId: req.partner.id });
+  if (user) visibilityOr.push({ organizerId: user.id });
+
+  const andClauses: Prisma.EventWhereInput[] = [{ OR: visibilityOr }];
+  const where: Prisma.EventWhereInput = {};
+
+  if (mode && typeof mode === "string" && mode !== "all") {
+    if (mode.toLowerCase() === "campus") {
+      where.eventMode = EventMode.CAMPUS;
+    } else if (mode.toLowerCase() === "external") {
+      where.eventMode = EventMode.EXTERNAL;
+    }
+  }
 
   if (category && typeof category === "string" && category !== "all") {
     where.category = toPrismaCategory(category);
@@ -215,7 +276,9 @@ eventsRouter.get("/", httpCache({ namespace: "events", ttlSeconds: 60 }), async 
 
   const now = new Date();
   if (upcoming === "true") {
-    where.startDate = { gte: now };
+    andClauses.push({
+      OR: [{ startDate: { gte: now } }, { endDate: { gte: now } }],
+    });
   }
 
   if (timeframe === "today") {
@@ -236,18 +299,28 @@ eventsRouter.get("/", httpCache({ namespace: "events", ttlSeconds: 60 }), async 
 
   if (search && typeof search === "string" && search.trim()) {
     const term = search.trim();
-    where.OR = [
-      { title: { contains: term, mode: "insensitive" } },
-      { description: { contains: term, mode: "insensitive" } },
-      { location: { contains: term, mode: "insensitive" } },
-    ];
+    andClauses.push({
+      OR: [
+        { title: { contains: term, mode: "insensitive" } },
+        { description: { contains: term, mode: "insensitive" } },
+        { location: { contains: term, mode: "insensitive" } },
+      ],
+    });
   }
 
+  where.AND = andClauses;
+
   try {
+    const parsedLimit = typeof limit === "string" ? Number(limit) : NaN;
+    const take = Number.isInteger(parsedLimit) && parsedLimit > 0 ? Math.min(parsedLimit, 100) : undefined;
+    const orderBy: Prisma.EventOrderByWithRelationInput =
+      sort === "recent" ? { createdAt: "desc" } : { startDate: "asc" };
+
     const events = await prisma.event.findMany({
       where,
       include: eventInclude,
-      orderBy: { startDate: "asc" },
+      orderBy,
+      ...(take ? { take } : {}),
     });
 
     if (events.length === 0) {
@@ -283,14 +356,15 @@ eventsRouter.get("/", httpCache({ namespace: "events", ttlSeconds: 60 }), async 
       userAttendances.map((a) => [a.eventId, a])
     );
 
-    const payload = events.map((event) =>
-      serializeEvent(event as unknown as SerializableEvent, {
+    const payload = events.map((event) => {
+      const isExt = event.eventMode === EventMode.EXTERNAL;
+      return serializeEvent(event as unknown as SerializableEvent, {
         viewerId: user?.id ?? null,
-        attendeesCount: countMap.get(event.id) ?? 0,
-        userStatus: attendanceMap.get(event.id)?.status ?? null,
-        userAttendee: attendanceMap.get(event.id) ?? null,
-      })
-    );
+        attendeesCount: isExt ? 0 : countMap.get(event.id) ?? 0,
+        userStatus: isExt ? null : attendanceMap.get(event.id)?.status ?? null,
+        userAttendee: isExt ? null : attendanceMap.get(event.id) ?? null,
+      });
+    });
 
     list(res, payload);
   } catch (error: any) {
@@ -307,10 +381,10 @@ eventsRouter.get("/", httpCache({ namespace: "events", ttlSeconds: 60 }), async 
  */
 eventsRouter.get("/:id", httpCache({ namespace: "events", ttlSeconds: 60 }), async (req, res) => {
   const rawId = String(req.params.id ?? "").trim();
-  const parsed = parseSlugId(rawId);
+  const parsed = parseSlugId(rawId, { context: "events" });
   const numId = parsed ?? NaN;
   const isNumeric = Number.isInteger(numId) && numId > 0;
-  const user = currentUser(req);
+  const user = req.user ?? null;
 
   try {
     const event = isNumeric
@@ -329,6 +403,7 @@ eventsRouter.get("/:id", httpCache({ namespace: "events", ttlSeconds: 60 }), asy
         });
 
     if (!event) throw notFound("Événement introuvable.");
+    await assertCanViewEvent(event, user, req.partner ?? null);
 
     const [attendeesCount, userAttendance] = await Promise.all([
       prisma.eventAttendee.count({
@@ -345,13 +420,15 @@ eventsRouter.get("/:id", httpCache({ namespace: "events", ttlSeconds: 60 }), asy
         : Promise.resolve(null),
     ]);
 
+    const isExt = event.eventMode === EventMode.EXTERNAL;
+
     ok(
       res,
       serializeEvent(event as unknown as SerializableEvent, {
         viewerId: user?.id ?? null,
-        attendeesCount,
-        userStatus: userAttendance?.status ?? null,
-        userAttendee: userAttendance,
+        attendeesCount: isExt ? 0 : attendeesCount,
+        userStatus: isExt ? null : userAttendance?.status ?? null,
+        userAttendee: isExt ? null : userAttendance,
       })
     );
   } catch (error: any) {
@@ -366,8 +443,8 @@ eventsRouter.get("/:id", httpCache({ namespace: "events", ttlSeconds: 60 }), asy
  * POST /api/events
  * Create a new event.
  */
-eventsRouter.post("/", requireAuth, async (req, res) => {
-  const user = req.user!;
+eventsRouter.post("/", requireActor, async (req, res) => {
+  const actor = currentActor(req);
   const parsed = CreateEventSchema.safeParse(req.body);
   if (!parsed.success) {
     throw badRequest(parsed.error.errors.map((e) => e.message).join(", "));
@@ -377,6 +454,8 @@ eventsRouter.post("/", requireAuth, async (req, res) => {
     title,
     description,
     category,
+    eventMode,
+    organizerName,
     startDate,
     endDate,
     location,
@@ -391,60 +470,94 @@ eventsRouter.post("/", requireAuth, async (req, res) => {
     sphereId,
   } = parsed.data;
 
-  // Validate sphere membership if attached to a sphere
+  // Validate sphere membership/ownership if attached to a sphere
   if (sphereId) {
-    const membership = await prisma.sphereMember.findUnique({
-      where: { sphereId_userId: { sphereId, userId: user.id } },
-    });
-    if (!membership && !user.isSuperuser && !user.isStaff) {
-      throw forbidden("Vous devez être membre de la sphère pour y créer un événement.");
+    if (actor.type === "partner") {
+      const owned = await prisma.sphere.findFirst({
+        where: { id: sphereId, partnerId: actor.partner.id },
+        select: { id: true },
+      });
+      if (!owned) throw forbidden("Vous devez être propriétaire de la sphère pour y créer un événement.");
+    } else {
+      const user = actor.user;
+      const membership = await prisma.sphereMember.findUnique({
+        where: { sphereId_userId: { sphereId, userId: user.id } },
+      });
+      if (!membership && !user.isSuperuser && !user.isStaff) {
+        throw forbidden("Vous devez être membre de la sphère pour y créer un événement.");
+      }
     }
   }
+
+  const resolvedMode = toPrismaEventMode(eventMode);
+  const isExternal = resolvedMode === EventMode.EXTERNAL;
+  const effectiveTicketing = isExternal ? false : Boolean(hasTicketing);
+
+  const isStaffUser = actor.type === "user" && (actor.user.isStaff || actor.user.isSuperuser);
 
   const event = await prisma.event.create({
     data: {
       title,
       description,
       category: toPrismaCategory(category),
+      eventMode: resolvedMode,
+      organizerName: isExternal ? organizerName || null : actor.type === "partner" ? actor.partner.name : null,
       startDate,
       endDate: endDate || null,
       location,
       isOnline,
       onlineLink: onlineLink || null,
       coverImage: coverImage || null,
-      maxAttendees: maxAttendees || null,
+      maxAttendees: isExternal ? null : maxAttendees || null,
       isPublic,
-      isFeatured: Boolean(isFeatured),
-      hasTicketing: Boolean(hasTicketing),
+      isFeatured: isStaffUser ? Boolean(isFeatured) : false,
+      hasTicketing: effectiveTicketing,
       registrationUrl: registrationUrl || null,
       sphereId: sphereId || null,
-      organizerId: user.id,
+      organizerId: actor.type === "user" ? actor.user.id : null,
+      partnerId: actor.type === "partner" ? actor.partner.id : null,
     },
     include: eventInclude,
   });
 
-  // Auto-register organizer as 'GOING' with ticket code
-  const organizerTicketCode = generateTicketCode(event.id, user.id);
-  const organizerAttendee = await prisma.eventAttendee.create({
-    data: {
-      eventId: event.id,
-      userId: user.id,
-      status: EventAttendeeStatus.GOING,
-      ticketCode: organizerTicketCode,
-    },
-  });
+  // Auto-register organizer as 'GOING' only for Campus-managed events created by a human user
+  let organizerAttendee: { status: EventAttendeeStatus; ticketCode: string | null; checkedInAt: Date | null } | null = null;
+  if (!isExternal && actor.type === "user") {
+    const organizerTicketCode = effectiveTicketing ? generateTicketCode(event.id, actor.user.id) : null;
+    organizerAttendee = await prisma.eventAttendee.create({
+      data: {
+        eventId: event.id,
+        userId: actor.user.id,
+        status: EventAttendeeStatus.GOING,
+        ticketCode: organizerTicketCode,
+      },
+    });
+  }
 
   // Broadcast to sphere members if attached
   if (sphereId) {
-    void notifySphereMembersNewEvent(event, event.organizer);
+    const organizerForNotif = event.organizer
+      ? event.organizer
+      : actor.type === "partner"
+        ? {
+            id: -actor.partner.id,
+            username: actor.partner.slug,
+            firstName: actor.partner.name,
+            lastName: "",
+            avatar: event.partner?.logo ?? null,
+          }
+        : null;
+    if (organizerForNotif) {
+      void notifySphereMembersNewEvent(event, organizerForNotif);
+    }
   }
 
   created(
     res,
     serializeEvent(event as unknown as SerializableEvent, {
-      viewerId: user.id,
-      attendeesCount: 1,
-      userStatus: EventAttendeeStatus.GOING,
+      viewerId: actor.type === "user" ? actor.user.id : null,
+      attendeesCount: !isExternal && actor.type === "user" ? 1 : 0,
+      userStatus: !isExternal && actor.type === "user" ? EventAttendeeStatus.GOING : null,
       userAttendee: organizerAttendee,
     })
   );
@@ -454,18 +567,21 @@ eventsRouter.post("/", requireAuth, async (req, res) => {
  * PUT/PATCH /api/events/:id
  * Update an existing event (organizer or staff only).
  */
-eventsRouter.put("/:id", requireAuth, async (req, res) => {
+const updateEventHandler = async (req: Request, res: Response) => {
   const id = idParam(req);
-  const user = req.user!;
+  const actor = currentActor(req);
 
   const existing = await prisma.event.findUnique({
     where: { id },
-    select: { organizerId: true },
+    select: { organizerId: true, partnerId: true, eventMode: true, hasTicketing: true },
   });
 
   if (!existing) throw notFound("Événement introuvable.");
 
-  if (existing.organizerId !== user.id && !user.isStaff && !user.isSuperuser) {
+  const isOwnerOrStaff =
+    (actor.type === "user" && (existing.organizerId === actor.user.id || actor.user.isStaff || actor.user.isSuperuser)) ||
+    (actor.type === "partner" && existing.partnerId === actor.partner.id);
+  if (!isOwnerOrStaff) {
     throw forbidden("Seul l'organisateur peut modifier cet événement.");
   }
 
@@ -474,20 +590,44 @@ eventsRouter.put("/:id", requireAuth, async (req, res) => {
     throw badRequest(parsed.error.errors.map((e) => e.message).join(", "));
   }
 
+  const effectiveMode =
+    parsed.data.eventMode !== undefined
+      ? toPrismaEventMode(parsed.data.eventMode)
+      : existing.eventMode;
+  const isExternal = effectiveMode === EventMode.EXTERNAL;
+  const effectiveTicketing = isExternal
+    ? false
+    : parsed.data.hasTicketing !== undefined
+    ? parsed.data.hasTicketing
+    : existing.hasTicketing;
+
   const data: Prisma.EventUpdateInput = {};
   if (parsed.data.title !== undefined) data.title = parsed.data.title;
   if (parsed.data.description !== undefined) data.description = parsed.data.description;
   if (parsed.data.category !== undefined) data.category = toPrismaCategory(parsed.data.category);
+  if (parsed.data.eventMode !== undefined) data.eventMode = effectiveMode;
+  if (parsed.data.organizerName !== undefined) {
+    data.organizerName = isExternal ? parsed.data.organizerName : null;
+  } else if (!isExternal && parsed.data.eventMode !== undefined) {
+    data.organizerName = null;
+  }
   if (parsed.data.startDate !== undefined) data.startDate = parsed.data.startDate;
   if (parsed.data.endDate !== undefined) data.endDate = parsed.data.endDate;
   if (parsed.data.location !== undefined) data.location = parsed.data.location;
   if (parsed.data.isOnline !== undefined) data.isOnline = parsed.data.isOnline;
   if (parsed.data.onlineLink !== undefined) data.onlineLink = parsed.data.onlineLink;
   if (parsed.data.coverImage !== undefined) data.coverImage = parsed.data.coverImage;
-  if (parsed.data.maxAttendees !== undefined) data.maxAttendees = parsed.data.maxAttendees;
+  if (isExternal) {
+    data.maxAttendees = null;
+    data.hasTicketing = false;
+  } else {
+    if (parsed.data.maxAttendees !== undefined) data.maxAttendees = parsed.data.maxAttendees;
+    if (parsed.data.hasTicketing !== undefined) data.hasTicketing = parsed.data.hasTicketing;
+  }
   if (parsed.data.isPublic !== undefined) data.isPublic = parsed.data.isPublic;
-  if (parsed.data.isFeatured !== undefined) data.isFeatured = parsed.data.isFeatured;
-  if (parsed.data.hasTicketing !== undefined) data.hasTicketing = parsed.data.hasTicketing;
+  if (parsed.data.isFeatured !== undefined && actor.type === "user" && (actor.user.isStaff || actor.user.isSuperuser)) {
+    data.isFeatured = parsed.data.isFeatured;
+  }
   if (parsed.data.registrationUrl !== undefined) data.registrationUrl = parsed.data.registrationUrl;
   if (parsed.data.sphereId !== undefined) {
     data.sphere = parsed.data.sphereId ? { connect: { id: parsed.data.sphereId } } : { disconnect: true };
@@ -499,36 +639,75 @@ eventsRouter.put("/:id", requireAuth, async (req, res) => {
     include: eventInclude,
   });
 
-  const attendeesCount = await prisma.eventAttendee.count({
-    where: { eventId: id, status: { in: ["GOING", "ATTENDED"] } },
-  });
+  // Backfill ticket codes if ticketing was just enabled on a campus event
+  if (!isExternal && effectiveTicketing && !existing.hasTicketing) {
+    const missingTicketAttendees = await prisma.eventAttendee.findMany({
+      where: {
+        eventId: id,
+        status: { in: [EventAttendeeStatus.GOING, EventAttendeeStatus.ATTENDED] },
+        ticketCode: null,
+      },
+      select: { id: true, userId: true },
+    });
+    if (missingTicketAttendees.length > 0) {
+      await Promise.all(
+        missingTicketAttendees.map((att) =>
+          prisma.eventAttendee.update({
+            where: { id: att.id },
+            data: { ticketCode: generateTicketCode(id, att.userId) },
+          })
+        )
+      );
+    }
+  }
+
+  const viewerId = actor.type === "user" ? actor.user.id : null;
+  const [attendeesCount, viewerAttendance] = await Promise.all([
+    prisma.eventAttendee.count({
+      where: { eventId: id, status: { in: ["GOING", "ATTENDED"] } },
+    }),
+    viewerId
+      ? prisma.eventAttendee.findUnique({
+          where: { eventId_userId: { eventId: id, userId: viewerId } },
+          select: { status: true, ticketCode: true, checkedInAt: true },
+        })
+      : Promise.resolve(null),
+  ]);
 
   ok(
     res,
     serializeEvent(updated as unknown as SerializableEvent, {
-      viewerId: user.id,
-      attendeesCount,
-      userStatus: EventAttendeeStatus.GOING,
+      viewerId,
+      attendeesCount: isExternal ? 0 : attendeesCount,
+      userStatus: isExternal ? null : viewerAttendance?.status ?? null,
+      userAttendee: isExternal ? null : viewerAttendance,
     })
   );
-});
+};
+
+eventsRouter.put("/:id", requireActor, updateEventHandler);
+eventsRouter.patch("/:id", requireActor, updateEventHandler);
 
 /**
  * DELETE /api/events/:id
  * Delete an event (organizer or staff only).
  */
-eventsRouter.delete("/:id", requireAuth, async (req, res) => {
+eventsRouter.delete("/:id", requireActor, async (req, res) => {
   const id = idParam(req);
-  const user = req.user!;
+  const actor = currentActor(req);
 
   const existing = await prisma.event.findUnique({
     where: { id },
-    select: { organizerId: true },
+    select: { organizerId: true, partnerId: true },
   });
 
   if (!existing) throw notFound("Événement introuvable.");
 
-  if (existing.organizerId !== user.id && !user.isStaff && !user.isSuperuser) {
+  const isOwnerOrStaff =
+    (actor.type === "user" && (existing.organizerId === actor.user.id || actor.user.isStaff || actor.user.isSuperuser)) ||
+    (actor.type === "partner" && existing.partnerId === actor.partner.id);
+
+  if (!isOwnerOrStaff) {
     throw forbidden("Non autorisé à supprimer cet événement.");
   }
 
@@ -551,10 +730,14 @@ eventsRouter.post("/:id/register", requireAuth, async (req, res) => {
 
   const event = await prisma.event.findUnique({
     where: { id },
-    select: { id: true, maxAttendees: true },
+    select: { id: true, maxAttendees: true, eventMode: true, hasTicketing: true },
   });
 
   if (!event) throw notFound("Événement introuvable.");
+
+  if (event.eventMode === EventMode.EXTERNAL) {
+    throw badRequest("Les inscriptions pour cet événement se font sur la plateforme externe.");
+  }
 
   const status = toPrismaStatus(parsed.data.status);
 
@@ -572,9 +755,10 @@ eventsRouter.post("/:id/register", requireAuth, async (req, res) => {
     where: { eventId_userId: { eventId: id, userId: user.id } },
   });
 
-  const ticketCode =
-    existing?.ticketCode ||
-    (status === EventAttendeeStatus.GOING ? generateTicketCode(id, user.id) : null);
+  const ticketCode = event.hasTicketing
+    ? existing?.ticketCode ||
+      (status === EventAttendeeStatus.GOING ? generateTicketCode(id, user.id) : null)
+    : existing?.ticketCode || null;
 
   const attendee = await prisma.eventAttendee.upsert({
     where: { eventId_userId: { eventId: id, userId: user.id } },
@@ -622,7 +806,19 @@ eventsRouter.delete("/:id/register", requireAuth, async (req, res) => {
  */
 eventsRouter.get("/:id/attendees", async (req, res) => {
   const id = idParam(req);
-  const user = currentUser(req);
+  const user = req.user ?? null;
+
+  const event = await prisma.event.findUnique({
+    where: { id },
+    select: { id: true, isPublic: true, organizerId: true, partnerId: true, sphereId: true },
+  });
+  if (!event) throw notFound("Événement introuvable.");
+  await assertCanViewEvent(event, user, req.partner ?? null);
+
+  const canViewAllTickets = Boolean(
+    (user && (user.id === event.organizerId || user.isStaff || user.isSuperuser)) ||
+    (req.partner && req.partner.id === event.partnerId)
+  );
 
   const attendees = await prisma.eventAttendee.findMany({
     where: { eventId: id },
@@ -635,47 +831,60 @@ eventsRouter.get("/:id/attendees", async (req, res) => {
   });
 
   const payload = attendees.map((a) =>
-    serializeEventAttendee(a as any, user?.id ?? null)
+    serializeEventAttendee(a as any, user?.id ?? null, { includeTicketCode: canViewAllTickets })
   );
 
   list(res, payload);
 });
 
+const CheckInSchema = z
+  .object({
+    ticketCode: z.string().trim().min(1).max(128).optional(),
+    userId: z.coerce.number().int().positive().optional(),
+    attendeeId: z.coerce.number().int().positive().optional(),
+  })
+  .refine((d) => Boolean(d.ticketCode || d.userId || d.attendeeId), {
+    message: "Code de billet ou identifiant de participant requis.",
+  });
+
 /**
  * POST /api/events/:id/check-in
  * Validate attendee ticket & mark as ATTENDED (organizer or staff only).
  */
-eventsRouter.post("/:id/check-in", requireAuth, async (req, res) => {
+eventsRouter.post("/:id/check-in", requireActor, async (req, res) => {
   const id = idParam(req);
-  const user = req.user!;
+  const actor = currentActor(req);
 
   const event = await prisma.event.findUnique({
     where: { id },
-    select: { id: true, organizerId: true, title: true },
+    select: { id: true, organizerId: true, partnerId: true, title: true, eventMode: true, hasTicketing: true },
   });
   if (!event) throw notFound("Événement introuvable.");
 
-  if (!user.isStaff && !user.isSuperuser && event.organizerId !== user.id) {
+  if (event.eventMode === EventMode.EXTERNAL || !event.hasTicketing) {
+    throw badRequest("La billetterie et le contrôle d'accès ne sont pas activés pour cet événement.");
+  }
+
+  const canCheckIn =
+    (actor.type === "user" && (actor.user.isStaff || actor.user.isSuperuser || event.organizerId === actor.user.id)) ||
+    (actor.type === "partner" && event.partnerId === actor.partner.id);
+  if (!canCheckIn) {
     throw forbidden("Seul l'organisateur de l'événement ou le staff peut valider les entrées.");
   }
 
-  const { ticketCode, userId, attendeeId } = req.body as {
-    ticketCode?: string;
-    userId?: number;
-    attendeeId?: number;
-  };
-
-  if (!ticketCode && !userId && !attendeeId) {
-    throw badRequest("Code de billet ou identifiant de participant requis.");
+  const parsedCheckIn = CheckInSchema.safeParse(req.body ?? {});
+  if (!parsedCheckIn.success) {
+    throw badRequest(parsedCheckIn.error.errors.map((e) => e.message).join(", "));
   }
+  const { ticketCode, userId, attendeeId } = parsedCheckIn.data;
 
   const attendee = await prisma.eventAttendee.findFirst({
     where: {
       eventId: id,
       OR: [
-        ...(ticketCode ? [{ ticketCode: ticketCode.trim() }] : []),
-        ...(userId ? [{ userId: Number(userId) }] : []),
-        ...(attendeeId ? [{ id: Number(attendeeId) }] : []),
+        ...(ticketCode ? [{ ticketCode }] : []),
+        ...(userId ? [{ userId }] : []),
+        ...(attendeeId ? [{ id: attendeeId }] : []),
       ],
     },
     include: {
@@ -687,13 +896,14 @@ eventsRouter.post("/:id/check-in", requireAuth, async (req, res) => {
     throw notFound("Billet introuvable pour cet événement.");
   }
 
+  const viewerIdForCheckin = actor.type === "user" ? actor.user.id : null;
   if (attendee.status === EventAttendeeStatus.ATTENDED || attendee.checkedInAt !== null) {
     ok(res, {
       alreadyCheckedIn: true,
       success: true,
       message: "Billet déjà validé précédemment.",
       checkedInAt: attendee.checkedInAt?.toISOString() ?? new Date().toISOString(),
-      attendee: serializeEventAttendee(attendee as any, user.id),
+      attendee: serializeEventAttendee(attendee as any, viewerIdForCheckin),
     });
     return;
   }
@@ -704,7 +914,7 @@ eventsRouter.post("/:id/check-in", requireAuth, async (req, res) => {
     data: {
       status: EventAttendeeStatus.ATTENDED,
       checkedInAt: now,
-      checkedInById: user.id,
+      checkedInById: viewerIdForCheckin,
     },
     include: {
       user: { select: userSelect },
@@ -716,7 +926,7 @@ eventsRouter.post("/:id/check-in", requireAuth, async (req, res) => {
     alreadyCheckedIn: false,
     message: `Entrée validée pour ${updated.user.firstName || updated.user.username}.`,
     checkedInAt: now.toISOString(),
-    attendee: serializeEventAttendee(updated as any, user.id),
+    attendee: serializeEventAttendee(updated as any, viewerIdForCheckin),
   });
 });
 
@@ -724,17 +934,24 @@ eventsRouter.post("/:id/check-in", requireAuth, async (req, res) => {
  * GET /api/events/:id/attendees/export
  * Export attendees to CSV format (organizer or staff only).
  */
-eventsRouter.get("/:id/attendees/export", requireAuth, async (req, res) => {
+eventsRouter.get("/:id/attendees/export", requireActor, async (req, res) => {
   const id = idParam(req);
-  const user = req.user!;
+  const actor = currentActor(req);
 
   const event = await prisma.event.findUnique({
     where: { id },
-    select: { id: true, organizerId: true, title: true, startDate: true },
+    select: { id: true, organizerId: true, partnerId: true, title: true, startDate: true, eventMode: true, hasTicketing: true },
   });
   if (!event) throw notFound("Événement introuvable.");
 
-  if (!user.isStaff && !user.isSuperuser && event.organizerId !== user.id) {
+  if (event.eventMode === EventMode.EXTERNAL) {
+    throw badRequest("L'export CSV des participants n'est pas disponible pour une annonce externe.");
+  }
+
+  const canExport =
+    (actor.type === "user" && (actor.user.isStaff || actor.user.isSuperuser || event.organizerId === actor.user.id)) ||
+    (actor.type === "partner" && event.partnerId === actor.partner.id);
+  if (!canExport) {
     throw forbidden("Seul l'organisateur ou le staff peut exporter la liste des participants.");
   }
 
@@ -756,11 +973,7 @@ eventsRouter.get("/:id/attendees/export", requireAuth, async (req, res) => {
     orderBy: { registeredAt: "asc" },
   });
 
-  const escapeCsv = (str: string | null | undefined) => {
-    if (!str) return '""';
-    const clean = String(str).replace(/"/g, '""');
-    return `"${clean}"`;
-  };
+  const escapeCsv = sanitizeCsvCell;
 
   const statusLabel = (s: EventAttendeeStatus) => {
     switch (s) {
@@ -775,34 +988,54 @@ eventsRouter.get("/:id/attendees/export", requireAuth, async (req, res) => {
     }
   };
 
-  const headers = [
-    "Nom complet",
-    "Nom d'utilisateur",
-    "Email",
-    "Université",
-    "Faculté / Filière",
-    "Statut",
-    "Code Billet",
-    "Date d'inscription",
-    "Date Check-in",
-  ];
+  const includeTicketCols = Boolean(event.hasTicketing);
+
+  const headers = includeTicketCols
+    ? [
+        "Nom complet",
+        "Nom d'utilisateur",
+        "Email",
+        "Université",
+        "Faculté / Filière",
+        "Statut",
+        "Code Billet",
+        "Date d'inscription",
+        "Date Check-in",
+      ]
+    : [
+        "Nom complet",
+        "Nom d'utilisateur",
+        "Email",
+        "Université",
+        "Faculté / Filière",
+        "Statut",
+        "Date d'inscription",
+      ];
 
   const rows = attendees.map((a) => {
     const fullName = [a.user.firstName, a.user.lastName].filter(Boolean).join(" ") || a.user.username;
     const registeredDate = new Date(a.registeredAt).toLocaleString("fr-FR");
     const checkInDate = a.checkedInAt ? new Date(a.checkedInAt).toLocaleString("fr-FR") : "Non scanné";
 
-    return [
+    const baseCols = [
       escapeCsv(fullName),
       escapeCsv(`@${a.user.username}`),
       escapeCsv(a.user.email),
       escapeCsv(a.user.university),
       escapeCsv(a.user.faculty),
       escapeCsv(statusLabel(a.status)),
-      escapeCsv(a.ticketCode || "N/A"),
-      escapeCsv(registeredDate),
-      escapeCsv(checkInDate),
-    ].join(";");
+    ];
+
+    if (includeTicketCols) {
+      return [
+        ...baseCols,
+        escapeCsv(a.ticketCode || "N/A"),
+        escapeCsv(registeredDate),
+        escapeCsv(checkInDate),
+      ].join(";");
+    }
+
+    return [...baseCols, escapeCsv(registeredDate)].join(";");
   });
 
   const bom = "\uFEFF"; // UTF-8 Byte Order Mark for Excel

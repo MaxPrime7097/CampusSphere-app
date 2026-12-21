@@ -2,12 +2,14 @@
  * Moteur d'impression PDF Haute Définition "Niveau Claude"
  *
  * Utilise le moteur vectoriel CSS Paged Media du navigateur avec :
- * - Typographie éditoriale Inter haute lisibilité
+ * - Typographie éditoriale Space Grotesk & Manrope (alignée sur Sphera)
  * - Rendu mathématique KaTeX vectoriel pur (LaTeX & formules scientifiques)
  * - Callout boxes modernes (Midnight / Indigo / Émeraude / Ambre)
  * - Respect strict des sauts de page (break-inside: avoid)
  * - Numérotation automatique et en-tête éditorial
  */
+
+import katex from 'katex'
 
 interface GenerateFicheOptions {
   fiche: any
@@ -20,8 +22,6 @@ interface GenerateAnnaleOptions {
 }
 
 const KATEX_CDN_CSS = 'https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css'
-const KATEX_CDN_JS = 'https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js'
-const KATEX_CDN_AUTO = 'https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js'
 
 const ICONS = {
   resume: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#059669" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block; vertical-align:middle;"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><line x1="10" y1="9" x2="8" y2="9"/></svg>`,
@@ -45,12 +45,40 @@ function escapeHtml(str: string): string {
     .replace(/'/g, '&#039;')
 }
 
+function renderKatexMath(expr: string, displayMode: boolean): string {
+  try {
+    return katex.renderToString(expr.trim(), {
+      displayMode,
+      throwOnError: false,
+      trust: false,
+    })
+  } catch {
+    return `<code class="inline-code">${escapeHtml(expr)}</code>`
+  }
+}
+
 function markdownToHtml(text: string): string {
   if (!text || typeof text !== 'string') return ''
 
+  // Strip sentinel delimiters from untrusted input before extracting math spans
+  const mathBlocks: string[] = []
+  const stashMath = (expr: string, displayMode: boolean) => {
+    const idx = mathBlocks.push(renderKatexMath(expr, displayMode)) - 1
+    return `\uE000MATH_${idx}\uE001`
+  }
+
+  let working = text.replace(/[\uE000\uE001]/g, '')
+  working = working.replace(/\$\$([\s\S]+?)\$\$/g, (_, expr) => stashMath(expr, true))
+  working = working.replace(/\\\[([\s\S]+?)\\\]/g, (_, expr) => stashMath(expr, true))
+  working = working.replace(/\\\(([\s\S]+?)\\\)/g, (_, expr) => stashMath(expr, false))
+  working = working.replace(/\$(?!\$)([^$\n]+?)\$/g, (_, expr) => stashMath(expr, false))
+
+  // Escape all remaining non-math text BEFORE inserting HTML markup
+  let formatted = escapeHtml(working)
+
   // Format bold **text**
-  let formatted = text.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
-  
+  formatted = formatted.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
+
   // Format inline code `code`
   formatted = formatted.replace(/`([^`]+)`/g, '<code class="inline-code">$1</code>')
 
@@ -85,7 +113,7 @@ function markdownToHtml(text: string): string {
     result.push(renderTable(tableRows))
   }
 
-  return result.join('\n')
+  return result.join('\n').replace(/\uE000MATH_(\d+)\uE001/g, (_, idx) => mathBlocks[Number(idx)] ?? '')
 }
 
 function renderTable(rows: string[]): string {
@@ -114,14 +142,14 @@ function renderTable(rows: string[]): string {
 
 function buildBaseStyle(): string {
   return `
-    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap');
+    @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Manrope:wght@400;500;600;700;800&family=Space+Grotesk:wght@600;700&display=swap');
 
     @page {
       size: A4 portrait;
       margin: 16mm 15mm 18mm 15mm;
       @bottom-right {
         content: "Page " counter(page) " sur " counter(pages);
-        font-family: 'Inter', system-ui, sans-serif;
+        font-family: 'Manrope', system-ui, sans-serif;
         font-size: 8pt;
         color: #94a3b8;
       }
@@ -134,7 +162,7 @@ function buildBaseStyle(): string {
     }
 
     body {
-      font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      font-family: 'Manrope', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       color: #1e293b;
       background: #ffffff;
       line-height: 1.6;
@@ -173,8 +201,9 @@ function buildBaseStyle(): string {
     }
 
     .doc-brand {
+      font-family: 'Space Grotesk', 'Manrope', sans-serif;
       font-size: 9pt;
-      font-weight: 800;
+      font-weight: 700;
       color: #22c55e;
     }
 
@@ -198,12 +227,13 @@ function buildBaseStyle(): string {
     }
 
     .doc-title {
+      font-family: 'Space Grotesk', 'Manrope', sans-serif;
       font-size: 19pt;
-      font-weight: 800;
-      line-height: 1.25;
+      font-weight: 700;
+      line-height: 1.22;
       color: #0f172a;
       margin-bottom: 18px;
-      letter-spacing: -0.02em;
+      letter-spacing: -0.025em;
     }
 
     /* Callout Card (Synthèse - Stylisation Unifiée) */
@@ -232,6 +262,7 @@ function buildBaseStyle(): string {
 
     /* Sections principales */
     .section-title {
+      font-family: 'Space Grotesk', 'Manrope', sans-serif;
       font-size: 11pt;
       font-weight: 700;
       color: #0f172a;
@@ -883,23 +914,6 @@ export function generateFicheHtml(options: GenerateFicheOptions): string {
         <div><a href="https://sphera.campussphere.app" target="_blank" rel="noopener noreferrer">sphera.campussphere.app</a></div>
       </div>
     </div>
-    <script src="${KATEX_CDN_JS}"></script>
-    <script src="${KATEX_CDN_AUTO}"></script>
-    <script>
-      document.addEventListener("DOMContentLoaded", function() {
-        if (window.renderMathInElement) {
-          renderMathInElement(document.body, {
-            delimiters: [
-              {left: "$$", right: "$$", display: true},
-              {left: "$", right: "$", display: false},
-              {left: "\\\\[", right: "\\\\]", display: true},
-              {left: "\\\\(", right: "\\\\)", display: false}
-            ],
-            throwOnError: false
-          });
-        }
-      });
-    </script>
   </body>
   </html>
   `
@@ -959,8 +973,8 @@ export function generateAnnaleHtml(options: GenerateAnnaleOptions): string {
     let qHtml = `
       <div class="question-card page-break-avoid">
         <div class="question-header">
-          <span class="question-badge">Question ${num} • ${escapeHtml(typeLabel)}</span>
-          ${pts ? `<span class="question-points">${pts}</span>` : ''}
+          <span class="question-badge">Question ${escapeHtml(String(num))} • ${escapeHtml(typeLabel)}</span>
+          ${pts ? `<span class="question-points">${escapeHtml(pts)}</span>` : ''}
         </div>
         <div class="question-enonce">${markdownToHtml(q.enonce || q.question || '')}</div>
     `
@@ -1079,23 +1093,6 @@ export function generateAnnaleHtml(options: GenerateAnnaleOptions): string {
         <div><a href="https://sphera.campussphere.app" target="_blank" rel="noopener noreferrer">sphera.campussphere.app</a></div>
       </div>
     </div>
-    <script src="${KATEX_CDN_JS}"></script>
-    <script src="${KATEX_CDN_AUTO}"></script>
-    <script>
-      document.addEventListener("DOMContentLoaded", function() {
-        if (window.renderMathInElement) {
-          renderMathInElement(document.body, {
-            delimiters: [
-              {left: "$$", right: "$$", display: true},
-              {left: "$", right: "$", display: false},
-              {left: "\\\\[", right: "\\\\]", display: true},
-              {left: "\\\\(", right: "\\\\)", display: false}
-            ],
-            throwOnError: false
-          });
-        }
-      });
-    </script>
   </body>
   </html>
   `
@@ -1111,8 +1108,9 @@ export function generateAnnaleHtml(options: GenerateAnnaleOptions): string {
  */
 export function printHtmlDocument(htmlContent: string, documentTitle: string): Promise<void> {
   return new Promise((resolve) => {
-    // Créer un iframe masqué
+    // Créer un iframe masqué et bloquer toute exécution de script
     const iframe = document.createElement('iframe')
+    iframe.setAttribute('sandbox', 'allow-modals allow-same-origin')
     iframe.style.position = 'fixed'
     iframe.style.right = '0'
     iframe.style.bottom = '0'
@@ -1136,33 +1134,56 @@ export function printHtmlDocument(htmlContent: string, documentTitle: string): P
 
     // Attendre le chargement des polices et KaTeX
     const triggerPrint = () => {
-      try {
-        iframe.contentWindow?.focus()
-        // Titre de l'onglet/fichier pour la boîte de dialogue d'enregistrement PDF
-        const originalTitle = document.title
-        document.title = documentTitle
-        iframe.contentWindow?.print()
-        setTimeout(() => {
-          document.title = originalTitle
-          document.body.removeChild(iframe)
-          resolve()
-        }, 1000)
-      } catch (err) {
-        console.error('[PDF Print Engine Error]', err)
+      const originalTitle = document.title
+      let cleaned = false
+      let safetyTimer: ReturnType<typeof setTimeout> | undefined
+
+      const cleanup = () => {
+        if (cleaned) return
+        cleaned = true
+        if (safetyTimer !== undefined) clearTimeout(safetyTimer)
         try {
-          document.body.removeChild(iframe)
+          iframe.contentWindow?.removeEventListener('afterprint', cleanup)
+        } catch (_) {}
+        window.removeEventListener('afterprint', cleanup)
+        document.title = originalTitle
+        try {
+          iframe.parentNode?.removeChild(iframe)
         } catch (_) {}
         resolve()
       }
+
+      try {
+        iframe.contentWindow?.addEventListener('afterprint', cleanup, { once: true })
+        window.addEventListener('afterprint', cleanup, { once: true })
+        iframe.contentWindow?.focus()
+        // Titre de l'onglet/fichier pour la boîte de dialogue d'enregistrement PDF
+        document.title = documentTitle
+        iframe.contentWindow?.print()
+        safetyTimer = setTimeout(cleanup, 1500)
+      } catch (err) {
+        console.error('[PDF Print Engine Error]', err)
+        cleanup()
+      }
     }
+
+    let printed = false
+    const safeTrigger = () => {
+      if (printed) return
+      printed = true
+      triggerPrint()
+    }
+
+    const fallbackTimer = setTimeout(safeTrigger, 5000)
 
     if (iframe.contentWindow) {
       iframe.contentWindow.onload = () => {
-        // Petit délai pour laisser KaTeX terminer le rendu de tous les nœuds mathématiques
-        setTimeout(triggerPrint, 350)
+        clearTimeout(fallbackTimer)
+        setTimeout(safeTrigger, 350)
       }
     } else {
-      setTimeout(triggerPrint, 600)
+      clearTimeout(fallbackTimer)
+      setTimeout(safeTrigger, 600)
     }
   })
 }

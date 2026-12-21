@@ -30,6 +30,8 @@ const OCR_THRESHOLD = 150;
 /** OCR is slow; a pathological document must not pin a worker indefinitely. */
 const OCR_TIMEOUT_MS = 180_000;
 const TOOL_TIMEOUT_MS = 60_000;
+const MAX_OCR_PAGES = 30;
+export const MAX_DOCX_XML_BYTES = 25 * 1024 * 1024;
 
 /** Only these reach the extractor; enforced at the route layer too. */
 export const SUPPORTED_EXTENSIONS = [
@@ -94,10 +96,14 @@ async function pdfEmbeddedText(path: string): Promise<string> {
 
 async function pdfOcr(path: string, dir: string): Promise<string> {
   const prefix = join(dir, "page");
-  await run("pdftoppm", ["-r", "300", "-png", path, prefix], {
-    timeout: OCR_TIMEOUT_MS,
-    maxBuffer: 8 * 1024 * 1024,
-  });
+  await run(
+    "pdftoppm",
+    ["-r", "200", "-f", "1", "-l", String(MAX_OCR_PAGES), "-png", path, prefix],
+    {
+      timeout: OCR_TIMEOUT_MS,
+      maxBuffer: 8 * 1024 * 1024,
+    },
+  );
 
   const pages = (await readdir(dir)).filter((f) => f.startsWith("page") && f.endsWith(".png")).sort();
 
@@ -194,7 +200,14 @@ function extractDocx(buffer: Buffer): string {
   try {
     const entry = new AdmZip(buffer).getEntry("word/document.xml");
     if (!entry) throw new Error("word/document.xml absent");
-    documentXml = entry.getData().toString("utf8");
+    if (entry.header.size > MAX_DOCX_XML_BYTES) {
+      throw new Error("Document DOCX trop volumineux après décompression.");
+    }
+    const rawBuf = entry.getData();
+    if (rawBuf.byteLength > MAX_DOCX_XML_BYTES) {
+      throw new Error("Document DOCX trop volumineux après décompression.");
+    }
+    documentXml = rawBuf.toString("utf8");
   } catch (error) {
     throw new ExtractionError(
       `Impossible de lire le DOCX : ${error instanceof Error ? error.message : String(error)}`,

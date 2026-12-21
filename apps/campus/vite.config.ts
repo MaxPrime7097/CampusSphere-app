@@ -1,5 +1,6 @@
-import { defineConfig } from "vite";
+import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react-swc";
+import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
 import { VitePWA } from "vite-plugin-pwa";
@@ -7,14 +8,41 @@ import { prerenderPublicPagesPlugin } from "./src/utils/prerenderPlugin";
 
 // https://vitejs.dev/config/
 const currentDir = path.dirname(fileURLToPath(import.meta.url));
+const appPackageJson = JSON.parse(
+  fs.readFileSync(path.resolve(currentDir, "package.json"), "utf-8"),
+) as { version?: string };
+const appVersion = appPackageJson.version || "2.1.0";
+const appBuildId =
+  process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 12) ||
+  process.env.GITHUB_SHA?.slice(0, 12) ||
+  String(Date.now());
+
+function emitVersionJsonPlugin(version: string, buildId: string): Plugin {
+  return {
+    name: "emit-version-json",
+    closeBundle() {
+      const distDir = path.resolve(currentDir, "dist");
+      if (!fs.existsSync(distDir)) return;
+      fs.writeFileSync(
+        path.join(distDir, "version.json"),
+        JSON.stringify({ version, buildId, builtAt: new Date().toISOString() }),
+        "utf-8",
+      );
+    },
+  };
+}
 
 export default defineConfig(({ mode }) => ({
+  define: {
+    __APP_VERSION__: JSON.stringify(appVersion),
+    __APP_BUILD_ID__: JSON.stringify(appBuildId),
+  },
   server: {
     host: "::",
     port: 8080,
   },
   build: {
-    sourcemap: true,
+    sourcemap: "hidden",
     chunkSizeWarningLimit: 600,
     rollupOptions: {
       output: {
@@ -66,12 +94,23 @@ export default defineConfig(({ mode }) => ({
   plugins: [
     react(),
     !process.env.VITEST && prerenderPublicPagesPlugin(),
+    !process.env.VITEST && emitVersionJsonPlugin(appVersion, appBuildId),
     VitePWA({
       registerType: "autoUpdate",
+      injectRegister: null,
       workbox: {
-        maximumFileSizeToCacheInBytes: 4000000, // 4MB
+        // Avoid precaching 200+ hashed chunks and index.html:
+        // - Prevents HTTP/2 connection drops (ERR_HTTP2_PING_FAILED) from massive precache bursts
+        // - Prevents stale index.html / Workbox StrategyHandler white screens after deployments
+        // - Hashed /assets/* are already cached immutably by the browser via vercel.json headers
+        globPatterns: [],
+        importScripts: ["/sw-push.js"],
+        cleanupOutdatedCaches: true,
+        clientsClaim: true,
+        skipWaiting: true,
+        navigateFallback: null,
       },
-      includeAssets: ["favicon.ico", "apple-touch-icon.png", "favicon.svg"],
+      includeAssets: ["favicon.ico", "apple-touch-icon.png", "favicon.svg", "sw-push.js"],
       manifest: {
         name: "CampusSphere",
         short_name: "CampusSphere",

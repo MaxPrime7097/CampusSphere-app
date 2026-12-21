@@ -16,9 +16,11 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "../lib/prisma.js";
 import { ok } from "../lib/envelope.js";
 import { badRequest } from "../lib/errors.js";
-import { currentUser, requireAuth } from "../middleware/auth.js";
+import { currentActor, requireActor } from "../middleware/auth.js";
 import { postsVisibleTo, resourcesVisibleTo, spheresVisibleTo } from "../lib/visibility.js";
 import { serializeUserSummary, userSelect } from "../serializers/user.js";
+import { partnerSelect, serializePartner } from "../serializers/partner.js";
+import { serializePartnerAsActor } from "../serializers/partner.js";
 import { normalizeFileEntry } from "../serializers/post.js";
 
 export const searchRouter: Router = Router();
@@ -30,7 +32,7 @@ export const searchRouter: Router = Router();
  * routers before they were reached.
  */
 
-const ENTITY_TYPES = ["all", "users", "spheres", "posts", "resources"] as const;
+const ENTITY_TYPES = ["all", "users", "partners", "spheres", "posts", "resources"] as const;
 type EntityType = (typeof ENTITY_TYPES)[number];
 
 /** Cap the fan-out: an unbounded `limit` is a cheap way to dump the database. */
@@ -85,11 +87,35 @@ async function searchUsers(q: string, limit: number) {
   return users.map((u) => serializeUserSummary(u));
 }
 
-async function searchSpheres(q: string, limit: number, viewerId: number) {
+async function searchPartners(q: string, limit: number) {
+  const partners = await prisma.impactPartner.findMany({
+    where: {
+      isActive: true,
+      OR: [
+        { name: contains(q) },
+        { sector: contains(q) },
+        { city: contains(q) },
+        { description: contains(q) },
+      ],
+    },
+    select: partnerSelect,
+    orderBy: [{ isVerified: "desc" }, { createdAt: "desc" }],
+    take: limit,
+  });
+  return partners.map((p) => serializePartner(p));
+}
+
+async function searchSpheres(
+  q: string,
+  limit: number,
+  viewerId: number | null,
+  viewerPartnerId: number | null = null,
+) {
+  const visibility: Prisma.SphereWhereInput = await spheresVisibleTo(viewerId, viewerPartnerId);
   const spheres = await prisma.sphere.findMany({
     where: {
       AND: [
-        await spheresVisibleTo(viewerId),
+        visibility,
         {
           OR: [
             { name: contains(q) },
@@ -134,8 +160,16 @@ async function searchSpheres(q: string, limit: number, viewerId: number) {
   }));
 }
 
-async function searchPosts(q: string, limit: number, viewerId: number) {
-  const [scope, taggedIds] = await Promise.all([postsVisibleTo(viewerId), idsMatchingTags("posts", q)]);
+async function searchPosts(
+  q: string,
+  limit: number,
+  viewerId: number | null,
+  viewerPartnerId: number | null = null,
+) {
+  const [scope, taggedIds] = await Promise.all([
+    postsVisibleTo(viewerId, viewerPartnerId),
+    idsMatchingTags("posts", q),
+  ]);
 
   const posts = await prisma.post.findMany({
     where: {
@@ -144,7 +178,7 @@ async function searchPosts(q: string, limit: number, viewerId: number) {
         { OR: [{ content: contains(q) }, { subject: contains(q) }, { id: { in: taggedIds } }] },
       ],
     },
-    include: { author: { select: userSelect } },
+    include: { author: { select: userSelect }, partner: { select: partnerSelect } },
     orderBy: { createdAt: "desc" },
     take: limit,
   });
@@ -152,8 +186,8 @@ async function searchPosts(q: string, limit: number, viewerId: number) {
   return posts.map((p) => ({
     id: p.id,
     content: p.content,
-    author: p.authorId,
-    author_info: serializeUserSummary(p.author),
+    author: p.partner ? `partner:${p.partner.id}` : p.authorId,
+    author_info: p.partner ? serializePartnerAsActor(p.partner) : p.author ? serializeUserSummary(p.author) : null,
     sphere: p.sphereId,
     category: p.category.toLowerCase(),
     type: p.type.toLowerCase(),
@@ -166,7 +200,7 @@ async function searchPosts(q: string, limit: number, viewerId: number) {
   }));
 }
 
-async function searchResources(q: string, limit: number, viewerId: number) {
+async function searchResources(q: string, limit: number, viewerId: number | null) {
   const [scope, taggedIds] = await Promise.all([resourcesVisibleTo(viewerId), idsMatchingTags("resources", q)]);
 
   const resources = await prisma.resource.findMany({
@@ -202,6 +236,14 @@ async function searchResources(q: string, limit: number, viewerId: number) {
     visibility: r.visibility.toLowerCase(),
     tags: r.tags,
     impact_score: r.impactScore,
+    download_count: r.downloadsCount,
+    view_count: r.viewsCount,
+    saves_count: r.savesCount,
+    stats: {
+      downloads: r.downloadsCount,
+      views: r.viewsCount,
+      saves: r.savesCount,
+    },
     created_at: r.createdAt.toISOString(),
   }));
 }
@@ -229,8 +271,10 @@ async function safely<T>(
 
 // ── Routes ──────────────────────────────────────────────────────────────────
 
-searchRouter.get("/search/", requireAuth, async (req, res) => {
-  const me = currentUser(req);
+searchRouter.get("/search/", requireActor, async (req, res) => {
+  const actor = currentActor(req);
+  const viewerId = actor.type === "user" ? actor.user.id : null;
+  const viewerPartnerId = actor.type === "partner" ? actor.partner.id : null;
   const q = String(req.query.q ?? "").trim();
   const entityType = String(req.query.type ?? "all") as EntityType;
   const limit = parseLimit(req.query.limit, 10);
@@ -241,19 +285,21 @@ searchRouter.get("/search/", requireAuth, async (req, res) => {
   }
 
   const errors: Record<string, string> = {};
-  const wanted = entityType === "all" ? (["users", "spheres", "posts", "resources"] as const) : ([entityType] as const);
+  const wanted =
+    entityType === "all" ? (["users", "partners", "spheres", "posts", "resources"] as const) : ([entityType] as const);
 
   // Always every key, even for a narrowed search — the client indexes into
   // `data.posts` unconditionally and would otherwise read undefined.
-  const results: Record<string, unknown[]> = { users: [], spheres: [], posts: [], resources: [] };
+  const results: Record<string, unknown[]> = { users: [], partners: [], spheres: [], posts: [], resources: [] };
 
   await Promise.all(
     wanted.map(async (entity) => {
       if (entity === "users") results.users = await safely("users", () => searchUsers(q, limit), errors);
-      if (entity === "spheres") results.spheres = await safely("spheres", () => searchSpheres(q, limit, me.id), errors);
-      if (entity === "posts") results.posts = await safely("posts", () => searchPosts(q, limit, me.id), errors);
+      if (entity === "partners") results.partners = await safely("partners", () => searchPartners(q, limit), errors);
+      if (entity === "spheres") results.spheres = await safely("spheres", () => searchSpheres(q, limit, viewerId, viewerPartnerId), errors);
+      if (entity === "posts") results.posts = await safely("posts", () => searchPosts(q, limit, viewerId, viewerPartnerId), errors);
       if (entity === "resources") {
-        results.resources = await safely("resources", () => searchResources(q, limit, me.id), errors);
+        results.resources = await safely("resources", () => searchResources(q, limit, viewerId), errors);
       }
     }),
   );
@@ -272,8 +318,10 @@ searchRouter.get("/search/", requireAuth, async (req, res) => {
  * Under two characters returns an empty list rather than an error: a typeahead
  * fires on every keystroke, and the first one is never a real query.
  */
-searchRouter.get("/search/suggestions/", requireAuth, async (req, res) => {
-  const me = currentUser(req);
+searchRouter.get("/search/suggestions/", requireActor, async (req, res) => {
+  const actor = currentActor(req);
+  const viewerId = actor.type === "user" ? actor.user.id : null;
+  const viewerPartnerId = actor.type === "partner" ? actor.partner.id : null;
   const q = String(req.query.q ?? "").trim();
   const limit = parseLimit(req.query.limit, 5);
 
@@ -283,11 +331,12 @@ searchRouter.get("/search/suggestions/", requireAuth, async (req, res) => {
   }
 
   const errors: Record<string, string> = {};
-  const [users, spheres, posts, resources] = await Promise.all([
+  const [users, partners, spheres, posts, resources] = await Promise.all([
     safely("users", () => searchUsers(q, limit), errors),
-    safely("spheres", () => searchSpheres(q, limit, me.id), errors),
-    safely("posts", () => searchPosts(q, limit, me.id), errors),
-    safely("resources", () => searchResources(q, limit, me.id), errors),
+    safely("partners", () => searchPartners(q, limit), errors),
+    safely("spheres", () => searchSpheres(q, limit, viewerId, viewerPartnerId), errors),
+    safely("posts", () => searchPosts(q, limit, viewerId, viewerPartnerId), errors),
+    safely("resources", () => searchResources(q, limit, viewerId), errors),
   ]);
 
   const suggestions = [
@@ -299,6 +348,16 @@ searchRouter.get("/search/suggestions/", requireAuth, async (req, res) => {
         text: `${user.first_name ?? ""} ${user.last_name ?? ""}`.trim() || user.username,
         subtitle: user.username,
         url: `/profile/${user.id}`,
+      };
+    }),
+    ...partners.map((p) => {
+      const partner = p as { id: number; name: string; slug: string; sector?: string };
+      return {
+        type: "partner",
+        id: partner.id,
+        text: partner.name,
+        subtitle: partner.sector || "Impact Partner",
+        url: `/partners/${partner.slug}`,
       };
     }),
     ...spheres.map((s) => {
@@ -315,7 +374,7 @@ searchRouter.get("/search/suggestions/", requireAuth, async (req, res) => {
       type: "post",
       id: post.id,
       text: post.content.length > 100 ? `${post.content.slice(0, 100)}...` : post.content,
-      subtitle: `Par ${String((post.author_info as { username?: unknown }).username ?? "")}`,
+      subtitle: `Par ${String((post.author_info as { username?: unknown } | null)?.username ?? "")}`,
       url: `/posts/${post.id}`,
     })),
     ...resources.map((r) => {
@@ -358,7 +417,7 @@ async function distinctUserValues(field: "university" | "faculty" | "studyYear" 
  * so Django raised `FieldError` and this endpoint returned 500 on every call. It
  * has never once produced filter options.
  */
-searchRouter.get("/filters/", requireAuth, async (_req, res) => {
+searchRouter.get("/filters/", requireActor, async (_req, res) => {
   const [universities, faculties, studyYears, towns, categories, types, postSubjects, resourceSubjects, resourceTypes] =
     await Promise.all([
       distinctUserValues("university"),

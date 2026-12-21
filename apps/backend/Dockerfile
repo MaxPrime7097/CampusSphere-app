@@ -34,6 +34,7 @@ FROM base AS deps
 ENV NODE_ENV=development
 
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY packages/types/package.json packages/types/package.json
 COPY apps/backend/package.json apps/backend/package.json
 
 RUN pnpm install \
@@ -46,7 +47,12 @@ RUN pnpm install \
 # ─────────────────────────────
 FROM deps AS build
 
-COPY apps/backend apps/backend
+COPY packages/types ./packages/types
+COPY apps/backend/tsconfig.json apps/backend/tsconfig.build.json apps/backend/docker-entrypoint.sh ./apps/backend/
+COPY apps/backend/prisma ./apps/backend/prisma
+COPY apps/backend/src ./apps/backend/src
+
+RUN pnpm --filter @cs/types build
 
 WORKDIR /app/apps/backend
 
@@ -65,14 +71,16 @@ WORKDIR /app
 
 # Workspace manifests
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY packages/types/package.json packages/types/package.json
 COPY apps/backend/package.json apps/backend/package.json
 COPY apps/backend/prisma apps/backend/prisma
 
-# Install only runtime dependencies for backend
+# Install only runtime dependencies for backend and prune store cache
 RUN pnpm install \
     --frozen-lockfile \
     --prod \
-    --filter @cs/backend...
+    --filter @cs/backend... \
+    && rm -rf /root/.local/share/pnpm/store
 
 WORKDIR /app/apps/backend
 
@@ -80,6 +88,9 @@ WORKDIR /app/apps/backend
 RUN pnpm prisma generate
 
 WORKDIR /app
+
+COPY --from=build /app/packages/types/dist \
+    ./packages/types/dist
 
 COPY --from=build /app/apps/backend/dist \
     ./apps/backend/dist

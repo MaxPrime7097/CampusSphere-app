@@ -1,32 +1,37 @@
 import React, { useState } from 'react'
-import { useNavigate, Link } from 'react-router-dom'
+import { Helmet } from 'react-helmet-async'
+import { useNavigate, Link, useLocation } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { registerOnSphera, getCurrentUser, setTokens, clearTokens } from '../services/spheraApi'
 import { useSpheraAuth } from '../contexts/SpheraAuthContext'
 import { SpheraAuthSidePanel, SpheraAuthLanguageToggle } from '../components/auth/SpheraAuthSidePanel'
 import { openSsoPopup } from '@cs/sso'
+import { isNativePlatform, openExternalUrl } from '@cs/mobile'
 import { GoogleIcon } from '../components/icons/GoogleIcon'
+import { ReferralInviteBanner } from '../components/growth/ReferralInviteBanner'
 import { Eye, EyeSlash as EyeOff, Spinner as Loader2, User, Envelope as Mail, Lock, WarningCircle as AlertCircle } from "@phosphor-icons/react";
 
 export default function Register() {
   const { t } = useTranslation('auth')
   const [formData, setFormData] = useState({
-    first_name: '',
-    last_name: '',
-    username: '',
+    full_name: '',
     email: '',
     password: '',
-    confirm_password: ''
   })
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
   const [ssoLoading, setSsoLoading] = useState(false)
   const [googleLoading, setGoogleLoading] = useState(false)
   const [showPassword, setShowPassword] = useState(false)
-  const [showConfirmPassword, setShowConfirmPassword] = useState(false)
 
   const navigate = useNavigate()
+  const location = useLocation()
   const { setUser } = useSpheraAuth()
+  const rawNext = new URLSearchParams(location.search).get('next') || ''
+  const redirectTarget =
+    rawNext.startsWith('/') && !rawNext.startsWith('//') && !rawNext.startsWith('/\\')
+      ? rawNext
+      : '/app'
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     setFormData(prev => ({ ...prev, [e.target.name]: e.target.value }))
@@ -37,24 +42,45 @@ export default function Register() {
     e.preventDefault()
     setError(null)
 
-    if (formData.password !== formData.confirm_password) {
-      setError(t('register.passwordMismatch'))
+    if (formData.password.length < 8) {
+      setError(t('register.passwordTooShort'))
       return
     }
 
-    if (formData.password.length < 6) {
-      setError(t('register.passwordTooShort'))
+    const parts = formData.full_name.trim().split(/\s+/).filter(Boolean)
+    const first_name = parts[0] || ''
+    const last_name = parts.slice(1).join(' ')
+    if (!first_name) {
+      setError('Indique ton prénom pour créer ton compte.')
       return
     }
 
     setLoading(true)
     try {
-      const res = await registerOnSphera(formData)
+      const normalizedBase = (first_name || formData.email.split('@')[0] || 'spherian')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+        .replace(/[^a-z0-9]/g, '')
+        .slice(0, 14) || 'spherian'
+      const resolvedUsername = `${normalizedBase}${Math.floor(1000 + Math.random() * 9000)}`
+      const res = await registerOnSphera({
+        first_name,
+        last_name,
+        username: resolvedUsername,
+        email: formData.email.trim(),
+        password: formData.password,
+        confirm_password: formData.password,
+      })
       if (res) {
         setUser(res)
-        navigate('/app')
+        navigate(redirectTarget, { replace: true })
       } else {
-        navigate('/login?registered=true')
+        navigate(
+          redirectTarget !== '/app'
+            ? `/login?registered=true&next=${encodeURIComponent(redirectTarget)}`
+            : '/login?registered=true',
+        )
       }
     } catch (err: any) {
       setError(err.message || t('register.defaultError'))
@@ -63,10 +89,25 @@ export default function Register() {
     }
   }
 
+  const buildNativeSsoUrl = (provider?: 'google') => {
+    const params = new URLSearchParams({
+      origin: 'https://sphera.campussphere.app',
+      native_callback: 'sphera',
+    })
+    if (provider) params.set('provider', provider)
+    if (redirectTarget !== '/app') params.set('next', redirectTarget)
+    return `https://campussphere.app/sso/popup?${params.toString()}`
+  }
+
   // ─── 1-Click CampusSphere SSO ─────────────────────────────────
   const handleCampusSphereSSO = async () => {
     setSsoLoading(true)
     setError(null)
+    if (isNativePlatform()) {
+      await openExternalUrl(buildNativeSsoUrl())
+      window.setTimeout(() => setSsoLoading(false), 1200)
+      return
+    }
 
     try {
       const tokens = await openSsoPopup()
@@ -78,13 +119,14 @@ export default function Register() {
       setTokens(tokens.access, tokens.refresh || "")
       const user = await getCurrentUser()
       setUser(user)
-      navigate("/app")
+      navigate(redirectTarget, { replace: true })
     } catch (err: any) {
       clearTokens()
-      const msg = err?.message || ''
-      if (msg.includes('blocked') || msg.includes('popup')) {
+      const msg = (err?.message || '') as string
+      const lower = msg.toLowerCase()
+      if (lower.includes('blocked') || lower.includes('popup')) {
         setError(t('errors.csPopupBlocked'))
-      } else if (msg.includes('cancelled') || msg.includes('closed')) {
+      } else if (lower.includes('cancelled') || lower.includes('closed')) {
         setError(t('errors.csPopupCancelled'))
       } else {
         setError(msg || t('register.ssoError'))
@@ -97,6 +139,11 @@ export default function Register() {
   const handleGoogleSSO = async () => {
     setGoogleLoading(true)
     setError(null)
+    if (isNativePlatform()) {
+      await openExternalUrl(buildNativeSsoUrl('google'))
+      window.setTimeout(() => setGoogleLoading(false), 1200)
+      return
+    }
 
     try {
       const tokens = await openSsoPopup({ provider: 'google' })
@@ -108,13 +155,14 @@ export default function Register() {
       setTokens(tokens.access, tokens.refresh || "")
       const user = await getCurrentUser()
       setUser(user)
-      navigate("/app")
+      navigate(redirectTarget, { replace: true })
     } catch (err: any) {
       clearTokens()
-      const msg = err?.message || ''
-      if (msg.includes('blocked') || msg.includes('popup')) {
+      const msg = (err?.message || '') as string
+      const lower = msg.toLowerCase()
+      if (lower.includes('blocked') || lower.includes('popup')) {
         setError(t('errors.googlePopupBlocked'))
-      } else if (msg.includes('cancelled') || msg.includes('closed')) {
+      } else if (lower.includes('cancelled') || lower.includes('closed')) {
         setError(t('errors.googlePopupCancelled'))
       } else {
         setError(msg || t('register.ssoError'))
@@ -125,6 +173,11 @@ export default function Register() {
 
   return (
     <div className="min-h-screen bg-sphera-bg grid lg:grid-cols-2 overflow-hidden font-sans selection:bg-sphera-green/30">
+      <Helmet>
+        <title>{t('register.metaTitle')}</title>
+        <meta name="description" content={t('register.metaDesc')} />
+        <link rel="canonical" href="https://sphera.campussphere.app/register" />
+      </Helmet>
       
       {/* ── Left Column: Auth Form ──────────────────────────────── */}
       <div className="flex flex-col justify-between p-6 sm:p-12 overflow-y-auto relative z-10">
@@ -156,6 +209,9 @@ export default function Register() {
               {t('register.subtitle')}
             </p>
           </div>
+
+          {/* Sponsored Referral / Ambassador Banner */}
+          <ReferralInviteBanner />
 
           {/* Error Message */}
           {error && (
@@ -222,66 +278,25 @@ export default function Register() {
             </div>
           </div>
 
-          {/* ── Form Inputs ────────────────────────────────────── */}
-          <form onSubmit={handleRegister} className="space-y-3">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label className="block text-xs font-semibold text-sphera-text-muted mb-1">
-                  {t('register.firstNameLabel')}
-                </label>
-                <div className="relative">
-                  <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-sphera-text-muted">
-                    <User className="w-4 h-4" />
-                  </div>
-                  <input
-                    type="text"
-                    name="first_name"
-                    required
-                    value={formData.first_name}
-                    onChange={handleChange}
-                    className="w-full bg-sphera-surface border border-sphera-border rounded-xl pl-10 pr-3.5 py-2 text-white text-sm focus:outline-none focus:border-sphera-green focus:ring-1 focus:ring-sphera-green transition-all placeholder:text-neutral-600"
-                    placeholder={t('register.firstNamePlaceholder')}
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-sphera-text-muted mb-1">
-                  {t('register.lastNameLabel')}
-                </label>
-                <div className="relative">
-                  <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-sphera-text-muted">
-                    <User className="w-4 h-4" />
-                  </div>
-                  <input
-                    type="text"
-                    name="last_name"
-                    required
-                    value={formData.last_name}
-                    onChange={handleChange}
-                    className="w-full bg-sphera-surface border border-sphera-border rounded-xl pl-10 pr-3.5 py-2 text-white text-sm focus:outline-none focus:border-sphera-green focus:ring-1 focus:ring-sphera-green transition-all placeholder:text-neutral-600"
-                    placeholder={t('register.lastNamePlaceholder')}
-                  />
-                </div>
-              </div>
-            </div>
-
+          {/* ── Form Inputs (3 champs express : Nom complet, Email, Mot de passe) ── */}
+          <form onSubmit={handleRegister} className="space-y-3.5">
             <div>
               <label className="block text-xs font-semibold text-sphera-text-muted mb-1">
-                {t('register.usernameLabel')}
+                {t('register.firstNameLabel')} &amp; {t('register.lastNameLabel')}
               </label>
               <div className="relative">
-                <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-sphera-text-muted text-xs font-mono font-bold">
-                  @
+                <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-sphera-text-muted">
+                  <User className="w-4 h-4" />
                 </div>
                 <input
                   type="text"
-                  name="username"
+                  name="full_name"
                   required
-                  value={formData.username}
+                  autoComplete="name"
+                  value={formData.full_name}
                   onChange={handleChange}
-                  className="w-full bg-sphera-surface border border-sphera-border rounded-xl pl-10 pr-3.5 py-2 text-white text-sm focus:outline-none focus:border-sphera-green focus:ring-1 focus:ring-sphera-green transition-all placeholder:text-neutral-600"
-                  placeholder={t('register.usernamePlaceholder')}
+                  className="w-full bg-sphera-surface border border-sphera-border rounded-xl pl-10 pr-3.5 py-2.5 text-white text-sm focus:outline-none focus:border-sphera-green focus:ring-1 focus:ring-sphera-green transition-all placeholder:text-neutral-600"
+                  placeholder="Ex : Sarah Mballa"
                 />
               </div>
             </div>
@@ -298,69 +313,42 @@ export default function Register() {
                   type="email"
                   name="email"
                   required
+                  autoComplete="email"
                   value={formData.email}
                   onChange={handleChange}
-                  className="w-full bg-sphera-surface border border-sphera-border rounded-xl pl-10 pr-3.5 py-2 text-white text-sm focus:outline-none focus:border-sphera-green focus:ring-1 focus:ring-sphera-green transition-all placeholder:text-neutral-600"
+                  className="w-full bg-sphera-surface border border-sphera-border rounded-xl pl-10 pr-3.5 py-2.5 text-white text-sm focus:outline-none focus:border-sphera-green focus:ring-1 focus:ring-sphera-green transition-all placeholder:text-neutral-600"
                   placeholder={t('register.emailPlaceholder')}
                 />
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label className="block text-xs font-semibold text-sphera-text-muted mb-1">
-                  {t('register.passwordLabel')}
-                </label>
-                <div className="relative">
-                  <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-sphera-text-muted">
-                    <Lock className="w-4 h-4" />
-                  </div>
-                  <input
-                    type={showPassword ? "text" : "password"}
-                    name="password"
-                    required
-                    value={formData.password}
-                    onChange={handleChange}
-                    className="w-full bg-sphera-surface border border-sphera-border rounded-xl pl-10 pr-10 py-2 text-white text-sm focus:outline-none focus:border-sphera-green focus:ring-1 focus:ring-sphera-green transition-all placeholder:text-neutral-600"
-                    placeholder={t('register.passwordPlaceholder')}
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowPassword(!showPassword)}
-                    className="absolute inset-y-0 right-0 pr-3 flex items-center text-sphera-text-muted hover:text-white transition-colors"
-                    tabIndex={-1}
-                  >
-                    {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                  </button>
+            <div>
+              <label className="block text-xs font-semibold text-sphera-text-muted mb-1">
+                {t('register.passwordLabel')}
+              </label>
+              <div className="relative">
+                <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-sphera-text-muted">
+                  <Lock className="w-4 h-4" />
                 </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-sphera-text-muted mb-1">
-                  {t('register.confirmPasswordLabel')}
-                </label>
-                <div className="relative">
-                  <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-sphera-text-muted">
-                    <Lock className="w-4 h-4" />
-                  </div>
-                  <input
-                    type={showConfirmPassword ? "text" : "password"}
-                    name="confirm_password"
-                    required
-                    value={formData.confirm_password}
-                    onChange={handleChange}
-                    className="w-full bg-sphera-surface border border-sphera-border rounded-xl pl-10 pr-10 py-2 text-white text-sm focus:outline-none focus:border-sphera-green focus:ring-1 focus:ring-sphera-green transition-all placeholder:text-neutral-600"
-                    placeholder={t('register.confirmPasswordPlaceholder')}
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-                    className="absolute inset-y-0 right-0 pr-3 flex items-center text-sphera-text-muted hover:text-white transition-colors"
-                    tabIndex={-1}
-                  >
-                    {showConfirmPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                  </button>
-                </div>
+                <input
+                  type={showPassword ? "text" : "password"}
+                  name="password"
+                  required
+                  minLength={8}
+                  autoComplete="new-password"
+                  value={formData.password}
+                  onChange={handleChange}
+                  className="w-full bg-sphera-surface border border-sphera-border rounded-xl pl-10 pr-10 py-2.5 text-white text-sm focus:outline-none focus:border-sphera-green focus:ring-1 focus:ring-sphera-green transition-all placeholder:text-neutral-600"
+                  placeholder="8 caractères minimum"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword(!showPassword)}
+                  className="absolute inset-y-0 right-0 pr-3 flex items-center text-sphera-text-muted hover:text-white transition-colors"
+                  tabIndex={-1}
+                >
+                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
               </div>
             </div>
 

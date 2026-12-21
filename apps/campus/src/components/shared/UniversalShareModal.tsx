@@ -190,7 +190,8 @@ export function UniversalShareModal({
       action: () =>
         window.open(
           `mailto:?subject=${encodeURIComponent(shareTitle)}&body=${encodeURIComponent(`${shareText}\n\n${fullUrl}`)}`,
-          "_blank"
+          "_blank",
+          "noopener,noreferrer"
         ),
     },
   ];

@@ -5,6 +5,7 @@
     "tools": { "label": "Quiz & Cartes mémoire", "desc": "Volume & temps par outil" },
     "quota": { "label": "Usage & Quota", "desc": "Consommation hebdomadaire" },
     "stats": { "label": "Activité & Streak", "desc": "Grille 14 semaines & stats" },
+    "notifications": { "label": "Notifications", "desc": "Push mobile & rappels email" },
     "appearance": { "label": "Apparence", "desc": "Thèmes sombre & clair" }
   },
   "tabs": {
@@ -27,6 +28,10 @@
     "stats": {
       "title": "Activité & Streak d'Étude",
       "desc": "Historique de régularité et matrice d'entraînement sur les 14 dernières semaines"
+    },
+    "notifications": {
+      "title": "Notifications & Rappels de Révision",
+      "desc": "Choisissez comment Sphera vous prévient sur cet appareil et par email en cas d'inactivité"
     },
     "appearance": {
       "title": "Apparence & Confort Visuel",
@@ -60,6 +65,28 @@
     "activeBadge": "Actif",
     "interfaceLanguageTitle": "Langue de l'interface",
     "interfaceLanguageDesc": "Choisissez la langue d'affichage globale de Sphera"
+  },
+  "notifications": {
+    "deviceCardTitle": "Notifications push sur cet appareil",
+    "statusSubscribed": "Activées sur cet appareil",
+    "statusPrompt": "Désactivées sur cet appareil",
+    "statusDenied": "Bloquées dans les réglages du navigateur",
+    "statusIosInstall": "Ajoutez Sphera à l'écran d'accueil (Safari) pour activer le push sur iPhone",
+    "statusUnsupported": "Non supporté par ce navigateur (les rappels passeront par email)",
+    "statusUnconfigured": "Push en cours d'activation serveur (les rappels email restent actifs)",
+    "enableButton": "Activer le push",
+    "disableButton": "Désactiver",
+    "installIosButton": "Guide iPhone",
+    "emailCascadeNote": "Résilience multi-canal : si aucun appareil push n'est joignable, Sphera vous envoie un email ciblé sans spam.",
+    "categoriesTitle": "Alertes Sphera",
+    "studyRemindersTitle": "Rappels de planning & examens",
+    "studyRemindersDesc": "Programme du jour et compte à rebours J-3 / J-1 avant vos contrôles",
+    "generationReadyTitle": "Générations IA terminées",
+    "generationReadyDesc": "Alerte push dès qu'une fiche, un quiz ou un cours audio est prêt",
+    "weeklyQuotaTitle": "Recharge hebdomadaire (10 générations)",
+    "weeklyQuotaDesc": "Rappel le lundi matin lorsque votre quota gratuit est renouvelé",
+    "emailFallbackTitle": "Rappels par email (filet de sécurité)",
+    "emailFallbackDesc": "Reçois tes rappels importants par email si les push ne sont pas activés"
   },
   "buttons": {
     "saving": "Enregistrement...",

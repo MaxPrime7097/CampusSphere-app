@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/contexts/AuthContext";
 import { useQuery } from "@tanstack/react-query";
+import { APP_VERSION } from "@/lib/appVersion";
 import {
   blockUser,
   changeUserEmail,
@@ -10,7 +11,6 @@ import {
   deleteUserAccount,
   getBlockedUsers,
   getPrivacySettings,
-  logoutUser,
   requestUserDataExport,
   searchUsers,
   unblockUser,
@@ -24,6 +24,7 @@ import {
   SettingsPrivacyCard,
   SettingsDangerZoneCard,
   SettingsAboutCard,
+  PartnerSettingsView,
   PasswordModal,
   EmailModal,
   ProfileVisibilityModal,
@@ -32,14 +33,23 @@ import {
   BlockListModal,
   DeleteAccountModal,
 } from "@/components/settings";
+import { useAccountCapabilities } from "@/hooks/useAccountCapabilities";
 import { useLanguage, useTranslation } from "@cs/i18n";
 
 export function Settings() {
+  const capabilities = useAccountCapabilities();
+  if (capabilities.settingsProfile === "partner") {
+    return <PartnerSettingsView />;
+  }
+  return <StudentSettingsView />;
+}
+
+function StudentSettingsView() {
   const { currentLanguage, changeLanguage } = useLanguage();
   const { t } = useTranslation('settings');
   const navigate = useNavigate();
   const { toast } = useToast();
-  const { user: currentUser, refreshUser } = useAuth();
+  const { user: currentUser, refreshUser, logout } = useAuth();
   const [darkMode, setDarkMode] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const language = currentLanguage;
@@ -100,7 +110,7 @@ export function Settings() {
   const [blockedUsers, setBlockedUsers] = useState<any[]>([]);
   const [blockSearch, setBlockSearch] = useState("");
   const [isPrivacyLoading, setIsPrivacyLoading] = useState(false);
-  const appVersion = import.meta.env.VITE_APP_VERSION || "2.0.0";
+  const appVersion = APP_VERSION;
 
   const blockSearchKey = blockSearch.trim().toLowerCase();
   const blockSearchQuery = useQuery({
@@ -156,12 +166,12 @@ export function Settings() {
     if (error) {
       toast({
         variant: "destructive",
-        title: "Erreur",
-        description: (error as any)?.message || "Impossible de charger vos paramètres",
+        title: t("toast.error"),
+        description: (error as any)?.message || t("toast.loadSettingsError"),
         duration: 3000,
       });
     }
-  }, [privacyQuery.data, privacyQuery.error, blockedUsersQuery.data, blockedUsersQuery.error, toast]);
+  }, [privacyQuery.data, privacyQuery.error, blockedUsersQuery.data, blockedUsersQuery.error, toast, t]);
 
   const toggleTheme = () => {
     const nextDarkMode = !darkMode;
@@ -169,8 +179,10 @@ export function Settings() {
     document.documentElement.classList.toggle('dark', nextDarkMode);
     localStorage.setItem('theme', nextDarkMode ? 'dark' : 'light');
     toast({
-      title: "Thème modifié",
-      description: `Passage au thème ${nextDarkMode ? 'sombre' : 'clair'}`,
+      title: t("toast.themeUpdated"),
+      description: t("toast.themeSwitchedDesc", {
+        mode: nextDarkMode ? t("toast.themeDark") : t("toast.themeLight"),
+      }),
       duration: 2000,
     });
   };
@@ -187,18 +199,18 @@ export function Settings() {
   const handleLogout = async () => {
     setIsLoading(true);
     try {
-      await logoutUser();
+      await logout();
       toast({
-        title: "Déconnexion réussie",
-        description: "Vous avez été déconnecté avec succès",
+        title: t("toast.logoutSuccess"),
+        description: t("toast.logoutSuccessDesc"),
         duration: 2000,
       });
-      navigate("/login");
+      navigate("/login", { replace: true });
     } catch (error: any) {
       toast({
         variant: "destructive",
-        title: "Erreur",
-        description: error?.message || "Impossible de vous déconnecter",
+        title: t("toast.error"),
+        description: error?.message || t("toast.logoutError"),
         duration: 3000,
       });
     } finally {
@@ -210,8 +222,8 @@ export function Settings() {
     if (deleteConfirmationText.trim().toUpperCase() !== "SUPPRIMER") {
       toast({
         variant: "destructive",
-        title: "Erreur",
-        description: "Veuillez saisir SUPPRIMER pour confirmer",
+        title: t("toast.error"),
+        description: t("toast.deleteConfirmRequired"),
         duration: 3000,
       });
       return;
@@ -220,19 +232,20 @@ export function Settings() {
     setIsLoading(true);
     try {
       await deleteUserAccount(deleteConfirmationText);
+      await logout();
       toast({
         variant: "destructive",
-        title: "Compte supprimé",
-        description: "Votre compte a été supprimé avec succès",
+        title: t("toast.accountDeleted"),
+        description: t("toast.accountDeletedDesc"),
         duration: 3000,
       });
       setShowDeleteConfirmModal(false);
-      navigate("/login");
+      navigate("/login", { replace: true });
     } catch (error: any) {
       toast({
         variant: "destructive",
-        title: "Erreur",
-        description: error?.message || "Impossible de supprimer votre compte",
+        title: t("toast.error"),
+        description: error?.message || t("toast.deleteAccountError"),
         duration: 3000,
       });
     } finally {
@@ -244,8 +257,8 @@ export function Settings() {
     if (passwordForm.newPassword !== passwordForm.confirmPassword) {
       toast({
         variant: "destructive",
-        title: "Erreur",
-        description: "Les mots de passe ne correspondent pas",
+        title: t("toast.error"),
+        description: t("toast.passwordMismatch"),
         duration: 3000,
       });
       return;
@@ -258,8 +271,8 @@ export function Settings() {
         new_password: passwordForm.newPassword,
       });
       toast({
-        title: "Mot de passe modifié",
-        description: "Votre mot de passe a été mis à jour avec succès",
+        title: t("toast.passwordUpdated"),
+        description: t("toast.passwordUpdatedDesc"),
         duration: 2000,
       });
       setPasswordForm({ currentPassword: "", newPassword: "", confirmPassword: "" });
@@ -267,8 +280,8 @@ export function Settings() {
     } catch (error: any) {
       toast({
         variant: "destructive",
-        title: "Erreur",
-        description: error?.message || "Impossible de modifier votre mot de passe",
+        title: t("toast.error"),
+        description: error?.message || t("toast.passwordUpdateError"),
         duration: 3000,
       });
     } finally {
@@ -284,8 +297,8 @@ export function Settings() {
         if (emailForm.newEmail !== emailForm.confirmEmail) {
           toast({
             variant: "destructive",
-            title: "Erreur",
-            description: "Les emails ne correspondent pas",
+            title: t("toast.error"),
+            description: t("toast.emailMismatch"),
             duration: 3000,
           });
           setIsLoading(false);
@@ -304,8 +317,8 @@ export function Settings() {
       });
 
       toast({
-        title: "Informations mises à jour",
-        description: "Vos informations d'authentification ont été mises à jour",
+        title: t("toast.infoUpdated"),
+        description: t("toast.infoUpdatedDesc"),
         duration: 2000,
       });
       
@@ -319,8 +332,8 @@ export function Settings() {
     } catch (error: any) {
       toast({
         variant: "destructive",
-        title: "Erreur",
-        description: error?.message || "Impossible de modifier vos informations",
+        title: t("toast.error"),
+        description: error?.message || t("toast.infoUpdateError"),
         duration: 3000,
       });
     } finally {
@@ -332,10 +345,10 @@ export function Settings() {
     setIsPrivacyLoading(true);
     try {
       await updatePrivacySettings({ profile_visibility: privacySettings.profile_visibility });
-      toast({ title: "Confidentialité mise à jour", description: "La visibilité du profil a été enregistrée", duration: 2000 });
+      toast({ title: t("toast.privacyUpdated"), description: t("toast.profileVisibilitySaved"), duration: 2000 });
       setShowProfileVisibilityModal(false);
     } catch (error: any) {
-      toast({ variant: "destructive", title: "Erreur", description: error?.message || "Impossible de mettre à jour la visibilité du profil", duration: 3000 });
+      toast({ variant: "destructive", title: t("toast.error"), description: error?.message || t("toast.profileVisibilityError"), duration: 3000 });
     } finally {
       setIsPrivacyLoading(false);
     }
@@ -345,10 +358,10 @@ export function Settings() {
     setIsPrivacyLoading(true);
     try {
       await updatePrivacySettings({ post_visibility: privacySettings.post_visibility });
-      toast({ title: "Confidentialité mise à jour", description: "La visibilité des posts a été enregistrée", duration: 2000 });
+      toast({ title: t("toast.privacyUpdated"), description: t("toast.postVisibilitySaved"), duration: 2000 });
       setShowPostVisibilityModal(false);
     } catch (error: any) {
-      toast({ variant: "destructive", title: "Erreur", description: error?.message || "Impossible de mettre à jour la visibilité des posts", duration: 3000 });
+      toast({ variant: "destructive", title: t("toast.error"), description: error?.message || t("toast.postVisibilityError"), duration: 3000 });
     } finally {
       setIsPrivacyLoading(false);
     }
@@ -365,10 +378,10 @@ export function Settings() {
       link.download = `campussphere-export-${new Date().toISOString().slice(0, 10)}.json`;
       link.click();
       window.URL.revokeObjectURL(url);
-      toast({ title: "Export généré", description: "Votre fichier de données a été téléchargé", duration: 2500 });
+      toast({ title: t("toast.exportGenerated"), description: t("toast.exportGeneratedDesc"), duration: 2500 });
       setShowDataExportModal(false);
     } catch (error: any) {
-      toast({ variant: "destructive", title: "Erreur", description: error?.message || "Impossible de générer l'export des données", duration: 3000 });
+      toast({ variant: "destructive", title: t("toast.error"), description: error?.message || t("toast.exportError"), duration: 3000 });
     } finally {
       setIsPrivacyLoading(false);
     }
@@ -387,15 +400,15 @@ export function Settings() {
       const users = result.data || [];
       const target = users?.[0];
       if (!target?.id) {
-        toast({ variant: "destructive", title: "Utilisateur introuvable", description: "Aucun utilisateur trouvé avec cette recherche", duration: 2500 });
+        toast({ variant: "destructive", title: t("toast.userNotFound"), description: t("toast.userNotFoundDesc"), duration: 2500 });
         return;
       }
       await blockUser(Number(target.id));
       await refreshBlockList();
       setBlockSearch("");
-      toast({ title: "Utilisateur bloqué", description: `${target.username} a été ajouté à votre liste de blocage`, duration: 2500 });
+      toast({ title: t("toast.userBlocked"), description: t("toast.userBlockedDesc", { username: target.username }), duration: 2500 });
     } catch (error: any) {
-      toast({ variant: "destructive", title: "Erreur", description: error?.message || "Impossible de bloquer cet utilisateur", duration: 3000 });
+      toast({ variant: "destructive", title: t("toast.error"), description: error?.message || t("toast.blockError"), duration: 3000 });
     } finally {
       setIsPrivacyLoading(false);
     }
@@ -406,9 +419,9 @@ export function Settings() {
     try {
       await unblockUser(blockId);
       await refreshBlockList();
-      toast({ title: "Utilisateur débloqué", description: "Le blocage a été supprimé", duration: 2000 });
+      toast({ title: t("toast.userUnblocked"), description: t("toast.userUnblockedDesc"), duration: 2000 });
     } catch (error: any) {
-      toast({ variant: "destructive", title: "Erreur", description: error?.message || "Impossible de débloquer cet utilisateur", duration: 3000 });
+      toast({ variant: "destructive", title: t("toast.error"), description: error?.message || t("toast.unblockError"), duration: 3000 });
     } finally {
       setIsPrivacyLoading(false);
     }

@@ -7,8 +7,12 @@
       "source": "/(.*)",
       "headers": [
         {
-          "key": "X-Frame-Options",
-          "value": "SAMEORIGIN"
+          "key": "Content-Security-Policy",
+          "value": "frame-ancestors 'self'"
+        },
+        {
+          "key": "Strict-Transport-Security",
+          "value": "max-age=31536000; includeSubDomains"
         },
         {
           "key": "X-Content-Type-Options",
@@ -25,11 +29,42 @@
       ]
     },
     {
+      "source": "/sso/bridge",
+      "headers": [
+        {
+          "key": "Content-Security-Policy",
+          "value": "frame-ancestors 'self' https://sphera.campussphere.app http://localhost:5174 http://127.0.0.1:5174"
+        }
+      ]
+    },
+    {
       "source": "/assets/(.*)",
       "headers": [
         {
           "key": "Cache-Control",
           "value": "public, immutable, max-age=31536000"
+        }
+      ]
+    },
+    {
+      "source": "/(index\\.html|sw\\.js|sw-push\\.js|registerSW\\.js|version\\.json|android-release\\.json|manifest\\.webmanifest)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-cache, no-store, must-revalidate"
+        }
+      ]
+    },
+    {
+      "source": "/\\.well-known/assetlinks\\.json",
+      "headers": [
+        {
+          "key": "Content-Type",
+          "value": "application/json"
+        },
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=3600"
         }
       ]
     }
@@ -48,7 +83,7 @@
   ],
   "rewrites": [
     {
-      "source": "/(.*)",
+      "source": "/((?!assets/|\\.well-known/|sw\\.js|sw-push\\.js|workbox-.*\\.js|manifest\\.webmanifest|version\\.json|android-release\\.json).*)",
       "destination": "/index.html"
     }
   ]

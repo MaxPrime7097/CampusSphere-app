@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -38,7 +38,7 @@ export function ManageMembersModal({ children, sphereId, sphereName, open: contr
   const open = controlledOpen !== undefined ? controlledOpen : isOpen;
   const setOpen = setControlledOpen ?? setIsOpen;
 
-  const loadMembers = async () => {
+  const loadMembers = useCallback(async () => {
     if (!sphereId) return;
     setIsLoading(true);
     try {
@@ -57,9 +57,9 @@ export function ManageMembersModal({ children, sphereId, sphereName, open: contr
     } finally {
       setIsLoading(false);
     }
-  };
+  }, [sphereId, toast]);
 
-  useEffect(() => { if (open) void loadMembers(); }, [open, sphereId]);
+  useEffect(() => { if (open) void loadMembers(); }, [open, loadMembers]);
 
   const activeMembers = useMemo(() =>
     members.filter((m) => m.status === "active" && (

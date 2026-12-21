@@ -136,3 +136,26 @@ export function reportRedisFailure(context: string, error: unknown): void {
   }
   breakerOpenUntil = Date.now() + BREAKER_OPEN_MS;
 }
+
+/** Bounded Redis readiness probe for health endpoints. Never throws. */
+export async function redisPing(timeoutMs = 1_000): Promise<"ok" | "unavailable" | "disabled"> {
+  if (!redisEnabled) return "disabled";
+  const client = redisCommands();
+  if (!client) return "disabled";
+
+  let timer: NodeJS.Timeout | undefined;
+  try {
+    const reply = await Promise.race([
+      client.ping(),
+      new Promise<never>((_resolve, reject) => {
+        timer = setTimeout(() => reject(new Error("Redis ping timeout")), timeoutMs);
+        timer.unref();
+      }),
+    ]);
+    return reply === "PONG" ? "ok" : "unavailable";
+  } catch {
+    return "unavailable";
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}

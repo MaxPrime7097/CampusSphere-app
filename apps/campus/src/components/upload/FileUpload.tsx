@@ -56,7 +56,7 @@ export function FileUpload({
     return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + " " + sizes[i];
   };
 
-  const validateFile = (file: File): string | null => {
+  const validateFile = useCallback((file: File): string | null => {
     // Vérifier la taille
     if (file.size > maxSize * 1024 * 1024) {
       return `Le fichier "${file.name}" est trop volumineux (max ${maxSize}MB)`;
@@ -77,7 +77,7 @@ export function FileUpload({
     }
 
     return null;
-  };
+  }, [maxSize, acceptedTypes]);
 
   const simulateUpload = useCallback(async (file: File, fileId: string) => {
     // Simuler l'upload avec progression

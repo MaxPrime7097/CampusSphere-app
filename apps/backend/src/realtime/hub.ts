@@ -42,6 +42,7 @@ export type ChannelKey = string & { readonly __brand: "ChannelKey" };
 
 export const conversationChannel = (conversationId: number): ChannelKey => `conv:${conversationId}` as ChannelKey;
 export const userChannel = (userId: number): ChannelKey => `user:${userId}` as ChannelKey;
+export const partnerChannel = (partnerId: number): ChannelKey => `partner:${partnerId}` as ChannelKey;
 export const quizRoomChannel = (roomCode: string): ChannelKey => `quiz:${roomCode}` as ChannelKey;
 
 /**

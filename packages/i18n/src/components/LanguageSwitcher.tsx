@@ -38,23 +38,34 @@ export const LanguageSwitcher: React.FC<LanguageSwitcherProps> = ({
     };
   }, [isOpen]);
 
+  const isForcedDark = theme === 'dark';
+
   // Variant 1: Toggle pastilles (FR | EN) — épuré et ultra-rapide
   if (variant === 'toggle') {
+    const containerTheme = isForcedDark
+      ? 'border-zinc-800 bg-zinc-900/70'
+      : 'border-zinc-200 bg-zinc-100/90 dark:border-zinc-800 dark:bg-zinc-900/70';
+
     return (
       <div
-        className={`inline-flex items-center p-0.5 rounded-lg border border-zinc-800 bg-zinc-900/70 backdrop-blur-sm ${className}`}
+        className={`inline-flex items-center p-0.5 rounded-lg border backdrop-blur-sm ${containerTheme} ${className}`}
         role="group"
         aria-label="Language selector"
       >
         {supportedLanguages.map((lang) => {
           const isActive = lang.code === currentLanguage;
-          const activeClasses = 'bg-sphera-green/20 text-sphera-green border-sphera-green/30 shadow-xs';
-          const inactiveClasses = 'text-zinc-400 hover:text-white hover:bg-white/5 border-transparent';
+          const activeClasses = isForcedDark
+            ? 'bg-emerald-500/20 text-emerald-400 border-emerald-500/30 shadow-xs'
+            : 'bg-white text-zinc-950 border-zinc-300 shadow-xs dark:bg-emerald-500/20 dark:text-emerald-400 dark:border-emerald-500/30';
+          const inactiveClasses = isForcedDark
+            ? 'text-zinc-400 hover:text-white hover:bg-white/5 border-transparent'
+            : 'text-zinc-600 hover:text-zinc-950 hover:bg-black/5 dark:text-zinc-400 dark:hover:text-white dark:hover:bg-white/5 border-transparent';
 
           return (
             <button
               key={lang.code}
               type="button"
+              aria-pressed={isActive}
               onClick={() => changeLanguage(lang.code)}
               className={`px-2.5 py-1 text-xs font-semibold rounded-md border transition-all ${
                 isActive ? activeClasses : inactiveClasses
@@ -70,6 +81,10 @@ export const LanguageSwitcher: React.FC<LanguageSwitcherProps> = ({
 
   // Variant 2: Minimal bouton switch
   if (variant === 'minimal') {
+    const minimalTheme = isForcedDark
+      ? 'text-zinc-300 hover:text-white hover:bg-white/5 border border-transparent hover:border-zinc-800'
+      : 'text-zinc-700 hover:text-zinc-950 hover:bg-black/5 border border-transparent hover:border-zinc-200 dark:text-zinc-300 dark:hover:text-white dark:hover:bg-white/5 dark:hover:border-zinc-800';
+
     return (
       <button
         type="button"
@@ -78,8 +93,9 @@ export const LanguageSwitcher: React.FC<LanguageSwitcherProps> = ({
           const nextIndex = (currentIndex + 1) % supportedLanguages.length;
           changeLanguage(supportedLanguages[nextIndex].code);
         }}
-        className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium text-zinc-300 hover:text-white hover:bg-white/5 border border-transparent hover:border-zinc-800 transition-colors ${className}`}
+        className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors ${minimalTheme} ${className}`}
         title={`Changer de langue (actuel : ${activeOption.label})`}
+        aria-label={`Changer de langue (actuel : ${activeOption.label})`}
       >
         {showIcon && <Globe className="w-3.5 h-3.5 opacity-70" />}
         <span className="font-semibold uppercase">{activeOption.code}</span>
@@ -88,12 +104,22 @@ export const LanguageSwitcher: React.FC<LanguageSwitcherProps> = ({
   }
 
   // Variant 3: Default Dropdown élégant
+  const triggerTheme = isForcedDark
+    ? 'border-zinc-800 hover:border-zinc-700 bg-zinc-900/90 hover:bg-zinc-800 text-zinc-200 focus:ring-emerald-500/40'
+    : 'border-zinc-200 hover:border-zinc-300 bg-white hover:bg-zinc-50 text-zinc-800 focus:ring-zinc-400/50 dark:border-zinc-800 dark:hover:border-zinc-700 dark:bg-zinc-900/90 dark:hover:bg-zinc-800 dark:text-zinc-200 dark:focus:ring-emerald-500/40';
+  const menuTheme = isForcedDark
+    ? 'border-zinc-800 bg-[#161618]'
+    : 'border-zinc-200 bg-white dark:border-zinc-800 dark:bg-[#161618]';
+  const menuHeaderTheme = isForcedDark
+    ? 'border-zinc-800 text-zinc-400'
+    : 'border-zinc-200 text-zinc-500 dark:border-zinc-800 dark:text-zinc-400';
+
   return (
     <div className={`relative inline-block text-left ${className}`} ref={dropdownRef}>
       <button
         type="button"
         onClick={() => setIsOpen((prev) => !prev)}
-        className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium border border-zinc-800 hover:border-zinc-700 bg-zinc-900/90 hover:bg-zinc-800 text-zinc-200 transition-colors focus:outline-none focus:ring-1 focus:ring-sphera-green/40 shadow-xs"
+        className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors focus:outline-none focus:ring-1 shadow-xs ${triggerTheme}`}
         aria-expanded={isOpen}
         aria-haspopup="true"
       >
@@ -112,17 +138,22 @@ export const LanguageSwitcher: React.FC<LanguageSwitcherProps> = ({
 
       {isOpen && (
         <div
-          className="absolute right-0 mt-1.5 w-36 rounded-xl border border-zinc-800 bg-[#161618] shadow-xl py-1 z-50 animate-in fade-in zoom-in-95 duration-100"
+          className={`absolute right-0 mt-1.5 w-36 rounded-xl border shadow-xl py-1 z-50 animate-in fade-in zoom-in-95 duration-100 ${menuTheme}`}
           role="menu"
         >
-          <div className="px-3 py-1.5 text-[10px] font-semibold uppercase tracking-wider border-b border-zinc-800 text-zinc-400">
+          <div className={`px-3 py-1.5 text-[10px] font-semibold uppercase tracking-wider border-b ${menuHeaderTheme}`}>
             Langue / Language
           </div>
           {supportedLanguages.map((lang) => {
             const isSelected = lang.code === currentLanguage;
             const itemClasses = isSelected
-              ? 'bg-sphera-green/10 text-sphera-green font-semibold'
-              : 'text-zinc-300 hover:bg-zinc-800/80 hover:text-white';
+              ? isForcedDark
+                ? 'bg-emerald-500/10 text-emerald-400 font-semibold'
+                : 'bg-zinc-100 text-zinc-950 font-semibold dark:bg-emerald-500/10 dark:text-emerald-400'
+              : isForcedDark
+                ? 'text-zinc-300 hover:bg-zinc-800/80 hover:text-white'
+                : 'text-zinc-700 hover:bg-zinc-100 hover:text-zinc-950 dark:text-zinc-300 dark:hover:bg-zinc-800/80 dark:hover:text-white';
+            const checkTheme = isForcedDark ? 'text-emerald-400' : 'text-zinc-900 dark:text-emerald-400';
 
             return (
               <button
@@ -137,7 +168,7 @@ export const LanguageSwitcher: React.FC<LanguageSwitcherProps> = ({
               >
                 <span>{lang.nativeName}</span>
                 {isSelected && (
-                  <Check className="w-3.5 h-3.5 text-sphera-green" />
+                  <Check className={`w-3.5 h-3.5 ${checkTheme}`} />
                 )}
               </button>
             );

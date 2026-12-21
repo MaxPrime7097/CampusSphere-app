@@ -1,4 +1,4 @@
-import { useEffect, useState, useMemo } from "react";
+import { useCallback, useEffect, useRef, useState, useMemo } from "react";
 import { Pulse as Activity, MagnifyingGlass as Search, Spinner as Loader2, ArrowClockwise as RefreshCw, User, Shield, FileText, Prohibit as Ban, CheckCircle as CheckCircle2, Trash as Trash2, Eye, Calendar } from "@phosphor-icons/react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -23,6 +23,11 @@ const ACTION_CONFIG: Record<
   "resources.bulk_delete": { label: "Suppression Ressource", color: "text-orange-500", bgColor: "bg-orange-500/10 border-orange-500/20" },
   "reports.bulk_approve": { label: "Modération Traitée", color: "text-blue-500", bgColor: "bg-blue-500/10 border-blue-500/20" },
   "posts.bulk_delete": { label: "Suppression Post", color: "text-destructive", bgColor: "bg-destructive/10 border-destructive/20" },
+  "partners.verify": { label: "Partenaire Certifié", color: "text-emerald-600", bgColor: "bg-emerald-500/10 border-emerald-500/20" },
+  "partners.unverify": { label: "Certification Partenaire Retirée", color: "text-amber-600", bgColor: "bg-amber-500/10 border-amber-500/20" },
+  "partners.suspend": { label: "Partenaire Suspendu", color: "text-orange-600", bgColor: "bg-orange-500/10 border-orange-500/20" },
+  "partners.reactivate": { label: "Partenaire Réactivé", color: "text-blue-600", bgColor: "bg-blue-500/10 border-blue-500/20" },
+  "partners.delete": { label: "Partenaire Supprimé", color: "text-destructive", bgColor: "bg-destructive/10 border-destructive/20" },
 };
 
 export function AdminLogsPage() {
@@ -35,8 +40,10 @@ export function AdminLogsPage() {
   const [selectedLog, setSelectedLog] = useState<any | null>(null);
   const [isDetailOpen, setIsDetailOpen] = useState(false);
   const { toast } = useToast();
+  const searchRef = useRef(search);
+  searchRef.current = search;
 
-  const load = async (p = 1, s = search) => {
+  const load = useCallback(async (p = 1, s = searchRef.current) => {
     setLoading(true);
     try {
       const res = await getAdminLogs({ page: p, search: s });
@@ -47,11 +54,11 @@ export function AdminLogsPage() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [toast]);
 
   useEffect(() => {
     void load();
-  }, []);
+  }, [load]);
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();

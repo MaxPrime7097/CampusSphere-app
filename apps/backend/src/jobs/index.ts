@@ -14,6 +14,11 @@ import { prisma } from "../lib/prisma.js";
 import { claimPeriod } from "./lock.js";
 import { sendEventReminders } from "../services/eventNotifications.js";
 import { sendDailyRevisionReminders } from "../services/planner/revisionReminders.js";
+import { sendProjectDeadlineReminders } from "../services/projectReminders.js";
+import {
+  sendSpheraActivationNudges,
+  sendSpheraWeeklyQuotaReminders,
+} from "../services/spheraRetentionJobs.js";
 
 const HOUR_MS = 60 * 60 * 1000;
 
@@ -75,7 +80,10 @@ const JOBS: ScheduledJob[] = [
   { name: "cleanup-expired-spheres", periodSeconds: 3600, run: cleanupExpiredSpheres },
   { name: "prune-revoked-tokens", periodSeconds: 86_400, run: pruneRevokedTokens },
   { name: "send-event-reminders", periodSeconds: 3600, run: sendEventReminders },
+  { name: "send-project-reminders", periodSeconds: 3600, run: sendProjectDeadlineReminders },
   { name: "send-revision-reminders", periodSeconds: 3600, run: sendDailyRevisionReminders },
+  { name: "send-sphera-activation-nudges", periodSeconds: 3600, run: sendSpheraActivationNudges },
+  { name: "send-sphera-weekly-quota", periodSeconds: 3600, run: sendSpheraWeeklyQuotaReminders },
   { name: "check-bedrock-budget", periodSeconds: 3600, run: checkBedrockBudgetAlert },
 ];
 
@@ -83,7 +91,10 @@ const timers: NodeJS.Timeout[] = [];
 
 async function runIfLeader(job: ScheduledJob): Promise<void> {
   try {
-    if (!(await claimPeriod(job.name, job.periodSeconds))) return;
+    // Leave a 60s safety margin below periodSeconds so timer jitter on hourly
+    // intervals does not cause an occurrence to be skipped by a still-live lock.
+    const lockSeconds = Math.max(60, job.periodSeconds - 60);
+    if (!(await claimPeriod(job.name, lockSeconds))) return;
     await job.run();
   } catch (error) {
     // A failing job must never take the process down; the next period retries.

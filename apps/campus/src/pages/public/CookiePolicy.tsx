@@ -3,7 +3,7 @@ import { Trans, useTranslation } from "react-i18next";
 import { PolicyLayout } from "@/components/layout/PolicyLayout";
 
 export function CookiePolicy(): JSX.Element {
-  const { t, i18n } = useTranslation("policies");
+  const { t } = useTranslation("policies");
 
   const sections = useMemo(
     () => [
@@ -12,7 +12,7 @@ export function CookiePolicy(): JSX.Element {
       { id: "gestion", title: t("cookiePolicy.toc.s3") },
       { id: "contact", title: t("cookiePolicy.toc.s4") },
     ],
-    [t, i18n.language]
+    [t]
   );
 
   return (

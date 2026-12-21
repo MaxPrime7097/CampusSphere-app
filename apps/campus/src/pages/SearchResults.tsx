@@ -1,9 +1,10 @@
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, type KeyboardEvent } from "react";
 import { useSearchParams, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import {
   createConnection,
   deleteConnection,
+  downloadResource,
   globalSearch,
   listSpheres,
   listResources,
@@ -19,7 +20,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { MagnifyingGlass as Search, UsersThree as Users, Spinner as Loader2, SealCheck as BadgeCheck, X, Calendar, ChatTeardrop, Lightning as Zap } from "@phosphor-icons/react";
+import { MagnifyingGlass as Search, UsersThree as Users, Spinner as Loader2, SealCheck as BadgeCheck, X, Calendar, ChatTeardrop, Lightning as Zap, Download } from "@phosphor-icons/react";
 import { useToast } from "@/hooks/use-toast";
 import { cn, formatSlugToLabel, getPostUrl, getEventUrl, getResourceUrl, getSphereUrl } from "@/lib/utils";
 import { formatRelativeTime } from "@/lib/date";
@@ -38,6 +39,8 @@ import {
 } from "@/lib/resourceMetadata";
 import { getSphereCategoryLabel } from "@/constants/sphereCategories";
 import { useAuth } from "@/contexts/AuthContext";
+import { useAccountCapabilities } from "@/hooks/useAccountCapabilities";
+import { useDownloadQueue } from "@/contexts/DownloadQueueContext";
 import { useQuery } from "@tanstack/react-query";
 
 const SUGGESTED_SEARCHES = [
@@ -72,6 +75,7 @@ interface SearchResource {
   authorName: string;
   createdAt: string;
   tags: string[];
+  downloadCount: number;
 }
 
 interface SearchSphere {
@@ -128,6 +132,24 @@ export function SearchResults() {
   const [connectionIdsByUser, setConnectionIdsByUser] = useState<Record<string, string>>({});
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
   const [followLoadingUserId, setFollowLoadingUserId] = useState<string | null>(null);
+  const downloadQueue = useDownloadQueue();
+  const downloadingResourceIds = useMemo(() => {
+    const set = new Set<string>();
+    for (const it of downloadQueue.items) {
+      if (it.kind === "resource" && (it.status === "queued" || it.status === "downloading")) {
+        set.add(it.targetId);
+      }
+    }
+    return set;
+  }, [downloadQueue.items]);
+
+  const handleDownloadResource = (e: React.MouseEvent, resourceId: string | number, title?: string) => {
+    e.stopPropagation();
+    downloadQueue.enqueueResourceDownload({
+      resourceId,
+      title: title || `Ressource #${resourceId}`,
+    });
+  };
   const [searchResults, setSearchResults] = useState<{
     users: SearchUser[];
     resources: SearchResource[];
@@ -143,6 +165,15 @@ export function SearchResults() {
   });
 
   const { user: currentUser } = useAuth();
+  const capabilities = useAccountCapabilities();
+  const allowResources = capabilities.modules.resources;
+  const canConnectUsers = capabilities.interactions.canConnectUsers;
+
+  useEffect(() => {
+    if (!allowResources && activeTab === "resources") {
+      setActiveTab("all");
+    }
+  }, [allowResources, activeTab]);
 
   useEffect(() => {
     if (currentUser?.id != null) {
@@ -169,7 +200,7 @@ export function SearchResults() {
 
   // Query: Global Search Results (users, spheres, posts, resources) + Events
   const searchQueryResult = useQuery({
-    queryKey: ["search", debouncedSearchTerm, sortBy],
+    queryKey: ["search", currentUser?.id ?? "anon", debouncedSearchTerm, sortBy],
     queryFn: async () => {
       const [searchRes, eventsRes] = await Promise.all([
         globalSearch(debouncedSearchTerm, "all", 30),
@@ -189,7 +220,7 @@ export function SearchResults() {
 
   // Query: Upcoming events for Discovery state
   const discoveryEventsQuery = useQuery({
-    queryKey: ["search-discovery-events"],
+    queryKey: ["search-discovery-events", currentUser?.id ?? "anon"],
     queryFn: () => getEvents({ upcoming: true }),
     enabled: !debouncedSearchTerm.trim(),
     staleTime: 5 * 60 * 1000,
@@ -198,7 +229,7 @@ export function SearchResults() {
 
   // Query: Popular spheres for Discovery state
   const discoverySpheresQuery = useQuery({
-    queryKey: ["search-discovery-spheres"],
+    queryKey: ["search-discovery-spheres", currentUser?.id ?? "anon"],
     queryFn: () => listSpheres(),
     enabled: !debouncedSearchTerm.trim(),
     staleTime: 5 * 60 * 1000,
@@ -207,9 +238,9 @@ export function SearchResults() {
 
   // Query: Recent resources for Discovery state
   const discoveryResourcesQuery = useQuery({
-    queryKey: ["search-discovery-resources"],
+    queryKey: ["search-discovery-resources", currentUser?.id ?? "anon"],
     queryFn: () => listResources({ ordering: "-created_at" }),
-    enabled: !debouncedSearchTerm.trim(),
+    enabled: !debouncedSearchTerm.trim() && allowResources,
     staleTime: 5 * 60 * 1000,
     select: (resources) => (Array.isArray(resources) ? resources : []).slice(0, 3),
   });
@@ -246,17 +277,20 @@ export function SearchResults() {
           faculty: formatSlugToLabel(u.faculty),
           isVerified: Boolean(u.is_verified ?? u.isVerified),
         })),
-        resources: (searchData.resources || []).map((r: any) => ({
-          id: String(r.id),
-          title: r.title,
-          description: r.description || "",
-          subject: normalizeSubject(r.subject),
-          type: normalizeResourceType(r.type),
-          category: normalizeCategory(r.category),
-          authorName: r.author_info?.name || r.author_name || r.author?.name || "Auteur inconnu",
-          createdAt: r.created_at || r.createdAt,
-          tags: r.tags || [],
-        })),
+        resources: allowResources
+          ? (searchData.resources || []).map((r: any) => ({
+              id: String(r.id),
+              title: r.title,
+              description: r.description || "",
+              subject: normalizeSubject(r.subject),
+              type: normalizeResourceType(r.type),
+              category: normalizeCategory(r.category),
+              authorName: r.author_info?.name || r.author_name || r.author?.name || "Auteur inconnu",
+              createdAt: r.created_at || r.createdAt,
+              tags: r.tags || [],
+              downloadCount: Number(r.download_count ?? r.downloadCount ?? r.downloads_count ?? r.stats?.downloads ?? 0),
+            }))
+          : [],
         spheres: (searchData.spheres || []).map((s: any) => ({
           id: String(s.id),
           name: s.name,
@@ -316,10 +350,10 @@ export function SearchResults() {
       });
       setSearchResults({ users: [], resources: [], spheres: [], posts: [], events: [] });
     }
-  }, [debouncedSearchTerm, searchQueryResult.data, searchQueryResult.error, searchQueryResult.isLoading, toast]);
+  }, [debouncedSearchTerm, searchQueryResult.data, searchQueryResult.error, searchQueryResult.isLoading, toast, allowResources]);
 
   const handleFollowUser = async (userId: string, userName: string) => {
-    if (!currentUserId || followLoadingUserId) {
+    if (!canConnectUsers || !currentUserId || followLoadingUserId) {
       toast({
         title: "Action indisponible",
         description: "Impossible de modifier la connexion.",
@@ -442,6 +476,15 @@ export function SearchResults() {
   const hasActiveQuery = debouncedSearchTerm.trim().length > 0;
   const hasEmptyResults = hasActiveQuery && totalResults === 0 && !isSearching && !searchError;
 
+  const handleCardKeyDown =
+    (action: () => void) => (e: KeyboardEvent<HTMLDivElement>) => {
+      if (e.target !== e.currentTarget) return;
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        action();
+      }
+    };
+
   return (
     <div className="min-h-screen bg-background">
       <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
@@ -535,18 +578,20 @@ export function SearchResults() {
                 {t("search.tabs.users")} {hasActiveQuery && `(${sortedResults.users.length})`}
               </button>
 
-              <button
-                type="button"
-                onClick={() => setActiveTab("resources")}
-                className={cn(
-                  "px-3.5 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-all cursor-pointer",
-                  activeTab === "resources"
-                    ? "bg-primary/15 text-primary border border-primary/30"
-                    : "bg-muted/30 hover:bg-muted text-muted-foreground border border-border/30"
-                )}
-              >
-                {t("search.tabs.resources")} {hasActiveQuery && `(${sortedResults.resources.length})`}
-              </button>
+              {allowResources && (
+                <button
+                  type="button"
+                  onClick={() => setActiveTab("resources")}
+                  className={cn(
+                    "px-3.5 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-all cursor-pointer",
+                    activeTab === "resources"
+                      ? "bg-primary/15 text-primary border border-primary/30"
+                      : "bg-muted/30 hover:bg-muted text-muted-foreground border border-border/30"
+                  )}
+                >
+                  {t("search.tabs.resources")} {hasActiveQuery && `(${sortedResults.resources.length})`}
+                </button>
+              )}
 
               <button
                 type="button"
@@ -630,8 +675,11 @@ export function SearchResults() {
                     return (
                       <div
                         key={evt.id}
+                        role="button"
+                        tabIndex={0}
                         onClick={() => navigate(getEventUrl(evt))}
-                        className="p-4 rounded-2xl border border-border/40 bg-card hover:border-border transition-all cursor-pointer space-y-3 flex flex-col justify-between"
+                        onKeyDown={handleCardKeyDown(() => navigate(getEventUrl(evt)))}
+                        className="p-4 rounded-2xl border border-border/40 bg-card hover:border-border transition-all cursor-pointer space-y-3 flex flex-col justify-between focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
                       >
                         <div className="space-y-2.5">
                           <div className="flex items-center justify-between gap-2">
@@ -692,8 +740,11 @@ export function SearchResults() {
                   {discoverySpheresQuery.data.map((sphere: any) => (
                     <div
                       key={sphere.id}
+                      role="button"
+                      tabIndex={0}
                       onClick={() => navigate(getSphereUrl(sphere))}
-                      className="p-4 rounded-2xl border border-border/40 bg-card hover:border-border transition-all cursor-pointer space-y-3 flex flex-col justify-between"
+                      onKeyDown={handleCardKeyDown(() => navigate(getSphereUrl(sphere)))}
+                      className="p-4 rounded-2xl border border-border/40 bg-card hover:border-border transition-all cursor-pointer space-y-3 flex flex-col justify-between focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
                     >
                       <div className="space-y-2">
                         <div className="flex items-center justify-between gap-2">
@@ -729,7 +780,7 @@ export function SearchResults() {
             )}
 
             {/* Ressources récentes à découvrir */}
-            {discoveryResourcesQuery.data && discoveryResourcesQuery.data.length > 0 && (
+            {allowResources && discoveryResourcesQuery.data && discoveryResourcesQuery.data.length > 0 && (
               <div className="space-y-3">
                 <div className="flex items-center justify-between">
                   <h3 className="text-sm font-bold text-foreground">{t("search.discovery.resourcesTitle")}</h3>
@@ -746,8 +797,11 @@ export function SearchResults() {
                   {discoveryResourcesQuery.data.map((res: any) => (
                     <div
                       key={res.id}
+                      role="button"
+                      tabIndex={0}
                       onClick={() => navigate(getResourceUrl(res))}
-                      className="p-4 rounded-2xl border border-border/40 bg-card hover:border-border transition-all cursor-pointer space-y-3 flex flex-col justify-between"
+                      onKeyDown={handleCardKeyDown(() => navigate(getResourceUrl(res)))}
+                      className="p-4 rounded-2xl border border-border/40 bg-card hover:border-border transition-all cursor-pointer space-y-3 flex flex-col justify-between focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
                     >
                       <div className="space-y-2">
                         <div className="flex items-center justify-between gap-2">
@@ -763,9 +817,32 @@ export function SearchResults() {
                         </h4>
                       </div>
 
-                      <div className="flex items-center justify-between pt-2 border-t border-border/30 text-xs text-muted-foreground">
-                        <span className="truncate">{res.authorName || "Étudiant"}</span>
-                        <span className="font-medium text-foreground">{t("search.discovery.consult")}</span>
+                      <div className="flex items-center justify-between gap-2 pt-2 border-t border-border/30 text-xs text-muted-foreground">
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <span className="truncate">{res.authorName || "Étudiant"}</span>
+                          <span>·</span>
+                          <span className="inline-flex items-center gap-1 shrink-0">
+                            <Download className="h-3 w-3" />
+                            <span>{Number(res.downloadCount ?? res.download_count ?? res.stats?.downloads ?? 0)}</span>
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            className="h-7 px-2 text-xs gap-1 rounded-lg hover:bg-primary hover:text-primary-foreground transition-colors"
+                            disabled={downloadingResourceIds.has(String(res.id))}
+                            onClick={(e) => void handleDownloadResource(e, res.id, res.title)}
+                            title="Télécharger"
+                          >
+                            {downloadingResourceIds.has(String(res.id)) ? (
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            ) : (
+                              <Download className="h-3.5 w-3.5" />
+                            )}
+                            <span>Télécharger</span>
+                          </Button>
+                        </div>
                       </div>
                     </div>
                   ))}
@@ -832,8 +909,11 @@ export function SearchResults() {
                       {sortedResults.posts.slice(0, 3).map((post) => (
                         <div
                           key={post.id}
+                          role="button"
+                          tabIndex={0}
                           onClick={() => navigate(getPostUrl(post))}
-                          className="group flex items-start justify-between gap-3 sm:gap-4 p-3.5 sm:p-4 rounded-xl border border-border/50 bg-card/40 hover:bg-muted/30 hover:border-border transition-all cursor-pointer"
+                          onKeyDown={handleCardKeyDown(() => navigate(getPostUrl(post)))}
+                          className="group flex items-start justify-between gap-3 sm:gap-4 p-3.5 sm:p-4 rounded-xl border border-border/50 bg-card/40 hover:bg-muted/30 hover:border-border transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
                         >
                           <div className="flex items-start gap-3 min-w-0 flex-1">
                             <Avatar className="h-9 w-9 shrink-0 mt-0.5">
@@ -931,8 +1011,11 @@ export function SearchResults() {
                         return (
                           <div
                             key={evt.id}
+                            role="button"
+                            tabIndex={0}
                             onClick={() => navigate(getEventUrl(evt))}
-                            className="p-4 rounded-2xl border border-border/40 bg-card hover:border-border transition-all cursor-pointer space-y-3 flex flex-col justify-between"
+                            onKeyDown={handleCardKeyDown(() => navigate(getEventUrl(evt)))}
+                            className="p-4 rounded-2xl border border-border/40 bg-card hover:border-border transition-all cursor-pointer space-y-3 flex flex-col justify-between focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
                           >
                             <div className="space-y-2.5">
                               <div className="flex items-center justify-between gap-2">
@@ -1000,8 +1083,11 @@ export function SearchResults() {
                           className="p-3.5 rounded-2xl border border-border/40 bg-card hover:border-border transition-all flex items-center justify-between gap-3"
                         >
                           <div
-                            className="flex items-center gap-3 min-w-0 flex-1 cursor-pointer"
+                            role="button"
+                            tabIndex={0}
+                            className="flex items-center gap-3 min-w-0 flex-1 cursor-pointer rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
                             onClick={() => navigate(`/profile/${user.username}`)}
+                            onKeyDown={handleCardKeyDown(() => navigate(`/profile/${user.username}`))}
                           >
                             <Avatar className="h-11 w-11 rounded-full shrink-0 border border-border/40">
                               <AvatarImage src={user.avatar} className="object-cover" />
@@ -1024,20 +1110,22 @@ export function SearchResults() {
                             </div>
                           </div>
 
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() => handleFollowUser(user.id, user.name)}
-                            disabled={followLoadingUserId === user.id || !currentUserId}
-                            className={cn(
-                              "h-8 px-3 text-xs shrink-0 rounded-xl transition-colors font-medium shadow-none",
-                              !followedUsers.has(user.id)
-                                ? "bg-primary/15 text-primary hover:bg-primary/25 border-primary/30"
-                                : "text-muted-foreground hover:text-foreground"
-                            )}
-                          >
-                            {followedUsers.has(user.id) ? "Retirer" : "Connecter"}
-                          </Button>
+                          {canConnectUsers && (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() => handleFollowUser(user.id, user.name)}
+                              disabled={followLoadingUserId === user.id || !currentUserId}
+                              className={cn(
+                                "h-8 px-3 text-xs shrink-0 rounded-xl transition-colors font-medium shadow-none",
+                                !followedUsers.has(user.id)
+                                  ? "bg-primary/15 text-primary hover:bg-primary/25 border-primary/30"
+                                  : "text-muted-foreground hover:text-foreground"
+                              )}
+                            >
+                              {followedUsers.has(user.id) ? "Retirer" : "Connecter"}
+                            </Button>
+                          )}
                         </div>
                       ))}
                     </div>
@@ -1066,8 +1154,11 @@ export function SearchResults() {
                       {sortedResults.spheres.slice(0, 3).map((sphere) => (
                         <div
                           key={sphere.id}
+                          role="button"
+                          tabIndex={0}
                           onClick={() => navigate(getSphereUrl(sphere))}
-                          className="p-4 rounded-2xl border border-border/40 bg-card hover:border-border transition-all cursor-pointer space-y-3 flex flex-col justify-between"
+                          onKeyDown={handleCardKeyDown(() => navigate(getSphereUrl(sphere)))}
+                          className="p-4 rounded-2xl border border-border/40 bg-card hover:border-border transition-all cursor-pointer space-y-3 flex flex-col justify-between focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
                         >
                           <div className="space-y-2">
                             <div className="flex items-center justify-between gap-2">
@@ -1107,7 +1198,7 @@ export function SearchResults() {
                 )}
 
                 {/* 5. RESSOURCES (Grid 3 colonnes sur PC) */}
-                {sortedResults.resources.length > 0 && (
+                {allowResources && sortedResults.resources.length > 0 && (
                   <div className="space-y-3">
                     <div className="flex items-center justify-between pb-2 border-b border-border/40">
                       <h3 className="text-sm font-bold text-foreground">
@@ -1128,8 +1219,11 @@ export function SearchResults() {
                       {sortedResults.resources.slice(0, 6).map((res) => (
                         <div
                           key={res.id}
+                          role="button"
+                          tabIndex={0}
                           onClick={() => navigate(getResourceUrl(res))}
-                          className="p-4 rounded-2xl border border-border/40 bg-card hover:border-border transition-all cursor-pointer space-y-3 flex flex-col justify-between"
+                          onKeyDown={handleCardKeyDown(() => navigate(getResourceUrl(res)))}
+                          className="p-4 rounded-2xl border border-border/40 bg-card hover:border-border transition-all cursor-pointer space-y-3 flex flex-col justify-between focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
                         >
                           <div className="space-y-2">
                             <div className="flex items-center gap-1.5 flex-wrap">
@@ -1147,9 +1241,30 @@ export function SearchResults() {
                             </h4>
                           </div>
 
-                          <div className="flex items-center justify-between pt-2 border-t border-border/30 text-xs text-muted-foreground">
-                            <span className="truncate">{res.authorName}</span>
-                            <span className="font-medium text-foreground">Consulter</span>
+                          <div className="flex items-center justify-between gap-2 pt-2 border-t border-border/30 text-xs text-muted-foreground">
+                            <div className="flex items-center gap-1.5 min-w-0">
+                              <span className="truncate">{res.authorName}</span>
+                              <span>·</span>
+                              <span className="inline-flex items-center gap-1 shrink-0">
+                                <Download className="h-3 w-3" />
+                                <span>{res.downloadCount}</span>
+                              </span>
+                            </div>
+                            <Button
+                              size="sm"
+                              variant="secondary"
+                              className="h-7 px-2 text-xs gap-1 rounded-lg hover:bg-primary hover:text-primary-foreground transition-colors shrink-0"
+                              disabled={downloadingResourceIds.has(String(res.id))}
+                              onClick={(e) => void handleDownloadResource(e, res.id, res.title)}
+                              title="Télécharger"
+                            >
+                              {downloadingResourceIds.has(String(res.id)) ? (
+                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                              ) : (
+                                <Download className="h-3.5 w-3.5" />
+                              )}
+                              <span>Télécharger</span>
+                            </Button>
                           </div>
                         </div>
                       ))}
@@ -1165,8 +1280,11 @@ export function SearchResults() {
                 {sortedResults.posts.map((post) => (
                   <div
                     key={post.id}
+                    role="button"
+                    tabIndex={0}
                     onClick={() => navigate(getPostUrl(post))}
-                    className="group flex items-start justify-between gap-3 sm:gap-4 p-3.5 sm:p-4 rounded-xl border border-border/50 bg-card/40 hover:bg-muted/30 hover:border-border transition-all cursor-pointer"
+                    onKeyDown={handleCardKeyDown(() => navigate(getPostUrl(post)))}
+                    className="group flex items-start justify-between gap-3 sm:gap-4 p-3.5 sm:p-4 rounded-xl border border-border/50 bg-card/40 hover:bg-muted/30 hover:border-border transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
                   >
                     <div className="flex items-start gap-3 min-w-0 flex-1">
                       <Avatar className="h-9 w-9 shrink-0 mt-0.5">
@@ -1247,8 +1365,11 @@ export function SearchResults() {
                   return (
                     <div
                       key={evt.id}
+                      role="button"
+                      tabIndex={0}
                       onClick={() => navigate(getEventUrl(evt))}
-                      className="p-4 rounded-2xl border border-border/40 bg-card hover:border-border transition-all cursor-pointer space-y-3 flex flex-col justify-between"
+                      onKeyDown={handleCardKeyDown(() => navigate(getEventUrl(evt)))}
+                      className="p-4 rounded-2xl border border-border/40 bg-card hover:border-border transition-all cursor-pointer space-y-3 flex flex-col justify-between focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
                     >
                       <div className="space-y-2.5">
                         <div className="flex items-center justify-between gap-2">
@@ -1299,8 +1420,11 @@ export function SearchResults() {
                     className="p-4 rounded-2xl border border-border/40 bg-card hover:border-border transition-all flex items-center justify-between gap-3"
                   >
                     <div
-                      className="flex items-center gap-3 min-w-0 flex-1 cursor-pointer"
+                      role="button"
+                      tabIndex={0}
+                      className="flex items-center gap-3 min-w-0 flex-1 cursor-pointer rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
                       onClick={() => navigate(`/profile/${user.username}`)}
+                      onKeyDown={handleCardKeyDown(() => navigate(`/profile/${user.username}`))}
                     >
                       <Avatar className="h-11 w-11 rounded-full shrink-0 border border-border/40">
                         <AvatarImage src={user.avatar} className="object-cover" />
@@ -1323,33 +1447,38 @@ export function SearchResults() {
                       </div>
                     </div>
 
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() => handleFollowUser(user.id, user.name)}
-                      disabled={followLoadingUserId === user.id || !currentUserId}
-                      className={cn(
-                        "h-8 px-3 text-xs shrink-0 rounded-xl transition-colors font-medium shadow-none",
-                        !followedUsers.has(user.id)
-                          ? "bg-primary/15 text-primary hover:bg-primary/25 border-primary/30"
-                          : "text-muted-foreground hover:text-foreground"
-                      )}
-                    >
-                      {followedUsers.has(user.id) ? "Retirer" : "Connecter"}
-                    </Button>
+                    {canConnectUsers && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => handleFollowUser(user.id, user.name)}
+                        disabled={followLoadingUserId === user.id || !currentUserId}
+                        className={cn(
+                          "h-8 px-3 text-xs shrink-0 rounded-xl transition-colors font-medium shadow-none",
+                          !followedUsers.has(user.id)
+                            ? "bg-primary/15 text-primary hover:bg-primary/25 border-primary/30"
+                            : "text-muted-foreground hover:text-foreground"
+                        )}
+                      >
+                        {followedUsers.has(user.id) ? "Retirer" : "Connecter"}
+                      </Button>
+                    )}
                   </div>
                 ))}
               </div>
             )}
 
             {/* TAB: RESSOURCES */}
-            {activeTab === "resources" && !hasEmptyResults && (
+            {allowResources && activeTab === "resources" && !hasEmptyResults && (
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                 {sortedResults.resources.map((res) => (
                   <div
                     key={res.id}
+                    role="button"
+                    tabIndex={0}
                     onClick={() => navigate(getResourceUrl(res))}
-                    className="p-4 rounded-2xl border border-border/40 bg-card hover:border-border transition-all cursor-pointer space-y-3 flex flex-col justify-between"
+                    onKeyDown={handleCardKeyDown(() => navigate(getResourceUrl(res)))}
+                    className="p-4 rounded-2xl border border-border/40 bg-card hover:border-border transition-all cursor-pointer space-y-3 flex flex-col justify-between focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
                   >
                     <div className="space-y-2">
                       <div className="flex items-center gap-1.5 flex-wrap">
@@ -1372,9 +1501,30 @@ export function SearchResults() {
                       )}
                     </div>
 
-                    <div className="flex items-center justify-between pt-2 border-t border-border/30 text-xs text-muted-foreground">
-                      <span className="truncate">{res.authorName}</span>
-                      <span className="font-medium text-foreground">Consulter</span>
+                    <div className="flex items-center justify-between gap-2 pt-2 border-t border-border/30 text-xs text-muted-foreground">
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <span className="truncate">{res.authorName}</span>
+                        <span>·</span>
+                        <span className="inline-flex items-center gap-1 shrink-0">
+                          <Download className="h-3 w-3" />
+                          <span>{res.downloadCount}</span>
+                        </span>
+                      </div>
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        className="h-7 px-2 text-xs gap-1 rounded-lg hover:bg-primary hover:text-primary-foreground transition-colors shrink-0"
+                        disabled={downloadingResourceIds.has(String(res.id))}
+                        onClick={(e) => void handleDownloadResource(e, res.id, res.title)}
+                        title="Télécharger"
+                      >
+                        {downloadingResourceIds.has(String(res.id)) ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        ) : (
+                          <Download className="h-3.5 w-3.5" />
+                        )}
+                        <span>Télécharger</span>
+                      </Button>
                     </div>
                   </div>
                 ))}
@@ -1387,8 +1537,11 @@ export function SearchResults() {
                 {sortedResults.spheres.map((sphere) => (
                   <div
                     key={sphere.id}
+                    role="button"
+                    tabIndex={0}
                     onClick={() => navigate(getSphereUrl(sphere))}
-                    className="p-4 rounded-2xl border border-border/40 bg-card hover:border-border transition-all cursor-pointer space-y-3 flex flex-col justify-between"
+                    onKeyDown={handleCardKeyDown(() => navigate(getSphereUrl(sphere)))}
+                    className="p-4 rounded-2xl border border-border/40 bg-card hover:border-border transition-all cursor-pointer space-y-3 flex flex-col justify-between focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
                   >
                     <div className="space-y-2">
                       <div className="flex items-center justify-between gap-2">

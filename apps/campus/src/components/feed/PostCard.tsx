@@ -2,7 +2,6 @@ import { UniversalShareModal } from "@/components/shared/UniversalShareModal";
 import { Suspense, lazy, useEffect, useState, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { Heart, ChatTeardrop, Share, BookmarkSimple, UsersThree as Users, DotsThreeVertical as MoreVertical, Lightning as Zap, Copy, Flag, ArrowSquareOut as ExternalLink, Plus, Minus, X, PencilSimple, Trash as Trash2, Spinner as Loader2, FileText, Download, CaretLeft as ChevronLeft, CaretRight as ChevronRight, MagnifyingGlass as Search, FacebookLogo as Facebook, InstagramLogo as Instagram, TwitterLogo as Twitter, LinkedinLogo as Linkedin, Info, SealCheck as BadgeCheck } from "@phosphor-icons/react";
-import { FaFacebook, FaTwitter, FaInstagram, FaWhatsapp, FaLinkedin } from 'react-icons/fa';
 
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
@@ -27,6 +26,7 @@ import { Separator } from "@/components/ui/separator";
 import { useNavigate } from "react-router-dom";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { cn, getPostUrl } from "@/lib/utils";
+import { sanitizeHref } from "@/utils/urlSafety";
 import { useToast } from "@/hooks/use-toast";
 import { impactRatePost, likePost, savePost, reportPost, updatePost, deletePost, getUserConnections, getUserConversations, createPrivateConversation, sendMessage } from "@/services/api";
 import { formatRelativeTime } from "@/lib/date";
@@ -35,6 +35,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { OptimizedImage } from "@/components/ui/optimized-image";
 import ModalLoadingFallback from "@/components/shared/ModalLoadingFallback";
 import { useAuth } from "@/contexts/AuthContext";
+import { useAccountCapabilities } from "@/hooks/useAccountCapabilities";
 import type { PostCardData } from "@/types";
 
 const CommentsModal = lazy(() => import("@/components/modals/CommentsModal").then((module) => ({ default: module.CommentsModal })));
@@ -50,11 +51,14 @@ export function PostCard({ post, onToggleSave }: PostCardProps) {
   const isMobile = useIsMobile();
   const { toast } = useToast();
   const { user: currentUser } = useAuth();
+  const capabilities = useAccountCapabilities();
   const [isLiked, setIsLiked] = useState(Boolean(post.isLiked));
   const [isSaved, setIsSaved] = useState(Boolean(post.isSaved));
   const [likesCount, setLikesCount] = useState(post.likes);
-  const [impactScore, setImpactScore] = useState(Number(post.impactScore || 0));
+  const [impactScore, setImpactScore] = useState(Math.max(0, Number(post.impactScore || 0)));
   const [userImpactRating, setUserImpactRating] = useState<number | null>(post.userImpactRating ?? null);
+  const [isRating, setIsRating] = useState(false);
+  const isRatingRef = useRef(false);
   const [commentsOpen, setCommentsOpen] = useState(false);
   const [showShareDialog, setShowShareDialog] = useState(false);
   const [showReportDialog, setShowReportDialog] = useState(false);
@@ -107,7 +111,7 @@ export function PostCard({ post, onToggleSave }: PostCardProps) {
     setIsLiked(Boolean(post.isLiked));
     setIsSaved(Boolean(post.isSaved));
     setLikesCount(post.likes);
-    setImpactScore(Number(post.impactScore || 0));
+    setImpactScore(Math.max(0, Number(post.impactScore || 0)));
     setUserImpactRating(post.userImpactRating ?? null);
     setContent(post.content);
     setEditingContent(post.content);
@@ -198,8 +202,31 @@ export function PostCard({ post, onToggleSave }: PostCardProps) {
     });
   };
 
+  const authorId = (post.author as { id?: string | number }).id;
+  const isOwnPost = Boolean(
+    post.canEdit ||
+      (currentUser?.id &&
+        authorId !== undefined &&
+        String(currentUser.id) === String(authorId)) ||
+      (currentUser?.username &&
+        post.author?.username &&
+        currentUser.username.toLowerCase() === post.author.username.toLowerCase())
+  );
+
   const handleImpactRate = async (value: number | null) => {
     requireAuth(async () => {
+      if (isRatingRef.current) return;
+      if (isOwnPost) {
+        toast({
+          title: t("postCard.toasts.selfRateTitle", { defaultValue: "Action impossible" }),
+          description: t("postCard.toasts.selfRateDesc", {
+            defaultValue: "Vous ne pouvez pas noter votre propre publication.",
+          }),
+          duration: 2500,
+        });
+        return;
+      }
+
       // Explication pedagogique lors du premier clic
       const hasSeenExplanation = localStorage.getItem("impact_explanation_shown");
       if (!hasSeenExplanation) {
@@ -211,6 +238,9 @@ export function PostCard({ post, onToggleSave }: PostCardProps) {
         localStorage.setItem("impact_explanation_shown", "true");
       }
 
+      isRatingRef.current = true;
+      setIsRating(true);
+
       // Optimistic update for instant feedback
       const prevScore = impactScore;
       const prevRating = userImpactRating;
@@ -220,7 +250,7 @@ export function PostCard({ post, onToggleSave }: PostCardProps) {
 
       try {
         const response = await impactRatePost(post.id, value);
-        const nextImpactScore = Number(response?.data?.impactScore ?? (prevScore + delta));
+        const nextImpactScore = Math.max(0, Number(response?.data?.impactScore ?? (prevScore + delta)));
         const nextUserImpactRating = response?.data?.userImpactRating ?? value;
 
         setImpactScore(nextImpactScore);
@@ -235,6 +265,9 @@ export function PostCard({ post, onToggleSave }: PostCardProps) {
           variant: "destructive",
           duration: 2000,
         });
+      } finally {
+        isRatingRef.current = false;
+        setIsRating(false);
       }
     });
   };
@@ -262,6 +295,7 @@ export function PostCard({ post, onToggleSave }: PostCardProps) {
   };
 
   const handleMouseEnterImpact = () => {
+    if (isOwnPost || isRatingRef.current) return;
     hoverTimerRef.current = setTimeout(() => {
       setShowRatingPicker(true);
     }, 450);
@@ -450,6 +484,18 @@ export function PostCard({ post, onToggleSave }: PostCardProps) {
   };
 
   const handleProfileClick = () => {
+    const author = post.author as
+      | { username?: string; slug?: string; isPartner?: boolean; is_partner?: boolean; role?: string }
+      | undefined;
+    const isAuthorPartner = Boolean(
+      author?.isPartner ||
+        author?.is_partner ||
+        (author?.role || "").toLowerCase() === "impact_partner"
+    );
+    if (isAuthorPartner) {
+      navigate(`/partners/${author?.slug || author?.username}`);
+      return;
+    }
     navigate(`/profile/${post.author.username}`);
   };
 
@@ -565,14 +611,16 @@ export function PostCard({ post, onToggleSave }: PostCardProps) {
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
-                <DropdownMenuItem onClick={handleSave} disabled={isSaving}>
-                  <BookmarkSimple className="h-4 w-4 mr-2" weight={isSaved ? "fill" : "regular"} />
-                  {isSaving
-                    ? t("postCard.saving")
-                    : isSaved
-                      ? t("postCard.saved")
-                      : t("postCard.save")}
-                </DropdownMenuItem>
+                {capabilities.interactions.canSavePosts && (
+                  <DropdownMenuItem onClick={handleSave} disabled={isSaving}>
+                    <BookmarkSimple className="h-4 w-4 mr-2" weight={isSaved ? "fill" : "regular"} />
+                    {isSaving
+                      ? t("postCard.saving")
+                      : isSaved
+                        ? t("postCard.saved")
+                        : t("postCard.save")}
+                  </DropdownMenuItem>
+                )}
                 <DropdownMenuItem onClick={handleShare}>
                   <Share className="h-4 w-4 mr-2" />
                   {t("postCard.share")}
@@ -581,10 +629,12 @@ export function PostCard({ post, onToggleSave }: PostCardProps) {
                   <Copy className="h-4 w-4 mr-2" />
                   {isCopyingLink ? t("postCard.copying") : t("postCard.copyLink")}
                 </DropdownMenuItem>
-                <DropdownMenuItem className="text-destructive" onClick={handleReport}>
-                  <Flag className="h-4 w-4 mr-2" />
-                  {t("postCard.report")}
-                </DropdownMenuItem>
+                {capabilities.interactions.canReportPosts && (
+                  <DropdownMenuItem className="text-destructive" onClick={handleReport}>
+                    <Flag className="h-4 w-4 mr-2" />
+                    {t("postCard.report")}
+                  </DropdownMenuItem>
+                )}
                 {post.canEdit && (
                   <DropdownMenuItem onClick={handleOpenEdit}>
                     <PencilSimple className="h-4 w-4 mr-2" />
@@ -674,7 +724,9 @@ export function PostCard({ post, onToggleSave }: PostCardProps) {
 
                   {documentAttachments.length > 0 && (
                     <div className="space-y-2 mt-3 px-3.5 sm:px-5 md:px-6">
-                      {documentAttachments.map((file) => (
+                      {documentAttachments.map((file) => {
+                        const safeFileUrl = sanitizeHref(file.url);
+                        return (
                         <div key={file.id ?? file.url} className="flex items-center justify-between gap-3 rounded-xl border border-border/40 bg-muted/40 px-3.5 py-2.5">
                           <div className="min-w-0 flex items-center gap-2">
                             <FileText className="h-4 w-4 text-muted-foreground shrink-0" />
@@ -683,16 +735,19 @@ export function PostCard({ post, onToggleSave }: PostCardProps) {
                               {file.size > 0 && <p className="text-xs text-muted-foreground">{formatFileSize(file.size)}</p>}
                             </div>
                           </div>
+                          {safeFileUrl && (
                           <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
                             <Button variant="ghost" size="sm" asChild>
-                              <a href={file.url} target="_blank" rel="noopener noreferrer"><ExternalLink className="h-4 w-4 mr-1" />{t("postCard.open")}</a>
+                              <a href={safeFileUrl} target="_blank" rel="noopener noreferrer"><ExternalLink className="h-4 w-4 mr-1" />{t("postCard.open")}</a>
                             </Button>
                             <Button variant="ghost" size="sm" asChild>
-                              <a href={file.url} download={file.name}><Download className="h-4 w-4 mr-1" />{t("postCard.download")}</a>
+                              <a href={safeFileUrl} download={file.name}><Download className="h-4 w-4 mr-1" />{t("postCard.download")}</a>
                             </Button>
                           </div>
+                          )}
                         </div>
-                      ))}
+                        );
+                      })}
                     </div>
                   )}
                 </div>
@@ -754,6 +809,7 @@ export function PostCard({ post, onToggleSave }: PostCardProps) {
                 <Button
                   variant="ghost"
                   type="button"
+                  disabled={isRating}
                   onTouchStart={handleTouchStartImpact}
                   onTouchEnd={handleTouchEndImpact}
                   onTouchMove={handleTouchMoveImpact}
@@ -828,6 +884,12 @@ export function PostCard({ post, onToggleSave }: PostCardProps) {
       {lightboxIndex !== null && (
         <Dialog open onOpenChange={() => setLightboxIndex(null)}>
           <DialogContent className="max-w-screen-lg w-full p-0 bg-black border-0">
+            <DialogTitle className="sr-only">
+              {imageAttachments[lightboxIndex]?.name || t("postCard.imagePreview", { defaultValue: "Aperçu de l'image" })}
+            </DialogTitle>
+            <DialogDescription className="sr-only">
+              {t("postCard.imagePreviewDesc", { defaultValue: "Visionneuse d'image" })}
+            </DialogDescription>
             <div className="relative flex items-center justify-center min-h-[60vh]">
               <img
                 src={imageAttachments[lightboxIndex]?.url}
@@ -837,12 +899,16 @@ export function PostCard({ post, onToggleSave }: PostCardProps) {
               {imageAttachments.length > 1 && (
                 <>
                   <button
+                    type="button"
+                    aria-label={t("postCard.prevImage", { defaultValue: "Image précédente" })}
                     className="absolute left-2 top-1/2 -translate-y-1/2 bg-black/50 hover:bg-black/80 text-white rounded-full p-2"
                     onClick={(e) => { e.stopPropagation(); setLightboxIndex((lightboxIndex - 1 + imageAttachments.length) % imageAttachments.length); }}
                   >
                     <ChevronLeft className="h-6 w-6" />
                   </button>
                   <button
+                    type="button"
+                    aria-label={t("postCard.nextImage", { defaultValue: "Image suivante" })}
                     className="absolute right-2 top-1/2 -translate-y-1/2 bg-black/50 hover:bg-black/80 text-white rounded-full p-2"
                     onClick={(e) => { e.stopPropagation(); setLightboxIndex((lightboxIndex + 1) % imageAttachments.length); }}
                   >
@@ -850,7 +916,13 @@ export function PostCard({ post, onToggleSave }: PostCardProps) {
                   </button>
                   <div className="absolute bottom-3 left-1/2 -translate-x-1/2 flex gap-1.5">
                     {imageAttachments.map((_, i) => (
-                      <button key={i} onClick={() => setLightboxIndex(i)} className={cn("w-2 h-2 rounded-full", i === lightboxIndex ? "bg-white" : "bg-white/40")} />
+                      <button
+                        key={i}
+                        type="button"
+                        aria-label={t("postCard.goToImage", { index: i + 1, defaultValue: `Image ${i + 1}` })}
+                        onClick={() => setLightboxIndex(i)}
+                        className={cn("w-2 h-2 rounded-full", i === lightboxIndex ? "bg-white" : "bg-white/40")}
+                      />
                     ))}
                   </div>
                 </>

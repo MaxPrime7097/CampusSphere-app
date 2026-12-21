@@ -12,6 +12,7 @@ import { mapPostToCard } from "@/lib/postCardMapper";
 import { PostSkeleton } from "@/components/ui/skeletons";
 import { parseSlugId, encodeHashId } from "@/lib/hashids";
 import { getPostUrl } from "@/lib/utils";
+import { useAuth } from "@/contexts/AuthContext";
 
 export function PostDetail() {
   const { t } = useTranslation("navigation");
@@ -19,6 +20,8 @@ export function PostDetail() {
   const realId = parseSlugId(rawParam) ?? rawParam;
   const navigate = useNavigate();
   const { toast } = useToast();
+  const { user: currentUser } = useAuth();
+  const actorScopeKey = currentUser?.id ?? "anon";
   const queryClient = useQueryClient();
 
   // Pre-emptive immediate address bar rewrite if rawParam is pure numeric
@@ -37,9 +40,9 @@ export function PostDetail() {
 
   const [post, setPost] = useState<any>(() => {
     if (!realId) return null;
-    const direct = queryClient.getQueryData<any>(["post", realId]);
+    const direct = queryClient.getQueryData<any>(["post", actorScopeKey, realId]);
     if (direct) return mapPostToCard(direct);
-    const homePosts = queryClient.getQueryData<any[]>(["home", "posts"]);
+    const homePosts = queryClient.getQueryData<any[]>(["home", "posts", actorScopeKey]);
     const foundHome = (homePosts || []).find(
       (p: any) => String(p.id) === String(realId) || p.slug === realId || p.hash_id === realId
     );
@@ -53,7 +56,7 @@ export function PostDetail() {
   });
 
   const postQuery = useQuery({
-    queryKey: ["post", realId],
+    queryKey: ["post", actorScopeKey, realId],
     queryFn: () => getPost(String(realId)),
     enabled: Boolean(realId),
     staleTime: 5 * 60 * 1000,
@@ -62,9 +65,9 @@ export function PostDetail() {
     refetchOnMount: false,
     placeholderData: () => {
       if (!realId) return undefined;
-      const direct = queryClient.getQueryData<any>(["post", realId]);
+      const direct = queryClient.getQueryData<any>(["post", actorScopeKey, realId]);
       if (direct) return direct;
-      const homePosts = queryClient.getQueryData<any[]>(["home", "posts"]);
+      const homePosts = queryClient.getQueryData<any[]>(["home", "posts", actorScopeKey]);
       const foundHome = (homePosts || []).find(
         (p: any) => String(p.id) === String(realId) || p.slug === realId || p.hash_id === realId
       );
@@ -139,7 +142,7 @@ export function PostDetail() {
               <meta property="og:title" content={`Discussion sur CampusSphere - ${post.author?.name || "Étudiant"}`} />
               <meta property="og:description" content={post.content ? post.content.substring(0, 160) : "Rejoignez la discussion sur CampusSphere."} />
               <meta property="og:url" content={`https://campussphere.app${canonicalUrl}`} />
-              <meta property="og:image" content={post.images?.[0] || "https://campussphere-storage-bucket.s3.us-east-1.amazonaws.com/CampusSphere-banner.png"} />
+              <meta property="og:image" content={post.images?.[0] || "https://campussphere.app/landing/hero-campus.webp"} />
             </Helmet>
 
             <PostCard post={post} />

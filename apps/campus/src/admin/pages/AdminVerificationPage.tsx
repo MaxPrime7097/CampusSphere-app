@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ShieldCheck, MagnifyingGlass as Search, Spinner as Loader2, ArrowClockwise as RefreshCw, CheckCircle as CheckCircle2, XCircle, ArrowSquareOut as ExternalLink, MagnifyingGlassPlus as ZoomIn, ArrowClockwise as RotateCw, Eye, UserCheck, WarningCircle as AlertCircle, Clock } from "@phosphor-icons/react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -27,8 +27,10 @@ export function AdminVerificationPage() {
   const [isZoomed, setIsZoomed] = useState(false);
   const [processingId, setProcessingId] = useState<string | null>(null);
   const { toast } = useToast();
+  const searchRef = useRef(search);
+  searchRef.current = search;
 
-  const load = async (p = 1, s = search) => {
+  const load = useCallback(async (p = 1, s = searchRef.current) => {
     setLoading(true);
     try {
       const res = await getAdminVerificationQueue({ page: p, search: s });
@@ -39,11 +41,11 @@ export function AdminVerificationPage() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [toast]);
 
   useEffect(() => {
     void load();
-  }, []);
+  }, [load]);
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();

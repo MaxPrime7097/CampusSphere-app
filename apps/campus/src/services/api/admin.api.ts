@@ -62,12 +62,29 @@ export interface AdminUserManagementSummary {
 
 export type AdminStatsRange = "24h" | "7j" | "30j" | "custom";
 
+export interface AdminDailySeriesEntry {
+  date: string;
+  totalUsers: number;
+  activeUsers: number;
+  newUsers: number;
+  returningUsers: number;
+}
+
 export interface AdminKpiStats {
   newUsers: number;
   activeSpheres: number;
   pendingReports: number;
   overdueTasks: number;
   failedNotifications: number;
+  totalUsers?: number;
+  dailyActiveUsers?: number;
+  dailyReturningUsers?: number;
+  retentionRate?: number;
+  dailySeries?: AdminDailySeriesEntry[];
+  totalPartners?: number;
+  verifiedPartners?: number;
+  unverifiedPartners?: number;
+  suspendedPartners?: number;
   range: AdminStatsRange;
   startDate: string | null;
   endDate: string | null;
@@ -260,7 +277,11 @@ export interface AdminAiUsageSummary {
 
 export async function getAdminAiUsageSummary(token?: string): Promise<AdminAiUsageSummary> {
   const response = await apiFetch<any>('api/admin/ai-usage-summary/', { token: token || getAccessToken() });
-  return unwrapItem<AdminAiUsageSummary>(response);
+  const item = unwrapItem<AdminAiUsageSummary>(response);
+  if (!item) {
+    throw new Error("Empty admin AI usage summary payload");
+  }
+  return item;
 }
 
 export interface AdminSpheraStats {
@@ -323,7 +344,11 @@ export interface AdminSpheraStats {
 
 export async function getAdminSpheraStats(token?: string): Promise<AdminSpheraStats> {
   const response = await apiFetch<any>('api/admin/sphera-stats/', { token: token || getAccessToken() });
-  return unwrapItem<AdminSpheraStats>(response);
+  const item = unwrapItem<AdminSpheraStats>(response);
+  if (!item) {
+    throw new Error("Empty admin Sphera stats payload");
+  }
+  return item;
 }
 
 export async function getAdminPermissions(token?: string): Promise<AdminPermissionsPayload> {
@@ -340,4 +365,121 @@ export async function getAdminPermissions(token?: string): Promise<AdminPermissi
       export: Boolean(payload?.permissions?.export),
     },
   };
+}
+
+// ── Growth, Funnel & Campus Ambassadors (Option B) ──────────────────────────
+
+export interface AdminAmbassadorItem {
+  id: number;
+  code: string;
+  name: string;
+  campus: string;
+  city: string;
+  channel: "tiktok" | "instagram" | "whatsapp" | "youtube" | "campus" | "other";
+  handle: string;
+  notes: string;
+  is_active: boolean;
+  user_id: number | null;
+  created_at: string;
+  tracked_url: string;
+  download_url: string;
+  stats: {
+    visits: number;
+    share_views: number;
+    download_clicks: number;
+    signups: number;
+    activated: number;
+    conversion_rate: number;
+    activation_rate: number;
+  };
+}
+
+export interface AdminGrowthOverview {
+  period_days: number;
+  funnel: {
+    visits: number;
+    share_views: number;
+    download_clicks: number;
+    share_clicks: number;
+    signups: number;
+    activated_first_gen: number;
+    activation_rate: number;
+    active_7d_students: number;
+  };
+  referrals: {
+    rewarded_referrals: number;
+    total_bonus_generations_granted: number;
+    top_referrers: Array<{
+      user_id: number;
+      name: string;
+      username: string;
+      referral_code: string;
+      university: string;
+      activated_referrals: number;
+      bonus_earned: number;
+    }>;
+  };
+  platforms: Array<{ platform: string; count: number }>;
+  sources: Array<{ source: string; count: number }>;
+  ambassadors: AdminAmbassadorItem[];
+}
+
+export async function getAdminGrowthOverview(days = 30, token?: string): Promise<AdminGrowthOverview> {
+  const response = await apiFetch<any>(`api/admin/v1/growth/overview/?days=${days}`, {
+    token: token || getAccessToken(),
+  });
+  const item = unwrapItem<AdminGrowthOverview>(response);
+  if (!item) {
+    throw new Error("Empty admin growth overview payload");
+  }
+  return item;
+}
+
+export async function createAdminAmbassador(
+  payload: {
+    code: string;
+    name: string;
+    campus?: string;
+    city?: string;
+    channel?: "tiktok" | "instagram" | "whatsapp" | "youtube" | "campus" | "other";
+    handle?: string;
+    notes?: string;
+  },
+  token?: string,
+): Promise<{ id: number; code: string; tracked_url: string; download_url: string }> {
+  const response = await apiFetch<any>("api/admin/v1/ambassadors/", {
+    method: "POST",
+    body: JSON.stringify(payload),
+    token: token || getAccessToken(),
+  });
+  const item = unwrapItem<{ id: number; code: string; tracked_url: string; download_url: string }>(response);
+  if (!item) throw new Error("Impossible de créer l'ambassadeur.");
+  return item;
+}
+
+export async function updateAdminAmbassador(
+  id: number,
+  payload: Partial<{
+    name: string;
+    campus: string;
+    city: string;
+    channel: "tiktok" | "instagram" | "whatsapp" | "youtube" | "campus" | "other";
+    handle: string;
+    notes: string;
+    is_active: boolean;
+  }>,
+  token?: string,
+): Promise<void> {
+  await apiFetch<any>(`api/admin/v1/ambassadors/${id}/`, {
+    method: "PATCH",
+    body: JSON.stringify(payload),
+    token: token || getAccessToken(),
+  });
+}
+
+export async function deleteAdminAmbassador(id: number, token?: string): Promise<void> {
+  await apiFetch<any>(`api/admin/v1/ambassadors/${id}/`, {
+    method: "DELETE",
+    token: token || getAccessToken(),
+  });
 }

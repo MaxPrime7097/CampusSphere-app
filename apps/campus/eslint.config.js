@@ -12,6 +12,9 @@ export default tseslint.config(
     languageOptions: {
       ecmaVersion: 2020,
       globals: globals.browser,
+      parserOptions: {
+        tsconfigRootDir: import.meta.dirname,
+      },
     },
     plugins: {
       "react-hooks": reactHooks,
@@ -23,6 +26,13 @@ export default tseslint.config(
       "@typescript-eslint/no-unused-vars": "off",
       "@typescript-eslint/no-explicit-any": "warn",
       "no-empty": ["error", { "allowEmptyCatch": true }],
+    },
+  },
+  // shadcn/ui primitives co-export CVA variants/hooks and React Context modules co-export consumer hooks.
+  {
+    files: ["src/components/ui/**/*.{ts,tsx}", "src/contexts/**/*Context.tsx"],
+    rules: {
+      "react-refresh/only-export-components": "off",
     },
   },
 );

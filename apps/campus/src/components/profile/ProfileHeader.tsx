@@ -11,6 +11,7 @@ import { cn } from "@/lib/utils";
 import ModalLoadingFallback from "@/components/shared/ModalLoadingFallback";
 import { getImpactLevelInfo, getMoodLabel } from "@/constants/profileConstants";
 import { useTranslation } from "react-i18next";
+import { useAccountCapabilities } from "@/hooks/useAccountCapabilities";
 
 const VerificationModal = lazy(() =>
   import("@/components/modals/VerificationModal").then((module) => ({
@@ -35,13 +36,6 @@ export interface ProfileHeaderUser {
   impactScore?: number | null;
   currentMood?: string | null;
   role?: string;
-  partnerProfile?: {
-    organizationName?: string;
-    organizationType?: string;
-    sector?: string;
-    website?: string;
-    isVerified?: boolean;
-  } | null;
   followersCount?: number;
   stats: {
     posts: number;
@@ -89,14 +83,14 @@ export function ProfileHeader({
   const { t } = useTranslation("profile");
   const navigate = useNavigate();
   const { toast } = useToast();
+  const capabilities = useAccountCapabilities();
   const [isVerificationModalOpen, setIsVerificationModalOpen] = useState(false);
   const [isEditAccountOpen, setIsEditAccountOpen] = useState(false);
-  const isPartner = (user.role || "").toLowerCase() === "impact_partner";
 
   return (
     <>
       {/* Compte non certifié banner */}
-      {isOwnProfile && !currentUser?.isVerified && !isPartner && (
+      {isOwnProfile && !currentUser?.isVerified && (
         <div className="mx-4 sm:mx-0 p-4 bg-amber-500/10 border border-amber-500/50 rounded-xl flex flex-col sm:flex-row items-center justify-between gap-4 animate-in fade-in slide-in-from-top-4">
           <div className="flex items-center gap-3">
             <div className="p-2 bg-amber-500/20 rounded-full">
@@ -188,34 +182,8 @@ export function ProfileHeader({
               </div>
 
               <div className="flex gap-2 pt-1 md:pt-0">
-                {!isOwnProfile && (
+                {!isOwnProfile && capabilities.interactions.canConnectUsers && (
                   <div className="space-y-1">
-                    {isPartner ? (
-                      <Button
-                        variant={isFollowing ? "outline" : "default"}
-                        onClick={onFollow}
-                        disabled={isFollowingLoading}
-                        className={cn(
-                          "w-full sm:w-auto font-medium transition-all",
-                          isFollowing ? "border-primary/40 text-primary hover:bg-primary/5" : "bg-primary text-primary-foreground hover:bg-primary/90"
-                        )}
-                        size="sm"
-                      >
-                        {isFollowingLoading ? (
-                          <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                        ) : isFollowing ? (
-                          <>
-                            <Check className="h-4 w-4 mr-2" />
-                            <span className="inline">Suivi ✓</span>
-                          </>
-                        ) : (
-                          <>
-                            <span className="mr-1 text-base font-semibold leading-none">+</span>
-                            <span className="inline">Suivre</span>
-                          </>
-                        )}
-                      </Button>
-                    ) : (
                       <Button
                         variant={isFollowing ? "outline" : "default"}
                         onClick={onFollow}
@@ -251,8 +219,7 @@ export function ProfileHeader({
                           </>
                         )}
                       </Button>
-                    )}
-                    {relationActionUnavailable && !isPartner && (
+                    {relationActionUnavailable && (
                       <p className="text-xs text-muted-foreground">
                         {t("header.actions.unavailableAction")}
                       </p>
@@ -294,60 +261,18 @@ export function ProfileHeader({
               <div>
                 <div className="flex items-center gap-2 flex-wrap">
                   <h1 className="text-2xl font-bold">{user.name}</h1>
-                  {isPartner ? (
-                    <>
-                      <Badge variant="secondary" className="bg-primary/10 text-primary border border-primary/20 gap-1 text-xs font-semibold">
-                        <BadgeCheck className="h-4 w-4 text-primary" weight="fill" />
-                        Impact Partner Vérifié
-                      </Badge>
-                      {user.partnerProfile?.organizationType && (
-                        <Badge variant="outline" className="capitalize text-xs">
-                          {user.partnerProfile.organizationType}
-                        </Badge>
-                      )}
-                    </>
-                  ) : (
-                    user.isVerified && (
-                      <BadgeCheck className="h-5 w-5 text-primary" weight="fill" />
-                    )
+                  {user.isVerified && (
+                    <BadgeCheck className="h-5 w-5 text-primary" weight="fill" />
                   )}
                 </div>
                 <p className="text-muted-foreground">@{user.username}</p>
               </div>
 
               <p className="text-foreground leading-relaxed">
-                {user.bio || (isPartner ? "Impact Partner officiel sur CampusSphere." : t("header.noBio"))}
+                {user.bio || t("header.noBio")}
               </p>
 
-            {/* Impact Score et Mood pour étudiant OU Bloc Entreprise pour Impact Partner */}
-            {isPartner ? (
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3 bg-muted/40 border border-border/40 rounded-xl">
-                <div className="space-y-1">
-                  {user.partnerProfile?.sector && (
-                    <p className="text-xs text-muted-foreground">
-                      <span className="font-semibold text-foreground">Secteur d'activité : </span>
-                      {user.partnerProfile.sector}
-                    </p>
-                  )}
-                  {user.partnerProfile?.website && (
-                    <p className="text-xs text-muted-foreground">
-                      <span className="font-semibold text-foreground">Site web : </span>
-                      <a
-                        href={user.partnerProfile.website.startsWith("http") ? user.partnerProfile.website : `https://${user.partnerProfile.website}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="text-primary hover:underline"
-                      >
-                        {user.partnerProfile.website}
-                      </a>
-                    </p>
-                  )}
-                </div>
-                <div className="text-xs font-medium text-muted-foreground bg-background/80 px-3 py-1.5 rounded-lg border border-border/40 self-start sm:self-center">
-                  <span className="font-bold text-foreground mr-1">{user.followersCount ?? 0}</span> Spherians suivent cette page
-                </div>
-              </div>
-            ) : (
+            {/* Impact Score et Mood */}
               <div className="grid grid-cols-[9fr_11fr] gap-2 sm:gap-3 w-full p-2.5 sm:p-3 bg-muted/40 border border-border/40 rounded-xl">
                 {/* 45% Impact Score */}
                 <div className="flex items-center gap-2 sm:gap-3 min-w-0">
@@ -404,16 +329,22 @@ export function ProfileHeader({
                       >
                         {user.impactScore ?? 0}
                       </p>
-                      {user.impactScore !== null && (
-                        <div
-                          className={cn(
-                            "flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[9px] font-bold text-white bg-gradient-to-r shadow-sm",
-                            getImpactLevelInfo(user.impactScore).currentLevel.color
-                          )}
-                        >
-                          <span>{getImpactLevelInfo(user.impactScore).currentLevel.icon}</span>
-                        </div>
-                      )}
+                      {user.impactScore !== null && (() => {
+                        const { currentLevel } = getImpactLevelInfo(user.impactScore ?? 0);
+                        const LevelIcon = currentLevel.icon;
+                        return (
+                          <div
+                            title={currentLevel.label}
+                            aria-label={currentLevel.label}
+                            className={cn(
+                              "flex items-center justify-center px-1.5 py-0.5 rounded-full border shadow-sm",
+                              currentLevel.color
+                            )}
+                          >
+                            <LevelIcon size={13} weight="duotone" aria-hidden="true" />
+                          </div>
+                        );
+                      })()}
                     </div>
                   </div>
                 </div>
@@ -442,21 +373,8 @@ export function ProfileHeader({
                   </div>
                 </div>
               </div>
-            )}
 
             {/* Stats */}
-            {isPartner ? (
-              <div className="flex gap-6 text-sm">
-                <div>
-                  <span className="font-semibold">{user.stats.posts}</span>
-                  <span className="text-muted-foreground ml-1">Publications</span>
-                </div>
-                <div>
-                  <span className="font-semibold">{user.followersCount ?? 0}</span>
-                  <span className="text-muted-foreground ml-1">Abonnés</span>
-                </div>
-              </div>
-            ) : (
               <div className="flex gap-6 text-sm">
                 <div>
                   <span className="font-semibold">{user.stats.posts}</span>
@@ -471,7 +389,6 @@ export function ProfileHeader({
                   <span className="text-muted-foreground ml-1">{t("header.stats.contributions")}</span>
                 </div>
               </div>
-            )}
 
             {/* Badges */}
             <div className="flex flex-wrap gap-2">

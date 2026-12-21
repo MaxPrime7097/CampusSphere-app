@@ -117,7 +117,7 @@ export function QuizSetupForm({ onSessionCreated }: QuizSetupFormProps) {
       if (generateFile) {
         res = await generateQuizQuestionsFromUpload(generateFile, title, effectiveTime, effectivePoints);
       } else {
-        let raw = resourceInput.trim();
+        const raw = resourceInput.trim();
         const urlMatch = raw.match(/\/(\d+)(?:\/|\?|$)/) || raw.match(/(\d+)/);
         const parsedId = urlMatch ? parseInt(urlMatch[1], 10) : parseInt(raw, 10);
         if (isNaN(parsedId)) {
