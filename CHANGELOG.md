@@ -15,6 +15,26 @@ Ce projet suit le format [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 
 ---
 
+## [2.6.0] - 2026-12-23
+
+### Ajouté
+- **Sphera Chat 2.0 — 5 Superpouvoirs & Connaissance de soi** :
+  - **Recherche Web contextuelle auto-déclenchée (Tavily)** : routeur rapide (`planWebSearch`) qui décide automatiquement si une recherche en direct est nécessaire, réécrit la requête avec le contexte de la discussion, affiche un état de recherche 2 phases en SSE et sauvegarde les sources (`ChatMessage.sources`).
+  - **Vision Multimodale & PDF dans le Chat** : import d'images (photos d'exercices, schémas, `Ctrl+V`, glisser-déposer, compression client, lightbox plein écran) et de PDF via une chaîne dédiée (`Bedrock Mantle Vision → Groq Vision → Gemini 2.5 Flash`) et persistance organisée (`ChatMessage.attachments`).
+  - **Mémoire d'apprentissage adaptative** : injection automatique des matières/examens à venir, points faibles et consignes personnalisées (`SpheraPreferences.learningNotes`), gérables depuis `LearningMemoryPopover` et synchronisées dans `SpheraSettingsModal`.
+  - **Dictée Vocale Pro (Groq Whisper + fallback navigateur)** : transcription `whisper-large-v3-turbo` (`POST /api/sphera/chat/transcribe/`), barre d'enregistrement avec waveform audio 14 barres en temps réel, chrono `MM:SS`, curseur replacé en fin de phrase et raccourcis clavier (`Entrée` pour valider/transcrire, `Échap` pour annuler), actif sur le Chat et la barre d'Accueil.
+  - **Chat Agentique Hybride (6 actions Sphera)** :
+    - Auto-exécution instantanée avec bouton **Annuler** (`remember_note`, `add_subject_exam`, jusqu'à 5 actions légères par tour).
+    - Cartes interactives en 1 clic (`rebalance_plan`, `save_note` avec sélecteur de cours inline, `generate_artefact` flashcards/quiz, `create_course_session` avec pastilles cochables `Fiche`, `Quiz`, `Flashcards`, `Mindmap` et compteur de crédits en direct).
+    - **Résolution de source à 3 niveaux (Option A)** : PDF(s) de tout le thread → cours `@` lié (respectant `useAttachedCourse`) ou discussion de fond → synthèse automatique d'un vrai support de cours universitaire calibré sur la mémoire d'apprentissage quand on part d'un sujet libre.
+    - Fusion automatique des actions d'étude multiples dans un même tour et filtrage tolérant des outils non supportés.
+  - **Connaissance de soi Sphera & CampusSphere (2 couches)** : carte d'identité officielle (Max Nlend & équipe CampusSphere, Douala, garde-fou anti-fuite de modèle) + base produit thématique (`spheraKnowledge.ts`) injectée à la demande sans coût sur les questions de cours, avec bypass Tavily sur les requêtes produit.
+
+### Modifié
+- **Refonte UX du Chat (`ChatComposer` unifié)** : barre de saisie harmonisée sur `ChatPage` et `Dashboard` avec menu `+` unique (pièces jointes, contexte `@`, recherche Web), sélecteur déroulant des 4 modes pédagogiques (*Tuteur*, *Socrate*, *Examen express*, *Synthèse express*), messages longs repliables, suggestions de rebond formulées côté étudiant et état de réflexion modernisé.
+
+---
+
 ## [2.4.0] - 2026-12-09
 
 ### Ajouté
