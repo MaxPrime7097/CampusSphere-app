@@ -25,6 +25,10 @@ import {
 } from "../../src/services/ai/userContext.js";
 import { resolveAudioExtension } from "../../src/services/ai/voiceTranscription.js";
 import { parseChatActions, stripChatProtocolBlocks } from "../../src/services/ai/chatActions.js";
+import {
+  getRelevantSpheraKnowledge,
+  isSpheraSelfKnowledgeQuery,
+} from "../../src/services/ai/spheraKnowledge.js";
 import { cleanJson, parseJsonWithFallback, UnparseableModelOutputError } from "../../src/services/ai/json.js";
 import { correctionsCount } from "../../src/serializers/sphera.js";
 import { generateFichePdfHtml } from "../../src/services/pdf/templates.js";
@@ -478,7 +482,7 @@ describe("voice dictation (Groq Whisper)", () => {
 });
 
 describe("hybrid agentic chat actions", () => {
-  it("parses valid [ACTION] blocks, enforces max-2 cap, and ignores malformed JSON safely", () => {
+  it("parses valid [ACTION] blocks with split lightweight/heavy caps and ignores malformed JSON safely", () => {
     const raw = `Parfait, je m'en occupe !
 [ACTION]{"type":"remember_note","note":"Toujours utiliser des analogies visuelles"}[/ACTION]
 [ACTION]{broken json[/ACTION]
@@ -489,25 +493,81 @@ Explique le deuxième principe
 [/SUGGESTIONS]`;
 
     const actions = parseChatActions(raw);
-    expect(actions).toHaveLength(2);
+    expect(actions).toHaveLength(3);
     expect(actions[0]).toEqual({
       type: "remember_note",
       note: "Toujours utiliser des analogies visuelles",
     });
-    expect(actions[1]).toEqual({
-      type: "generate_artefact",
-      toolType: "flashcards",
-      topic: "Thermodynamique",
-    });
+    expect(actions.map((a) => a.type)).toEqual([
+      "remember_note",
+      "rebalance_plan",
+      "generate_artefact",
+    ]);
 
     const cleaned = stripChatProtocolBlocks(raw);
     expect(cleaned).toBe("Parfait, je m'en occupe !");
   });
 
-  it("includes agentic action mandate in conversational chat prompts", () => {
+  it("auto-merges multiple study generation blocks into one create_course_session and filters unsupported tools", () => {
+    const raw = `C'est prêt !
+[ACTION]{"type":"generate_artefact","toolType":"quiz","topic":"Thermodynamique","useAttachedCourse":false}[/ACTION]
+[ACTION]{"type":"generate_artefact","toolType":"flashcards","topic":"Thermodynamique"}[/ACTION]`;
+
+    const merged = parseChatActions(raw);
+    expect(merged).toHaveLength(1);
+    expect(merged[0]).toEqual({
+      type: "create_course_session",
+      title: "Thermodynamique",
+      tools: ["quiz", "flashcards"],
+      useAttachedCourse: false,
+    });
+
+    const withUnsupported = parseChatActions(
+      `[ACTION]{"type":"create_course_session","title":"La mitose","tools":["mindmap","audio","fiche","video"]}[/ACTION]`,
+    );
+    expect(withUnsupported).toHaveLength(1);
+    expect(withUnsupported[0]).toEqual({
+      type: "create_course_session",
+      title: "La mitose",
+      tools: ["mindmap", "fiche"],
+    });
+  });
+
+  it("allows up to 5 lightweight exam actions in one turn without dropping them", () => {
+    const raw = `
+[ACTION]{"type":"add_subject_exam","name":"Maths","examDate":"2027-01-10"}[/ACTION]
+[ACTION]{"type":"add_subject_exam","name":"Physique","examDate":"2027-01-12"}[/ACTION]
+[ACTION]{"type":"add_subject_exam","name":"Chimie","examDate":"2027-01-15"}[/ACTION]
+[ACTION]{"type":"rebalance_plan","dailyLoad":2}[/ACTION]`;
+    const actions = parseChatActions(raw);
+    expect(actions).toHaveLength(4);
+    expect(actions.filter((a) => a.type === "add_subject_exam")).toHaveLength(3);
+  });
+
+  it("includes agentic action mandate and Sphera identity in conversational chat prompts", () => {
     const prompt = freeChatPrompt("Retiens que j'aime les exemples en Python");
     expect(prompt).toContain("AGENTIC WORKSPACE ACTIONS");
     expect(prompt).toContain("remember_note");
     expect(prompt).toContain("generate_artefact");
+    expect(prompt).toContain("Max Nlend");
+  });
+});
+
+describe("Sphera & CampusSphere self-knowledge retriever", () => {
+  it("injects official creator/ecosystem knowledge when asked about Sphera or CampusSphere", () => {
+    expect(isSpheraSelfKnowledgeQuery("Qui t'a créé ?")).toBe(true);
+    const knowledge = getRelevantSpheraKnowledge("Qui t'a créé et quel est le lien avec CampusSphere ?");
+    expect(knowledge).toContain("Max Nlend");
+    expect(knowledge).toContain("Douala");
+    expect(knowledge).toContain("CampusSphere");
+  });
+
+  it("injects pricing and referral facts on pricing queries and returns empty for normal academic questions", () => {
+    const pricing = getRelevantSpheraKnowledge("Est-ce que Sphera est payant ou gratuit ?");
+    expect(pricing).toContain("10 générations par semaine");
+    expect(pricing).toContain("Mobile Money");
+
+    expect(isSpheraSelfKnowledgeQuery("Explique-moi le théorème de Gauss en électromagnétisme")).toBe(false);
+    expect(getRelevantSpheraKnowledge("Explique-moi le théorème de Gauss en électromagnétisme")).toBe("");
   });
 });

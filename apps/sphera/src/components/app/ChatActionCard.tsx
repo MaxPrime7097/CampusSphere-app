@@ -10,6 +10,7 @@ import {
   BookOpen,
   Sparkle,
   CheckCircle,
+  Check,
   ArrowRight,
   ArrowCounterClockwise,
   Spinner as Loader2,
@@ -18,7 +19,9 @@ import {
 import {
   executeChatAction,
   undoChatAction,
+  type AgenticStudyTool,
   type ChatActionEnvelope,
+  type ChatActionSpec,
   type ChatAttachment,
 } from '../../services/spheraApi'
 import { invalidateSpheraSessions, useSessionsQuery } from '../../hooks/useSpheraQueries'
@@ -49,6 +52,13 @@ function errorMessage(err: unknown, fallback: string): string {
   return fallback
 }
 
+const COURSE_TOOL_OPTIONS: Array<{ id: AgenticStudyTool; label: string }> = [
+  { id: 'fiche', label: 'Fiche' },
+  { id: 'quiz', label: 'Quiz' },
+  { id: 'flashcards', label: 'Flashcards' },
+  { id: 'mindmap', label: 'Mindmap' },
+]
+
 export function ChatActionCard({
   envelope,
   threadId,
@@ -73,6 +83,22 @@ export function ChatActionCard({
   const [linkLabel, setLinkLabel] = useState<string | undefined>(envelope.linkLabel)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
   const [selectedSessionId, setSelectedSessionId] = useState<number | ''>(targetSessionId ?? '')
+  const [selectedTools, setSelectedTools] = useState<AgenticStudyTool[]>(() =>
+    action.type === 'create_course_session' && action.tools.length > 0
+      ? Array.from(new Set(action.tools))
+      : ['fiche'],
+  )
+
+  const toggleCourseTool = (toolId: AgenticStudyTool) => {
+    setSelectedTools((prev) => {
+      if (prev.includes(toolId)) {
+        // Keep at least 1 tool selected so the card is always ready to run
+        if (prev.length <= 1) return prev
+        return prev.filter((t) => t !== toolId)
+      }
+      return [...prev, toolId]
+    })
+  }
 
   const { data: rawSessions = [] } = useSessionsQuery()
   const availableCourses = useMemo<Array<{ id: number; title: string }>>(() => {
@@ -92,6 +118,18 @@ export function ChatActionCard({
   const effectiveTargetSessionId =
     targetSessionId ?? (typeof selectedSessionId === 'number' ? selectedSessionId : null)
 
+  const hasPdfAttachment = useMemo(
+    () => (attachments || []).some((a) => a.type === 'pdf' || /\.pdf$/i.test(a.name || '')),
+    [attachments],
+  )
+
+  const sourceHintLabel = useMemo(() => {
+    if (action.type !== 'create_course_session' && action.type !== 'generate_artefact') return null
+    if (hasPdfAttachment) return 'Source : PDF joint'
+    if (effectiveTargetSessionId && action.useAttachedCourse !== false) return 'Source : cours lié (@)'
+    return 'Source : discussion / cours généré sur le sujet'
+  }, [action, effectiveTargetSessionId, hasPdfAttachment])
+
   const handleExecute = async () => {
     if (status === 'running') return
     if (action.type === 'save_note' && !effectiveTargetSessionId) {
@@ -102,8 +140,12 @@ export function ChatActionCard({
     setStatus('running')
     try {
       const storageKeys = (attachments || []).map((a) => a.storageKey).filter(Boolean)
+      const actionToRun: ChatActionSpec =
+        action.type === 'create_course_session'
+          ? { ...action, tools: selectedTools.length > 0 ? selectedTools : action.tools }
+          : action
       const res = await executeChatAction({
-        action,
+        action: actionToRun,
         threadId: threadId ?? undefined,
         targetSessionId: effectiveTargetSessionId,
         questionText,
@@ -180,7 +222,8 @@ export function ChatActionCard({
             : 'Choisis le cours cible ci-dessous pour enregistrer cette note',
           cta: 'Enregistrer la note',
         }
-      case 'generate_artefact':
+      case 'generate_artefact': {
+        const attachesToCourse = Boolean(effectiveTargetSessionId) && action.useAttachedCourse !== false
         return {
           icon: action.toolType === 'flashcards' ? Cards : Exam,
           accent: action.toolType === 'flashcards' ? 'text-violet-400' : 'text-sphera-green',
@@ -188,21 +231,20 @@ export function ChatActionCard({
             action.toolType === 'flashcards'
               ? `Générer des Flashcards — ${action.topic}`
               : `Générer un Quiz — ${action.topic}`,
-          subtitle: effectiveTargetSessionId
+          subtitle: attachesToCourse
             ? 'Ajouté directement dans ton cours relié (1 crédit)'
             : 'Crée un module interactif dédié dans ton espace Sphera (1 crédit)',
-          cta: action.toolType === 'flashcards' ? 'Créer les flashcards' : 'Créer le quiz',
+          cta: action.toolType === 'flashcards' ? 'Créer les flashcards (1 crédit)' : 'Créer le quiz (1 crédit)',
         }
+      }
       case 'create_course_session': {
-        const labels = action.tools
-          .map((t) => (t === 'fiche' ? 'Fiche' : t === 'quiz' ? 'Quiz' : 'Flashcards'))
-          .join(' + ')
+        const count = selectedTools.length
         return {
           icon: BookOpen,
           accent: 'text-sphera-green',
           title: `Créer l’espace cours : ${action.title}`,
-          subtitle: `Outils inclus : ${labels} (${action.tools.length} crédit${action.tools.length > 1 ? 's' : ''})`,
-          cta: 'Créer le cours',
+          subtitle: `Ajuste les outils souhaités ci-dessous avant de lancer (${count} crédit${count > 1 ? 's' : ''})`,
+          cta: `Créer le cours (${count} crédit${count > 1 ? 's' : ''})`,
         }
       }
     }
@@ -244,11 +286,48 @@ export function ChatActionCard({
           <p className="text-xs sm:text-[13px] font-semibold text-white leading-snug">{meta.title}</p>
           <p className="text-[11px] text-sphera-text-muted leading-relaxed">
             {status === 'running'
-              ? 'Exécution en cours dans ton espace Sphera…'
+              ? action.type === 'create_course_session' || action.type === 'generate_artefact'
+                ? 'Préparation du contenu et génération en cours dans ton espace Sphera…'
+                : 'Exécution en cours dans ton espace Sphera…'
               : status === 'executed' && summary
                 ? summary
                 : meta.subtitle}
           </p>
+
+          {/* Transparent source hint badge */}
+          {sourceHintLabel && status !== 'executed' && (
+            <div className="pt-0.5">
+              <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-sphera-surface border border-sphera-border/70 text-[10px] font-medium text-sphera-text-muted">
+                {sourceHintLabel}
+              </span>
+            </div>
+          )}
+
+          {/* Toggleable tool pills for create_course_session so students can adjust tools & credits before running */}
+          {action.type === 'create_course_session' && status !== 'executed' && (
+            <div className="flex flex-wrap items-center gap-1.5 pt-1">
+              {COURSE_TOOL_OPTIONS.map((tool) => {
+                const active = selectedTools.includes(tool.id)
+                return (
+                  <button
+                    key={tool.id}
+                    type="button"
+                    disabled={status === 'running'}
+                    onClick={() => toggleCourseTool(tool.id)}
+                    aria-pressed={active}
+                    className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-medium border transition-colors cursor-pointer disabled:opacity-50 ${
+                      active
+                        ? 'bg-sphera-green/15 border-sphera-green/45 text-sphera-green'
+                        : 'bg-sphera-surface border-sphera-border text-sphera-text-muted hover:text-white hover:border-sphera-border/90'
+                    }`}
+                  >
+                    {active && <Check weight="bold" className="w-3 h-3" />}
+                    <span>{tool.label}</span>
+                  </button>
+                )
+              })}
+            </div>
+          )}
 
           {errorMsg && (
             <p className="flex items-center gap-1 text-[11px] text-red-400 pt-0.5">

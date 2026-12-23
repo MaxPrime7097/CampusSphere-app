@@ -8,6 +8,7 @@
 import { env } from "../../config/env.js";
 import { parseJsonWithFallback } from "./json.js";
 import { callWithFallback } from "./providers.js";
+import { isSpheraSelfKnowledgeQuery } from "./spheraKnowledge.js";
 import type { QaEntry } from "./rag.js";
 
 export interface WebSource {
@@ -156,7 +157,7 @@ export async function planWebSearch(
 
   // Zero-latency bypass for obvious non-web messages when not explicitly forced
   if (!forced && !explicitIntent) {
-    if (isTrivialNonSearchMessage(cleanQ)) {
+    if (isTrivialNonSearchMessage(cleanQ) || isSpheraSelfKnowledgeQuery(cleanQ)) {
       return { shouldSearch: false, query: "" };
     }
     // When a course is attached and there is no explicit web request or live/temporal cue, stay focused on the course

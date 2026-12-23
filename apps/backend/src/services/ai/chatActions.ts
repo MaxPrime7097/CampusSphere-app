@@ -49,20 +49,34 @@ const saveNoteSchema = z.object({
   content: z.string().trim().max(16_000).optional(),
 });
 
+export const AGENTIC_STUDY_TOOLS = ["fiche", "quiz", "flashcards", "mindmap"] as const;
+export type AgenticStudyTool = (typeof AGENTIC_STUDY_TOOLS)[number];
+const AGENTIC_STUDY_TOOL_SET = new Set<string>(AGENTIC_STUDY_TOOLS);
+
+function sanitizeAgenticTools(raw: unknown): AgenticStudyTool[] {
+  const list = Array.isArray(raw) ? raw : typeof raw === "string" ? [raw] : [];
+  const cleaned: AgenticStudyTool[] = [];
+  for (const item of list) {
+    const normalized = String(item ?? "").trim().toLowerCase();
+    if (AGENTIC_STUDY_TOOL_SET.has(normalized) && !cleaned.includes(normalized as AgenticStudyTool)) {
+      cleaned.push(normalized as AgenticStudyTool);
+    }
+  }
+  return cleaned.length > 0 ? cleaned.slice(0, 4) : ["fiche"];
+}
+
 const generateArtefactSchema = z.object({
   type: z.literal("generate_artefact"),
   toolType: z.enum(["flashcards", "quiz"]),
   topic: z.string().trim().min(1).max(120),
+  useAttachedCourse: z.boolean().optional(),
 });
 
 const createCourseSessionSchema = z.object({
   type: z.literal("create_course_session"),
   title: z.string().trim().min(1).max(120),
-  tools: z
-    .array(z.enum(["fiche", "quiz", "flashcards"]))
-    .min(1)
-    .max(3)
-    .default(["fiche"]),
+  tools: z.preprocess(sanitizeAgenticTools, z.array(z.enum(AGENTIC_STUDY_TOOLS)).min(1).max(4)),
+  useAttachedCourse: z.boolean().optional(),
 });
 
 export const chatActionSchema = z.discriminatedUnion("type", [
@@ -107,15 +121,24 @@ const SUBJECT_PALETTE = [
   "#14b8a6",
 ];
 
+const MAX_LIGHTWEIGHT_ACTIONS_PER_TURN = 5;
+const MAX_HEAVY_ACTIONS_PER_TURN = 2;
+
 /**
- * Safely extract and validate up to 2 `[ACTION]{...}[/ACTION]` blocks from an AI reply.
+ * Safely extract and validate `[ACTION]{...}[/ACTION]` blocks from an AI reply:
+ * - Up to 5 zero-quota lightweight actions (`remember_note`, `add_subject_exam`) per turn
+ *   (e.g. adding multiple exam dates from a single prompt or voice clip).
+ * - Up to 2 heavy confirmation-card actions per turn, with automatic merging when the model
+ *   emits multiple study generation blocks (`generate_artefact` / `create_course_session`) in
+ *   the same turn so the student gets one clean unified card instead of duplicate sessions.
  * Malformed or unrecognized blocks are silently discarded so chat UX never breaks.
  */
 export function parseChatActions(rawAnswer: string): ChatActionSpec[] {
   if (!rawAnswer || !rawAnswer.includes("[ACTION]")) return [];
 
   const matches = [...rawAnswer.matchAll(/\[ACTION\]([\s\S]*?)\[\/ACTION\]/gi)];
-  const results: ChatActionSpec[] = [];
+  const lightweight: ChatActionSpec[] = [];
+  const rawHeavy: ChatActionSpec[] = [];
 
   for (const m of matches) {
     const body = (m[1] || "").trim();
@@ -123,16 +146,68 @@ export function parseChatActions(rawAnswer: string): ChatActionSpec[] {
     try {
       const parsed = parseJsonWithFallback(body);
       const validated = chatActionSchema.safeParse(parsed);
-      if (validated.success) {
-        results.push(validated.data);
-        if (results.length >= 2) break;
+      if (!validated.success) continue;
+
+      const act = validated.data;
+      if (act.type === "remember_note" || act.type === "add_subject_exam") {
+        if (lightweight.length < MAX_LIGHTWEIGHT_ACTIONS_PER_TURN) {
+          lightweight.push(act);
+        }
+      } else {
+        rawHeavy.push(act);
       }
     } catch {
       // Ignore unparseable action block gracefully
     }
   }
 
-  return results;
+  // Merge multiple study generation actions in the same turn into one unified create_course_session
+  const studyGenActions = rawHeavy.filter(
+    (a): a is Extract<ChatActionSpec, { type: "generate_artefact" | "create_course_session" }> =>
+      a.type === "generate_artefact" || a.type === "create_course_session",
+  );
+  const otherHeavy = rawHeavy.filter(
+    (a) => a.type !== "generate_artefact" && a.type !== "create_course_session",
+  );
+
+  let mergedStudyActions: ChatActionSpec[] = studyGenActions;
+  if (studyGenActions.length >= 2) {
+    const combinedTools: AgenticStudyTool[] = [];
+    let primaryTitle = "";
+    let useAttachedCourse: boolean | undefined;
+
+    for (const act of studyGenActions) {
+      if (act.type === "create_course_session") {
+        if (!primaryTitle) primaryTitle = act.title;
+        for (const t of act.tools) {
+          if (!combinedTools.includes(t)) combinedTools.push(t);
+        }
+        if (act.useAttachedCourse === false) useAttachedCourse = false;
+        else if (act.useAttachedCourse === true && useAttachedCourse === undefined) {
+          useAttachedCourse = true;
+        }
+      } else {
+        if (!primaryTitle) primaryTitle = act.topic;
+        if (!combinedTools.includes(act.toolType)) combinedTools.push(act.toolType);
+        if (act.useAttachedCourse === false) useAttachedCourse = false;
+        else if (act.useAttachedCourse === true && useAttachedCourse === undefined) {
+          useAttachedCourse = true;
+        }
+      }
+    }
+
+    mergedStudyActions = [
+      {
+        type: "create_course_session",
+        title: primaryTitle || "Session de révision",
+        tools: combinedTools.length > 0 ? combinedTools.slice(0, 4) : ["fiche"],
+        ...(useAttachedCourse !== undefined ? { useAttachedCourse } : {}),
+      },
+    ];
+  }
+
+  const heavy = [...otherHeavy, ...mergedStudyActions].slice(0, MAX_HEAVY_ACTIONS_PER_TURN);
+  return [...lightweight, ...heavy];
 }
 
 /**
