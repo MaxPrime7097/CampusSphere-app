@@ -8,10 +8,15 @@
 
 import { badRequest, serviceUnavailable } from "../../lib/errors.js";
 import { parseJsonWithFallback, UnparseableModelOutputError } from "./json.js";
-import { annalePrompt, qaPrompt, freeChatPrompt, suggestionsPrompt, toolPrompt, quizFromSelectionPrompt, flashcardFromSelectionPrompt, type AnnaleMode, type AttachedDocumentExcerpt, type ChatMode, type ToolType } from "./prompts.js";
+import { annalePrompt, qaPrompt, freeChatPrompt, suggestionsPrompt, toolPrompt, quizFromSelectionPrompt, flashcardFromSelectionPrompt, synthesizeTopicMaterialPrompt, type AnnaleMode, type AttachedDocumentExcerpt, type ChatMode, type ToolType } from "./prompts.js";
 import { AllProvidersFailedError, callWithFallback, streamWithFallback, TOKENS_ANNALE, TOKENS_DEFAULT, TOKENS_FICHE, TOKENS_FLASHCARDS, TOKENS_QUIZ, type VisionImageInput } from "./providers.js";
 export { isVisionConfigured, type VisionImageInput } from "./providers.js";
 export type { AttachedDocumentExcerpt } from "./prompts.js";
+export {
+  getRelevantSpheraKnowledge,
+  isSpheraSelfKnowledgeQuery,
+} from "./spheraKnowledge.js";
+import { getRelevantSpheraKnowledge } from "./spheraKnowledge.js";
 export {
   isVoiceTranscriptionConfigured,
   transcribeAudioWithGroq,
@@ -227,6 +232,8 @@ export async function generateQaAnswer(
   });
   const hasImages = Boolean(options?.images && options.images.length > 0);
 
+  const productKnowledge = options?.inlineMode ? "" : getRelevantSpheraKnowledge(question);
+
   // If no source text is provided (Free / General Academic Chat mode)
   if (!sourceText || sourceText.trim().length < MIN_SOURCE_CHARS) {
     const prompt =
@@ -236,6 +243,7 @@ export async function generateQaAnswer(
         webSources: options?.webSources,
         hasImages,
         attachedDocuments: options?.attachedDocuments,
+        productKnowledge,
       });
     try {
       return (
@@ -258,6 +266,7 @@ export async function generateQaAnswer(
       webSources: options?.webSources,
       hasImages,
       attachedDocuments: options?.attachedDocuments,
+      productKnowledge,
     });
   try {
     return (
@@ -293,6 +302,8 @@ export async function* streamQaAnswer(
   });
   const hasImages = Boolean(options?.images && options.images.length > 0);
 
+  const productKnowledge = options?.inlineMode ? "" : getRelevantSpheraKnowledge(question);
+
   // If no source text is provided (Free / General Academic Chat mode)
   if (!sourceText || sourceText.trim().length < MIN_SOURCE_CHARS) {
     const prompt =
@@ -302,6 +313,7 @@ export async function* streamQaAnswer(
         webSources: options?.webSources,
         hasImages,
         attachedDocuments: options?.attachedDocuments,
+        productKnowledge,
       });
     try {
       return yield* streamWithFallback(
@@ -328,6 +340,7 @@ export async function* streamQaAnswer(
       webSources: options?.webSources,
       hasImages,
       attachedDocuments: options?.attachedDocuments,
+      productKnowledge,
     });
   try {
     return yield* streamWithFallback(
@@ -337,6 +350,32 @@ export async function* streamQaAnswer(
       signal,
       options?.images,
     );
+  } catch (error) {
+    throw asApiError(error);
+  }
+}
+
+/**
+ * Synthesize a structured university-grade course document from a topic title when
+ * the student asks Sphera Chat to create a course / quiz / flashcards from scratch (Option A).
+ */
+export async function synthesizeTopicCourseMaterial(
+  topic: string,
+  userId?: number,
+  extraContext?: string,
+): Promise<string> {
+  const cleanTopic = (topic || "").trim();
+  if (cleanTopic.length < 2) {
+    throw badRequest("Précise un sujet avant de générer ce contenu.");
+  }
+  const prefix = await resolveContextPrefix(userId, { includeLearningMemory: true });
+  const prompt = prefix + synthesizeTopicMaterialPrompt(cleanTopic, extraContext);
+  try {
+    const raw = (await callWithFallback(prompt, TOKENS_FICHE, { toolType: "fiche", userId })).trim();
+    if (raw.length < MIN_SOURCE_CHARS) {
+      throw serviceUnavailable("Impossible de rédiger le support de cours sur ce sujet.");
+    }
+    return raw;
   } catch (error) {
     throw asApiError(error);
   }

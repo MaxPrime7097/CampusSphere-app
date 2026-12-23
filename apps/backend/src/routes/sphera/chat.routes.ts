@@ -22,6 +22,7 @@ import {
   processHybridChatActions,
   searchWeb,
   stripChatProtocolBlocks,
+  synthesizeTopicCourseMaterial,
   transcribeAudioWithGroq,
   undoActionPayloadSchema,
   undoLightweightChatAction,
@@ -595,58 +596,147 @@ spheraChatRouter.post("/chat/actions/execute/", async (req, res) => {
 
   const { action } = body;
 
-  // Helper to assemble rich source material from attached PDFs, target course, or conversation exchange
-  const resolveActionSourceText = async (): Promise<string> => {
-    const parts: string[] = [];
+  // 3-tier intelligent source resolver (Option A):
+  //   1. PDF(s) attached to this message OR earlier messages in the same thread
+  //   2. Linked @ course (when useAttachedCourse !== false) OR substantial prior discussion
+  //      (explicitly skipping short meta replies like "Clique sur le bouton ci-dessous")
+  //   3. Pure topic synthesis via `synthesizeTopicCourseMaterial()` when starting from scratch
+  const resolveActionSource = async (options: {
+    topicHint: string;
+    useAttachedCourse?: boolean;
+  }): Promise<{
+    sourceText: string;
+    sourceKind: "pdf" | "attached_course" | "thread_discussion" | "synthesized_topic";
+  }> => {
+    const userPrefix = `sphera/chat/u-${me.id}/`;
 
-    if (body.attachmentStorageKeys?.length) {
-      const prefix = `sphera/chat/u-${me.id}/`;
-      for (const key of body.attachmentStorageKeys) {
-        if (!key.startsWith(prefix) || key.includes("..")) continue;
-        if (/\.pdf$/i.test(key)) {
-          try {
-            const buf = await storage.get(key);
-            const extracted = await extractText(buf, key.split("/").pop() || "document.pdf");
-            if (extracted && extracted.trim().length >= 30) {
-              parts.push(extracted.trim());
+    // Tier 1: Collect PDF storage keys from current message AND prior messages in this thread
+    const candidatePdfKeys: string[] = [];
+    const pushPdfKey = (key: unknown) => {
+      if (
+        typeof key === "string" &&
+        key.startsWith(userPrefix) &&
+        !key.includes("..") &&
+        /\.pdf$/i.test(key) &&
+        !candidatePdfKeys.includes(key)
+      ) {
+        candidatePdfKeys.push(key);
+      }
+    };
+
+    for (const key of body.attachmentStorageKeys ?? []) {
+      pushPdfKey(key);
+    }
+
+    let threadMessages: Array<{
+      role: string;
+      content: string;
+      attachments: Prisma.JsonValue | null;
+    }> = [];
+
+    if (body.threadId) {
+      const thread = await prisma.chatThread.findFirst({
+        where: { id: body.threadId, ownerId: me.id },
+        include: {
+          messages: {
+            orderBy: { createdAt: "desc" },
+            take: 14,
+            select: { role: true, content: true, attachments: true },
+          },
+        },
+      });
+      if (thread?.messages?.length) {
+        threadMessages = thread.messages;
+        for (const msg of threadMessages) {
+          if (!Array.isArray(msg.attachments)) continue;
+          for (const rawAtt of msg.attachments) {
+            if (rawAtt && typeof rawAtt === "object" && "storageKey" in rawAtt) {
+              pushPdfKey((rawAtt as { storageKey?: unknown }).storageKey);
             }
-          } catch {}
+          }
         }
       }
     }
 
-    if (body.targetSessionId) {
+    const pdfParts: string[] = [];
+    for (const key of candidatePdfKeys.slice(0, 3)) {
+      try {
+        const buf = await storage.get(key);
+        const extracted = await extractText(buf, key.split("/").pop() || "document.pdf");
+        if (extracted && extracted.trim().length >= 80) {
+          pdfParts.push(extracted.trim());
+        }
+      } catch {}
+    }
+
+    if (pdfParts.length > 0) {
+      return {
+        sourceText: pdfParts.join("\n\n---\n\n").slice(0, 60_000),
+        sourceKind: "pdf",
+      };
+    }
+
+    // Tier 2a: Attached @ course (only when the action actually targets it)
+    if (body.targetSessionId && options.useAttachedCourse !== false) {
       const sess = await prisma.studySession.findFirst({
         where: { id: body.targetSessionId, ownerId: me.id },
         select: { extractedText: true },
       });
-      if (sess?.extractedText && sess.extractedText.trim().length >= 30) {
-        parts.push(sess.extractedText.trim());
+      if (sess?.extractedText && sess.extractedText.trim().length >= 80) {
+        return {
+          sourceText: sess.extractedText.trim().slice(0, 60_000),
+          sourceKind: "attached_course",
+        };
       }
     }
 
-    const cleanAnswer = stripChatProtocolBlocks(body.answerText || "");
-    if (cleanAnswer.length >= 30) {
-      const q = (body.questionText || "").trim();
-      parts.push(q ? `Sujet / Question : ${q}\n\n${cleanAnswer}` : cleanAnswer);
-    }
+    // Tier 2b: Substantial pedagogical discussion in the thread (filtering out short meta replies)
+    const discussionParts: string[] = [];
+    const currentCleanAnswer = stripChatProtocolBlocks(body.answerText || "");
+    const currentCleanQuestion = (body.questionText || "").trim();
 
-    if (parts.length === 0 && body.threadId) {
-      const thread = await prisma.chatThread.findFirst({
-        where: { id: body.threadId, ownerId: me.id },
-        include: { messages: { orderBy: { createdAt: "desc" }, take: 6 } },
-      });
-      if (thread?.messages?.length) {
-        const recent = [...thread.messages]
-          .reverse()
-          .map((m) => stripChatProtocolBlocks(m.content))
-          .filter(Boolean)
-          .join("\n\n");
-        if (recent.length >= 30) parts.push(recent);
+    if (threadMessages.length > 0) {
+      // Chronological order; exclude the final assistant message if it's the short meta card intro
+      const chronological = [...threadMessages].reverse();
+      for (let i = 0; i < chronological.length; i++) {
+        const msg = chronological[i];
+        const hasActionBlock = /\[ACTION\]/i.test(msg.content);
+        const stripped = stripChatProtocolBlocks(msg.content);
+        if (!stripped) continue;
+
+        // Skip short meta responses announcing an action button
+        if (hasActionBlock && stripped.length < 650) continue;
+        // Skip very short assistant/user command messages ("Crée-moi un cours sur X", "OK", etc.)
+        if (msg.role === "assistant" && stripped.length < 180) continue;
+        if (msg.role === "user" && stripped.length < 80) continue;
+
+        discussionParts.push(stripped);
       }
+    } else if (currentCleanAnswer.length >= 650) {
+      // No threadId persisted yet, but the assistant wrote a rich detailed explanation in this turn
+      discussionParts.push(
+        currentCleanQuestion ? `Sujet : ${currentCleanQuestion}\n\n${currentCleanAnswer}` : currentCleanAnswer,
+      );
     }
 
-    return parts.join("\n\n---\n\n").slice(0, 60_000);
+    const combinedDiscussion = discussionParts.join("\n\n---\n\n").trim();
+    if (combinedDiscussion.length >= 550) {
+      return {
+        sourceText: combinedDiscussion.slice(0, 60_000),
+        sourceKind: "thread_discussion",
+      };
+    }
+
+    // Tier 3 (Option A): Pure topic from scratch — synthesize a rigorous academic course document first!
+    const synthesized = await synthesizeTopicCourseMaterial(
+      options.topicHint,
+      me.id,
+      currentCleanQuestion,
+    );
+    return {
+      sourceText: synthesized.slice(0, 60_000),
+      sourceKind: "synthesized_topic",
+    };
   };
 
   if (action.type === "save_note") {
@@ -770,20 +860,18 @@ spheraChatRouter.post("/chat/actions/execute/", async (req, res) => {
   }
 
   if (action.type === "generate_artefact") {
-    const sourceText = await resolveActionSourceText();
-    if (!sourceText || sourceText.trim().length < 50) {
-      throw badRequest(
-        "Le contenu de la discussion est trop court pour générer cet outil. Développe un peu le sujet ou joins un PDF !",
-      );
-    }
-
     if (!(await reserveQuotaOr429(me.id, 1, res))) return;
 
     try {
+      const { sourceText, sourceKind } = await resolveActionSource({
+        topicHint: action.topic,
+        useAttachedCourse: action.useAttachedCourse,
+      });
       const generated = await generateTool(sourceText, action.toolType, me.id);
+      const attachToExisting = Boolean(body.targetSessionId) && action.useAttachedCourse !== false;
 
-      // If a real course session is attached, save directly as an Artefact inside that course!
-      if (body.targetSessionId) {
+      // If a real course session is attached and relevant, save directly as an Artefact inside that course!
+      if (attachToExisting && body.targetSessionId) {
         const targetSession = await ownStudySession(body.targetSessionId, me.id);
         const artefact = await prisma.artefact.create({
           data: {
@@ -800,12 +888,14 @@ spheraChatRouter.post("/chat/actions/execute/", async (req, res) => {
           summary: `${action.toolType === "flashcards" ? "Flashcards" : "Quiz"} « ${action.topic} » prêt !`,
           artefactId: artefact.id,
           sessionId: targetSession.id,
+          sourceKind,
           linkUrl: `/sessions/${hash}?tool=${action.toolType}`,
           linkLabel: action.toolType === "flashcards" ? "Ouvrir les flashcards" : "Lancer le quiz",
         });
       }
 
-      // Otherwise create a standalone interactive StudySession so the student gets the full experience
+      // Otherwise create a standalone interactive StudySession (with full synthesized/extracted text
+      // saved in extractedText so the student can later generate fiches/mindmaps on it effortlessly!)
       const session = await prisma.studySession.create({
         data: {
           ownerId: me.id,
@@ -819,6 +909,7 @@ spheraChatRouter.post("/chat/actions/execute/", async (req, res) => {
       return created(res, {
         summary: `${action.toolType === "flashcards" ? "Flashcards" : "Quiz"} « ${action.topic} » créé !`,
         sessionId: session.id,
+        sourceKind,
         linkUrl: `/sessions/${hash}?tool=${action.toolType}`,
         linkLabel: action.toolType === "flashcards" ? "Ouvrir les flashcards" : "Lancer le quiz",
       });
@@ -829,18 +920,15 @@ spheraChatRouter.post("/chat/actions/execute/", async (req, res) => {
   }
 
   if (action.type === "create_course_session") {
-    const sourceText = await resolveActionSourceText();
-    if (!sourceText || sourceText.trim().length < 50) {
-      throw badRequest(
-        "Ajoute un PDF ou développe le contenu avant de créer un espace de cours complet.",
-      );
-    }
-
-    const tools = Array.from(new Set(action.tools)).slice(0, 3);
+    const tools = Array.from(new Set(action.tools)).slice(0, 4);
     const quotaCost = tools.length;
     if (!(await reserveQuotaOr429(me.id, quotaCost, res))) return;
 
     try {
+      const { sourceText, sourceKind } = await resolveActionSource({
+        topicHint: action.title,
+        useAttachedCourse: action.useAttachedCourse,
+      });
       const content = await generateAll(sourceText, tools, me.id);
       const session = await prisma.studySession.create({
         data: {
@@ -853,9 +941,21 @@ spheraChatRouter.post("/chat/actions/execute/", async (req, res) => {
         },
       });
       const hash = encodeHashId(session.id) || String(session.id);
+      const toolLabels = tools
+        .map((t) =>
+          t === "fiche"
+            ? "Fiche"
+            : t === "quiz"
+              ? "Quiz"
+              : t === "flashcards"
+                ? "Flashcards"
+                : "Mindmap",
+        )
+        .join(" + ");
       return created(res, {
-        summary: `Espace de cours « ${action.title} » créé (${tools.join(", ")}) !`,
+        summary: `Espace de cours « ${action.title} » créé (${toolLabels}) !`,
         sessionId: session.id,
+        sourceKind,
         linkUrl: `/sessions/${hash}`,
         linkLabel: "Ouvrir le cours",
       });
