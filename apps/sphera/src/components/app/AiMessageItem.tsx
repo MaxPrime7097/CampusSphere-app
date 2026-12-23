@@ -5,6 +5,7 @@ import { MarkdownRenderer } from './MarkdownRenderer'
 import { ChatActionCard } from './ChatActionCard'
 import {
   resolveMediaUrl,
+  type AgenticStudyTool,
   type ChatActionEnvelope,
   type ChatActionSpec,
   type ChatAttachment,
@@ -150,28 +151,87 @@ export function AiMessageItem({ question, answer, index, sources, attachments, a
     }
 
     // Extract complete [ACTION]{...}[/ACTION] blocks (for historical reloads when SSE actions aren't in memory)
-    const extractedActions: ChatActionEnvelope[] = []
+    const VALID_STUDY_TOOLS = new Set<string>(['fiche', 'quiz', 'flashcards', 'mindmap'])
+    const rawLight: ChatActionSpec[] = []
+    const rawHeavy: ChatActionSpec[] = []
     for (const m of answer.matchAll(/\[ACTION\]([\s\S]*?)\[\/ACTION\]/gi)) {
       const rawJson = (m[1] || '').trim()
       if (!rawJson) continue
       try {
         const parsed = JSON.parse(rawJson) as ChatActionSpec
-        if (parsed && typeof parsed.type === 'string') {
-          const isAutoType = parsed.type === 'remember_note' || parsed.type === 'add_subject_exam'
-          extractedActions.push({
-            id: `parsed-${index ?? 0}-${extractedActions.length}`,
-            action: parsed,
-            status: isAutoType ? 'executed' : 'pending',
-            ...(parsed.type === 'add_subject_exam'
-              ? { linkUrl: '/plan', linkLabel: 'Voir le planificateur' }
-              : {}),
+        if (!parsed || typeof parsed.type !== 'string') continue
+        if (parsed.type === 'remember_note' || parsed.type === 'add_subject_exam') {
+          if (rawLight.length < 5) rawLight.push(parsed)
+        } else if (parsed.type === 'create_course_session') {
+          const cleanTools = Array.isArray(parsed.tools)
+            ? Array.from(
+                new Set(
+                  parsed.tools
+                    .map((t) => String(t).trim().toLowerCase())
+                    .filter((t): t is AgenticStudyTool => VALID_STUDY_TOOLS.has(t)),
+                ),
+              )
+            : []
+          rawHeavy.push({
+            ...parsed,
+            tools: cleanTools.length > 0 ? cleanTools.slice(0, 4) : ['fiche'],
           })
+        } else {
+          rawHeavy.push(parsed)
         }
       } catch {
         // Ignore malformed/partial JSON while streaming
       }
-      if (extractedActions.length >= 2) break
     }
+
+    // Mirror backend auto-merge for multiple study generation blocks in the same turn
+    const studyGen = rawHeavy.filter(
+      (a): a is Extract<ChatActionSpec, { type: 'generate_artefact' | 'create_course_session' }> =>
+        a.type === 'generate_artefact' || a.type === 'create_course_session',
+    )
+    const otherHeavy = rawHeavy.filter(
+      (a) => a.type !== 'generate_artefact' && a.type !== 'create_course_session',
+    )
+    let mergedStudy: ChatActionSpec[] = studyGen
+    if (studyGen.length >= 2) {
+      const combinedTools: AgenticStudyTool[] = []
+      let title = ''
+      let useAttachedCourse: boolean | undefined
+      for (const act of studyGen) {
+        if (act.type === 'create_course_session') {
+          if (!title) title = act.title
+          for (const t of act.tools) {
+            if (!combinedTools.includes(t)) combinedTools.push(t)
+          }
+          if (act.useAttachedCourse === false) useAttachedCourse = false
+        } else {
+          if (!title) title = act.topic
+          if (!combinedTools.includes(act.toolType)) combinedTools.push(act.toolType)
+          if (act.useAttachedCourse === false) useAttachedCourse = false
+        }
+      }
+      mergedStudy = [
+        {
+          type: 'create_course_session',
+          title: title || 'Session de révision',
+          tools: combinedTools.length > 0 ? combinedTools.slice(0, 4) : ['fiche'],
+          ...(useAttachedCourse !== undefined ? { useAttachedCourse } : {}),
+        },
+      ]
+    }
+
+    const finalParsedSpecs = [...rawLight, ...[...otherHeavy, ...mergedStudy].slice(0, 2)]
+    const extractedActions: ChatActionEnvelope[] = finalParsedSpecs.map((spec, idx) => {
+      const isAutoType = spec.type === 'remember_note' || spec.type === 'add_subject_exam'
+      return {
+        id: `parsed-${index ?? 0}-${idx}`,
+        action: spec,
+        status: isAutoType ? 'executed' : 'pending',
+        ...(spec.type === 'add_subject_exam'
+          ? { linkUrl: '/plan', linkLabel: 'Voir le planificateur' }
+          : {}),
+      }
+    })
 
     const completeMatch = answer.match(/\[SUGGESTIONS\]([\s\S]*?)\[\/SUGGESTIONS\]/i)
     // Strip complete/incomplete [ACTION] and [SUGGESTIONS] blocks + partial opening tags during streaming

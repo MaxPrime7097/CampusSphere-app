@@ -322,13 +322,25 @@ export interface WebSource {
   favicon?: string
 }
 
+export type AgenticStudyTool = 'fiche' | 'quiz' | 'flashcards' | 'mindmap'
+
 export type ChatActionSpec =
   | { type: 'remember_note'; note: string }
   | { type: 'add_subject_exam'; name: string; examDate?: string | null; weight?: number }
   | { type: 'rebalance_plan'; dailyLoad?: number; summary?: string }
   | { type: 'save_note'; title: string; content?: string }
-  | { type: 'generate_artefact'; toolType: 'flashcards' | 'quiz'; topic: string }
-  | { type: 'create_course_session'; title: string; tools: Array<'fiche' | 'quiz' | 'flashcards'> }
+  | {
+      type: 'generate_artefact'
+      toolType: 'flashcards' | 'quiz'
+      topic: string
+      useAttachedCourse?: boolean
+    }
+  | {
+      type: 'create_course_session'
+      title: string
+      tools: AgenticStudyTool[]
+      useAttachedCourse?: boolean
+    }
 
 export type ChatActionUndoPayload =
   | { type: 'remember_note'; note: string }
