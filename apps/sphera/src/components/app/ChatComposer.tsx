@@ -167,6 +167,9 @@ export function ChatComposer({
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null)
   const cancelRecordingRef = useRef(false)
   const speechRecognitionRef = useRef<SpeechRecognitionInstance | null>(null)
+  const pendingCaretPosRef = useRef<number | null>(null)
+  const stopVoiceHandlerRef = useRef<() => void>(() => {})
+  const cancelVoiceHandlerRef = useRef<() => void>(() => {})
   const valueRef = useRef(value)
   valueRef.current = value
 
@@ -230,15 +233,27 @@ export function ChatComposer({
     if (!clean) return
     const current = valueRef.current.trim()
     const combined = current ? `${current} ${clean}` : clean
+    pendingCaretPosRef.current = combined.length
     onChange(combined)
-    requestAnimationFrame(() => {
-      if (textareaRef.current) {
-        textareaRef.current.style.height = 'auto'
-        textareaRef.current.style.height = `${Math.min(textareaRef.current.scrollHeight, 128)}px`
-        textareaRef.current.focus()
-      }
-    })
   }
+
+  // Place caret reliably at the very end once the textarea remounts with the transcribed value
+  useEffect(() => {
+    if (voiceState !== 'idle' || pendingCaretPosRef.current === null) return
+    const targetPos = pendingCaretPosRef.current
+    const frameId = requestAnimationFrame(() => {
+      const el = textareaRef.current
+      if (!el) return
+      pendingCaretPosRef.current = null
+      el.style.height = 'auto'
+      el.style.height = `${Math.min(el.scrollHeight, 128)}px`
+      el.focus()
+      const safePos = Math.min(targetPos, el.value.length)
+      el.setSelectionRange(safePos, safePos)
+      el.scrollTop = el.scrollHeight
+    })
+    return () => cancelAnimationFrame(frameId)
+  }, [voiceState, value, textareaRef])
 
   const startBrowserSpeechFallback = () => {
     const browserWin = window as BrowserSpeechWindow
@@ -469,6 +484,26 @@ export function ChatComposer({
       mediaRecorderRef.current.stop()
     }
   }
+
+  stopVoiceHandlerRef.current = stopAndConfirmVoiceRecording
+  cancelVoiceHandlerRef.current = cancelVoiceRecording
+
+  // Keyboard shortcuts while actively recording voice: Enter confirms & transcribes, Escape cancels
+  useEffect(() => {
+    if (voiceState !== 'recording') return
+    const handleVoiceKeyDown = (e: KeyboardEvent) => {
+      if (e.isComposing) return
+      if (e.key === 'Enter' && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        e.preventDefault()
+        stopVoiceHandlerRef.current()
+      } else if (e.key === 'Escape') {
+        e.preventDefault()
+        cancelVoiceHandlerRef.current()
+      }
+    }
+    window.addEventListener('keydown', handleVoiceKeyDown)
+    return () => window.removeEventListener('keydown', handleVoiceKeyDown)
+  }, [voiceState])
 
   const formattedRecordingTime = `${Math.floor(recordingSeconds / 60)}:${String(recordingSeconds % 60).padStart(2, '0')}`
 
@@ -790,10 +825,13 @@ export function ChatComposer({
 
           {voiceState === 'recording' && (
             <div className="flex items-center gap-1.5 shrink-0">
+              <span className="hidden md:inline text-[10px] text-sphera-text-muted/85 pr-1 select-none">
+                Entrée ✓ · Échap ✕
+              </span>
               <button
                 type="button"
                 onClick={cancelVoiceRecording}
-                title="Annuler l'enregistrement"
+                title="Annuler l'enregistrement (Échap)"
                 aria-label="Annuler l'enregistrement"
                 className="w-8 h-8 rounded-full bg-sphera-surface border border-sphera-border text-sphera-text-muted hover:text-white hover:border-red-400/50 flex items-center justify-center transition-colors cursor-pointer"
               >
@@ -802,7 +840,7 @@ export function ChatComposer({
               <button
                 type="button"
                 onClick={stopAndConfirmVoiceRecording}
-                title="Terminer et transcrire"
+                title="Terminer et transcrire (Entrée)"
                 aria-label="Terminer et transcrire"
                 className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-sphera-green hover:bg-green-400 text-black flex items-center justify-center shadow-md shadow-sphera-green/25 transition-transform active:scale-95 cursor-pointer"
               >
