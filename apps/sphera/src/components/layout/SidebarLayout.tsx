@@ -272,6 +272,7 @@ export function SidebarLayout() {
 
   const [isSearchModalOpen, setIsSearchModalOpen] = useState(false)
   const [isUserMenuOpen, setIsUserMenuOpen] = useState(false)
+  const [isMobileHeaderMenuOpen, setIsMobileHeaderMenuOpen] = useState(false)
   const [isSettingsModalOpen, setIsSettingsModalOpen] = useState(false)
   const [settingsInitialTab, setSettingsInitialTab] = useState<'profile' | 'quota'>('profile')
   const [isHelpModalOpen, setIsHelpModalOpen] = useState(false)
@@ -320,9 +321,10 @@ export function SidebarLayout() {
   }, [])
 
 
-  // Close mobile drawer when route changes
+  // Close mobile drawer & menus when route changes
   useEffect(() => {
     setMobileDrawerOpen(false)
+    setIsMobileHeaderMenuOpen(false)
   }, [location.pathname, location.search])
 
   // Listen to open mobile sidebar requests from full-height views like Chat
@@ -338,24 +340,73 @@ export function SidebarLayout() {
     location.pathname.startsWith('/create') ||
     location.pathname.startsWith('/chat')
 
+  const isChatHomeActive = location.pathname === '/app' || location.pathname.startsWith('/chat')
+  const isSubjectsActive = location.pathname.startsWith('/subjects')
+  const isPlanActive = location.pathname.startsWith('/plan')
+  const isLiveActive = location.pathname.startsWith('/live')
+
   return (
     <div className="flex h-[100dvh] bg-sphera-bg overflow-hidden font-sans">
-      {/* Mobile Top Header (Screens < md) - Hidden inside sessions so we don't have 3 stacked headers */}
+      {/* Mobile Top Header (Screens < md) - Hidden inside full-height workspaces */}
       {!isSessionPage && (
-        <div className="md:hidden fixed top-0 left-0 right-0 min-h-14 safe-pt bg-sphera-surface-2 border-b border-sphera-border px-4 flex items-center justify-between z-30">
-          <Link to="/app" className="flex items-center gap-2.5">
-            <img src="/sphera_logo.svg" alt="Sphera logo" className="h-7 w-auto dark-logo" />
-            <img src="/sphera_logo.svg" alt="Sphera logo" className="h-7 w-auto light-logo" />
-            <span className="font-display font-bold text-lg text-white tracking-tight">Sphera</span>
-          </Link>
-          <button
-            type="button"
-            onClick={() => setMobileDrawerOpen(true)}
-            className="p-2 rounded-lg text-sphera-text-muted hover:text-white hover:bg-sphera-surface transition-colors"
-            aria-label={t('sidebar.openMenu')}
-          >
-            <Menu className="w-5 h-5" />
-          </button>
+        <div className="md:hidden fixed top-0 left-0 right-0 min-h-14 safe-pt bg-sphera-surface-2/95 backdrop-blur-xl border-b border-sphera-border px-3.5 flex items-center justify-between z-30">
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setMobileDrawerOpen(true)}
+              className="p-2 -ml-1 rounded-xl text-sphera-text-muted hover:text-white hover:bg-sphera-surface transition-colors"
+              aria-label={t('sidebar.openMenu')}
+              title="Historique & Récents"
+            >
+              <Menu className="w-5 h-5" />
+            </button>
+            <Link to="/app" className="flex items-center gap-2">
+              <img src="/sphera_logo.svg" alt="Sphera logo" className="h-6 w-auto dark-logo" />
+              <img src="/sphera_logo.svg" alt="Sphera logo" className="h-6 w-auto light-logo" />
+              <span className="font-display font-bold text-base text-white tracking-tight">Sphera</span>
+            </Link>
+          </div>
+
+          <div className="flex items-center gap-1.5 relative">
+            <button
+              type="button"
+              onClick={() => setIsSearchModalOpen(true)}
+              className="p-2 rounded-xl text-sphera-text-muted hover:text-white hover:bg-sphera-surface transition-colors"
+              aria-label={t('sidebar.searchTooltip')}
+              title={t('sidebar.searchTooltip')}
+            >
+              <Search className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setIsMobileHeaderMenuOpen((prev) => !prev)}
+              className="w-8 h-8 rounded-full flex items-center justify-center transition-all hover:ring-2 hover:ring-sphera-green/40"
+              aria-label={t('sidebar.myAccount')}
+              title={t('sidebar.myAccount')}
+            >
+              {user?.avatar ? (
+                <img
+                  src={user.avatar}
+                  alt="Avatar"
+                  className="w-8 h-8 rounded-full object-cover border border-sphera-border shadow-sm"
+                />
+              ) : (
+                <div className="w-8 h-8 rounded-full bg-sphera-surface flex items-center justify-center text-xs font-bold border border-sphera-border text-white">
+                  {user?.first_name?.[0]?.toUpperCase() || user?.username?.[0]?.toUpperCase() || 'U'}
+                </div>
+              )}
+            </button>
+            <UserProfileMenu
+              isOpen={isMobileHeaderMenuOpen}
+              onClose={() => setIsMobileHeaderMenuOpen(false)}
+              onOpenSettings={() => openSettingsAt('profile')}
+              onOpenInvite={() => openSettingsAt('quota')}
+              onOpenHelp={() => setIsHelpModalOpen(true)}
+              user={user}
+              logout={logout}
+              className="fixed top-14 right-3 w-64"
+            />
+          </div>
         </div>
       )}
 
@@ -411,39 +462,65 @@ export function SidebarLayout() {
           </button>
 
           <Link
-            to="/app"
+            to="/create"
+            onClick={() => setMobileDrawerOpen(false)}
             className="flex items-center gap-2.5 w-full px-3.5 py-2.5 bg-sphera-green text-black font-semibold rounded-xl text-xs hover:bg-sphera-green-hover transition-colors shadow-sm"
           >
             <Plus className="w-4 h-4 shrink-0" />
-            <span>{t('sidebar.generateSession')}</span>
+            <span>Importer un cours / annale</span>
           </Link>
-          <Link
-            to="/live"
-            className="flex items-center gap-2.5 w-full px-3.5 py-2 rounded-lg border border-sphera-green/30 text-sphera-green hover:bg-sphera-green/10 transition-all text-xs font-medium sphera-live-pulse"
-          >
-            <Zap className="w-4 h-4 shrink-0" />
-            <span>{t('sidebar.spheraLive')}</span>
-          </Link>
-          <Link
-            to="/plan"
-            onClick={() => setMobileDrawerOpen(false)}
-            className={`flex items-center gap-2.5 w-full px-3.5 py-2 rounded-lg border transition-all text-xs font-medium ${
-              location.pathname.startsWith('/plan')
-                ? 'border-sphera-green/50 bg-sphera-surface text-white'
-                : 'border-sphera-border bg-sphera-surface hover:bg-sphera-surface-2 text-white'
-            }`}
-          >
-            <CalendarCheck weight="duotone" className="w-4 h-4 shrink-0 text-sphera-green" />
-            <span>Mon Plan</span>
-          </Link>
-          <Link
-            to="/chat"
-            onClick={() => setMobileDrawerOpen(false)}
-            className="flex items-center gap-2.5 w-full px-3.5 py-2 rounded-lg border border-sphera-border bg-sphera-surface hover:bg-sphera-surface-2 text-white transition-all text-xs font-medium"
-          >
-            <ChatCircle className="w-4 h-4 shrink-0 text-sphera-green" />
-            <span>Chat</span>
-          </Link>
+
+          <div className="space-y-1">
+            <Link
+              to="/app"
+              onClick={() => setMobileDrawerOpen(false)}
+              className={`flex items-center gap-2.5 w-full px-3 py-2 rounded-xl border transition-all text-xs font-medium ${
+                isChatHomeActive
+                  ? 'border-sphera-green/50 bg-sphera-surface text-white'
+                  : 'border-transparent text-sphera-text-muted hover:text-white hover:bg-sphera-surface'
+              }`}
+            >
+              <ChatCircle weight={isChatHomeActive ? 'duotone' : 'regular'} className="w-4 h-4 shrink-0 text-sphera-green" />
+              <span>Chat (Accueil)</span>
+            </Link>
+            <Link
+              to="/subjects"
+              onClick={() => setMobileDrawerOpen(false)}
+              className={`flex items-center gap-2.5 w-full px-3 py-2 rounded-xl border transition-all text-xs font-medium ${
+                isSubjectsActive
+                  ? 'border-sphera-green/50 bg-sphera-surface text-white'
+                  : 'border-transparent text-sphera-text-muted hover:text-white hover:bg-sphera-surface'
+              }`}
+            >
+              <BookOpen weight={isSubjectsActive ? 'duotone' : 'regular'} className="w-4 h-4 shrink-0 text-sphera-green" />
+              <span>Mes Matières</span>
+            </Link>
+            <Link
+              to="/plan"
+              onClick={() => setMobileDrawerOpen(false)}
+              className={`flex items-center gap-2.5 w-full px-3 py-2 rounded-xl border transition-all text-xs font-medium ${
+                isPlanActive
+                  ? 'border-sphera-green/50 bg-sphera-surface text-white'
+                  : 'border-transparent text-sphera-text-muted hover:text-white hover:bg-sphera-surface'
+              }`}
+            >
+              <CalendarCheck weight={isPlanActive ? 'duotone' : 'regular'} className="w-4 h-4 shrink-0 text-sphera-green" />
+              <span>Planning</span>
+            </Link>
+            <Link
+              to="/live"
+              onClick={() => setMobileDrawerOpen(false)}
+              className={`flex items-center gap-2.5 w-full px-3 py-2 rounded-xl border transition-all text-xs font-medium ${
+                isLiveActive
+                  ? 'border-sphera-green/50 bg-sphera-green/10 text-sphera-green'
+                  : 'border-transparent text-sphera-text-muted hover:text-white hover:bg-sphera-surface'
+              }`}
+            >
+              <Zap weight={isLiveActive ? 'duotone' : 'regular'} className="w-4 h-4 shrink-0 text-sphera-green" />
+              <span>{t('sidebar.spheraLive')}</span>
+            </Link>
+          </div>
+
           <QuotaIndicator className="w-full justify-center" align="left" />
         </div>
 
@@ -639,46 +716,65 @@ export function SidebarLayout() {
                 </kbd>
               </button>
 
-              {/* Action Buttons (Compact height) */}
+              {/* Primary Action: Quick Import */}
               <Link
-                to="/app"
+                to="/create"
                 className="flex items-center justify-center gap-2 w-full px-3 py-2 bg-sphera-green text-black font-semibold rounded-xl text-xs hover:bg-sphera-green-hover transition-colors shadow-sm"
               >
                 <Plus className="w-4 h-4 shrink-0" />
-                <span>{t('sidebar.generateSession')}</span>
+                <span>Importer un cours</span>
               </Link>
 
-              <Link
-                to="/live"
-                className="flex items-center justify-center gap-2 w-full px-3 py-1.5 rounded-lg border border-sphera-green/30 text-sphera-green hover:bg-sphera-green/10 transition-all text-xs font-medium sphera-live-pulse"
-              >
-                <Zap className="w-3.5 h-3.5 shrink-0" />
-                <span>{t('sidebar.spheraLive')}</span>
-              </Link>
+              {/* Unified 4-Pillar Navigation */}
+              <nav aria-label="Navigation principale" className="space-y-1">
+                <Link
+                  to="/app"
+                  className={`flex items-center gap-2.5 w-full px-3 py-2 rounded-xl border transition-all text-xs font-medium ${
+                    isChatHomeActive
+                      ? 'border-sphera-green/45 bg-sphera-surface text-white shadow-sm'
+                      : 'border-transparent text-sphera-text-muted hover:text-white hover:bg-sphera-surface/70'
+                  }`}
+                >
+                  <ChatCircle weight={isChatHomeActive ? 'duotone' : 'regular'} className="w-4 h-4 shrink-0 text-sphera-green" />
+                  <span>Chat</span>
+                </Link>
 
-              <Link
-                to="/plan"
-                className={`flex items-center justify-center gap-2 w-full px-3 py-1.5 rounded-lg border transition-all text-xs font-medium ${
-                  location.pathname.startsWith('/plan')
-                    ? 'border-sphera-green/50 bg-sphera-surface text-white'
-                    : 'border-sphera-border text-sphera-text-muted hover:text-white hover:bg-sphera-surface'
-                }`}
-              >
-                <CalendarCheck weight="duotone" className="w-3.5 h-3.5 shrink-0 text-sphera-green" />
-                <span>Mon Plan</span>
-              </Link>
+                <Link
+                  to="/subjects"
+                  className={`flex items-center gap-2.5 w-full px-3 py-2 rounded-xl border transition-all text-xs font-medium ${
+                    isSubjectsActive
+                      ? 'border-sphera-green/45 bg-sphera-surface text-white shadow-sm'
+                      : 'border-transparent text-sphera-text-muted hover:text-white hover:bg-sphera-surface/70'
+                  }`}
+                >
+                  <BookOpen weight={isSubjectsActive ? 'duotone' : 'regular'} className="w-4 h-4 shrink-0 text-sphera-green" />
+                  <span>Matières</span>
+                </Link>
 
-              <Link
-                to="/chat"
-                className={`flex items-center justify-center gap-2 w-full px-3 py-1.5 rounded-lg border transition-all text-xs font-medium ${
-                  location.pathname.startsWith('/chat')
-                    ? 'border-sphera-green/50 bg-sphera-surface text-white'
-                    : 'border-sphera-border text-sphera-text-muted hover:text-white hover:bg-sphera-surface'
-                }`}
-              >
-                <ChatCircle className="w-3.5 h-3.5 shrink-0 text-sphera-green" />
-                <span>Chat</span>
-              </Link>
+                <Link
+                  to="/plan"
+                  className={`flex items-center gap-2.5 w-full px-3 py-2 rounded-xl border transition-all text-xs font-medium ${
+                    isPlanActive
+                      ? 'border-sphera-green/45 bg-sphera-surface text-white shadow-sm'
+                      : 'border-transparent text-sphera-text-muted hover:text-white hover:bg-sphera-surface/70'
+                  }`}
+                >
+                  <CalendarCheck weight={isPlanActive ? 'duotone' : 'regular'} className="w-4 h-4 shrink-0 text-sphera-green" />
+                  <span>Planning</span>
+                </Link>
+
+                <Link
+                  to="/live"
+                  className={`flex items-center gap-2.5 w-full px-3 py-2 rounded-xl border transition-all text-xs font-medium ${
+                    isLiveActive
+                      ? 'border-sphera-green/45 bg-sphera-green/10 text-sphera-green shadow-sm'
+                      : 'border-transparent text-sphera-text-muted hover:text-white hover:bg-sphera-surface/70'
+                  }`}
+                >
+                  <Zap weight={isLiveActive ? 'duotone' : 'regular'} className="w-4 h-4 shrink-0 text-sphera-green" />
+                  <span>{t('sidebar.spheraLive')}</span>
+                </Link>
+              </nav>
 
               <QuotaIndicator className="w-full" align="left" />
             </>
@@ -694,43 +790,59 @@ export function SidebarLayout() {
               </button>
 
               <Link
-                to="/app"
+                to="/create"
                 className="w-10 h-10 rounded-xl bg-sphera-green hover:bg-sphera-green-hover text-black flex items-center justify-center shadow-sm transition-colors"
-                title={t('sidebar.generateSession')}
+                title="Importer un cours"
               >
                 <Plus className="w-5 h-5" />
               </Link>
 
               <Link
-                to="/plan"
+                to="/app"
                 className={`w-10 h-10 rounded-xl border flex items-center justify-center transition-colors ${
-                  location.pathname.startsWith('/plan')
+                  isChatHomeActive
                     ? 'border-sphera-green/50 bg-sphera-surface text-white'
                     : 'border-sphera-border text-sphera-text-muted hover:text-white hover:bg-sphera-surface'
                 }`}
-                title="Mon Plan de Révision"
+                title="Chat (Accueil)"
               >
-                <CalendarCheck weight="duotone" className="w-4 h-4 text-sphera-green" />
+                <ChatCircle weight={isChatHomeActive ? 'duotone' : 'regular'} className="w-4 h-4 text-sphera-green" />
               </Link>
 
               <Link
-                to="/chat"
+                to="/subjects"
                 className={`w-10 h-10 rounded-xl border flex items-center justify-center transition-colors ${
-                  location.pathname.startsWith('/chat')
+                  isSubjectsActive
                     ? 'border-sphera-green/50 bg-sphera-surface text-white'
                     : 'border-sphera-border text-sphera-text-muted hover:text-white hover:bg-sphera-surface'
                 }`}
-                title="Chat"
+                title="Mes Matières"
               >
-                <ChatCircle className="w-4 h-4 text-sphera-green" />
+                <BookOpen weight={isSubjectsActive ? 'duotone' : 'regular'} className="w-4 h-4 text-sphera-green" />
+              </Link>
+
+              <Link
+                to="/plan"
+                className={`w-10 h-10 rounded-xl border flex items-center justify-center transition-colors ${
+                  isPlanActive
+                    ? 'border-sphera-green/50 bg-sphera-surface text-white'
+                    : 'border-sphera-border text-sphera-text-muted hover:text-white hover:bg-sphera-surface'
+                }`}
+                title="Planning de révision"
+              >
+                <CalendarCheck weight={isPlanActive ? 'duotone' : 'regular'} className="w-4 h-4 text-sphera-green" />
               </Link>
 
               <Link
                 to="/live"
-                className="w-10 h-10 rounded-xl border border-sphera-green/30 text-sphera-green hover:bg-sphera-green/10 flex items-center justify-center sphera-live-pulse transition-all"
+                className={`w-10 h-10 rounded-xl border flex items-center justify-center transition-all ${
+                  isLiveActive
+                    ? 'border-sphera-green/50 bg-sphera-green/15 text-sphera-green'
+                    : 'border-sphera-green/30 text-sphera-green hover:bg-sphera-green/10'
+                }`}
                 title={t('sidebar.spheraLive')}
               >
-                <Zap className="w-4 h-4" />
+                <Zap weight={isLiveActive ? 'duotone' : 'regular'} className="w-4 h-4" />
               </Link>
             </div>
           )}
@@ -928,10 +1040,72 @@ export function SidebarLayout() {
 
       {/* Main Content Area */}
       <main
-        className={`flex-1 ${isSessionPage ? 'h-full flex flex-col min-h-0 overflow-hidden pt-0' : 'overflow-y-auto sphera-mobile-header-offset md:pt-0'} bg-sphera-bg relative safe-pb`}
+        className={`flex-1 ${
+          isSessionPage
+            ? 'h-full flex flex-col min-h-0 overflow-hidden pt-0'
+            : 'overflow-y-auto sphera-mobile-header-offset md:pt-0 pb-20 md:pb-0'
+        } bg-sphera-bg relative safe-pb`}
       >
         <Outlet />
       </main>
+
+      {/* Mobile Bottom Navigation Bar (4 Pillars — Thumb-Friendly, Hidden inside full-height workspaces) */}
+      {!isSessionPage && (
+        <nav
+          aria-label="Navigation mobile"
+          className="md:hidden fixed bottom-0 left-0 right-0 z-30 bg-sphera-surface-2/95 backdrop-blur-xl border-t border-sphera-border px-2 pt-1.5 pb-[calc(0.5rem+env(safe-area-inset-bottom))]"
+        >
+          <div className="grid grid-cols-4 gap-1 max-w-md mx-auto">
+            <Link
+              to="/app"
+              className={`relative flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-xl transition-colors ${
+                isChatHomeActive
+                  ? 'text-sphera-green bg-sphera-green/10'
+                  : 'text-sphera-text-muted hover:text-white'
+              }`}
+            >
+              <ChatCircle weight={isChatHomeActive ? 'duotone' : 'regular'} className="w-5 h-5" />
+              <span className="text-[10px] font-semibold leading-none">Chat</span>
+            </Link>
+
+            <Link
+              to="/subjects"
+              className={`relative flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-xl transition-colors ${
+                isSubjectsActive
+                  ? 'text-sphera-green bg-sphera-green/10'
+                  : 'text-sphera-text-muted hover:text-white'
+              }`}
+            >
+              <BookOpen weight={isSubjectsActive ? 'duotone' : 'regular'} className="w-5 h-5" />
+              <span className="text-[10px] font-semibold leading-none">Matières</span>
+            </Link>
+
+            <Link
+              to="/plan"
+              className={`relative flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-xl transition-colors ${
+                isPlanActive
+                  ? 'text-sphera-green bg-sphera-green/10'
+                  : 'text-sphera-text-muted hover:text-white'
+              }`}
+            >
+              <CalendarCheck weight={isPlanActive ? 'duotone' : 'regular'} className="w-5 h-5" />
+              <span className="text-[10px] font-semibold leading-none">Planning</span>
+            </Link>
+
+            <Link
+              to="/live"
+              className={`relative flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-xl transition-colors ${
+                isLiveActive
+                  ? 'text-sphera-green bg-sphera-green/10'
+                  : 'text-sphera-text-muted hover:text-white'
+              }`}
+            >
+              <Zap weight={isLiveActive ? 'duotone' : 'regular'} className="w-5 h-5" />
+              <span className="text-[10px] font-semibold leading-none">Live</span>
+            </Link>
+          </div>
+        </nav>
+      )}
 
       {/* Global Search Modal */}
       <SearchModal

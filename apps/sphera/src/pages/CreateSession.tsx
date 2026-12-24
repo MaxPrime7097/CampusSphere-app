@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react'
-import { useLocation, useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import {
   FileText,
   Cards,
@@ -73,12 +73,17 @@ import { encodeHashId } from '../lib/hashids'
 export default function CreateSession() {
   const { t } = useTranslation('study')
   const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
   const [currentFile, setCurrentFile] = useState<File | null>(pendingUploadFile)
   const file = currentFile
 
-  const [generationMode, setGenerationMode] = useState<'study' | 'annale'>('study')
+  const initialModeParam = searchParams.get('mode') === 'annale' ? 'annale' : 'study'
+  const initialSubjectParam = Number(searchParams.get('subject') || '')
+  const [generationMode, setGenerationMode] = useState<'study' | 'annale'>(initialModeParam)
   const [selectedTools, setSelectedTools] = useState<ToolType[]>(['fiche'])
-  const [selectedSubjectId, setSelectedSubjectId] = useState<number | null>(null)
+  const [selectedSubjectId, setSelectedSubjectId] = useState<number | null>(
+    Number.isInteger(initialSubjectParam) && initialSubjectParam > 0 ? initialSubjectParam : null,
+  )
   const [annaleMode, setAnnaleMode] = useState<'complete' | 'rapide'>('complete')
   const [generating, setGenerating] = useState(false)
   const [creationStep, setCreationStep] = useState<number>(1)

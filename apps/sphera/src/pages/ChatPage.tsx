@@ -241,6 +241,14 @@ export default function ChatPage() {
         context: state?.initialContext,
         webSearch: state?.initialWebSearch,
       })
+    } else if (state?.initialContext || state?.initialMode || typeof state?.initialWebSearch === 'boolean') {
+      if (state?.initialMode) setChatMode(state.initialMode)
+      if (state?.initialContext !== undefined) setAttachedContext(state.initialContext)
+      if (typeof state?.initialWebSearch === 'boolean') setWebSearchEnabled(state.initialWebSearch)
+      setActiveThreadId(null)
+      setActiveThread(null)
+      setMessages([])
+      navigate(location.pathname, { replace: true, state: {} })
     }
   }, [location.pathname, location.state, navigate])
 
