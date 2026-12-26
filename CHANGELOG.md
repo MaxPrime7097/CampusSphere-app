@@ -15,6 +15,27 @@ Ce projet suit le format [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/
 
 ---
 
+## [3.0.0] - 2026-12-26
+
+### Ajouté
+- **Sphera v3.0 — Workspace Matière 360° & Compagnon Proactif** :
+  - **Architecture Chat-First & Navigation 4 piliers** : refonte de `/app` autour du compositeur unifié (affordances anti-page-blanche, carte de parrainage compacte « Inviter · +3 » en modal) et barre de navigation mobile 4 piliers (*Chat*, *Matières*, *Planning*, *Live*).
+  - **Hub « Mes Matières » (`/subjects`) & Espace Matière 360° (`/subjects/:id`)** :
+    - Disposition split-screen épurée façon *Claude Projects* (Chat persistant multi-fils contextuel à la matière à gauche ; Radar d'examen dépliable, Cours avec pastilles d'outils cliquables et Annales à droite ; bascule mobile 2 vues *Chat* | *Cours & Radar*).
+    - Support des matières sans date d'examen, des cours ajoutés au fil du semestre, de l'archivage en lecture seule et des URL canoniques en Hashids 8 caractères.
+    - **Radar d'examen & Croisement Cours ↔ Annales** : lien structurel `StudySession` / `AnnaleCorrection` → `StudySubject`, synthèse dynamique des chapitres couverts/manquants et action 1-clic « Croiser avec les cours ».
+  - **Chat 360° Multi-Sources & Mémoire académique 3 couches** :
+    - Sélecteur `@` unifié (cours individuels + Matières 360°), RAG multi-cours par matière (`subject_courses`) et action agentique `cross_annale_with_subject`.
+    - Injection automatique de la mémoire matières (couche 2) dans le chat et des notes d'apprentissage personnalisées (`learningNotes`) dans les outils générés (*Fiches*, *Quiz*, *Flashcards*, *Mindmaps*, *Annales*).
+  - **Moteur Compagnon Proactif (`proactiveAgent.ts`) & Briefing vivant** :
+    - Nouveau modèle `AgentInitiative`, cron toutes les 2 heures, détection des examens urgents, retards de révision et croisements cours/annales.
+    - **Mode 1 (Propositions en 1 clic)** sur `CompanionBriefingCard` dès l'accueil (`/app`) + **Mode 2 (Auto-préparation opt-in)** configurable dans `SpheraSettingsModal` avec plafond hebdomadaire et respect strict du quota.
+
+### Modifié
+- **Nettoyage du Chat unifié** : suppression de l'ancien écran vide `/chat` (redirection directe vers l'accueil Chat-First `/app`), suppression du popover mémoire redondant dans l'en-tête du chat et uniformisation du fil d'Ariane.
+
+---
+
 ## [2.6.0] - 2026-12-23
 
 ### Ajouté
