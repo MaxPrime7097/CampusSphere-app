@@ -343,12 +343,24 @@ export type ChatActionSpec =
       toolType: 'flashcards' | 'quiz'
       topic: string
       useAttachedCourse?: boolean
+      subjectId?: number
+      subjectName?: string
     }
   | {
       type: 'create_course_session'
       title: string
       tools: AgenticStudyTool[]
       useAttachedCourse?: boolean
+      subjectId?: number
+      subjectName?: string
+    }
+  | {
+      type: 'cross_annale_with_subject'
+      annaleId?: number
+      annaleTitle?: string
+      subjectId?: number
+      subjectName?: string
+      mode?: 'complete' | 'rapide'
     }
 
 export type ChatActionUndoPayload =
@@ -1049,6 +1061,7 @@ export async function executeChatAction(payload: {
   action: ChatActionSpec
   threadId?: number | null
   targetSessionId?: number | null
+  targetSubjectId?: number | null
   questionText?: string
   answerText?: string
   attachmentStorageKeys?: string[]
@@ -1061,6 +1074,10 @@ export async function executeChatAction(payload: {
       linkLabel?: string
       sessionId?: number
       artefactId?: number
+      annaleId?: number
+      subjectId?: number | null
+      subjectName?: string | null
+      subjectUrl?: string
     }
   }>('api/sphera/chat/actions/execute/', {
     method: 'POST',

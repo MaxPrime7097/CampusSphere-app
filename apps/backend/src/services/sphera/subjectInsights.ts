@@ -9,6 +9,7 @@
 import { type Prisma } from "@prisma/client";
 import { prisma } from "../../lib/prisma.js";
 import { extractRelevantPassages } from "../ai/rag.js";
+import { invalidateLearningMemoryCache } from "../ai/userContext.js";
 import { daysBetweenIso, todayIsoDate } from "../planner/revisionScheduler.js";
 
 const INSIGHTS_TTL_MS = 24 * 60 * 60 * 1000;
@@ -628,13 +629,27 @@ export async function getOrComputeSubjectInsights(
 }
 
 /** Mark a Subject's cached insights stale so the next read recomputes freshly. */
-export async function invalidateSubjectInsights(subjectId?: number | null): Promise<void> {
+export async function invalidateSubjectInsights(
+  subjectId?: number | null,
+  ownerId?: number | null,
+): Promise<void> {
   if (!subjectId) return;
   try {
+    let resolvedOwnerId = ownerId ?? null;
+    if (!resolvedOwnerId) {
+      const row = await prisma.studySubject.findUnique({
+        where: { id: subjectId },
+        select: { ownerId: true },
+      });
+      resolvedOwnerId = row?.ownerId ?? null;
+    }
     await prisma.studySubject.updateMany({
       where: { id: subjectId },
       data: { insightsComputedAt: null },
     });
+    if (resolvedOwnerId) {
+      invalidateLearningMemoryCache(resolvedOwnerId);
+    }
   } catch {
     // Best-effort invalidation
   }

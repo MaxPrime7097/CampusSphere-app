@@ -6,6 +6,7 @@ import {
   CalendarCheck,
   Cards,
   Exam,
+  FolderSimple,
   NotePencil,
   BookOpen,
   Sparkle,
@@ -14,6 +15,7 @@ import {
   ArrowRight,
   ArrowCounterClockwise,
   Spinner as Loader2,
+  Target,
   WarningCircle,
 } from '@phosphor-icons/react'
 import {
@@ -24,12 +26,18 @@ import {
   type ChatActionSpec,
   type ChatAttachment,
 } from '../../services/spheraApi'
-import { invalidateSpheraSessions, useSessionsQuery } from '../../hooks/useSpheraQueries'
+import {
+  invalidateSpheraPlanner,
+  invalidateSpheraSessions,
+  usePlannerSubjectsQuery,
+  useSessionsQuery,
+} from '../../hooks/useSpheraQueries'
 
 interface ChatActionCardProps {
   envelope: ChatActionEnvelope
   threadId?: number | null
   targetSessionId?: number | null
+  targetSubjectId?: number | null
   questionText: string
   answerText: string
   attachments?: ChatAttachment[]
@@ -63,6 +71,7 @@ export function ChatActionCard({
   envelope,
   threadId,
   targetSessionId,
+  targetSubjectId,
   questionText,
   answerText,
   attachments,
@@ -81,6 +90,7 @@ export function ChatActionCard({
   const [summary, setSummary] = useState<string | undefined>(envelope.summary)
   const [linkUrl, setLinkUrl] = useState<string | undefined>(envelope.linkUrl)
   const [linkLabel, setLinkLabel] = useState<string | undefined>(envelope.linkLabel)
+  const [subjectLink, setSubjectLink] = useState<{ url: string; name: string } | null>(null)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
   const [selectedSessionId, setSelectedSessionId] = useState<number | ''>(targetSessionId ?? '')
   const [selectedTools, setSelectedTools] = useState<AgenticStudyTool[]>(() =>
@@ -88,6 +98,45 @@ export function ChatActionCard({
       ? Array.from(new Set(action.tools))
       : ['fiche'],
   )
+
+  const { data: rawSubjects = [] } = usePlannerSubjectsQuery()
+  const activeSubjects = useMemo(
+    () => rawSubjects.filter((s) => s.status !== 'archive'),
+    [rawSubjects],
+  )
+
+  const initialSubjectSelection = useMemo<number | ''>(() => {
+    if (
+      (action.type === 'create_course_session' ||
+        action.type === 'generate_artefact' ||
+        action.type === 'cross_annale_with_subject') &&
+      action.subjectId
+    ) {
+      return action.subjectId
+    }
+    if (
+      (action.type === 'create_course_session' ||
+        action.type === 'generate_artefact' ||
+        action.type === 'cross_annale_with_subject') &&
+      action.subjectName
+    ) {
+      const needle = action.subjectName.trim().toLowerCase()
+      const matched = activeSubjects.find(
+        (s) =>
+          s.name.trim().toLowerCase() === needle ||
+          s.name.trim().toLowerCase().includes(needle) ||
+          needle.includes(s.name.trim().toLowerCase()),
+      )
+      if (matched) return matched.id
+      return ''
+    }
+    if (targetSubjectId) return targetSubjectId
+    return ''
+  }, [action, activeSubjects, targetSubjectId])
+
+  const [subjectOverride, setSubjectOverride] = useState<number | '' | undefined>(undefined)
+  const effectiveSelectedSubjectId =
+    subjectOverride !== undefined ? subjectOverride : initialSubjectSelection
 
   const toggleCourseTool = (toolId: AgenticStudyTool) => {
     setSelectedTools((prev) => {
@@ -123,12 +172,23 @@ export function ChatActionCard({
     [attachments],
   )
 
+  const selectedSubjectObj = useMemo(
+    () =>
+      typeof effectiveSelectedSubjectId === 'number'
+        ? activeSubjects.find((s) => s.id === effectiveSelectedSubjectId) ?? null
+        : null,
+    [activeSubjects, effectiveSelectedSubjectId],
+  )
+
   const sourceHintLabel = useMemo(() => {
     if (action.type !== 'create_course_session' && action.type !== 'generate_artefact') return null
     if (hasPdfAttachment) return 'Source : PDF joint'
     if (effectiveTargetSessionId && action.useAttachedCourse !== false) return 'Source : cours lié (@)'
+    if (selectedSubjectObj && action.useAttachedCourse !== false) {
+      return `Source : cours de ${selectedSubjectObj.name} / discussion`
+    }
     return 'Source : discussion / cours généré sur le sujet'
-  }, [action, effectiveTargetSessionId, hasPdfAttachment])
+  }, [action, effectiveTargetSessionId, hasPdfAttachment, selectedSubjectObj])
 
   const handleExecute = async () => {
     if (status === 'running') return
@@ -140,14 +200,42 @@ export function ChatActionCard({
     setStatus('running')
     try {
       const storageKeys = (attachments || []).map((a) => a.storageKey).filter(Boolean)
-      const actionToRun: ChatActionSpec =
-        action.type === 'create_course_session'
-          ? { ...action, tools: selectedTools.length > 0 ? selectedTools : action.tools }
-          : action
+      const chosenSubjectId =
+        typeof effectiveSelectedSubjectId === 'number' ? effectiveSelectedSubjectId : undefined
+      let actionToRun: ChatActionSpec = action
+      if (action.type === 'create_course_session') {
+        actionToRun = {
+          ...action,
+          tools: selectedTools.length > 0 ? selectedTools : action.tools,
+          ...(chosenSubjectId !== undefined
+            ? { subjectId: chosenSubjectId }
+            : subjectOverride === ''
+              ? { subjectId: undefined, subjectName: undefined }
+              : {}),
+        }
+      } else if (action.type === 'generate_artefact') {
+        actionToRun = {
+          ...action,
+          ...(chosenSubjectId !== undefined
+            ? { subjectId: chosenSubjectId }
+            : subjectOverride === ''
+              ? { subjectId: undefined, subjectName: undefined }
+              : {}),
+        }
+      } else if (action.type === 'cross_annale_with_subject') {
+        actionToRun = {
+          ...action,
+          ...(chosenSubjectId !== undefined ? { subjectId: chosenSubjectId } : {}),
+        }
+      }
       const res = await executeChatAction({
         action: actionToRun,
         threadId: threadId ?? undefined,
         targetSessionId: effectiveTargetSessionId,
+        targetSubjectId:
+          subjectOverride === ''
+            ? null
+            : chosenSubjectId ?? targetSubjectId ?? null,
         questionText,
         answerText,
         attachmentStorageKeys: storageKeys,
@@ -157,7 +245,11 @@ export function ChatActionCard({
       setSummary(data?.summary || 'Action effectuée !')
       if (data?.linkUrl) setLinkUrl(data.linkUrl)
       if (data?.linkLabel) setLinkLabel(data.linkLabel)
+      if (data?.subjectUrl && data?.subjectName) {
+        setSubjectLink({ url: data.subjectUrl, name: data.subjectName })
+      }
       invalidateSpheraSessions()
+      invalidateSpheraPlanner()
       window.dispatchEvent(new CustomEvent('sphera:memory-updated'))
       if (data?.summary) onNotify?.(data.summary, 'success')
     } catch (err: unknown) {
@@ -247,6 +339,19 @@ export function ChatActionCard({
           cta: `Créer le cours (${count} crédit${count > 1 ? 's' : ''})`,
         }
       }
+      case 'cross_annale_with_subject': {
+        const subjLabel = selectedSubjectObj?.name || action.subjectName || 'ta matière'
+        return {
+          icon: Target,
+          accent: 'text-orange-400',
+          title: action.annaleTitle
+            ? `Croiser « ${action.annaleTitle} » avec ${subjLabel}`
+            : `Croiser l'annale avec tes cours de ${subjLabel}`,
+          subtitle:
+            'Met à jour la correction avec les passages précis de tes cours et actualise le Radar d’Examen (1 crédit)',
+          cta: 'Croiser avec mes cours (1 crédit)',
+        }
+      }
     }
   })()
 
@@ -294,14 +399,46 @@ export function ChatActionCard({
                 : meta.subtitle}
           </p>
 
-          {/* Transparent source hint badge */}
-          {sourceHintLabel && status !== 'executed' && (
-            <div className="pt-0.5">
-              <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-sphera-surface border border-sphera-border/70 text-[10px] font-medium text-sphera-text-muted">
-                {sourceHintLabel}
-              </span>
-            </div>
-          )}
+          {/* Transparent source hint & target Matière picker for study generation / annale cross */}
+          {(sourceHintLabel ||
+            action.type === 'cross_annale_with_subject') &&
+            status !== 'executed' && (
+              <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                {sourceHintLabel && (
+                  <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-sphera-surface border border-sphera-border/70 text-[10px] font-medium text-sphera-text-muted">
+                    {sourceHintLabel}
+                  </span>
+                )}
+                {(action.type === 'create_course_session' ||
+                  action.type === 'generate_artefact' ||
+                  action.type === 'cross_annale_with_subject') &&
+                  activeSubjects.length > 0 && (
+                    <label className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-sphera-surface border border-sphera-border/70 text-[10px] font-medium text-sphera-text-muted">
+                      <FolderSimple className="w-3 h-3 text-sphera-green shrink-0" />
+                      <select
+                        aria-label="Matière cible"
+                        disabled={status === 'running'}
+                        value={effectiveSelectedSubjectId}
+                        onChange={(e) =>
+                          setSubjectOverride(e.target.value ? Number(e.target.value) : '')
+                        }
+                        className="bg-transparent text-white text-[10px] font-medium focus:outline-none cursor-pointer max-w-[140px]"
+                      >
+                        <option value="" className="bg-sphera-surface-2 text-sphera-text-muted">
+                          {action.subjectName && !selectedSubjectObj
+                            ? `Créer « ${action.subjectName} »`
+                            : 'Hors matière'}
+                        </option>
+                        {activeSubjects.map((s) => (
+                          <option key={s.id} value={s.id} className="bg-sphera-surface-2 text-white">
+                            {s.name}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
+              </div>
+            )}
 
           {/* Toggleable tool pills for create_course_session so students can adjust tools & credits before running */}
           {action.type === 'create_course_session' && status !== 'executed' && (
@@ -374,6 +511,16 @@ export function ChatActionCard({
               >
                 <span>{linkLabel || 'Ouvrir'}</span>
                 <ArrowRight className="w-3.5 h-3.5" />
+              </Link>
+            )}
+
+            {status === 'executed' && subjectLink && subjectLink.url !== linkUrl && (
+              <Link
+                to={subjectLink.url}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-sphera-surface hover:bg-sphera-surface-2 border border-sphera-border text-white/90 text-[11px] font-medium transition-colors"
+              >
+                <FolderSimple className="w-3.5 h-3.5 text-sphera-green" />
+                <span>Voir {subjectLink.name}</span>
               </Link>
             )}
 

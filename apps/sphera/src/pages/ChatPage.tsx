@@ -1072,6 +1072,7 @@ export default function ChatPage() {
                   actions={msg.actions}
                   threadId={activeThreadId}
                   targetSessionId={attachedContext?.type === 'session' ? attachedContext.id : null}
+                  targetSubjectId={attachedContext?.type === 'subject' ? attachedContext.id : null}
                   onNotify={showToast}
                   status={msg.status}
                   searchQuery={msg.searchQuery}

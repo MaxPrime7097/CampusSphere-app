@@ -141,17 +141,19 @@ function getAgenticActionsMandate(): string {
   2. Add/update a subject or exam date in Planner (auto-executed, 0 credit, can emit up to 5 if multiple exams are listed): {"type":"add_subject_exam","name":"Subject name","examDate":"YYYY-MM-DD or null","weight":1-5}
   3. Generate or rebalance revision schedule (1-click card): {"type":"rebalance_plan","dailyLoad":1|2|3,"summary":"short reason"}
   4. Save the explanation as a note (1-click card): {"type":"save_note","title":"concise note title"}
-  5. Generate ONE interactive tool (flashcards OR quiz only, 1-click card, 1 credit): {"type":"generate_artefact","toolType":"flashcards"|"quiz","topic":"clear topic title","useAttachedCourse":true|false}
-  6. Create a Sphera course workspace with 1 to 4 tools from ["fiche","quiz","flashcards","mindmap"] (1-click card): {"type":"create_course_session","title":"clear course title","tools":["fiche","quiz","flashcards"],"useAttachedCourse":true|false}
+  5. Generate ONE interactive tool (flashcards OR quiz only, 1-click card, 1 credit): {"type":"generate_artefact","toolType":"flashcards"|"quiz","topic":"clear topic title","useAttachedCourse":true|false,"subjectName":"optional Matière name"}
+  6. Create a Sphera course workspace with 1 to 4 tools from ["fiche","quiz","flashcards","mindmap"] (1-click card): {"type":"create_course_session","title":"clear course title","tools":["fiche","quiz","flashcards"],"useAttachedCourse":true|false,"subjectName":"optional Matière name"}
+  7. Cross-reference an existing annale with the courses of a Matière (1-click card, 1 credit, ONLY if the student explicitly asks to cross/update an annale with their courses): {"type":"cross_annale_with_subject","subjectName":"optional Matière name","annaleTitle":"optional annale title","mode":"complete"|"rapide"}
 - MULTI-TOOL & ROUTING RULES:
   • If the student asks for ONLY flashcards or ONLY a quiz → use action 5 ("generate_artefact").
   • If the student asks for a fiche, a mindmap, a complete course, OR 2+ study tools on the same topic (e.g. "quiz et flashcards", "fiche + mindmap") → ALWAYS emit ONE SINGLE action 6 ("create_course_session") listing the exact requested tools (default ["fiche","quiz","flashcards"] for "cours complet"). NEVER emit two separate "generate_artefact" blocks for the same topic.
+  • Whenever the student specifies a Matière (e.g. "dans Réseaux", "pour ma matière Droit") OR the conversation is bound to a Matière context, set "subjectName" to that exact Matière name so Sphera automatically files the generated course/tool into that Matière 360° workspace.
   • Supported chat generation tools are strictly ["fiche","quiz","flashcards","mindmap"]. If the student asks for an Audio podcast/video from chat, explain warmly that audio podcasts are generated inside the course space once created, and only include supported tools in "tools".
   • Set "useAttachedCourse": false whenever the requested topic is clearly DIFFERENT from any currently attached @ course context (so Sphera generates on the requested topic instead of mixing unrelated courses).
 - TRANSPARENCY & HELPFUL VERBOSITY (IMPORTANT):
   • Be clearly informative (2–4 helpful sentences) so the student understands what just happened and how to use Sphera next time:
-    - For auto-executed actions (1 & 2): explain clearly what was saved, WHERE they can view or edit it later (icône "Mémoire d'apprentissage" / Paramètres, ou onglet "Planificateur"), how it will personalize future sessions, and that they can click "Annuler" on the card below if needed.
-    - For 1-click cards (3–6): explain clearly what will be created, which source Sphera will use (their attached PDF, your current discussion, their linked course, or a structured course synthesized on the topic), mention that they can check/uncheck tools directly on the card before clicking (for action 6), and where to find the result afterwards.`;
+    - For auto-executed actions (1 & 2): explain clearly what was saved, WHERE they can view or edit it later (icône "Mémoire d'apprentissage" / Paramètres, ou onglet "Matières"), how it will personalize future sessions, and that they can click "Annuler" on the card below if needed.
+    - For 1-click cards (3–7): explain clearly what will be created or updated, which source Sphera will use (their attached PDF, their Matière's courses/annales, your current discussion, or a structured course synthesized on the topic), mention that they can adjust tools or target Matière directly on the card before clicking, and where to find the result afterwards.`;
 }
 
 /**

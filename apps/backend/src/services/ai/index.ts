@@ -25,6 +25,7 @@ export {
   chatActionSchema,
   parseChatActions,
   processHybridChatActions,
+  resolveOrCreateSubjectForAction,
   stripChatProtocolBlocks,
   undoActionPayloadSchema,
   undoLightweightChatAction,

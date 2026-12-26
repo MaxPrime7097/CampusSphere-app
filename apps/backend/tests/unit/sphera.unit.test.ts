@@ -664,4 +664,53 @@ describe("Workspace 360° subject insights & Exam Radar", () => {
     expect(insights.annalesSummary.perAnnale[0].newCoursesSinceCorrection).toBe(1);
     expect(insights.recommendedAction.kind).toBe("review_radar_hotspot");
   });
+
+  it("preserves subjectName when merging study generation actions and parses cross_annale_with_subject", () => {
+    const raw = `
+[ACTION]{"type":"generate_artefact","toolType":"quiz","topic":"Routage OSPF","subjectName":"Réseaux"}[/ACTION]
+[ACTION]{"type":"generate_artefact","toolType":"flashcards","topic":"Routage OSPF"}[/ACTION]
+[ACTION]{"type":"cross_annale_with_subject","subjectName":"Réseaux","annaleTitle":"Partiel 2024","mode":"complete"}[/ACTION]`;
+
+    const actions = parseChatActions(raw);
+    expect(actions).toHaveLength(2);
+    expect(actions[0]).toEqual({
+      type: "cross_annale_with_subject",
+      subjectName: "Réseaux",
+      annaleTitle: "Partiel 2024",
+      mode: "complete",
+    });
+    expect(actions[1]).toEqual({
+      type: "create_course_session",
+      title: "Routage OSPF",
+      tools: ["quiz", "flashcards"],
+      subjectName: "Réseaux",
+    });
+  });
+
+  it("injects Layer-2 activeSubjectsOverview (readiness + Exam Radar hotspots) into learning memory prefix", () => {
+    const prefix = buildLearningMemoryPrefix({
+      enabled: true,
+      learningNotes: [],
+      upcomingExams: [],
+      weakCourses: [],
+      strongCourses: [],
+      todayTasks: [],
+      activeSubjectsOverview: [
+        {
+          id: 7,
+          name: "Réseaux",
+          examDate: "2027-01-10",
+          daysUntil: 15,
+          readinessScore: 62,
+          coursesCount: 3,
+          annalesCount: 2,
+          topRadarTopics: ["Routage OSPF", "Sous-réseaux CIDR"],
+        },
+      ],
+    });
+    expect(prefix).toContain("Active subjects (Workspace 360)");
+    expect(prefix).toContain("Réseaux");
+    expect(prefix).toContain("readiness 62%");
+    expect(prefix).toContain("Routage OSPF");
+  });
 });

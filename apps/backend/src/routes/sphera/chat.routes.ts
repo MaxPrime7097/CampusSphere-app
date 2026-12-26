@@ -11,6 +11,7 @@ import { extractText } from "../../services/extraction.js";
 import { getUserLearningMemory, invalidatePreferencesCache, sanitizeLearningNotes } from "../../services/ai/userContext.js";
 import {
   chatActionSchema,
+  generateAnnale,
   generateQaAnswer,
   generateTool,
   streamQaAnswer,
@@ -20,6 +21,7 @@ import {
   parseChatActions,
   planWebSearch,
   processHybridChatActions,
+  resolveOrCreateSubjectForAction,
   searchWeb,
   stripChatProtocolBlocks,
   synthesizeTopicCourseMaterial,
@@ -48,9 +50,11 @@ import {
   type SchedulerSubjectInput,
 } from "../../services/planner/revisionScheduler.js";
 import {
+  buildSubjectReferenceCourseText,
   extractAnnaleCourseCitations,
   getOrComputeSubjectInsights,
   invalidateSubjectInsights,
+  normalizeTopicKey,
 } from "../../services/sphera/subjectInsights.js";
 
 export const spheraChatRouter: Router = Router();
@@ -716,6 +720,7 @@ spheraChatRouter.post("/chat/actions/execute/", async (req, res) => {
       action: chatActionSchema,
       threadId: z.coerce.number().int().positive().optional(),
       targetSessionId: z.coerce.number().int().positive().nullable().optional(),
+      targetSubjectId: z.coerce.number().int().positive().nullable().optional(),
       questionText: z.string().max(12_000).optional(),
       answerText: z.string().max(30_000).optional(),
       attachmentStorageKeys: z.array(z.string().max(512)).max(3).optional(),
@@ -724,17 +729,27 @@ spheraChatRouter.post("/chat/actions/execute/", async (req, res) => {
 
   const { action } = body;
 
-  // 3-tier intelligent source resolver (Option A):
+  let threadSubjectId: number | null = null;
+  if (body.threadId) {
+    const th = await prisma.chatThread.findFirst({
+      where: { id: body.threadId, ownerId: me.id },
+      select: { subjectId: true },
+    });
+    threadSubjectId = th?.subjectId ?? null;
+  }
+
+  // 3-tier intelligent source resolver (Option A + Workspace 360°):
   //   1. PDF(s) attached to this message OR earlier messages in the same thread
-  //   2. Linked @ course (when useAttachedCourse !== false) OR substantial prior discussion
-  //      (explicitly skipping short meta replies like "Clique sur le bouton ci-dessous")
+  //   2. Linked @ course OR active Matière 360° courses RAG (when useAttachedCourse !== false)
+  //      OR substantial prior discussion (skipping short meta replies)
   //   3. Pure topic synthesis via `synthesizeTopicCourseMaterial()` when starting from scratch
   const resolveActionSource = async (options: {
     topicHint: string;
     useAttachedCourse?: boolean;
+    subjectId?: number | null;
   }): Promise<{
     sourceText: string;
-    sourceKind: "pdf" | "attached_course" | "thread_discussion" | "synthesized_topic";
+    sourceKind: "pdf" | "attached_course" | "subject_courses" | "thread_discussion" | "synthesized_topic";
   }> => {
     const userPrefix = `sphera/chat/u-${me.id}/`;
 
@@ -814,6 +829,23 @@ spheraChatRouter.post("/chat/actions/execute/", async (req, res) => {
         return {
           sourceText: sess.extractedText.trim().slice(0, 60_000),
           sourceKind: "attached_course",
+        };
+      }
+    }
+
+    // Tier 2a-bis: Matière 360° multi-course RAG (when chatting inside or targeting a Matière)
+    if (options.subjectId && options.useAttachedCourse !== false) {
+      const refQuery = `${options.topicHint} ${body.questionText || ""}`.trim();
+      const { coursText } = await buildSubjectReferenceCourseText(
+        options.subjectId,
+        me.id,
+        refQuery,
+        24_000,
+      );
+      if (coursText && coursText.trim().length >= 120) {
+        return {
+          sourceText: coursText.trim().slice(0, 60_000),
+          sourceKind: "subject_courses",
         };
       }
     }
@@ -899,7 +931,7 @@ spheraChatRouter.post("/chat/actions/execute/", async (req, res) => {
   if (action.type === "rebalance_plan") {
     const today = todayIsoDate();
     const subjects = await prisma.studySubject.findMany({
-      where: { ownerId: me.id },
+      where: { ownerId: me.id, status: { not: "archive" } },
       include: {
         studySessions: {
           select: {
@@ -991,9 +1023,16 @@ spheraChatRouter.post("/chat/actions/execute/", async (req, res) => {
     if (!(await reserveQuotaOr429(me.id, 1, res))) return;
 
     try {
+      const resolvedSubject = await resolveOrCreateSubjectForAction(me.id, {
+        explicitSubjectId: action.subjectId ?? null,
+        explicitSubjectName: action.subjectName ?? null,
+        fallbackSubjectId: body.targetSubjectId ?? threadSubjectId,
+        createIfMissing: Boolean(action.subjectName),
+      });
       const { sourceText, sourceKind } = await resolveActionSource({
         topicHint: action.topic,
         useAttachedCourse: action.useAttachedCourse,
+        subjectId: resolvedSubject?.id ?? null,
       });
       const generated = await generateTool(sourceText, action.toolType, me.id);
       const attachToExisting = Boolean(body.targetSessionId) && action.useAttachedCourse !== false;
@@ -1011,6 +1050,9 @@ spheraChatRouter.post("/chat/actions/execute/", async (req, res) => {
             content: generated as Prisma.InputJsonObject,
           },
         });
+        if (targetSession.subjectId) {
+          await invalidateSubjectInsights(targetSession.subjectId, me.id);
+        }
         const hash = encodeHashId(targetSession.id) || String(targetSession.id);
         return created(res, {
           summary: `${action.toolType === "flashcards" ? "Flashcards" : "Quiz"} « ${action.topic} » prêt !`,
@@ -1022,15 +1064,7 @@ spheraChatRouter.post("/chat/actions/execute/", async (req, res) => {
         });
       }
 
-      // Otherwise create a standalone interactive StudySession (auto-linked to thread's Subject if any!)
-      let boundSubjectId: number | null = null;
-      if (body.threadId) {
-        const th = await prisma.chatThread.findFirst({
-          where: { id: body.threadId, ownerId: me.id },
-          select: { subjectId: true },
-        });
-        boundSubjectId = th?.subjectId ?? null;
-      }
+      // Otherwise create a standalone interactive StudySession (auto-linked to resolved Matière if any!)
       const session = await prisma.studySession.create({
         data: {
           ownerId: me.id,
@@ -1038,15 +1072,21 @@ spheraChatRouter.post("/chat/actions/execute/", async (req, res) => {
           toolTypes: [toPrismaTool(action.toolType)],
           content: { [action.toolType]: generated } as Prisma.InputJsonObject,
           extractedText: sourceText,
-          ...(boundSubjectId ? { subjectId: boundSubjectId } : {}),
+          ...(resolvedSubject ? { subjectId: resolvedSubject.id } : {}),
         },
       });
-      if (boundSubjectId) await invalidateSubjectInsights(boundSubjectId);
+      if (resolvedSubject) await invalidateSubjectInsights(resolvedSubject.id, me.id);
       const hash = encodeHashId(session.id) || String(session.id);
+      const subjectUrl = resolvedSubject
+        ? `/subjects/${encodeHashId(resolvedSubject.id) || resolvedSubject.id}`
+        : undefined;
       return created(res, {
-        summary: `${action.toolType === "flashcards" ? "Flashcards" : "Quiz"} « ${action.topic} » créé !`,
+        summary: `${action.toolType === "flashcards" ? "Flashcards" : "Quiz"} « ${action.topic} » créé${resolvedSubject ? ` dans ${resolvedSubject.name}` : ""} !`,
         sessionId: session.id,
         sourceKind,
+        subjectId: resolvedSubject?.id ?? null,
+        subjectName: resolvedSubject?.name ?? null,
+        subjectUrl,
         linkUrl: `/sessions/${hash}?tool=${action.toolType}`,
         linkLabel: action.toolType === "flashcards" ? "Ouvrir les flashcards" : "Lancer le quiz",
       });
@@ -1062,18 +1102,17 @@ spheraChatRouter.post("/chat/actions/execute/", async (req, res) => {
     if (!(await reserveQuotaOr429(me.id, quotaCost, res))) return;
 
     try {
+      const resolvedSubject = await resolveOrCreateSubjectForAction(me.id, {
+        explicitSubjectId: action.subjectId ?? null,
+        explicitSubjectName: action.subjectName ?? null,
+        fallbackSubjectId: body.targetSubjectId ?? threadSubjectId,
+        createIfMissing: Boolean(action.subjectName),
+      });
       const { sourceText, sourceKind } = await resolveActionSource({
         topicHint: action.title,
         useAttachedCourse: action.useAttachedCourse,
+        subjectId: resolvedSubject?.id ?? null,
       });
-      let boundSubjectId: number | null = null;
-      if (body.threadId) {
-        const th = await prisma.chatThread.findFirst({
-          where: { id: body.threadId, ownerId: me.id },
-          select: { subjectId: true },
-        });
-        boundSubjectId = th?.subjectId ?? null;
-      }
       const content = await generateAll(sourceText, tools, me.id);
       const session = await prisma.studySession.create({
         data: {
@@ -1083,11 +1122,14 @@ spheraChatRouter.post("/chat/actions/execute/", async (req, res) => {
           content: content as Prisma.InputJsonObject,
           ficheContent: (content as any).fiche ?? undefined,
           extractedText: sourceText,
-          ...(boundSubjectId ? { subjectId: boundSubjectId } : {}),
+          ...(resolvedSubject ? { subjectId: resolvedSubject.id } : {}),
         },
       });
-      if (boundSubjectId) await invalidateSubjectInsights(boundSubjectId);
+      if (resolvedSubject) await invalidateSubjectInsights(resolvedSubject.id, me.id);
       const hash = encodeHashId(session.id) || String(session.id);
+      const subjectUrl = resolvedSubject
+        ? `/subjects/${encodeHashId(resolvedSubject.id) || resolvedSubject.id}`
+        : undefined;
       const toolLabels = tools
         .map((t) =>
           t === "fiche"
@@ -1100,14 +1142,133 @@ spheraChatRouter.post("/chat/actions/execute/", async (req, res) => {
         )
         .join(" + ");
       return created(res, {
-        summary: `Espace de cours « ${action.title} » créé (${toolLabels}) !`,
+        summary: `Espace de cours « ${action.title} » créé${resolvedSubject ? ` dans ${resolvedSubject.name}` : ""} (${toolLabels}) !`,
         sessionId: session.id,
         sourceKind,
+        subjectId: resolvedSubject?.id ?? null,
+        subjectName: resolvedSubject?.name ?? null,
+        subjectUrl,
         linkUrl: `/sessions/${hash}`,
         linkLabel: "Ouvrir le cours",
       });
     } catch (err) {
       await refundGenerationQuota(me.id, quotaCost);
+      throw err;
+    }
+  }
+
+  if (action.type === "cross_annale_with_subject") {
+    const resolvedSubject = await resolveOrCreateSubjectForAction(me.id, {
+      explicitSubjectId: action.subjectId ?? null,
+      explicitSubjectName: action.subjectName ?? null,
+      fallbackSubjectId: body.targetSubjectId ?? threadSubjectId,
+      createIfMissing: false,
+    });
+
+    let annale = action.annaleId
+      ? await prisma.annaleSession.findFirst({
+          where: { id: action.annaleId, ownerId: me.id },
+          include: { resource: { select: { title: true } } },
+        })
+      : null;
+
+    if (!annale) {
+      const candidates = await prisma.annaleSession.findMany({
+        where: {
+          ownerId: me.id,
+          ...(resolvedSubject ? { subjectId: resolvedSubject.id } : {}),
+        },
+        include: { resource: { select: { title: true } } },
+        orderBy: { updatedAt: "desc" },
+        take: 15,
+      });
+
+      if (action.annaleTitle) {
+        const needle = normalizeTopicKey(action.annaleTitle);
+        annale =
+          candidates.find((c) => {
+            const label = normalizeTopicKey(c.resource?.title || c.sourceFilename || "");
+            return needle.length >= 3 && (label.includes(needle) || needle.includes(label));
+          }) ?? candidates[0] ?? null;
+      } else {
+        // Prefer an annale that has not yet been crossed with courses
+        annale =
+          candidates.find((c) => extractAnnaleCourseCitations(c.content).length === 0) ??
+          candidates[0] ??
+          null;
+      }
+    }
+
+    if (!annale) {
+      throw badRequest(
+        "Aucune annale trouvée à croiser. Importe d'abord une annale dans cette matière.",
+      );
+    }
+
+    const effectiveSubjectId = resolvedSubject?.id ?? annale.subjectId;
+    if (!effectiveSubjectId) {
+      throw badRequest(
+        "Associe d'abord cette annale à une matière contenant tes cours pour la croiser.",
+      );
+    }
+
+    const subjectRow =
+      resolvedSubject ??
+      (await prisma.studySubject.findFirst({
+        where: { id: effectiveSubjectId, ownerId: me.id },
+        select: { id: true, name: true },
+      }));
+
+    if (!subjectRow) {
+      throw notFound("Matière introuvable.");
+    }
+
+    const { coursText, courseCount } = await buildSubjectReferenceCourseText(
+      subjectRow.id,
+      me.id,
+      annale.extractedText,
+      20_000,
+    );
+    if (!coursText) {
+      throw badRequest(
+        `Ajoute d'abord au moins un cours dans « ${subjectRow.name} » avant de croiser l'annale.`,
+      );
+    }
+
+    if (!(await reserveQuotaOr429(me.id, 1, res))) return;
+
+    try {
+      const mode = action.mode ?? (String(annale.mode).toLowerCase() === "rapide" ? "rapide" : "complete");
+      const generated = await generateAnnale(annale.extractedText, mode, coursText, me.id);
+      const enrichedContent: Record<string, unknown> = {
+        ...generated,
+        _crossedCourseCount: courseCount,
+        _crossedAt: new Date().toISOString(),
+        _crossedSubjectId: subjectRow.id,
+      };
+      await prisma.annaleSession.update({
+        where: { id: annale.id },
+        data: {
+          subjectId: subjectRow.id,
+          content: enrichedContent as Prisma.InputJsonObject,
+        },
+      });
+      await invalidateSubjectInsights(subjectRow.id, me.id);
+
+      const annaleTitle = annale.resource?.title || annale.sourceFilename || `Annale #${annale.id}`;
+      const annaleHash = encodeHashId(annale.id) || String(annale.id);
+      const subjectUrl = `/subjects/${encodeHashId(subjectRow.id) || subjectRow.id}`;
+      return ok(res, {
+        summary: `Annale « ${annaleTitle} » croisée avec ${courseCount} cours de ${subjectRow.name} !`,
+        annaleId: annale.id,
+        subjectId: subjectRow.id,
+        subjectName: subjectRow.name,
+        subjectUrl,
+        linkUrl: `/annales/${annaleHash}`,
+        linkLabel: "Ouvrir l'annale croisée",
+      });
+    } catch (err) {
+      await refundGenerationQuota(me.id, 1);
       throw err;
     }
   }

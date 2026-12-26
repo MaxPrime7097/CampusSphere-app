@@ -212,6 +212,16 @@ export interface LearningMemorySnapshot {
     subjectName: string | null;
     isOverdue: boolean;
   }>;
+  activeSubjectsOverview?: Array<{
+    id: number;
+    name: string;
+    examDate: string | null;
+    daysUntil: number | null;
+    readinessScore: number | null;
+    coursesCount: number;
+    annalesCount: number;
+    topRadarTopics: string[];
+  }>;
 }
 
 const learningMemoryCache = new Map<number, { snapshot: LearningMemorySnapshot; expiresAt: number }>();
@@ -252,8 +262,23 @@ export async function getUserLearningMemory(userId: number): Promise<LearningMem
   const [prefs, subjects, progresses, activePlan] = await Promise.all([
     getUserPreferences(userId),
     prisma.studySubject.findMany({
-      where: { ownerId: userId },
-      select: { id: true, name: true, color: true, examDate: true, weight: true },
+      where: { ownerId: userId, status: { not: "archive" } },
+      select: {
+        id: true,
+        name: true,
+        color: true,
+        examDate: true,
+        weight: true,
+        insightsCache: true,
+        _count: {
+          select: {
+            studySessions: true,
+            annaleSessions: true,
+          },
+        },
+      },
+      orderBy: [{ examDate: "asc" }, { updatedAt: "desc" }],
+      take: 12,
     }),
     prisma.studyProgress.findMany({
       where: { userId },
@@ -335,6 +360,37 @@ export async function getUserLearningMemory(userId: number): Promise<LearningMem
     isOverdue: t.scheduledDate < today,
   }));
 
+  const activeSubjectsOverview = subjects.slice(0, 6).map((s) => {
+    const cache =
+      s.insightsCache && typeof s.insightsCache === "object"
+        ? (s.insightsCache as {
+            readinessScore?: unknown;
+            examRadar?: Array<{ label?: unknown; annaleCount?: unknown; priority?: unknown }>;
+          })
+        : null;
+    const readinessScore =
+      typeof cache?.readinessScore === "number" && Number.isFinite(cache.readinessScore)
+        ? Math.max(0, Math.min(100, Math.round(cache.readinessScore)))
+        : null;
+    const topRadarTopics = Array.isArray(cache?.examRadar)
+      ? cache.examRadar
+          .slice(0, 2)
+          .map((item) => sanitizeField(typeof item?.label === "string" ? item.label : null, 50))
+          .filter((v): v is string => Boolean(v))
+      : [];
+    const daysUntil = s.examDate ? daysBetweenIso(today, s.examDate) : null;
+    return {
+      id: s.id,
+      name: sanitizeField(s.name, 70) ?? s.name,
+      examDate: s.examDate,
+      daysUntil,
+      readinessScore,
+      coursesCount: s._count.studySessions,
+      annalesCount: s._count.annaleSessions,
+      topRadarTopics,
+    };
+  });
+
   const snapshot: LearningMemorySnapshot = {
     enabled: prefs?.memoryEnabled ?? true,
     learningNotes: prefs?.learningNotes ?? [],
@@ -342,6 +398,7 @@ export async function getUserLearningMemory(userId: number): Promise<LearningMem
     weakCourses,
     strongCourses,
     todayTasks,
+    activeSubjectsOverview,
   };
 
   setBoundedCache(learningMemoryCache, userId, { snapshot, expiresAt: Date.now() + CONTEXT_CACHE_TTL_MS });
@@ -387,6 +444,24 @@ export function buildLearningMemoryPrefix(snapshot: LearningMemorySnapshot | nul
     lines.push(`- Planned revisions due today: ${tasksStr}.`);
   }
 
+  if (snapshot.activeSubjectsOverview && snapshot.activeSubjectsOverview.length > 0) {
+    const subjStr = snapshot.activeSubjectsOverview
+      .map((s) => {
+        const meta: string[] = [];
+        if (s.readinessScore !== null) meta.push(`readiness ${s.readinessScore}%`);
+        meta.push(`${s.coursesCount} courses/${s.annalesCount} annales`);
+        if (s.daysUntil !== null && s.daysUntil >= 0 && s.daysUntil <= 45) {
+          meta.push(`exam J-${s.daysUntil}`);
+        }
+        if (s.topRadarTopics.length > 0) {
+          meta.push(`exam radar hotspots: ${s.topRadarTopics.join(", ")}`);
+        }
+        return `${s.name} (${meta.join(", ")})`;
+      })
+      .join("; ");
+    lines.push(`- Active subjects (Workspace 360): ${subjStr}.`);
+  }
+
   if (snapshot.learningNotes.length > 0) {
     const notesStr = snapshot.learningNotes.map((n) => `"${n}"`).join("; ");
     lines.push(`- Student's explicit learning preferences & memory notes: ${notesStr}.`);
@@ -399,6 +474,7 @@ export function buildLearningMemoryPrefix(snapshot: LearningMemorySnapshot | nul
     `${lines.join("\n")}\n` +
     `RULES: Use this background subtly to calibrate explanation depth, examples, and exam focus. ` +
     `ALWAYS honor the student's explicit learning preferences/notes when explaining. ` +
-    `Do NOT recite or dump their exams, scores, or planned tasks unprompted unless relevant to their topic or they explicitly ask (e.g. "what should I revise today?").]\n\n`
+    `When creating a course/tool related to one of their active subjects, pass that exact subject name in "subjectName" so Sphera files it automatically. ` +
+    `Do NOT recite or dump their exams, scores, or planned tasks unprompted unless relevant to their topic or they explicitly ask (e.g. "what should I revise today?", "where am I at in Réseaux?").]\n\n`
   );
 }

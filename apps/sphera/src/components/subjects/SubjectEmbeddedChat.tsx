@@ -429,6 +429,7 @@ export function SubjectEmbeddedChat({
               actions={turn.actions}
               threadId={activeThreadId}
               targetSessionId={null}
+              targetSubjectId={subjectId}
               status={turn.status}
               searchQuery={turn.searchQuery}
               hasCourseContext={coursesCount > 0 || annalesCount > 0}
