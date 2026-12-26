@@ -8,7 +8,9 @@ import {
   ChatCircle,
   ClipboardText,
   Exam,
+  Gift,
   UploadSimple,
+  X,
 } from '@phosphor-icons/react'
 import { captureDocumentPhoto, isNativePlatform } from '@cs/mobile'
 import { useSpheraAuth } from '../contexts/SpheraAuthContext'
@@ -88,6 +90,7 @@ export default function Dashboard() {
   const [error, setError] = useState<string | null>(null)
   const [showOnboarding, setShowOnboarding] = useState(false)
   const [isPasteModalOpen, setIsPasteModalOpen] = useState(false)
+  const [isReferralModalOpen, setIsReferralModalOpen] = useState(false)
   const [chatPrompt, setChatPrompt] = useState('')
   const [chatMode, setChatMode] = useState<ChatMode>('tutor')
   const [chatContext, setChatContext] = useState<ChatContextSelection>(null)
@@ -105,6 +108,16 @@ export default function Dashboard() {
     }, 4500)
     return () => window.clearInterval(timer)
   }, [chatPrompt])
+
+  // Close referral modal on Escape
+  useEffect(() => {
+    if (!isReferralModalOpen) return
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setIsReferralModalOpen(false)
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [isReferralModalOpen])
 
   // Data queries
   const { data: sessions = [], isLoading: isLoadingSessions } = useSessionsQuery()
@@ -199,7 +212,7 @@ export default function Dashboard() {
         badge: `Examen ${countdown}`,
         text: `Continue ta préparation sur ${imminentExam.name} pour arriver serein le jour J.`,
         ctaLabel: 'Ouvrir',
-        ctaTo: `/subjects?subject=${imminentExam.id}`,
+        ctaTo: `/subjects/${encodeHashId(imminentExam.id) || imminentExam.id}`,
       }
     }
 
@@ -319,8 +332,17 @@ export default function Dashboard() {
           <h1 className="font-display text-2xl sm:text-4xl font-bold text-white tracking-tight mb-2">
             Salut {firstName}, sur quoi on bosse ?
           </h1>
-          <div className="flex justify-center mt-2">
+          <div className="flex flex-wrap items-center justify-center gap-2 mt-2">
             <QuotaIndicator />
+            <button
+              type="button"
+              onClick={() => setIsReferralModalOpen(true)}
+              className="inline-flex items-center gap-1.5 px-3 py-2.5 rounded-xl bg-sphera-green/10 hover:bg-sphera-green/20 border border-sphera-green/30 text-xs font-semibold text-sphera-green transition-colors cursor-pointer"
+              title="Invite un ami et gagnez +3 générations chacun"
+            >
+              <Gift weight="duotone" className="w-3.5 h-3.5 shrink-0" />
+              <span>Inviter · +3</span>
+            </button>
           </div>
         </div>
 
@@ -469,8 +491,8 @@ export default function Dashboard() {
           </div>
         )}
 
-        {/* ─── Quick Access to Active Matières (Compact pills, zero heavy scroll) ─── */}
-        {subjects.length > 0 && (
+        {/* ─── Quick Access to Active Matières (Compact grid, zero heavy scroll) ─── */}
+        {subjects.some((s) => s.status !== 'archive') && (
           <div className="mt-7">
             <div className="flex items-center justify-between mb-2.5">
               <h2 className="text-xs font-semibold uppercase tracking-wider text-sphera-text-muted">
@@ -485,28 +507,31 @@ export default function Dashboard() {
               </Link>
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-              {subjects.slice(0, 6).map((subj) => (
-                <Link
-                  key={subj.id}
-                  to={`/subjects?subject=${subj.id}`}
-                  className="flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl bg-sphera-surface-2/85 hover:bg-sphera-surface border border-sphera-border hover:border-sphera-green/40 transition-all min-w-0 group"
-                >
-                  <div className="flex items-center gap-2 min-w-0">
-                    <span
-                      className="w-2.5 h-2.5 rounded-full shrink-0"
-                      style={{ backgroundColor: subj.color || '#22c55e' }}
-                    />
-                    <span className="text-xs font-semibold text-white truncate group-hover:text-sphera-green transition-colors">
-                      {subj.name}
+              {subjects
+                .filter((s) => s.status !== 'archive')
+                .slice(0, 6)
+                .map((subj) => (
+                  <Link
+                    key={subj.id}
+                    to={`/subjects/${encodeHashId(subj.id) || subj.id}`}
+                    className="flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl bg-sphera-surface-2/85 hover:bg-sphera-surface border border-sphera-border hover:border-sphera-green/40 transition-all min-w-0 group"
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span
+                        className="w-2.5 h-2.5 rounded-full shrink-0"
+                        style={{ backgroundColor: subj.color || '#22c55e' }}
+                      />
+                      <span className="text-xs font-semibold text-white truncate group-hover:text-sphera-green transition-colors">
+                        {subj.name}
+                      </span>
+                    </div>
+                    <span className="text-[10px] font-medium text-sphera-text-muted shrink-0">
+                      {typeof subj.daysUntilExam === 'number' && subj.daysUntilExam >= 0
+                        ? `J-${subj.daysUntilExam}`
+                        : `${subj.sessionsCount} cours`}
                     </span>
-                  </div>
-                  <span className="text-[10px] font-medium text-sphera-text-muted shrink-0">
-                    {typeof subj.daysUntilExam === 'number' && subj.daysUntilExam >= 0
-                      ? `J-${subj.daysUntilExam}`
-                      : `${subj.sessionsCount} cours`}
-                  </span>
-                </Link>
-              ))}
+                  </Link>
+                ))}
             </div>
           </div>
         )}
@@ -568,15 +593,37 @@ export default function Dashboard() {
           </div>
         )}
 
-        {/* Compact Referral Card for engaged users */}
-        {recentItems.length > 0 && (
-          <div className="mt-7">
-            <ReferralCard compact />
-          </div>
-        )}
       </div>
 
       {/* Modals */}
+      {isReferralModalOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in duration-150"
+          onClick={() => setIsReferralModalOpen(false)}
+          role="dialog"
+          aria-modal="true"
+          aria-label="Inviter un ami"
+        >
+          <div
+            className="w-full max-w-lg space-y-2"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-end">
+              <button
+                type="button"
+                onClick={() => setIsReferralModalOpen(false)}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-sphera-surface-2/95 border border-sphera-border text-xs font-medium text-sphera-text-muted hover:text-white transition-colors cursor-pointer"
+                aria-label="Fermer"
+              >
+                <X className="w-3.5 h-3.5" />
+                <span>Fermer</span>
+              </button>
+            </div>
+            <ReferralCard />
+          </div>
+        </div>
+      )}
+
       <PasteTextModal
         isOpen={isPasteModalOpen}
         onClose={() => setIsPasteModalOpen(false)}

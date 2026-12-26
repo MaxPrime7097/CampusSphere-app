@@ -47,6 +47,11 @@ import {
   todayIsoDate,
   type SchedulerSubjectInput,
 } from "../../services/planner/revisionScheduler.js";
+import {
+  extractAnnaleCourseCitations,
+  getOrComputeSubjectInsights,
+  invalidateSubjectInsights,
+} from "../../services/sphera/subjectInsights.js";
 
 export const spheraChatRouter: Router = Router();
 
@@ -86,6 +91,77 @@ spheraChatRouter.post("/sessions/:id/threads/", async (req, res) => {
     },
     include: {
       messages: true,
+    },
+  });
+
+  created(res, thread);
+});
+
+/**
+ * GET /subjects/<subjectId>/threads/
+ * Lists all persistent chat threads directly attached to a Matière (Workspace 360°).
+ */
+spheraChatRouter.get("/subjects/:subjectId/threads/", async (req, res) => {
+  const me = currentUser(req);
+  const subjectId = idParam(req, "subjectId");
+  const subject = await prisma.studySubject.findFirst({
+    where: { id: subjectId, ownerId: me.id },
+    select: { id: true },
+  });
+  if (!subject) throw notFound("Matière introuvable.");
+
+  const threads = await prisma.chatThread.findMany({
+    where: { subjectId: subject.id, ownerId: me.id },
+    include: {
+      messages: { orderBy: { createdAt: "asc" } },
+    },
+    orderBy: { updatedAt: "desc" },
+  });
+
+  list(res, threads);
+});
+
+/**
+ * POST /subjects/<subjectId>/threads/
+ * Creates a persistent chat thread permanently bound to this Matière (no need to re-attach @context).
+ */
+spheraChatRouter.post("/subjects/:subjectId/threads/", async (req, res) => {
+  const me = currentUser(req);
+  const subjectId = idParam(req, "subjectId");
+  const { title } = z.object({ title: z.string().trim().max(120).optional() }).parse(req.body ?? {});
+
+  const subject = await prisma.studySubject.findFirst({
+    where: { id: subjectId, ownerId: me.id },
+    select: { id: true, name: true },
+  });
+  if (!subject) throw notFound("Matière introuvable.");
+
+  let container = await prisma.studySession.findFirst({
+    where: {
+      ownerId: me.id,
+      sourceFilename: { in: ["__sphera_standalone_chat__", "Discussion libre"] },
+    },
+  });
+  if (!container) {
+    container = await prisma.studySession.create({
+      data: {
+        ownerId: me.id,
+        sourceFilename: "__sphera_standalone_chat__",
+        extractedText: "",
+        toolTypes: [],
+      },
+    });
+  }
+
+  const thread = await prisma.chatThread.create({
+    data: {
+      sessionId: container.id,
+      ownerId: me.id,
+      subjectId: subject.id,
+      title: title || `Chat — ${subject.name}`.slice(0, 120),
+    },
+    include: {
+      messages: { orderBy: { createdAt: "asc" } },
     },
   });
 
@@ -295,10 +371,12 @@ spheraChatRouter.post("/threads/:threadId/messages/", async (req, res) => {
 
   // Resolve effective source text:
   // - In-session thread: uses that session's extractedText strictly.
-  // - Standalone chat with optional attached course or subject: pulls its extractedText
-  //   while allowing general academic knowledge so free exploration always stays seamless.
+  // - Subject-bound persistent thread (thread.subjectId) or @Matière context:
+  //   assembles a full 360° context (all courses + corrected annales + Exam Radar hotspots).
+  // - Standalone chat with optional @Course context: pulls that course's extractedText.
   let effectiveSourceText = thread.session.extractedText || "";
   let allowGeneralKnowledge = false;
+  const effectiveSubjectId = contextSubjectId ?? thread.subjectId ?? null;
 
   if (!effectiveSourceText.trim()) {
     if (contextSessionId) {
@@ -310,26 +388,76 @@ spheraChatRouter.post("/threads/:threadId/messages/", async (req, res) => {
         effectiveSourceText = ctxSession.extractedText;
         allowGeneralKnowledge = true;
       }
-    } else if (contextSubjectId) {
-      const subjectSessions = await prisma.studySession.findMany({
-        where: { subjectId: contextSubjectId, ownerId: me.id },
-        select: {
-          sourceFilename: true,
-          extractedText: true,
-          resource: { select: { title: true } },
-        },
-        orderBy: { updatedAt: "desc" },
-        take: 6,
-      });
-      const combined = subjectSessions
-        .filter((s) => s.extractedText && s.extractedText.trim().length > 30)
-        .map((s) => {
-          const label = s.resource?.title || s.sourceFilename || "Cours";
-          return `=== Cours : ${label} ===\n${s.extractedText.slice(0, 8000)}`;
-        })
-        .join("\n\n");
+    } else if (effectiveSubjectId) {
+      const [subjectSessions, subjectAnnales, subjectInsights] = await Promise.all([
+        prisma.studySession.findMany({
+          where: { subjectId: effectiveSubjectId, ownerId: me.id },
+          select: {
+            sourceFilename: true,
+            extractedText: true,
+            resource: { select: { title: true } },
+            sphereFile: { select: { title: true } },
+          },
+          orderBy: { updatedAt: "desc" },
+          take: 8,
+        }),
+        prisma.annaleSession.findMany({
+          where: { subjectId: effectiveSubjectId, ownerId: me.id },
+          select: {
+            sourceFilename: true,
+            content: true,
+            extractedText: true,
+            resource: { select: { title: true } },
+          },
+          orderBy: { updatedAt: "desc" },
+          take: 5,
+        }),
+        getOrComputeSubjectInsights(effectiveSubjectId, me.id),
+      ]);
+
+      const sections: string[] = [];
+
+      // 1. Exam Radar summary so Sphera knows what recurs most in past papers
+      if (subjectInsights && subjectInsights.examRadar.length > 0) {
+        const radarLines = subjectInsights.examRadar
+          .slice(0, 6)
+          .map(
+            (r) =>
+              `- ${r.label} (tombé dans ${r.annaleCount} annale(s), ${r.questionCount} question(s)${
+                r.masteryScore !== null ? `, maîtrise actuelle : ${r.masteryScore}%` : ""
+              })`,
+          )
+          .join("\n");
+        sections.push(`=== RADAR D'EXAMEN DE LA MATIÈRE ===\n${radarLines}`);
+      }
+
+      // 2. All courses of the Matière
+      for (const s of subjectSessions) {
+        if (!s.extractedText || s.extractedText.trim().length <= 30) continue;
+        const label = s.resource?.title || s.sphereFile?.title || s.sourceFilename || "Cours";
+        sections.push(`=== Cours : ${label} ===\n${s.extractedText.slice(0, 6_500)}`);
+      }
+
+      // 3. Corrected annales (citations + exam excerpt)
+      for (const a of subjectAnnales) {
+        const label = a.resource?.title || a.sourceFilename || "Annale";
+        const citations = extractAnnaleCourseCitations(a.content);
+        const citText =
+          citations.length > 0
+            ? `Correspondances cours : ${citations
+                .slice(0, 8)
+                .map((c) => `${c.questionRef} -> ${c.sourceCours}`)
+                .join(" ; ")}\n`
+            : "";
+        const excerpt = (a.extractedText || "").trim().slice(0, 2_500);
+        if (citText || excerpt) {
+          sections.push(`=== Annale : ${label} ===\n${citText}${excerpt}`);
+        }
+      }
+
+      const combined = sections.join("\n\n");
       if (combined.trim()) {
-        effectiveSourceText = combined.slice(0, 36_000);
+        effectiveSourceText = combined.slice(0, 42_000);
         allowGeneralKnowledge = true;
       }
     }
@@ -894,8 +1022,15 @@ spheraChatRouter.post("/chat/actions/execute/", async (req, res) => {
         });
       }
 
-      // Otherwise create a standalone interactive StudySession (with full synthesized/extracted text
-      // saved in extractedText so the student can later generate fiches/mindmaps on it effortlessly!)
+      // Otherwise create a standalone interactive StudySession (auto-linked to thread's Subject if any!)
+      let boundSubjectId: number | null = null;
+      if (body.threadId) {
+        const th = await prisma.chatThread.findFirst({
+          where: { id: body.threadId, ownerId: me.id },
+          select: { subjectId: true },
+        });
+        boundSubjectId = th?.subjectId ?? null;
+      }
       const session = await prisma.studySession.create({
         data: {
           ownerId: me.id,
@@ -903,8 +1038,10 @@ spheraChatRouter.post("/chat/actions/execute/", async (req, res) => {
           toolTypes: [toPrismaTool(action.toolType)],
           content: { [action.toolType]: generated } as Prisma.InputJsonObject,
           extractedText: sourceText,
+          ...(boundSubjectId ? { subjectId: boundSubjectId } : {}),
         },
       });
+      if (boundSubjectId) await invalidateSubjectInsights(boundSubjectId);
       const hash = encodeHashId(session.id) || String(session.id);
       return created(res, {
         summary: `${action.toolType === "flashcards" ? "Flashcards" : "Quiz"} « ${action.topic} » créé !`,
@@ -929,6 +1066,14 @@ spheraChatRouter.post("/chat/actions/execute/", async (req, res) => {
         topicHint: action.title,
         useAttachedCourse: action.useAttachedCourse,
       });
+      let boundSubjectId: number | null = null;
+      if (body.threadId) {
+        const th = await prisma.chatThread.findFirst({
+          where: { id: body.threadId, ownerId: me.id },
+          select: { subjectId: true },
+        });
+        boundSubjectId = th?.subjectId ?? null;
+      }
       const content = await generateAll(sourceText, tools, me.id);
       const session = await prisma.studySession.create({
         data: {
@@ -938,8 +1083,10 @@ spheraChatRouter.post("/chat/actions/execute/", async (req, res) => {
           content: content as Prisma.InputJsonObject,
           ficheContent: (content as any).fiche ?? undefined,
           extractedText: sourceText,
+          ...(boundSubjectId ? { subjectId: boundSubjectId } : {}),
         },
       });
+      if (boundSubjectId) await invalidateSubjectInsights(boundSubjectId);
       const hash = encodeHashId(session.id) || String(session.id);
       const toolLabels = tools
         .map((t) =>
@@ -1041,6 +1188,7 @@ spheraChatRouter.get("/chat/threads/", async (req, res) => {
   const threads = await prisma.chatThread.findMany({
     where: {
       ownerId: me.id,
+      subjectId: null,
       session: {
         OR: [
           { sourceFilename: { in: ["Discussion libre", "Chat libre", "", "__sphera_standalone_chat__"] } },

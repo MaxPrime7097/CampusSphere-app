@@ -1411,6 +1411,7 @@ model ChatThread {
   id             Int           @id @default(autoincrement())
   sessionId      Int           @map("session_id")
   ownerId        Int           @map("owner_id")
+  subjectId      Int?          @map("subject_id")
   title          String        @default("Discussion générale")
   messages       ChatMessage[]
 
@@ -1419,9 +1420,11 @@ model ChatThread {
 
   session        StudySession  @relation(fields: [sessionId], references: [id], onDelete: Cascade)
   owner          User          @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  subject        StudySubject? @relation(fields: [subjectId], references: [id], onDelete: SetNull)
 
   @@index([sessionId])
   @@index([ownerId])
+  @@index([subjectId])
   @@map("sphera_chat_threads")
 }
 
@@ -1683,23 +1686,31 @@ model SpheraPreferences {
 // ─────────────────────────────────────────────────────────────
 
 model StudySubject {
-  id        Int      @id @default(autoincrement())
-  ownerId   Int      @map("owner_id")
-  name      String
+  id                 Int       @id @default(autoincrement())
+  ownerId            Int       @map("owner_id")
+  name               String
   /// Local date YYYY-MM-DD (timezone-safe exam date, optional).
-  examDate  String?  @map("exam_date")
+  examDate           String?   @map("exam_date")
   /// Declared importance from 1 (low) to 5 (critical).
-  weight    Int      @default(3)
-  color     String   @default("#22c55e")
-  createdAt DateTime @default(now()) @map("created_at")
-  updatedAt DateTime @updatedAt @map("updated_at")
+  weight             Int       @default(3)
+  color              String    @default("#22c55e")
+  /// Workspace lifecycle: 'actif' | 'archive' (archived stays read-only, never deleted).
+  status             String    @default("actif")
+  archivedAt         DateTime? @map("archived_at")
+  /// Deterministic 24h cache of 360 insights (readinessScore, examRadar, recommendedAction).
+  insightsCache      Json?     @map("insights_cache")
+  insightsComputedAt DateTime? @map("insights_computed_at")
+  createdAt          DateTime  @default(now()) @map("created_at")
+  updatedAt          DateTime  @updatedAt @map("updated_at")
 
   owner          User            @relation(fields: [ownerId], references: [id], onDelete: Cascade)
   studySessions  StudySession[]
   annaleSessions AnnaleSession[]
   tasks          RevisionTask[]
+  chatThreads    ChatThread[]
 
   @@index([ownerId])
+  @@index([ownerId, status])
   @@map("study_subjects")
 }
 

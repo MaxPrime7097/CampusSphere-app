@@ -6,7 +6,16 @@
 export * from "@cs/types";
 import { getApiBase as resolveSharedApiBase, createSingleFlightRefresh } from "@cs/api-client";
 import { nativeStorage } from "@cs/mobile";
+import { encodeHashId } from "../lib/hashids";
 import i18n from "../i18n";
+
+function toHashId(id: number | string): string {
+  const s = String(id).trim();
+  if (/^\d+$/.test(s)) {
+    return encodeHashId(Number(s)) || s;
+  }
+  return s;
+}
 import type {
   GenerationQuota,
   SpheraPreferencesData,
@@ -774,11 +783,12 @@ export async function getSuggestions(sessionId: number | string): Promise<string
   }
 }
 
-export async function generateAnnale(params: { file?: File; resource_id?: number; mode?: 'complete' | 'rapide'; init_only?: boolean; signal?: AbortSignal }) {
+export async function generateAnnale(params: { file?: File; resource_id?: number; mode?: 'complete' | 'rapide'; subject_id?: number | null; init_only?: boolean; signal?: AbortSignal }) {
   const formData = new FormData()
   if (params.file) formData.append('file', params.file)
   if (params.resource_id) formData.append('resource_id', String(params.resource_id))
   if (params.mode) formData.append('mode', params.mode)
+  if (params.subject_id) formData.append('subject_id', String(params.subject_id))
   if (params.init_only) formData.append('init_only', 'true')
   const res = await apiFetch<{ success: boolean; data: any }>(
     'api/sphera/generate/annale/',
@@ -1444,11 +1454,123 @@ export interface StudySubjectItem {
   daysUntilExam: number | null;
   weight: number;
   color: string;
+  status?: 'actif' | 'archive';
+  archivedAt?: string | null;
   masteryScore?: number | null;
+  readinessScore?: number;
   createdAt: string;
   sessionsCount: number;
+  annalesCount?: number;
   sessions: Array<{ id: number; title: string; toolTypes: string[] }>;
   progress: { done: number; total: number; pct: number };
+}
+
+export interface ExamRadarItem {
+  key: string;
+  label: string;
+  annaleCount: number;
+  questionCount: number;
+  annaleIds: number[];
+  annaleTitles: string[];
+  matchedSessionId: number | null;
+  matchedSessionTitle: string | null;
+  masteryScore: number | null;
+  priority: 'high' | 'medium' | 'low';
+}
+
+export interface SubjectRecommendedAction {
+  kind:
+    | 'add_first_course'
+    | 'cross_annale'
+    | 'review_radar_hotspot'
+    | 'create_recall_tool'
+    | 'rebalance_new_course'
+    | 'maintain_mastery';
+  title: string;
+  description: string;
+  ctaLabel: string;
+  targetSessionId?: number | null;
+  targetAnnaleId?: number | null;
+  suggestedTool?: 'fiche' | 'quiz' | 'flashcards' | 'mindmap';
+}
+
+export interface SubjectInsightsData {
+  mode: 'exam' | 'continuous';
+  readinessScore: number;
+  readinessLabel: string;
+  coverage: {
+    totalCourses: number;
+    coursesWithFiche: number;
+    coursesWithRecall: number;
+    uncoveredCourseIds: number[];
+    uncoveredCourseTitles: string[];
+  };
+  annalesSummary: {
+    totalAnnales: number;
+    crossedAnnales: number;
+    perAnnale: Array<{
+      annaleId: number;
+      isCrossed: boolean;
+      citedCount: number;
+      newCoursesSinceCorrection: number;
+    }>;
+  };
+  examRadar: ExamRadarItem[];
+  recommendedAction: SubjectRecommendedAction;
+  computedAt: string;
+}
+
+export interface SubjectWorkspaceCourse {
+  id: number;
+  title: string;
+  toolTypes: string[];
+  chaptersCount: number;
+  masteryScore: number | null;
+  quizAttempts: number;
+  isHotspot: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SubjectWorkspaceAnnale {
+  id: number;
+  title: string;
+  mode: string;
+  isCrossed: boolean;
+  citedCount: number;
+  newCoursesSinceCorrection: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SubjectAggregatedTool {
+  key: string;
+  toolType: string;
+  title: string;
+  sessionId: number;
+  sessionTitle: string;
+  artefactId?: number;
+  createdAt: string;
+}
+
+export interface SubjectWorkspaceData {
+  subject: {
+    id: number;
+    name: string;
+    examDate: string | null;
+    daysUntilExam: number | null;
+    weight: number;
+    color: string;
+    status: 'actif' | 'archive';
+    archivedAt: string | null;
+    createdAt: string;
+  };
+  insights: SubjectInsightsData | null;
+  courses: SubjectWorkspaceCourse[];
+  annales: SubjectWorkspaceAnnale[];
+  allTools: SubjectAggregatedTool[];
+  nextTask: RevisionTaskItem | null;
+  chatThreads: ChatThreadItem[];
 }
 
 export interface RevisionTaskItem {
@@ -1541,7 +1663,7 @@ export async function createPlannerSubject(payload: {
 }
 
 export async function updatePlannerSubject(
-  id: number,
+  id: number | string,
   payload: {
     name?: string;
     examDate?: string | null;
@@ -1550,16 +1672,79 @@ export async function updatePlannerSubject(
     sessionIds?: number[];
   },
 ): Promise<{ success: boolean; data: any }> {
-  return apiFetch(`api/sphera/planner/subjects/${id}/`, {
+  return apiFetch(`api/sphera/planner/subjects/${toHashId(id)}/`, {
     method: 'PATCH',
     body: payload,
     requireAuth: true,
   });
 }
 
-export async function deletePlannerSubject(id: number): Promise<{ success: boolean }> {
-  return apiFetch(`api/sphera/planner/subjects/${id}/`, {
+export async function deletePlannerSubject(id: number | string): Promise<{ success: boolean }> {
+  return apiFetch(`api/sphera/planner/subjects/${toHashId(id)}/`, {
     method: 'DELETE',
+    requireAuth: true,
+  });
+}
+
+export async function getSubjectWorkspace(
+  subjectId: number | string,
+): Promise<{ success: boolean; data: SubjectWorkspaceData }> {
+  const date = getLocalIsoDate();
+  return apiFetch(`api/sphera/planner/subjects/${toHashId(subjectId)}/workspace/?date=${encodeURIComponent(date)}`, {
+    method: 'GET',
+    requireAuth: true,
+  });
+}
+
+export async function refreshSubjectInsights(
+  subjectId: number | string,
+): Promise<{ success: boolean; data: SubjectInsightsData }> {
+  const date = getLocalIsoDate();
+  return apiFetch(`api/sphera/planner/subjects/${toHashId(subjectId)}/insights/refresh/`, {
+    method: 'POST',
+    body: { date },
+    requireAuth: true,
+  });
+}
+
+export async function archivePlannerSubject(
+  subjectId: number | string,
+  status?: 'actif' | 'archive',
+): Promise<{ success: boolean; data: { id: number; status: 'actif' | 'archive'; archivedAt: string | null } }> {
+  return apiFetch(`api/sphera/planner/subjects/${toHashId(subjectId)}/archive/`, {
+    method: 'PATCH',
+    body: status ? { status } : {},
+    requireAuth: true,
+  });
+}
+
+export async function crossAnnaleWithSubject(
+  annaleId: number | string,
+  options?: { mode?: 'complete' | 'rapide'; subjectId?: number },
+): Promise<{ success: boolean; data: { id: number; crossedCourseCount?: number } }> {
+  return apiFetch(`api/sphera/annales/${toHashId(annaleId)}/cross-with-subject/`, {
+    method: 'POST',
+    body: options ?? {},
+    requireAuth: true,
+  });
+}
+
+export async function getSubjectChatThreads(
+  subjectId: number | string,
+): Promise<{ success: boolean; data: ChatThreadItem[] }> {
+  return apiFetch(`api/sphera/subjects/${toHashId(subjectId)}/threads/`, {
+    method: 'GET',
+    requireAuth: true,
+  });
+}
+
+export async function createSubjectChatThread(
+  subjectId: number | string,
+  title?: string,
+): Promise<{ success: boolean; data: ChatThreadItem }> {
+  return apiFetch(`api/sphera/subjects/${toHashId(subjectId)}/threads/`, {
+    method: 'POST',
+    body: title ? { title } : {},
     requireAuth: true,
   });
 }
@@ -1569,7 +1754,7 @@ export async function linkSessionToSubject(
   subjectId: number | null,
   sessionType: 'session' | 'annale' = 'session',
 ): Promise<{ success: boolean; data: { sessionId: number; subjectId: number | null } }> {
-  return apiFetch(`api/sphera/planner/sessions/${sessionId}/subject/`, {
+  return apiFetch(`api/sphera/planner/sessions/${toHashId(sessionId)}/subject/`, {
     method: 'PATCH',
     body: { subjectId, sessionType },
     requireAuth: true,

@@ -29,6 +29,10 @@ import {
   getRelevantSpheraKnowledge,
   isSpheraSelfKnowledgeQuery,
 } from "../../src/services/ai/spheraKnowledge.js";
+import {
+  computeSubjectInsightsData,
+  extractAnnaleCourseCitations,
+} from "../../src/services/sphera/subjectInsights.js";
 import { cleanJson, parseJsonWithFallback, UnparseableModelOutputError } from "../../src/services/ai/json.js";
 import { correctionsCount } from "../../src/serializers/sphera.js";
 import { generateFichePdfHtml } from "../../src/services/pdf/templates.js";
@@ -569,5 +573,95 @@ describe("Sphera & CampusSphere self-knowledge retriever", () => {
 
     expect(isSpheraSelfKnowledgeQuery("Explique-moi le théorème de Gauss en électromagnétisme")).toBe(false);
     expect(getRelevantSpheraKnowledge("Explique-moi le théorème de Gauss en électromagnétisme")).toBe("");
+  });
+});
+
+describe("Workspace 360° subject insights & Exam Radar", () => {
+  it("returns 0% readiness and add_first_course action for an empty subject without examDate", () => {
+    const res = computeSubjectInsightsData({
+      subjectName: "Réseaux",
+      examDate: null,
+      courses: [],
+      annales: [],
+      tasksDone: 0,
+      tasksTotal: 0,
+      hasActivePlan: false,
+      plannedSessionIds: new Set(),
+    });
+    expect(res.mode).toBe("continuous");
+    expect(res.readinessScore).toBe(0);
+    expect(res.recommendedAction.kind).toBe("add_first_course");
+  });
+
+  it("extracts annale citations, builds prioritized Exam Radar, and detects stale annales when new courses arrive", () => {
+    const olderDate = new Date("2026-12-01T10:00:00Z");
+    const newerDate = new Date("2026-12-10T10:00:00Z");
+
+    const annaleContent = {
+      titre: "Partiel Réseaux 2024",
+      _crossedCourseCount: 1,
+      _crossedAt: olderDate.toISOString(),
+      sections: [
+        {
+          nom: "Exercice 1",
+          questions: [
+            { numero: "1", source_cours: "Chapitre 3 — Routage OSPF" },
+            { numero: "2", source_cours: "Chapitre 3 — Routage OSPF" },
+          ],
+        },
+      ],
+    };
+
+    expect(extractAnnaleCourseCitations(annaleContent)).toHaveLength(2);
+
+    const insights = computeSubjectInsightsData({
+      subjectName: "Réseaux",
+      examDate: "2027-01-20",
+      todayIso: "2026-12-24",
+      courses: [
+        {
+          id: 1,
+          title: "Chapitre 3 — Routage OSPF",
+          toolTypes: ["fiche", "quiz"],
+          hasFiche: true,
+          hasQuiz: true,
+          hasFlashcards: false,
+          masteryScore: 45,
+          createdAt: olderDate,
+        },
+        {
+          id: 2,
+          title: "Chapitre 4 — Sécurité IP",
+          toolTypes: ["fiche", "flashcards"],
+          hasFiche: true,
+          hasQuiz: false,
+          hasFlashcards: true,
+          masteryScore: 80,
+          createdAt: newerDate,
+        },
+      ],
+      annales: [
+        {
+          id: 10,
+          title: "Partiel Réseaux 2024",
+          content: annaleContent,
+          coursResourceId: null,
+          updatedAt: olderDate,
+        },
+      ],
+      tasksDone: 2,
+      tasksTotal: 4,
+      hasActivePlan: true,
+      plannedSessionIds: new Set([1, 2]),
+    });
+
+    expect(insights.mode).toBe("exam");
+    expect(insights.readinessScore).toBeGreaterThan(0);
+    expect(insights.examRadar).toHaveLength(1);
+    expect(insights.examRadar[0].priority).toBe("high");
+    expect(insights.examRadar[0].matchedSessionId).toBe(1);
+    expect(insights.examRadar[0].masteryScore).toBe(45);
+    expect(insights.annalesSummary.perAnnale[0].newCoursesSinceCorrection).toBe(1);
+    expect(insights.recommendedAction.kind).toBe("review_radar_hotspot");
   });
 });

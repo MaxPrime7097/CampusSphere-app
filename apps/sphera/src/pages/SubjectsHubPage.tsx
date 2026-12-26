@@ -1,11 +1,12 @@
-import React, { useMemo, useState } from 'react'
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import React, { useEffect, useMemo, useState } from 'react'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import {
-  ArrowLeft,
+  Archive,
   ArrowRight,
   BookOpen,
   Calendar,
-  CalendarBlank,
+  CaretDown,
+  CaretUp,
   ChatCircle,
   Exam,
   FolderSimple,
@@ -34,7 +35,7 @@ import {
   usePlannerSubjectsQuery,
   useSessionsQuery,
 } from '../hooks/useSpheraQueries'
-import { encodeHashId } from '../lib/hashids'
+import { encodeHashId, parseSlugId } from '../lib/hashids'
 import { buildPublicShareUrl, trackGrowthEvent } from '../utils/growthAttribution'
 import { DeleteConfirmModal } from '../components/app/DeleteConfirmModal'
 import { ShareModal } from '../components/app/ShareModal'
@@ -122,15 +123,17 @@ function formatExamBadge(subject: StudySubjectItem): { label: string; urgent: bo
 
 export default function SubjectsHubPage() {
   const navigate = useNavigate()
-  const { id: subjectRouteId } = useParams<{ id?: string }>()
   const [searchParams, setSearchParams] = useSearchParams()
 
   const activeTabParam = searchParams.get('tab') === 'docs' ? 'docs' : 'subjects'
-  const focusedSubjectIdParam = Number(subjectRouteId || searchParams.get('subject') || '')
-  const focusedSubjectId =
-    Number.isInteger(focusedSubjectIdParam) && focusedSubjectIdParam > 0
-      ? focusedSubjectIdParam
-      : null
+  const legacySubjectParam = parseSlugId(searchParams.get('subject'))
+
+  useEffect(() => {
+    if (legacySubjectParam && legacySubjectParam > 0) {
+      const hash = encodeHashId(legacySubjectParam) || legacySubjectParam
+      navigate(`/subjects/${hash}`, { replace: true })
+    }
+  }, [legacySubjectParam, navigate])
 
   const { data: subjects = [], isLoading: isLoadingSubjects } = usePlannerSubjectsQuery()
   const { data: rawSessions = [], isLoading: isLoadingSessions } = useSessionsQuery()
@@ -140,6 +143,7 @@ export default function SubjectsHubPage() {
   const [docFilter, setDocFilter] = useState<'all' | 'session' | 'annale' | 'chat'>('all')
   const [searchQuery, setSearchQuery] = useState('')
   const [linkingKey, setLinkingKey] = useState<string | null>(null)
+  const [showArchived, setShowArchived] = useState(false)
 
   // Quick-create Matière modal state
   const [isCreateOpen, setIsCreateOpen] = useState(false)
@@ -220,14 +224,13 @@ export default function SubjectsHubPage() {
     })
   }, [allDocs, docFilter, searchQuery])
 
-  const focusedSubject = useMemo(
-    () => (focusedSubjectId ? subjects.find((s) => s.id === focusedSubjectId) ?? null : null),
-    [subjects, focusedSubjectId],
+  const activeSubjects = useMemo(
+    () => subjects.filter((s) => s.status !== 'archive'),
+    [subjects],
   )
-
-  const focusedSubjectDocs = useMemo(
-    () => (focusedSubject ? docsBySubject.get(focusedSubject.id) ?? [] : []),
-    [focusedSubject, docsBySubject],
+  const archivedSubjects = useMemo(
+    () => subjects.filter((s) => s.status === 'archive'),
+    [subjects],
   )
 
   const isLoading = isLoadingSubjects || isLoadingSessions || isLoadingAnnales || isLoadingChats
@@ -240,32 +243,9 @@ export default function SubjectsHubPage() {
     setSearchParams(next)
   }
 
-  const openSubjectFocus = (subjectId: number) => {
-    const next = new URLSearchParams()
-    next.set('subject', String(subjectId))
-    setSearchParams(next)
-  }
-
-  const closeSubjectFocus = () => {
-    if (subjectRouteId) {
-      navigate('/subjects')
-      return
-    }
-    const next = new URLSearchParams(searchParams)
-    next.delete('subject')
-    setSearchParams(next)
-  }
-
-  const handleOpenSubjectChat = (subject: StudySubjectItem) => {
-    navigate('/chat', {
-      state: {
-        initialContext: {
-          type: 'subject' as const,
-          id: subject.id,
-          label: subject.name,
-        },
-      },
-    })
+  const openSubjectWorkspace = (subjectId: number, initialTab?: 'chat') => {
+    const hash = encodeHashId(subjectId) || subjectId
+    navigate(initialTab ? `/subjects/${hash}?tab=${initialTab}` : `/subjects/${hash}`)
   }
 
   const handleCreateSubject = async (e: React.FormEvent) => {
@@ -287,7 +267,7 @@ export default function SubjectsHubPage() {
       setNewExamDate('')
       const createdId = Number((res?.data as { id?: number } | undefined)?.id)
       if (Number.isInteger(createdId) && createdId > 0) {
-        openSubjectFocus(createdId)
+        openSubjectWorkspace(createdId)
       }
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Impossible de créer cette matière.'
@@ -358,442 +338,340 @@ export default function SubjectsHubPage() {
 
   return (
     <div className="min-h-full w-full max-w-5xl mx-auto px-4 sm:px-6 py-6 sm:py-8">
-      {/* ─── Focused Subject View (Phase 1 Preview of Espace Matière) ─── */}
-      {focusedSubject ? (
-        <div className="space-y-6 animate-in fade-in duration-150">
-          <div className="flex items-center justify-between gap-3">
+      {/* ─── Main Hub View: Matières Grid + Tous mes docs ─── */}
+      <div className="space-y-6">
+        {/* Header */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <h1 className="font-display text-2xl sm:text-3xl font-bold text-white tracking-tight">
+              Mes Matières
+            </h1>
+            <p className="text-xs sm:text-sm text-sphera-text-muted mt-0.5">
+              Tes cours, annales et discussions réunis au même endroit.
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={closeSubjectFocus}
-              className="inline-flex items-center gap-1.5 text-xs font-medium text-sphera-text-muted hover:text-white transition-colors cursor-pointer"
+              onClick={() => {
+                setCreateError(null)
+                setIsCreateOpen(true)
+              }}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-sphera-green hover:bg-green-400 text-black text-xs font-semibold transition-colors cursor-pointer"
             >
-              <ArrowLeft className="w-4 h-4" />
-              <span>Toutes mes matières</span>
+              <Plus weight="bold" className="w-3.5 h-3.5" />
+              <span>Nouvelle matière</span>
             </button>
             <Link
-              to="/plan"
-              className="inline-flex items-center gap-1.5 text-xs font-medium text-sphera-text-muted hover:text-sphera-green transition-colors"
+              to="/create"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-sphera-surface hover:bg-sphera-surface-2 border border-sphera-border text-white text-xs font-semibold transition-colors"
+              title="Importer un cours PDF, une photo ou une annale"
             >
-              <CalendarBlank className="w-3.5 h-3.5" />
-              <span>Voir dans le planning</span>
+              <BookOpen className="w-3.5 h-3.5 text-sphera-green" />
+              <span>Ajouter un cours</span>
             </Link>
           </div>
+        </div>
 
-          {/* Focused Subject Header Card */}
-          <div className="rounded-2xl border border-sphera-border bg-sphera-surface-2/85 p-5 sm:p-6 space-y-4">
-            <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
-              <div className="space-y-1.5 min-w-0">
-                <div className="flex items-center gap-2.5">
-                  <span
-                    className="w-3.5 h-3.5 rounded-full shrink-0"
-                    style={{ backgroundColor: focusedSubject.color || '#22c55e' }}
+        {/* Segmented View Tabs (Full Width) */}
+        <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-sphera-surface-2 border border-sphera-border w-full">
+          <button
+            type="button"
+            onClick={() => setTab('subjects')}
+            className={`w-full px-3.5 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer text-center ${
+              activeTabParam === 'subjects'
+                ? 'bg-sphera-green text-black shadow-sm'
+                : 'text-sphera-text-muted hover:text-white'
+            }`}
+          >
+            Matières ({activeSubjects.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab('docs')}
+            className={`w-full px-3.5 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer text-center ${
+              activeTabParam === 'docs'
+                ? 'bg-sphera-green text-black shadow-sm'
+                : 'text-sphera-text-muted hover:text-white'
+            }`}
+          >
+            Tous mes docs ({allDocs.length})
+          </button>
+        </div>
+
+        {/* ─── TAB 1: MATIÈRES + EN VRAC + ARCHIVES ─── */}
+        {activeTabParam === 'subjects' ? (
+          <div className="space-y-8">
+            {isLoading && activeSubjects.length === 0 ? (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                {[1, 2, 3].map((i) => (
+                  <div
+                    key={i}
+                    className="h-44 rounded-2xl border border-sphera-border bg-sphera-surface-2/60 animate-pulse"
                   />
-                  <h1 className="font-display text-xl sm:text-2xl font-bold text-white truncate">
-                    {focusedSubject.name}
-                  </h1>
-                </div>
-                {(() => {
-                  const badge = formatExamBadge(focusedSubject)
-                  return (
-                    <p
-                      className={`text-xs font-medium ${
-                        badge.urgent ? 'text-orange-400' : 'text-sphera-text-muted'
-                      }`}
-                    >
-                      {badge.label}
-                      {focusedSubject.examDate ? ` · ${focusedSubject.examDate}` : ''}
-                    </p>
-                  )
-                })()}
+                ))}
               </div>
-
-              <div className="flex flex-wrap items-center gap-2 shrink-0">
+            ) : activeSubjects.length === 0 ? (
+              <div className="rounded-2xl border border-dashed border-sphera-border bg-sphera-surface-2/40 p-8 text-center space-y-3">
+                <div className="w-11 h-11 rounded-2xl bg-sphera-green/12 border border-sphera-green/25 flex items-center justify-center mx-auto text-sphera-green">
+                  <FolderSimple weight="duotone" className="w-5 h-5" />
+                </div>
+                <h2 className="text-base font-bold text-white">
+                  {archivedSubjects.length > 0
+                    ? 'Aucune matière active'
+                    : 'Crée ta première Matière'}
+                </h2>
+                <p className="text-xs text-sphera-text-muted max-w-md mx-auto leading-relaxed">
+                  Regroupe tes chapitres et tes anciennes épreuves par matière (ex. Réseaux, Droit,
+                  Anatomie). La date d&apos;examen est optionnelle — tu pourras l&apos;ajouter plus
+                  tard.
+                </p>
                 <button
                   type="button"
-                  onClick={() => handleOpenSubjectChat(focusedSubject)}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-sphera-green hover:bg-green-400 text-black text-xs font-semibold transition-colors cursor-pointer"
+                  onClick={() => setIsCreateOpen(true)}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-sphera-green hover:bg-green-400 text-black text-xs font-semibold transition-colors cursor-pointer"
                 >
-                  <Sparkle weight="fill" className="w-3.5 h-3.5" />
-                  <span>Parler à Sphera</span>
+                  <Plus weight="bold" className="w-3.5 h-3.5" />
+                  <span>Créer une matière</span>
                 </button>
-                <Link
-                  to={`/create?subject=${focusedSubject.id}`}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-sphera-surface hover:bg-sphera-surface-2 border border-sphera-border text-white text-xs font-semibold transition-colors"
-                >
-                  <Plus className="w-3.5 h-3.5 text-sphera-green" />
-                  <span>Cours</span>
-                </Link>
-                <Link
-                  to={`/create?mode=annale&subject=${focusedSubject.id}`}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-sphera-surface hover:bg-sphera-surface-2 border border-sphera-border text-white text-xs font-semibold transition-colors"
-                >
-                  <Exam className="w-3.5 h-3.5 text-orange-400" />
-                  <span>Annale</span>
-                </Link>
               </div>
-            </div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                {activeSubjects.map((subject) => {
+                  const docs = docsBySubject.get(subject.id) ?? []
+                  const coursesCount = docs.filter((d) => d._type === 'session').length
+                  const annalesCount =
+                    typeof subject.annalesCount === 'number'
+                      ? subject.annalesCount
+                      : docs.filter((d) => d._type === 'annale').length
+                  const score =
+                    subject.readinessScore ?? subject.masteryScore ?? subject.progress.pct ?? 0
+                  const badge = formatExamBadge(subject)
 
-            {/* Mastery / Progress Bar */}
-            {(() => {
-              const score = focusedSubject.masteryScore ?? focusedSubject.progress.pct ?? 0
-              const coursesCount = focusedSubjectDocs.filter((d) => d._type === 'session').length
-              const annalesCount = focusedSubjectDocs.filter((d) => d._type === 'annale').length
-              return (
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="text-sphera-text-muted">
-                      {focusedSubject.examDate ? 'Préparation examen' : 'Maîtrise des cours ajoutés'}
-                    </span>
-                    <span className="font-semibold text-white">
-                      {score} % · {coursesCount} cours · {annalesCount} annale{annalesCount > 1 ? 's' : ''}
-                    </span>
-                  </div>
-                  <div className="h-2 rounded-full bg-sphera-surface overflow-hidden">
+                  return (
                     <div
-                      className="h-full rounded-full transition-all duration-300"
-                      style={{
-                        width: `${score <= 0 ? 0 : Math.max(4, Math.min(100, score))}%`,
-                        backgroundColor: focusedSubject.color || '#22c55e',
-                      }}
-                    />
-                  </div>
-                </div>
-              )
-            })()}
-          </div>
+                      key={subject.id}
+                      className="rounded-2xl border border-sphera-border bg-sphera-surface-2/80 hover:border-sphera-green/40 p-4 flex flex-col justify-between gap-4 transition-all group"
+                    >
+                      <div className="space-y-3">
+                        <button
+                          type="button"
+                          onClick={() => openSubjectWorkspace(subject.id)}
+                          className="w-full text-left space-y-1.5 cursor-pointer"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="flex items-center gap-2 min-w-0">
+                              <span
+                                className="w-3 h-3 rounded-full shrink-0"
+                                style={{ backgroundColor: subject.color || '#22c55e' }}
+                              />
+                              <h3 className="text-sm font-bold text-white truncate group-hover:text-sphera-green transition-colors">
+                                {subject.name}
+                              </h3>
+                            </div>
+                            <ArrowRight className="w-3.5 h-3.5 text-sphera-text-muted group-hover:text-sphera-green shrink-0" />
+                          </div>
+                          <p
+                            className={`text-[11px] font-medium ${
+                              badge.urgent ? 'text-orange-400' : 'text-sphera-text-muted'
+                            }`}
+                          >
+                            {badge.label}
+                          </p>
+                        </button>
 
-          {/* Courses & Annales in this Matière */}
-          {focusedSubjectDocs.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-sphera-border bg-sphera-surface-2/40 p-8 text-center space-y-3">
-              <p className="text-sm font-semibold text-white">Aucun document dans {focusedSubject.name} pour l&apos;instant</p>
-              <p className="text-xs text-sphera-text-muted max-w-md mx-auto">
-                Ajoute ton premier cours (PDF ou photo de cahier) ou une ancienne épreuve — ils apparaîtront ici et Sphera les reliera automatiquement.
-              </p>
-              <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
-                <Link
-                  to={`/create?subject=${focusedSubject.id}`}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-sphera-green hover:bg-green-400 text-black text-xs font-semibold transition-colors"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  <span>Ajouter un cours</span>
-                </Link>
-                <Link
-                  to={`/create?mode=annale&subject=${focusedSubject.id}`}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-sphera-surface border border-sphera-border text-white text-xs font-semibold hover:border-orange-400/50 transition-colors"
-                >
-                  <Exam className="w-3.5 h-3.5 text-orange-400" />
-                  <span>Corriger une annale</span>
-                </Link>
-              </div>
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {focusedSubjectDocs.map((doc) => {
-                const title = getDocTitle(doc)
-                const isAnnale = doc._type === 'annale'
-                return (
-                  <Link
-                    key={`${doc._type}-${doc.id}`}
-                    to={getDocPath(doc)}
-                    className="rounded-2xl border border-sphera-border bg-sphera-surface-2/75 hover:bg-sphera-surface hover:border-sphera-green/40 p-4 transition-all group flex items-start justify-between gap-3"
-                  >
-                    <div className="flex items-start gap-3 min-w-0">
-                      <span className="w-9 h-9 rounded-xl bg-sphera-surface border border-sphera-border flex items-center justify-center shrink-0">
-                        {isAnnale ? (
-                          <Exam className="w-4 h-4 text-orange-400" />
-                        ) : (
-                          <BookOpen className="w-4 h-4 text-sphera-green" />
+                        {/* Mini Mastery / Readiness Bar */}
+                        <div className="space-y-1">
+                          <div className="flex items-center justify-between text-[11px]">
+                            <span className="text-sphera-text-muted">
+                              {coursesCount} cours · {annalesCount} annale{annalesCount > 1 ? 's' : ''}
+                            </span>
+                            <span className="font-semibold text-white">{score} %</span>
+                          </div>
+                          <div className="h-1.5 rounded-full bg-sphera-surface overflow-hidden">
+                            <div
+                              className="h-full rounded-full transition-all"
+                              style={{
+                                width: `${score <= 0 ? 0 : Math.max(4, Math.min(100, score))}%`,
+                                backgroundColor: subject.color || '#22c55e',
+                              }}
+                            />
+                          </div>
+                        </div>
+
+                        {/* Preview up to 2 docs */}
+                        {docs.length > 0 && (
+                          <div className="space-y-1 pt-1">
+                            {docs.slice(0, 2).map((d) => (
+                              <Link
+                                key={`${d._type}-${d.id}`}
+                                to={getDocPath(d)}
+                                className="flex items-center gap-1.5 text-[11px] text-sphera-text-muted hover:text-white truncate transition-colors"
+                              >
+                                {d._type === 'annale' ? (
+                                  <Exam className="w-3 h-3 text-orange-400 shrink-0" />
+                                ) : (
+                                  <BookOpen className="w-3 h-3 text-sphera-green shrink-0" />
+                                )}
+                                <span className="truncate">{getDocTitle(d)}</span>
+                              </Link>
+                            ))}
+                          </div>
                         )}
-                      </span>
-                      <div className="min-w-0">
-                        <p className="text-sm font-semibold text-white truncate group-hover:text-sphera-green transition-colors">
-                          {title}
-                        </p>
-                        <p className="text-[11px] text-sphera-text-muted mt-0.5">
-                          {isAnnale ? 'Annale corrigée' : 'Espace cours'} ·{' '}
-                          {new Date(
-                            doc.updatedAt || doc.updated_at || doc.created_at || doc.createdAt || Date.now(),
-                          ).toLocaleDateString('fr-FR')}
-                        </p>
+                      </div>
+
+                      {/* Card Footer Actions */}
+                      <div className="flex items-center gap-2 pt-2 border-t border-sphera-border/60">
+                        <button
+                          type="button"
+                          onClick={() => openSubjectWorkspace(subject.id, 'chat')}
+                          className="flex-1 inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-sphera-green/12 hover:bg-sphera-green/20 border border-sphera-green/30 text-sphera-green text-[11px] font-semibold transition-colors cursor-pointer"
+                        >
+                          <Sparkle weight="fill" className="w-3 h-3" />
+                          <span>Chat</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => openSubjectWorkspace(subject.id)}
+                          className="flex-1 inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-lg bg-sphera-surface hover:bg-sphera-surface-2 border border-sphera-border text-white text-[11px] font-semibold transition-colors cursor-pointer"
+                        >
+                          <span>Ouvrir</span>
+                        </button>
                       </div>
                     </div>
-                    <ArrowRight className="w-4 h-4 text-sphera-text-muted group-hover:text-sphera-green shrink-0 mt-1" />
-                  </Link>
-                )
-              })}
-            </div>
-          )}
-        </div>
-      ) : (
-        /* ─── Main Hub View: Matières Grid + Tous mes docs ─── */
-        <div className="space-y-6">
-          {/* Header */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div>
-              <h1 className="font-display text-2xl sm:text-3xl font-bold text-white tracking-tight">
-                Mes Matières
-              </h1>
-              <p className="text-xs sm:text-sm text-sphera-text-muted mt-0.5">
-                Tes cours, annales et discussions réunis au même endroit.
-              </p>
-            </div>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  setCreateError(null)
-                  setIsCreateOpen(true)
-                }}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-sphera-green hover:bg-green-400 text-black text-xs font-semibold transition-colors cursor-pointer"
-              >
-                <Plus weight="bold" className="w-3.5 h-3.5" />
-                <span>Nouvelle matière</span>
-              </button>
-              <Link
-                to="/create"
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-sphera-surface hover:bg-sphera-surface-2 border border-sphera-border text-white text-xs font-semibold transition-colors"
-                title="Importer un cours PDF, une photo ou une annale"
-              >
-                <BookOpen className="w-3.5 h-3.5 text-sphera-green" />
-                <span>Ajouter un cours</span>
-              </Link>
-            </div>
-          </div>
+                  )
+                })}
+              </div>
+            )}
 
-          {/* Segmented View Tabs (Full Width) */}
-          <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-sphera-surface-2 border border-sphera-border w-full">
-            <button
-              type="button"
-              onClick={() => setTab('subjects')}
-              className={`w-full px-3.5 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer text-center ${
-                activeTabParam === 'subjects'
-                  ? 'bg-sphera-green text-black shadow-sm'
-                  : 'text-sphera-text-muted hover:text-white'
-              }`}
-            >
-              Matières ({subjects.length})
-            </button>
-            <button
-              type="button"
-              onClick={() => setTab('docs')}
-              className={`w-full px-3.5 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer text-center ${
-                activeTabParam === 'docs'
-                  ? 'bg-sphera-green text-black shadow-sm'
-                  : 'text-sphera-text-muted hover:text-white'
-              }`}
-            >
-              Tous mes docs ({allDocs.length})
-            </button>
-          </div>
-
-          {/* ─── TAB 1: MATIÈRES + EN VRAC ─── */}
-          {activeTabParam === 'subjects' ? (
-            <div className="space-y-8">
-              {isLoading && subjects.length === 0 ? (
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                  {[1, 2, 3].map((i) => (
-                    <div
-                      key={i}
-                      className="h-44 rounded-2xl border border-sphera-border bg-sphera-surface-2/60 animate-pulse"
-                    />
-                  ))}
-                </div>
-              ) : subjects.length === 0 ? (
-                <div className="rounded-2xl border border-dashed border-sphera-border bg-sphera-surface-2/40 p-8 text-center space-y-3">
-                  <div className="w-11 h-11 rounded-2xl bg-sphera-green/12 border border-sphera-green/25 flex items-center justify-center mx-auto text-sphera-green">
-                    <FolderSimple weight="duotone" className="w-5 h-5" />
-                  </div>
-                  <h2 className="text-base font-bold text-white">Crée ta première Matière</h2>
-                  <p className="text-xs text-sphera-text-muted max-w-md mx-auto leading-relaxed">
-                    Regroupe tes chapitres et tes anciennes épreuves par matière (ex. Réseaux, Droit,
-                    Anatomie). La date d&apos;examen est optionnelle — tu pourras l&apos;ajouter plus tard.
-                  </p>
+            {/* Uncategorized / Hors matière section with 1-click quick organize */}
+            {uncategorizedDocs.length > 0 && (
+              <div className="space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="text-xs font-semibold uppercase tracking-wider text-sphera-text-muted">
+                    En vrac / Hors matière ({uncategorizedDocs.length})
+                  </h2>
                   <button
                     type="button"
-                    onClick={() => setIsCreateOpen(true)}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-sphera-green hover:bg-green-400 text-black text-xs font-semibold transition-colors cursor-pointer"
+                    onClick={() => setTab('docs')}
+                    className="text-xs font-semibold text-sphera-green hover:underline cursor-pointer"
                   >
-                    <Plus weight="bold" className="w-3.5 h-3.5" />
-                    <span>Créer une matière</span>
+                    Tout gérer →
                   </button>
                 </div>
-              ) : (
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                  {subjects.map((subject) => {
-                    const docs = docsBySubject.get(subject.id) ?? []
-                    const coursesCount = docs.filter((d) => d._type === 'session').length
-                    const annalesCount = docs.filter((d) => d._type === 'annale').length
-                    const score = subject.masteryScore ?? subject.progress.pct ?? 0
-                    const badge = formatExamBadge(subject)
-
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  {uncategorizedDocs.slice(0, 6).map((doc) => {
+                    const key = `${doc._type}-${doc.id}`
+                    const isLinking = linkingKey === key
                     return (
                       <div
-                        key={subject.id}
-                        className="rounded-2xl border border-sphera-border bg-sphera-surface-2/80 hover:border-sphera-green/40 p-4 flex flex-col justify-between gap-4 transition-all group"
+                        key={key}
+                        className="rounded-xl border border-sphera-border bg-sphera-surface-2/60 p-3 flex items-center justify-between gap-2.5"
                       >
-                        <div className="space-y-3">
-                          <button
-                            type="button"
-                            onClick={() => openSubjectFocus(subject.id)}
-                            className="w-full text-left space-y-1.5 cursor-pointer"
-                          >
-                            <div className="flex items-center justify-between gap-2">
-                              <div className="flex items-center gap-2 min-w-0">
-                                <span
-                                  className="w-3 h-3 rounded-full shrink-0"
-                                  style={{ backgroundColor: subject.color || '#22c55e' }}
-                                />
-                                <h3 className="text-sm font-bold text-white truncate group-hover:text-sphera-green transition-colors">
-                                  {subject.name}
-                                </h3>
-                              </div>
-                              <ArrowRight className="w-3.5 h-3.5 text-sphera-text-muted group-hover:text-sphera-green shrink-0" />
-                            </div>
-                            <p
-                              className={`text-[11px] font-medium ${
-                                badge.urgent ? 'text-orange-400' : 'text-sphera-text-muted'
-                              }`}
-                            >
-                              {badge.label}
+                        <Link
+                          to={getDocPath(doc)}
+                          className="flex items-center gap-2.5 min-w-0 flex-1 group"
+                        >
+                          <span className="w-8 h-8 rounded-lg bg-sphera-surface border border-sphera-border flex items-center justify-center shrink-0">
+                            {doc._type === 'annale' ? (
+                              <Exam className="w-4 h-4 text-orange-400" />
+                            ) : (
+                              <BookOpen className="w-4 h-4 text-sphera-green" />
+                            )}
+                          </span>
+                          <div className="min-w-0">
+                            <p className="text-xs font-semibold text-white truncate group-hover:text-sphera-green transition-colors">
+                              {getDocTitle(doc)}
                             </p>
-                          </button>
-
-                          {/* Mini Mastery Bar */}
-                          <div className="space-y-1">
-                            <div className="flex items-center justify-between text-[11px]">
-                              <span className="text-sphera-text-muted">
-                                {coursesCount} cours · {annalesCount} annale{annalesCount > 1 ? 's' : ''}
-                              </span>
-                              <span className="font-semibold text-white">{score} %</span>
-                            </div>
-                            <div className="h-1.5 rounded-full bg-sphera-surface overflow-hidden">
-                              <div
-                                className="h-full rounded-full transition-all"
-                                style={{
-                                  width: `${score <= 0 ? 0 : Math.max(4, Math.min(100, score))}%`,
-                                  backgroundColor: subject.color || '#22c55e',
-                                }}
-                              />
-                            </div>
+                            <p className="text-[10px] text-sphera-text-muted">
+                              {doc._type === 'annale' ? 'Annale' : 'Cours'}
+                            </p>
                           </div>
+                        </Link>
 
-                          {/* Preview up to 2 docs */}
-                          {docs.length > 0 && (
-                            <div className="space-y-1 pt-1">
-                              {docs.slice(0, 2).map((d) => (
-                                <Link
-                                  key={`${d._type}-${d.id}`}
-                                  to={getDocPath(d)}
-                                  className="flex items-center gap-1.5 text-[11px] text-sphera-text-muted hover:text-white truncate transition-colors"
-                                >
-                                  {d._type === 'annale' ? (
-                                    <Exam className="w-3 h-3 text-orange-400 shrink-0" />
-                                  ) : (
-                                    <BookOpen className="w-3 h-3 text-sphera-green shrink-0" />
-                                  )}
-                                  <span className="truncate">{getDocTitle(d)}</span>
-                                </Link>
-                              ))}
-                            </div>
-                          )}
-                        </div>
-
-                        {/* Card Footer Actions */}
-                        <div className="flex items-center gap-2 pt-2 border-t border-sphera-border/60">
-                          <button
-                            type="button"
-                            onClick={() => handleOpenSubjectChat(subject)}
-                            className="flex-1 inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-sphera-green/12 hover:bg-sphera-green/20 border border-sphera-green/30 text-sphera-green text-[11px] font-semibold transition-colors cursor-pointer"
+                        {activeSubjects.length > 0 && (
+                          <select
+                            aria-label="Ranger dans une matière"
+                            disabled={isLinking}
+                            defaultValue=""
+                            onChange={(e) => {
+                              const val = Number(e.target.value)
+                              if (val > 0) void handleAssignSubject(doc, val)
+                            }}
+                            className="max-w-[130px] px-2 py-1 rounded-lg bg-sphera-surface border border-sphera-border text-[11px] text-sphera-text-muted hover:text-white focus:outline-none focus:border-sphera-green cursor-pointer"
                           >
-                            <Sparkle weight="fill" className="w-3 h-3" />
-                            <span>Chat</span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => openSubjectFocus(subject.id)}
-                            className="flex-1 inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-lg bg-sphera-surface hover:bg-sphera-surface-2 border border-sphera-border text-white text-[11px] font-semibold transition-colors cursor-pointer"
-                          >
-                            <span>Ouvrir</span>
-                          </button>
-                        </div>
+                            <option value="">{isLinking ? 'En cours…' : 'Ranger ▾'}</option>
+                            {activeSubjects.map((s) => (
+                              <option key={s.id} value={s.id}>
+                                {s.name}
+                              </option>
+                            ))}
+                          </select>
+                        )}
                       </div>
                     )
                   })}
                 </div>
-              )}
+              </div>
+            )}
 
-              {/* Uncategorized / Hors matière section with 1-click quick organize */}
-              {uncategorizedDocs.length > 0 && (
-                <div className="space-y-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <h2 className="text-xs font-semibold uppercase tracking-wider text-sphera-text-muted">
-                      En vrac / Hors matière ({uncategorizedDocs.length})
-                    </h2>
-                    <button
-                      type="button"
-                      onClick={() => setTab('docs')}
-                      className="text-xs font-semibold text-sphera-green hover:underline cursor-pointer"
-                    >
-                      Tout gérer →
-                    </button>
-                  </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                    {uncategorizedDocs.slice(0, 6).map((doc) => {
-                      const key = `${doc._type}-${doc.id}`
-                      const isLinking = linkingKey === key
+            {/* Collapsible Archived Matières Section */}
+            {archivedSubjects.length > 0 && (
+              <div className="space-y-3 pt-2 border-t border-sphera-border/60">
+                <button
+                  type="button"
+                  onClick={() => setShowArchived((v) => !v)}
+                  className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-sphera-text-muted hover:text-white transition-colors cursor-pointer"
+                >
+                  <Archive className="w-3.5 h-3.5" />
+                  <span>Matières archivées ({archivedSubjects.length})</span>
+                  {showArchived ? (
+                    <CaretUp className="w-3.5 h-3.5" />
+                  ) : (
+                    <CaretDown className="w-3.5 h-3.5" />
+                  )}
+                </button>
+
+                {showArchived && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                    {archivedSubjects.map((subject) => {
+                      const docs = docsBySubject.get(subject.id) ?? []
+                      const coursesCount = docs.filter((d) => d._type === 'session').length
+                      const annalesCount =
+                        typeof subject.annalesCount === 'number'
+                          ? subject.annalesCount
+                          : docs.filter((d) => d._type === 'annale').length
                       return (
-                        <div
-                          key={key}
-                          className="rounded-xl border border-sphera-border bg-sphera-surface-2/60 p-3 flex items-center justify-between gap-2.5"
+                        <Link
+                          key={subject.id}
+                          to={`/subjects/${encodeHashId(subject.id) || subject.id}`}
+                          className="rounded-2xl border border-sphera-border/70 bg-sphera-surface-2/40 hover:bg-sphera-surface-2/75 hover:border-sphera-border p-4 flex items-center justify-between gap-3 transition-all group opacity-80 hover:opacity-100"
                         >
-                          <Link
-                            to={getDocPath(doc)}
-                            className="flex items-center gap-2.5 min-w-0 flex-1 group"
-                          >
-                            <span className="w-8 h-8 rounded-lg bg-sphera-surface border border-sphera-border flex items-center justify-center shrink-0">
-                              {doc._type === 'annale' ? (
-                                <Exam className="w-4 h-4 text-orange-400" />
-                              ) : (
-                                <BookOpen className="w-4 h-4 text-sphera-green" />
-                              )}
-                            </span>
-                            <div className="min-w-0">
-                              <p className="text-xs font-semibold text-white truncate group-hover:text-sphera-green transition-colors">
-                                {getDocTitle(doc)}
-                              </p>
-                              <p className="text-[10px] text-sphera-text-muted">
-                                {doc._type === 'annale' ? 'Annale' : 'Cours'}
-                              </p>
+                          <div className="min-w-0 space-y-1">
+                            <div className="flex items-center gap-2">
+                              <span
+                                className="w-2.5 h-2.5 rounded-full shrink-0 opacity-70"
+                                style={{ backgroundColor: subject.color || '#22c55e' }}
+                              />
+                              <h3 className="text-sm font-semibold text-white truncate">
+                                {subject.name}
+                              </h3>
                             </div>
-                          </Link>
-
-                          {subjects.length > 0 && (
-                            <select
-                              aria-label="Ranger dans une matière"
-                              disabled={isLinking}
-                              defaultValue=""
-                              onChange={(e) => {
-                                const val = Number(e.target.value)
-                                if (val > 0) void handleAssignSubject(doc, val)
-                              }}
-                              className="max-w-[130px] px-2 py-1 rounded-lg bg-sphera-surface border border-sphera-border text-[11px] text-sphera-text-muted hover:text-white focus:outline-none focus:border-sphera-green cursor-pointer"
-                            >
-                              <option value="">{isLinking ? 'En cours…' : 'Ranger ▾'}</option>
-                              {subjects.map((s) => (
-                                <option key={s.id} value={s.id}>
-                                  {s.name}
-                                </option>
-                              ))}
-                            </select>
-                          )}
-                        </div>
+                            <p className="text-[11px] text-sphera-text-muted">
+                              Archivée · {coursesCount} cours · {annalesCount} annale
+                              {annalesCount > 1 ? 's' : ''}
+                            </p>
+                          </div>
+                          <ArrowRight className="w-4 h-4 text-sphera-text-muted group-hover:text-white shrink-0" />
+                        </Link>
                       )
                     })}
                   </div>
-                </div>
-              )}
-            </div>
-          ) : (
+                )}
+              </div>
+            )}
+          </div>
+        ) : (
             /* ─── TAB 2: FULL LIBRARY (Tous mes docs) ─── */
             <div className="space-y-4">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -927,8 +805,7 @@ export default function SubjectsHubPage() {
               )}
             </div>
           )}
-        </div>
-      )}
+      </div>
 
       {/* ─── Quick Create Matière Modal ─── */}
       {isCreateOpen && (
