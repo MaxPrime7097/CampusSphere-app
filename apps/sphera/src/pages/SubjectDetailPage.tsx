@@ -8,21 +8,19 @@ import {
   ArrowsClockwise,
   BookOpen,
   CalendarBlank,
-  Cards,
+  CaretDown,
+  CaretUp,
   ChatCircle,
   CheckCircle,
   DotsThreeVertical,
   Exam,
   Fire,
-  GitFork,
-  NotePencil,
+  FolderSimple,
   PencilSimple,
   Plus,
-  Question,
   Sparkle,
   Spinner as Loader2,
   Target,
-  Waveform,
   X,
 } from '@phosphor-icons/react'
 import {
@@ -38,7 +36,7 @@ import { invalidateSpheraPlanner, invalidateSpheraSessions } from '../hooks/useS
 import { encodeHashId, parseSlugId } from '../lib/hashids'
 import { SubjectEmbeddedChat } from '../components/subjects/SubjectEmbeddedChat'
 
-type WorkspaceTab = 'courses' | 'annales' | 'radar' | 'tools' | 'chat'
+type MobilePane = 'chat' | 'content'
 
 const SUBJECT_COLORS = [
   '#22c55e',
@@ -51,27 +49,27 @@ const SUBJECT_COLORS = [
   '#14b8a6',
 ]
 
-function parseTabParam(raw: string | null): WorkspaceTab {
-  if (raw === 'annales' || raw === 'radar' || raw === 'tools' || raw === 'chat') return raw
-  return 'courses'
+function parseMobilePane(raw: string | null): MobilePane {
+  if (raw === 'chat') return 'chat'
+  return 'content'
 }
 
-function getToolMeta(toolType: string) {
+function getToolLabel(toolType: string): string {
   switch (toolType) {
     case 'fiche':
-      return { label: 'Fiche', icon: BookOpen, color: 'text-sphera-green' }
+      return 'Fiche'
     case 'quiz':
-      return { label: 'Quiz', icon: Question, color: 'text-rose-400' }
+      return 'Quiz'
     case 'flashcards':
-      return { label: 'Flashcards', icon: Cards, color: 'text-violet-400' }
+      return 'Flashcards'
     case 'mindmap':
-      return { label: 'Mindmap', icon: GitFork, color: 'text-cyan-400' }
+      return 'Mindmap'
     case 'audio':
-      return { label: 'Podcast', icon: Waveform, color: 'text-amber-400' }
+      return 'Podcast'
     case 'note':
-      return { label: 'Note', icon: NotePencil, color: 'text-sky-400' }
+      return 'Note'
     default:
-      return { label: toolType, icon: BookOpen, color: 'text-sphera-text-muted' }
+      return toolType
   }
 }
 
@@ -95,7 +93,7 @@ export default function SubjectDetailPage() {
     }
   }, [rawId])
 
-  const activeTab = parseTabParam(searchParams.get('tab'))
+  const mobilePane = parseMobilePane(searchParams.get('tab'))
 
   const [workspace, setWorkspace] = useState<SubjectWorkspaceData | null>(null)
   const [isLoading, setIsLoading] = useState(true)
@@ -107,7 +105,9 @@ export default function SubjectDetailPage() {
   const [isArchiving, setIsArchiving] = useState(false)
   const [crossingAnnaleId, setCrossingAnnaleId] = useState<number | null>(null)
   const [isRebalancing, setIsRebalancing] = useState(false)
-  const [toolFilter, setToolFilter] = useState<string>('all')
+  const [radarOpen, setRadarOpen] = useState(true)
+  const [coursesOpen, setCoursesOpen] = useState(true)
+  const [annalesOpen, setAnnalesOpen] = useState(true)
 
   // Edit Matière / Exam date modal
   const [isEditOpen, setIsEditOpen] = useState(false)
@@ -146,10 +146,10 @@ export default function SubjectDetailPage() {
     void fetchWorkspace(false)
   }, [fetchWorkspace])
 
-  const setTab = (tab: WorkspaceTab) => {
+  const setMobilePane = (pane: MobilePane) => {
     const next = new URLSearchParams(searchParams)
-    if (tab === 'courses') next.delete('tab')
-    else next.set('tab', tab)
+    if (pane === 'chat') next.set('tab', 'chat')
+    else next.delete('tab')
     setSearchParams(next, { replace: true })
   }
 
@@ -269,7 +269,7 @@ export default function SubjectDetailPage() {
           const hash = encodeHashId(rec.targetSessionId) || rec.targetSessionId
           navigate(`/sessions/${hash}${rec.suggestedTool ? `?tool=${rec.suggestedTool}` : ''}`)
         } else {
-          setTab('chat')
+          setMobilePane('chat')
         }
         break
       case 'rebalance_new_course':
@@ -288,16 +288,20 @@ export default function SubjectDetailPage() {
         }
         break
       case 'maintain_mastery':
-        setTab('chat')
+        setMobilePane('chat')
         break
     }
   }
 
-  const filteredTools = useMemo(() => {
-    const tools = workspace?.allTools ?? []
-    if (toolFilter === 'all') return tools
-    return tools.filter((t) => t.toolType === toolFilter)
-  }, [workspace?.allTools, toolFilter])
+  const toolsBySession = useMemo(() => {
+    const map = new Map<number, string[]>()
+    for (const t of workspace?.allTools ?? []) {
+      const list = map.get(t.sessionId) ?? []
+      if (!list.includes(t.toolType)) list.push(t.toolType)
+      map.set(t.sessionId, list)
+    }
+    return map
+  }, [workspace?.allTools])
 
   if (isLoading && !workspace) {
     return (
@@ -324,7 +328,7 @@ export default function SubjectDetailPage() {
     )
   }
 
-  const { subject, insights, courses, annales, allTools, nextTask, chatThreads } = workspace
+  const { subject, insights, courses, annales, nextTask, chatThreads } = workspace
   const isArchived = subject.status === 'archive'
   const readinessScore = insights?.readinessScore ?? 0
   const readinessLabel =
@@ -354,7 +358,7 @@ export default function SubjectDetailPage() {
   })()
 
   return (
-    <div className="min-h-full w-full max-w-5xl mx-auto px-4 sm:px-6 py-5 sm:py-7 space-y-5">
+    <div className="min-h-full w-full max-w-6xl mx-auto px-4 sm:px-6 py-4 sm:py-6 space-y-4">
       {/* Toast Notification */}
       {toast && (
         <div
@@ -498,28 +502,16 @@ export default function SubjectDetailPage() {
 
           {!isArchived && (
             <div className="flex flex-wrap items-center gap-2 shrink-0">
-              <button
-                type="button"
-                onClick={() => setTab('chat')}
-                className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
-                  activeTab === 'chat'
-                    ? 'bg-sphera-green/20 border border-sphera-green/50 text-sphera-green'
-                    : 'bg-sphera-green hover:bg-green-400 text-black'
-                }`}
-              >
-                <Sparkle weight="fill" className="w-3.5 h-3.5" />
-                <span>Chat de la matière</span>
-              </button>
               <Link
                 to={`/create?subject=${encodeHashId(subject.id) || subject.id}`}
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-sphera-surface hover:bg-sphera-surface-2 border border-sphera-border text-white text-xs font-semibold transition-colors"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sphera-surface hover:bg-sphera-surface-2 border border-sphera-border hover:border-sphera-green/45 text-white text-xs font-semibold transition-colors"
               >
                 <Plus className="w-3.5 h-3.5 text-sphera-green" />
                 <span>Cours</span>
               </Link>
               <Link
                 to={`/create?mode=annale&subject=${encodeHashId(subject.id) || subject.id}`}
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-sphera-surface hover:bg-sphera-surface-2 border border-sphera-border text-white text-xs font-semibold transition-colors"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sphera-surface hover:bg-sphera-surface-2 border border-sphera-border hover:border-orange-400/45 text-white text-xs font-semibold transition-colors"
               >
                 <Exam className="w-3.5 h-3.5 text-orange-400" />
                 <span>Annale</span>
@@ -549,437 +541,421 @@ export default function SubjectDetailPage() {
         </div>
       </div>
 
-      {/* ─── Zone 2: Single Priority Coach Sphera Card (Hidden when archived or on Chat tab) ─── */}
-      {!isArchived && recommendedAction && activeTab !== 'chat' && (
-        <div className="rounded-2xl border border-sphera-green/30 bg-gradient-to-r from-sphera-green/[0.07] via-sphera-surface-2/85 to-sphera-surface-2/70 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="space-y-1 min-w-0">
-            <p className="text-[10px] font-bold uppercase tracking-wider text-sphera-green flex items-center gap-1.5">
-              <Sparkle weight="fill" className="w-3 h-3" />
-              <span>Coach Sphera</span>
-            </p>
-            <p className="text-sm font-semibold text-white">{recommendedAction.title}</p>
-            <p className="text-xs text-sphera-text-muted leading-relaxed">
-              {recommendedAction.description}
-            </p>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => void handleCoachAction()}
-            disabled={crossingAnnaleId !== null || isRebalancing}
-            className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-sphera-green hover:bg-green-400 text-black text-xs font-semibold shrink-0 transition-colors cursor-pointer disabled:opacity-60"
-          >
-            {crossingAnnaleId !== null || isRebalancing ? (
-              <Loader2 className="w-3.5 h-3.5 animate-spin" />
-            ) : (
-              <ArrowRight weight="bold" className="w-3.5 h-3.5" />
-            )}
-            <span>{recommendedAction.ctaLabel}</span>
-          </button>
-        </div>
-      )}
-
-      {/* ─── Zone 3: Full-Width 5-Tab Bar ─── */}
-      <div className="grid grid-cols-5 gap-1 p-1 rounded-xl bg-sphera-surface-2 border border-sphera-border w-full">
-        {(
-          [
-            { id: 'courses' as const, label: 'Cours', count: courses.length },
-            { id: 'annales' as const, label: 'Annales', count: annales.length },
-            { id: 'radar' as const, label: 'Radar', count: examRadar.length },
-            { id: 'tools' as const, label: 'Outils', count: allTools.length },
-            { id: 'chat' as const, label: 'Chat', count: chatThreads.length },
-          ]
-        ).map((t) => {
-          const active = activeTab === t.id
-          return (
-            <button
-              key={t.id}
-              type="button"
-              onClick={() => setTab(t.id)}
-              className={`w-full px-1.5 sm:px-3 py-2 rounded-lg text-[11px] sm:text-xs font-semibold transition-all cursor-pointer flex items-center justify-center gap-1 ${
-                active
-                  ? 'bg-sphera-green text-black shadow-sm'
-                  : 'text-sphera-text-muted hover:text-white'
-              }`}
-            >
-              <span className="truncate">{t.label}</span>
-              {t.count > 0 && (
-                <span
-                  className={`hidden xs:inline text-[10px] px-1.5 py-0.2 rounded-full ${
-                    active ? 'bg-black/15 text-black' : 'bg-sphera-surface text-sphera-text-muted'
-                  }`}
-                >
-                  {t.count}
-                </span>
-              )}
-            </button>
-          )
-        })}
+      {/* ─── Mobile 2-Way Switch (Zero 5-tab clutter on small screens; Desktop shows both side-by-side) ─── */}
+      <div className="lg:hidden grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-sphera-surface-2 border border-sphera-border w-full">
+        <button
+          type="button"
+          onClick={() => setMobilePane('chat')}
+          className={`w-full px-3 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer inline-flex items-center justify-center gap-1.5 ${
+            mobilePane === 'chat'
+              ? 'bg-sphera-green text-black shadow-sm'
+              : 'text-sphera-text-muted hover:text-white'
+          }`}
+        >
+          <ChatCircle weight={mobilePane === 'chat' ? 'fill' : 'regular'} className="w-3.5 h-3.5" />
+          <span>Chat</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setMobilePane('content')}
+          className={`w-full px-3 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer inline-flex items-center justify-center gap-1.5 ${
+            mobilePane === 'content'
+              ? 'bg-sphera-green text-black shadow-sm'
+              : 'text-sphera-text-muted hover:text-white'
+          }`}
+        >
+          <FolderSimple weight={mobilePane === 'content' ? 'fill' : 'regular'} className="w-3.5 h-3.5" />
+          <span>Cours &amp; Radar ({courses.length + annales.length})</span>
+        </button>
       </div>
 
-      {/* ─── Tab Content Panels ─── */}
-      {activeTab === 'courses' && (
-        <div className="space-y-3">
-          {courses.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-sphera-border bg-sphera-surface-2/40 p-8 text-center space-y-3">
-              <p className="text-sm font-semibold text-white">Aucun cours dans {subject.name}</p>
-              <p className="text-xs text-sphera-text-muted max-w-md mx-auto">
-                Ajoute tes chapitres au fur et à mesure du semestre (PDF, DOCX ou photo de cahier).
-              </p>
-              {!isArchived && (
-                <Link
-                  to={`/create?subject=${encodeHashId(subject.id) || subject.id}`}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-sphera-green hover:bg-green-400 text-black text-xs font-semibold"
-                >
-                  <Plus weight="bold" className="w-3.5 h-3.5" />
-                  <span>Ajouter un cours</span>
-                </Link>
-              )}
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {courses.map((course) => {
-                const hash = encodeHashId(course.id) || course.id
-                return (
-                  <Link
-                    key={course.id}
-                    to={`/sessions/${hash}`}
-                    className="rounded-2xl border border-sphera-border bg-sphera-surface-2/75 hover:bg-sphera-surface hover:border-sphera-green/40 p-4 transition-all group flex flex-col justify-between gap-3"
-                  >
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="flex items-start gap-2.5 min-w-0">
-                        <span className="w-9 h-9 rounded-xl bg-sphera-surface border border-sphera-border flex items-center justify-center shrink-0">
-                          <BookOpen className="w-4 h-4 text-sphera-green" />
-                        </span>
-                        <div className="min-w-0">
-                          <p className="text-sm font-semibold text-white truncate group-hover:text-sphera-green transition-colors">
-                            {course.title}
-                          </p>
-                          <div className="flex flex-wrap items-center gap-1.5 mt-1">
-                            {course.toolTypes.map((tt) => (
-                              <span
-                                key={tt}
-                                className="px-1.5 py-0.5 rounded bg-sphera-surface border border-sphera-border text-[10px] font-medium text-sphera-text-muted capitalize"
-                              >
-                                {tt}
-                              </span>
-                            ))}
-                            {course.isHotspot && (
-                              <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-orange-500/15 border border-orange-500/35 text-[10px] font-semibold text-orange-300">
-                                <Fire weight="fill" className="w-3 h-3" />
-                                <span>Annales</span>
-                              </span>
-                            )}
-                          </div>
-                        </div>
-                      </div>
-
-                      <span
-                        className={`text-xs font-bold shrink-0 px-2 py-0.5 rounded-lg ${
-                          course.masteryScore === null
-                            ? 'bg-sphera-surface text-sphera-text-muted'
-                            : course.masteryScore >= 75
-                              ? 'bg-sphera-green/15 text-sphera-green'
-                              : course.masteryScore >= 50
-                                ? 'bg-amber-500/15 text-amber-300'
-                                : 'bg-red-500/15 text-red-300'
-                        }`}
-                      >
-                        {course.masteryScore !== null ? `${course.masteryScore} %` : 'À tester'}
-                      </span>
-                    </div>
-                  </Link>
-                )
-              })}
+      {/* ─── Claude Projects Style Split Workspace: Chat First (Left) + Subject Knowledge Panel (Right) ─── */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        {/* LEFT COLUMN: Priority Coach + Persistent Subject Chat */}
+        <div
+          className={`lg:col-span-7 xl:col-span-8 space-y-4 ${
+            mobilePane === 'chat' ? 'block' : 'hidden lg:block'
+          }`}
+        >
+          {!isArchived && recommendedAction && (
+            <div className="rounded-2xl border border-sphera-green/30 bg-gradient-to-r from-sphera-green/[0.07] via-sphera-surface-2/85 to-sphera-surface-2/70 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="space-y-0.5 min-w-0">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-sphera-green flex items-center gap-1">
+                  <Sparkle weight="fill" className="w-3 h-3" />
+                  <span>Coach Sphera</span>
+                </p>
+                <p className="text-xs sm:text-sm font-semibold text-white">{recommendedAction.title}</p>
+                <p className="text-[11px] text-sphera-text-muted leading-relaxed">
+                  {recommendedAction.description}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => void handleCoachAction()}
+                disabled={crossingAnnaleId !== null || isRebalancing}
+                className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-sphera-green hover:bg-green-400 text-black text-xs font-semibold shrink-0 transition-colors cursor-pointer disabled:opacity-60"
+              >
+                {crossingAnnaleId !== null || isRebalancing ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <ArrowRight weight="bold" className="w-3.5 h-3.5" />
+                )}
+                <span>{recommendedAction.ctaLabel}</span>
+              </button>
             </div>
           )}
+
+          <SubjectEmbeddedChat
+            subjectId={subject.id}
+            subjectName={subject.name}
+            subjectColor={subject.color}
+            coursesCount={courses.length}
+            annalesCount={annales.length}
+            initialThreads={chatThreads}
+            isArchived={isArchived}
+            onThreadsChanged={() => {
+              void fetchWorkspace(true)
+            }}
+            onNotify={showToast}
+          />
         </div>
-      )}
 
-      {activeTab === 'annales' && (
-        <div className="space-y-3">
-          {annales.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-sphera-border bg-sphera-surface-2/40 p-8 text-center space-y-3">
-              <p className="text-sm font-semibold text-white">Aucune annale dans {subject.name}</p>
-              <p className="text-xs text-sphera-text-muted max-w-md mx-auto">
-                Ajoute une ancienne épreuve : Sphera la corrigera automatiquement en citant tes cours de{' '}
-                <strong className="text-white">{subject.name}</strong> et alimentera ton Radar d&apos;Examen.
-              </p>
-              {!isArchived && (
-                <Link
-                  to={`/create?mode=annale&subject=${encodeHashId(subject.id) || subject.id}`}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-orange-500/20 hover:bg-orange-500/30 border border-orange-400/40 text-orange-200 text-xs font-semibold"
-                >
-                  <Exam className="w-3.5 h-3.5" />
-                  <span>Corriger une annale</span>
-                </Link>
-              )}
+        {/* RIGHT COLUMN: Subject Knowledge Panel (Radar, Courses with direct tool pills, Annales) */}
+        <aside
+          className={`lg:col-span-5 xl:col-span-4 space-y-3.5 ${
+            mobilePane === 'content' ? 'block' : 'hidden lg:block'
+          }`}
+        >
+          {/* Coach card also reachable on Mobile Content pane */}
+          {!isArchived && recommendedAction && (
+            <div className="lg:hidden rounded-2xl border border-sphera-green/30 bg-gradient-to-r from-sphera-green/[0.07] via-sphera-surface-2/85 to-sphera-surface-2/70 p-3.5 flex flex-col gap-2.5">
+              <div className="space-y-0.5">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-sphera-green flex items-center gap-1">
+                  <Sparkle weight="fill" className="w-3 h-3" />
+                  <span>Coach Sphera</span>
+                </p>
+                <p className="text-xs font-semibold text-white">{recommendedAction.title}</p>
+                <p className="text-[11px] text-sphera-text-muted">{recommendedAction.description}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => void handleCoachAction()}
+                disabled={crossingAnnaleId !== null || isRebalancing}
+                className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-sphera-green hover:bg-green-400 text-black text-xs font-semibold transition-colors cursor-pointer disabled:opacity-60"
+              >
+                {crossingAnnaleId !== null || isRebalancing ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <ArrowRight weight="bold" className="w-3.5 h-3.5" />
+                )}
+                <span>{recommendedAction.ctaLabel}</span>
+              </button>
             </div>
-          ) : (
-            <div className="space-y-2.5">
-              {annales.map((ann) => {
-                const hash = encodeHashId(ann.id) || ann.id
-                const isCrossing = crossingAnnaleId === ann.id
-                return (
-                  <div
-                    key={ann.id}
-                    className="rounded-2xl border border-sphera-border bg-sphera-surface-2/75 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-                  >
-                    <Link to={`/annales/${hash}`} className="flex items-start gap-3 min-w-0 flex-1 group">
-                      <span className="w-9 h-9 rounded-xl bg-orange-500/12 border border-orange-400/25 flex items-center justify-center shrink-0">
-                        <Exam className="w-4 h-4 text-orange-400" />
-                      </span>
-                      <div className="min-w-0">
-                        <p className="text-sm font-semibold text-white truncate group-hover:text-sphera-green transition-colors">
-                          {ann.title}
-                        </p>
-                        <div className="flex flex-wrap items-center gap-2 mt-1 text-[11px]">
-                          {ann.isCrossed ? (
-                            <span className="inline-flex items-center gap-1 text-sphera-green font-medium">
-                              <CheckCircle weight="fill" className="w-3.5 h-3.5" />
-                              <span>
-                                Croisée avec tes cours
-                                {ann.citedCount > 0 ? ` (${ann.citedCount} liens)` : ''}
-                              </span>
-                            </span>
-                          ) : (
-                            <span className="text-sphera-text-muted">Non encore croisée avec tes cours</span>
-                          )}
-                          {ann.newCoursesSinceCorrection > 0 && (
-                            <span className="px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-400/35 text-amber-300 text-[10px] font-semibold">
-                              +{ann.newCoursesSinceCorrection} nouveau
-                              {ann.newCoursesSinceCorrection > 1 ? 'x' : ''} cours
-                            </span>
-                          )}
-                        </div>
-                      </div>
-                    </Link>
+          )}
 
-                    <div className="flex items-center gap-2 shrink-0">
-                      {!isArchived && courses.length > 0 && (!ann.isCrossed || ann.newCoursesSinceCorrection > 0) && (
+          {/* Section 1: Exam Radar (only shown when data exists or ready to cross) */}
+          {(examRadar.length > 0 || (annales.length > 0 && courses.length > 0)) && (
+            <section className="rounded-2xl border border-sphera-border bg-sphera-surface-2/80 overflow-hidden">
+              <button
+                type="button"
+                onClick={() => setRadarOpen((v) => !v)}
+                className="w-full px-4 py-3 flex items-center justify-between gap-2 text-left hover:bg-sphera-surface/40 transition-colors cursor-pointer"
+              >
+                <div className="flex items-center gap-2 min-w-0">
+                  <Target weight="duotone" className="w-4 h-4 text-orange-400 shrink-0" />
+                  <h2 className="text-xs font-bold uppercase tracking-wider text-white truncate">
+                    Radar d&apos;Examen
+                  </h2>
+                  {examRadar.length > 0 && (
+                    <span className="px-1.5 py-0.5 rounded bg-orange-500/15 text-orange-300 text-[10px] font-bold">
+                      {examRadar.length}
+                    </span>
+                  )}
+                </div>
+                {radarOpen ? (
+                  <CaretUp className="w-3.5 h-3.5 text-sphera-text-muted shrink-0" />
+                ) : (
+                  <CaretDown className="w-3.5 h-3.5 text-sphera-text-muted shrink-0" />
+                )}
+              </button>
+
+              {radarOpen && (
+                <div className="px-3.5 pb-3.5 space-y-2 border-t border-sphera-border/60 pt-2.5">
+                  {examRadar.length === 0 ? (
+                    <div className="space-y-2">
+                      <p className="text-[11px] text-sphera-text-muted leading-relaxed">
+                        Croise une annale avec tes cours pour révéler les chapitres qui tombent le plus souvent.
+                      </p>
+                      {!isArchived && annales[0] && (
                         <button
                           type="button"
-                          onClick={() => void handleCrossAnnale(ann.id)}
+                          onClick={() => void handleCrossAnnale(annales[0].id)}
                           disabled={crossingAnnaleId !== null}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sphera-green/15 hover:bg-sphera-green/25 border border-sphera-green/40 text-sphera-green text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
+                          className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl bg-sphera-green/15 hover:bg-sphera-green/25 border border-sphera-green/40 text-sphera-green text-xs font-semibold cursor-pointer disabled:opacity-50"
                         >
-                          {isCrossing ? (
+                          {crossingAnnaleId !== null ? (
                             <Loader2 className="w-3.5 h-3.5 animate-spin" />
                           ) : (
                             <Sparkle weight="fill" className="w-3.5 h-3.5" />
                           )}
-                          <span>{ann.isCrossed ? 'Recroiser (1 cr.)' : 'Croiser (1 cr.)'}</span>
+                          <span>Croiser « {annales[0].title} » (1 cr.)</span>
                         </button>
                       )}
-                      <Link
-                        to={`/annales/${hash}`}
-                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-sphera-surface border border-sphera-border text-xs font-semibold text-white hover:border-sphera-green/40 transition-colors"
-                      >
-                        <span>Ouvrir</span>
-                        <ArrowRight className="w-3 h-3" />
-                      </Link>
                     </div>
-                  </div>
-                )
-              })}
-            </div>
-          )}
-        </div>
-      )}
-
-      {activeTab === 'radar' && (
-        <div className="space-y-3">
-          {examRadar.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-sphera-border bg-sphera-surface-2/40 p-8 text-center space-y-3">
-              <div className="w-11 h-11 rounded-2xl bg-orange-500/12 border border-orange-400/25 flex items-center justify-center mx-auto text-orange-400">
-                <Target weight="duotone" className="w-5 h-5" />
-              </div>
-              <h3 className="text-sm font-bold text-white">Radar d&apos;Examen en attente</h3>
-              <p className="text-xs text-sphera-text-muted max-w-md mx-auto leading-relaxed">
-                Dès que tu croises une ancienne épreuve avec tes cours de{' '}
-                <strong className="text-white">{subject.name}</strong>, Sphera cartographie ici les
-                chapitres qui tombent le plus souvent à l&apos;examen face à tes scores actuels.
-              </p>
-              {!isArchived && (
-                <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
-                  {annales.length > 0 && courses.length > 0 ? (
-                    <button
-                      type="button"
-                      onClick={() => void handleCrossAnnale(annales[0].id)}
-                      disabled={crossingAnnaleId !== null}
-                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-sphera-green hover:bg-green-400 text-black text-xs font-semibold cursor-pointer"
-                    >
-                      <Sparkle weight="fill" className="w-3.5 h-3.5" />
-                      <span>Croiser « {annales[0].title} » maintenant</span>
-                    </button>
                   ) : (
-                    <Link
-                      to={`/create?mode=annale&subject=${encodeHashId(subject.id) || subject.id}`}
-                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-sphera-green hover:bg-green-400 text-black text-xs font-semibold"
-                    >
-                      <Exam className="w-3.5 h-3.5" />
-                      <span>Ajouter une annale</span>
-                    </Link>
+                    examRadar.slice(0, 5).map((item) => {
+                      const targetUrl = item.matchedSessionId
+                        ? `/sessions/${encodeHashId(item.matchedSessionId) || item.matchedSessionId}?tool=quiz`
+                        : null
+                      return (
+                        <div
+                          key={item.key}
+                          className="rounded-xl border border-sphera-border/80 bg-sphera-surface/70 p-2.5 flex items-center justify-between gap-2.5"
+                        >
+                          <div className="min-w-0 space-y-0.5">
+                            <div className="flex items-center gap-1.5 min-w-0">
+                              <span
+                                className={`w-2 h-2 rounded-full shrink-0 ${
+                                  item.priority === 'high'
+                                    ? 'bg-orange-400'
+                                    : item.priority === 'medium'
+                                      ? 'bg-amber-300'
+                                      : 'bg-sphera-green'
+                                }`}
+                              />
+                              <p className="text-xs font-semibold text-white truncate">{item.label}</p>
+                            </div>
+                            <p className="text-[10px] text-sphera-text-muted pl-3.5">
+                              {item.annaleCount} annale{item.annaleCount > 1 ? 's' : ''} ·{' '}
+                              {item.masteryScore !== null ? `${item.masteryScore} %` : 'À tester'}
+                            </p>
+                          </div>
+                          {targetUrl ? (
+                            <Link
+                              to={targetUrl}
+                              className="px-2.5 py-1 rounded-lg bg-sphera-surface-2 hover:bg-sphera-green/15 border border-sphera-border hover:border-sphera-green/40 text-[11px] font-semibold text-white hover:text-sphera-green shrink-0 transition-colors"
+                            >
+                              Quiz →
+                            </Link>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => setMobilePane('chat')}
+                              className="px-2.5 py-1 rounded-lg bg-sphera-surface-2 hover:bg-sphera-green/15 border border-sphera-border text-[11px] font-semibold text-white shrink-0 cursor-pointer"
+                            >
+                              Chat
+                            </button>
+                          )}
+                        </div>
+                      )
+                    })
                   )}
                 </div>
               )}
+            </section>
+          )}
+
+          {/* Section 2: Courses (with direct clickable tool pills — eliminates separate Tools tab) */}
+          <section className="rounded-2xl border border-sphera-border bg-sphera-surface-2/80 overflow-hidden">
+            <div className="px-4 py-3 flex items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={() => setCoursesOpen((v) => !v)}
+                className="flex items-center gap-2 min-w-0 flex-1 text-left cursor-pointer"
+              >
+                <BookOpen weight="duotone" className="w-4 h-4 text-sphera-green shrink-0" />
+                <h2 className="text-xs font-bold uppercase tracking-wider text-white truncate">
+                  Cours ({courses.length})
+                </h2>
+                {coursesOpen ? (
+                  <CaretUp className="w-3.5 h-3.5 text-sphera-text-muted shrink-0" />
+                ) : (
+                  <CaretDown className="w-3.5 h-3.5 text-sphera-text-muted shrink-0" />
+                )}
+              </button>
+              {!isArchived && (
+                <Link
+                  to={`/create?subject=${encodeHashId(subject.id) || subject.id}`}
+                  className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-sphera-surface hover:bg-sphera-green/15 border border-sphera-border hover:border-sphera-green/40 text-[11px] font-semibold text-sphera-green transition-colors"
+                  title="Ajouter un cours"
+                >
+                  <Plus weight="bold" className="w-3 h-3" />
+                  <span>Ajouter</span>
+                </Link>
+              )}
             </div>
-          ) : (
-            <div className="space-y-2.5">
-              {examRadar.map((item) => {
-                const targetUrl = item.matchedSessionId
-                  ? `/sessions/${encodeHashId(item.matchedSessionId) || item.matchedSessionId}?tool=quiz`
-                  : null
-                return (
-                  <div
-                    key={item.key}
-                    className="rounded-2xl border border-sphera-border bg-sphera-surface-2/75 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-                  >
-                    <div className="space-y-1 min-w-0">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span
-                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
-                            item.priority === 'high'
-                              ? 'bg-orange-500/15 border border-orange-500/35 text-orange-300'
-                              : item.priority === 'medium'
-                                ? 'bg-amber-500/15 border border-amber-400/30 text-amber-300'
-                                : 'bg-sphera-green/15 border border-sphera-green/35 text-sphera-green'
-                          }`}
+
+            {coursesOpen && (
+              <div className="px-3.5 pb-3.5 space-y-2 border-t border-sphera-border/60 pt-2.5">
+                {courses.length === 0 ? (
+                  <p className="text-[11px] text-sphera-text-muted leading-relaxed py-1">
+                    Ajoute tes chapitres au fur et à mesure (PDF, DOCX ou photo de cahier).
+                  </p>
+                ) : (
+                  courses.map((course) => {
+                    const hash = encodeHashId(course.id) || course.id
+                    const toolList = Array.from(
+                      new Set([...(course.toolTypes || []), ...(toolsBySession.get(course.id) || [])]),
+                    )
+                    return (
+                      <div
+                        key={course.id}
+                        className="rounded-xl border border-sphera-border/80 bg-sphera-surface/70 hover:border-sphera-green/40 p-2.5 space-y-2 transition-colors"
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <Link
+                            to={`/sessions/${hash}`}
+                            className="min-w-0 flex-1 group"
+                          >
+                            <p className="text-xs font-semibold text-white truncate group-hover:text-sphera-green transition-colors">
+                              {course.title}
+                            </p>
+                          </Link>
+                          <div className="flex items-center gap-1 shrink-0">
+                            {course.isHotspot && (
+                              <span
+                                className="p-0.5 rounded bg-orange-500/15 text-orange-300"
+                                title="Chapitre tombé aux annales"
+                              >
+                                <Fire weight="fill" className="w-3 h-3" />
+                              </span>
+                            )}
+                            <span
+                              className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${
+                                course.masteryScore === null
+                                  ? 'bg-sphera-surface-2 text-sphera-text-muted'
+                                  : course.masteryScore >= 75
+                                    ? 'bg-sphera-green/15 text-sphera-green'
+                                    : course.masteryScore >= 50
+                                      ? 'bg-amber-500/15 text-amber-300'
+                                      : 'bg-red-500/15 text-red-300'
+                              }`}
+                            >
+                              {course.masteryScore !== null ? `${course.masteryScore}%` : 'À tester'}
+                            </span>
+                          </div>
+                        </div>
+
+                        {toolList.length > 0 && (
+                          <div className="flex flex-wrap items-center gap-1">
+                            {toolList.map((tt) => (
+                              <Link
+                                key={tt}
+                                to={
+                                  tt === 'note'
+                                    ? `/sessions/${hash}`
+                                    : `/sessions/${hash}?tool=${encodeURIComponent(tt)}`
+                                }
+                                className="px-1.5 py-0.5 rounded bg-sphera-surface-2 hover:bg-sphera-green/15 border border-sphera-border hover:border-sphera-green/40 text-[10px] font-medium text-sphera-text-muted hover:text-sphera-green transition-colors"
+                              >
+                                {getToolLabel(tt)}
+                              </Link>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    )
+                  })
+                )}
+              </div>
+            )}
+          </section>
+
+          {/* Section 3: Annales */}
+          <section className="rounded-2xl border border-sphera-border bg-sphera-surface-2/80 overflow-hidden">
+            <div className="px-4 py-3 flex items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={() => setAnnalesOpen((v) => !v)}
+                className="flex items-center gap-2 min-w-0 flex-1 text-left cursor-pointer"
+              >
+                <Exam weight="duotone" className="w-4 h-4 text-orange-400 shrink-0" />
+                <h2 className="text-xs font-bold uppercase tracking-wider text-white truncate">
+                  Annales ({annales.length})
+                </h2>
+                {annalesOpen ? (
+                  <CaretUp className="w-3.5 h-3.5 text-sphera-text-muted shrink-0" />
+                ) : (
+                  <CaretDown className="w-3.5 h-3.5 text-sphera-text-muted shrink-0" />
+                )}
+              </button>
+              {!isArchived && (
+                <Link
+                  to={`/create?mode=annale&subject=${encodeHashId(subject.id) || subject.id}`}
+                  className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-sphera-surface hover:bg-orange-500/15 border border-sphera-border hover:border-orange-400/40 text-[11px] font-semibold text-orange-300 transition-colors"
+                  title="Corriger une annale"
+                >
+                  <Plus weight="bold" className="w-3 h-3" />
+                  <span>Ajouter</span>
+                </Link>
+              )}
+            </div>
+
+            {annalesOpen && (
+              <div className="px-3.5 pb-3.5 space-y-2 border-t border-sphera-border/60 pt-2.5">
+                {annales.length === 0 ? (
+                  <p className="text-[11px] text-sphera-text-muted leading-relaxed py-1">
+                    Importe un ancien sujet d&apos;examen : Sphera le corrigera en citant tes cours et activera le Radar.
+                  </p>
+                ) : (
+                  annales.map((ann) => {
+                    const hash = encodeHashId(ann.id) || ann.id
+                    const isCrossing = crossingAnnaleId === ann.id
+                    return (
+                      <div
+                        key={ann.id}
+                        className="rounded-xl border border-sphera-border/80 bg-sphera-surface/70 p-2.5 space-y-2"
+                      >
+                        <Link
+                          to={`/annales/${hash}`}
+                          className="block min-w-0 group"
                         >
-                          {item.priority === 'high' && <Fire weight="fill" className="w-3 h-3" />}
-                          <span>
-                            {item.priority === 'high'
-                              ? 'Priorité haute'
-                              : item.priority === 'medium'
-                                ? 'À consolider'
-                                : 'Maîtrisé'}
-                          </span>
-                        </span>
-                        <span className="text-xs font-semibold text-white">{item.label}</span>
+                          <p className="text-xs font-semibold text-white truncate group-hover:text-sphera-green transition-colors">
+                            {ann.title}
+                          </p>
+                          <div className="flex flex-wrap items-center gap-1.5 mt-0.5 text-[10px]">
+                            {ann.isCrossed ? (
+                              <span className="inline-flex items-center gap-1 text-sphera-green font-medium">
+                                <CheckCircle weight="fill" className="w-3 h-3" />
+                                <span>
+                                  Croisée{ann.citedCount > 0 ? ` (${ann.citedCount} liens)` : ''}
+                                </span>
+                              </span>
+                            ) : (
+                              <span className="text-sphera-text-muted">Non croisée</span>
+                            )}
+                            {ann.newCoursesSinceCorrection > 0 && (
+                              <span className="px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 font-semibold">
+                                +{ann.newCoursesSinceCorrection} cours
+                              </span>
+                            )}
+                          </div>
+                        </Link>
+
+                        {!isArchived && courses.length > 0 && (!ann.isCrossed || ann.newCoursesSinceCorrection > 0) && (
+                          <button
+                            type="button"
+                            onClick={() => void handleCrossAnnale(ann.id)}
+                            disabled={crossingAnnaleId !== null}
+                            className="w-full inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-sphera-green/12 hover:bg-sphera-green/20 border border-sphera-green/35 text-sphera-green text-[11px] font-semibold transition-colors cursor-pointer disabled:opacity-50"
+                          >
+                            {isCrossing ? (
+                              <Loader2 className="w-3 h-3 animate-spin" />
+                            ) : (
+                              <Sparkle weight="fill" className="w-3 h-3" />
+                            )}
+                            <span>{ann.isCrossed ? 'Recroiser (1 cr.)' : 'Croiser avec mes cours (1 cr.)'}</span>
+                          </button>
+                        )}
                       </div>
-                      <p className="text-[11px] text-sphera-text-muted">
-                        Tombé dans <strong className="text-white">{item.annaleCount}</strong> annale
-                        {item.annaleCount > 1 ? 's' : ''} ({item.questionCount} question
-                        {item.questionCount > 1 ? 's' : ''})
-                        {item.masteryScore !== null
-                          ? ` · Ton score actuel : ${item.masteryScore} %`
-                          : ' · Pas encore testé'}
-                      </p>
-                    </div>
-
-                    {targetUrl ? (
-                      <Link
-                        to={targetUrl}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sphera-surface hover:bg-sphera-surface-2 border border-sphera-border hover:border-sphera-green/45 text-xs font-semibold text-white shrink-0 transition-colors"
-                      >
-                        <span>Réviser</span>
-                        <ArrowRight className="w-3 h-3 text-sphera-green" />
-                      </Link>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => setTab('chat')}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sphera-surface hover:bg-sphera-surface-2 border border-sphera-border hover:border-sphera-green/45 text-xs font-semibold text-white shrink-0 transition-colors cursor-pointer"
-                      >
-                        <span>Travailler au Chat</span>
-                        <ArrowRight className="w-3 h-3 text-sphera-green" />
-                      </button>
-                    )}
-                  </div>
-                )
-              })}
-            </div>
-          )}
-        </div>
-      )}
-
-      {activeTab === 'tools' && (
-        <div className="space-y-4">
-          {allTools.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-sphera-border bg-sphera-surface-2/40 p-8 text-center">
-              <p className="text-sm font-semibold text-white">Aucun outil généré pour l&apos;instant</p>
-              <p className="text-xs text-sphera-text-muted mt-1">
-                Toutes tes fiches, flashcards, quiz, mindmaps, podcasts et notes de {subject.name}{' '}
-                seront regroupés ici.
-              </p>
-            </div>
-          ) : (
-            <>
-              <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
-                {[
-                  { id: 'all', label: 'Tous' },
-                  { id: 'fiche', label: 'Fiches' },
-                  { id: 'quiz', label: 'Quiz' },
-                  { id: 'flashcards', label: 'Flashcards' },
-                  { id: 'mindmap', label: 'Mindmaps' },
-                  { id: 'audio', label: 'Podcasts' },
-                  { id: 'note', label: 'Notes' },
-                ].map((f) => (
-                  <button
-                    key={f.id}
-                    type="button"
-                    onClick={() => setToolFilter(f.id)}
-                    className={`px-3 py-1 rounded-full text-xs font-medium whitespace-nowrap transition-colors cursor-pointer ${
-                      toolFilter === f.id
-                        ? 'bg-sphera-green text-black font-semibold'
-                        : 'bg-sphera-surface text-sphera-text-muted hover:text-white border border-sphera-border'
-                    }`}
-                  >
-                    {f.label}
-                  </button>
-                ))}
+                    )
+                  })
+                )}
               </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                {filteredTools.map((tool) => {
-                  const meta = getToolMeta(tool.toolType)
-                  const ToolIcon = meta.icon
-                  const hash = encodeHashId(tool.sessionId) || tool.sessionId
-                  const target =
-                    tool.toolType === 'note'
-                      ? `/sessions/${hash}`
-                      : `/sessions/${hash}?tool=${encodeURIComponent(tool.toolType)}`
-                  return (
-                    <Link
-                      key={tool.key}
-                      to={target}
-                      className="rounded-xl border border-sphera-border bg-sphera-surface-2/75 hover:bg-sphera-surface hover:border-sphera-green/40 p-3.5 flex items-center gap-3 transition-all group min-w-0"
-                    >
-                      <span className="w-8 h-8 rounded-lg bg-sphera-surface border border-sphera-border flex items-center justify-center shrink-0">
-                        <ToolIcon className={`w-4 h-4 ${meta.color}`} />
-                      </span>
-                      <div className="min-w-0 flex-1">
-                        <p className="text-xs font-semibold text-white truncate group-hover:text-sphera-green transition-colors">
-                          {tool.title}
-                        </p>
-                        <p className="text-[10px] text-sphera-text-muted truncate">
-                          {meta.label} · {tool.sessionTitle}
-                        </p>
-                      </div>
-                    </Link>
-                  )
-                })}
-              </div>
-            </>
-          )}
-        </div>
-      )}
-
-      {activeTab === 'chat' && (
-        <SubjectEmbeddedChat
-          subjectId={subject.id}
-          subjectName={subject.name}
-          subjectColor={subject.color}
-          coursesCount={courses.length}
-          annalesCount={annales.length}
-          initialThreads={chatThreads}
-          isArchived={isArchived}
-          onThreadsChanged={() => {
-            void fetchWorkspace(true)
-          }}
-          onNotify={showToast}
-        />
-      )}
+            )}
+          </section>
+        </aside>
+      </div>
 
       {/* ─── Edit Subject / Exam Date Modal ─── */}
       {isEditOpen && (

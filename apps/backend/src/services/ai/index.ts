@@ -36,6 +36,7 @@ export {
 import {
   buildContextPrefix,
   buildLearningMemoryPrefix,
+  buildLearningNotesPrefix,
   buildStyleInstructions,
   getUserAcademicContext,
   getUserLearningMemory,
@@ -125,7 +126,9 @@ async function resolveContextPrefix(
         ? { ...prefs, defaultLanguage: "auto" }
         : prefs;
     const stylePrefix = buildStyleInstructions(effectivePrefs);
-    const memoryPrefix = buildLearningMemoryPrefix(learningMemory);
+    const memoryPrefix = options?.includeLearningMemory
+      ? buildLearningMemoryPrefix(learningMemory)
+      : buildLearningNotesPrefix(prefs);
     return academicPrefix + stylePrefix + memoryPrefix;
   } catch (err) {
     console.warn("[sphera-ai] Failed to load academic context or preferences:", err);

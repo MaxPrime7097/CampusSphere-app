@@ -1766,6 +1766,85 @@ export async function createSubjectChatThread(
   });
 }
 
+// ─── Proactive Companion Briefing & Layer-3 Initiatives ────────────────────────
+
+export interface CompanionInitiativeItem {
+  id: number;
+  kind:
+    | 'prep_tool_ready'
+    | 'prep_tool_prompt'
+    | 'daily_task'
+    | 'radar_hotspot'
+    | 'cross_annale'
+    | 'exam_countdown'
+    | string;
+  status: 'pending' | 'ready' | 'accepted' | 'dismissed' | 'expired' | string;
+  title: string;
+  message: string;
+  ctaLabel: string;
+  targetUrl: string | null;
+  subjectId: number | null;
+  sessionId: number | null;
+  annaleId: number | null;
+  taskId: number | null;
+  requiresGeneration: boolean;
+  creditCost: number;
+  createdAt: string;
+  actedAt: string | null;
+}
+
+export interface CompanionBriefingData {
+  initiative: CompanionInitiativeItem | null;
+  recentInitiatives: CompanionInitiativeItem[];
+  proactiveSettings: {
+    enabled: boolean;
+    weeklyCap: number;
+    usedThisWeek: number;
+  };
+}
+
+export async function getCompanionBriefing(): Promise<{
+  success: boolean;
+  data: CompanionBriefingData;
+}> {
+  const date = getLocalIsoDate();
+  return apiFetch(`api/sphera/companion/briefing/?date=${encodeURIComponent(date)}`, {
+    method: 'GET',
+    requireAuth: true,
+  });
+}
+
+export async function acceptCompanionInitiative(
+  initiativeId: number | string,
+): Promise<{
+  success: boolean;
+  data: {
+    initiative: CompanionInitiativeItem;
+    targetUrl: string | null;
+    summary: string;
+  };
+}> {
+  return apiFetch(`api/sphera/companion/initiatives/${toHashId(initiativeId)}/accept/`, {
+    method: 'POST',
+    body: {},
+    requireAuth: true,
+  });
+}
+
+export async function dismissCompanionInitiative(
+  initiativeId: number | string,
+): Promise<{
+  success: boolean;
+  data: CompanionBriefingData;
+}> {
+  const date = getLocalIsoDate();
+  return apiFetch(`api/sphera/companion/initiatives/${toHashId(initiativeId)}/dismiss/`, {
+    method: 'POST',
+    body: { date },
+    requireAuth: true,
+  });
+}
+
 export async function linkSessionToSubject(
   sessionId: number | string,
   subjectId: number | null,

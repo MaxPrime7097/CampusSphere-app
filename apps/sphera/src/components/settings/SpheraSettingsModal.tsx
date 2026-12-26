@@ -11,11 +11,13 @@ import {
   getQuota,
   getChatLearningMemory,
   updateChatLearningMemory,
+  getCompanionBriefing,
   type SpheraPreferencesData,
   type SpheraProfileData,
   type SpheraStatsData,
   type GenerationQuota,
   type LearningMemorySnapshot,
+  type CompanionBriefingData,
 } from '../../services/spheraApi'
 import { applyTheme, getSavedTheme, type SpheraTheme } from '../../utils/theme'
 import { formatStudyYear, formatFaculty, formatUniversity } from '../../utils/profileMetadata'
@@ -141,6 +143,7 @@ export const SpheraSettingsModal: React.FC<SpheraSettingsModalProps> = ({
   const [memory, setMemory] = useState<LearningMemorySnapshot | null>(() =>
     cachedForCurrentUser ? settingsCache.memory : null,
   )
+  const [briefingInfo, setBriefingInfo] = useState<CompanionBriefingData | null>(null)
   const [newMemoryNote, setNewMemoryNote] = useState('')
   const [isRefreshing, setIsRefreshing] = useState(false)
   const [isSaving, setIsSaving] = useState(false)
@@ -206,6 +209,12 @@ export const SpheraSettingsModal: React.FC<SpheraSettingsModalProps> = ({
           if (cancelled || !res.data) return
           settingsCache.memory = res.data
           setMemory(res.data)
+        })
+        .catch(() => {}),
+      getCompanionBriefing()
+        .then((res) => {
+          if (cancelled || !res.data) return
+          setBriefingInfo(res.data)
         })
         .catch(() => {}),
     ]
@@ -825,6 +834,129 @@ export const SpheraSettingsModal: React.FC<SpheraSettingsModalProps> = ({
                                 <span>Ajouter</span>
                               </button>
                             </form>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Setting: Proactive Companion Auto-Preparation (Opt-in Mode 2) */}
+                    <div className="p-5 rounded-xl border border-sphera-border bg-sphera-surface-2 space-y-4">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="flex items-start gap-2.5 min-w-0">
+                          <div className="w-8 h-8 rounded-lg bg-sphera-green/10 border border-sphera-green/30 flex items-center justify-center text-sphera-green shrink-0 mt-0.5">
+                            <Sparkles weight="duotone" className="w-4 h-4" />
+                          </div>
+                          <div>
+                            <h4 className="text-sm font-medium text-white flex items-center gap-2">
+                              <span>Préparation proactive Sphera</span>
+                              <span className="px-1.5 py-0.5 rounded bg-sphera-green/15 text-sphera-green text-[10px] font-semibold">
+                                Optionnel
+                              </span>
+                            </h4>
+                            <p className="text-xs text-sphera-text-muted mt-0.5 leading-relaxed">
+                              Quand tu as des flashcards ou un quiz planifié dans les prochaines 24h,
+                              Sphera peut les pré-générer en avance pour démarrer sans attente
+                              (uniquement si tu es actif &lt; 48h et qu&apos;il te reste au moins 2 crédits).
+                            </p>
+                          </div>
+                        </div>
+
+                        <button
+                          type="button"
+                          role="switch"
+                          aria-checked={Boolean(prefs?.proactive_prep_enabled)}
+                          disabled={isSaving || !prefs}
+                          onClick={() =>
+                            handleUpdatePreference({
+                              proactive_prep_enabled: !prefs?.proactive_prep_enabled,
+                            })
+                          }
+                          className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors cursor-pointer disabled:opacity-50 ${
+                            prefs?.proactive_prep_enabled
+                              ? 'bg-sphera-green'
+                              : 'bg-sphera-surface border border-sphera-border'
+                          }`}
+                          title={
+                            prefs?.proactive_prep_enabled
+                              ? 'Désactiver la préparation proactive'
+                              : 'Activer la préparation proactive'
+                          }
+                        >
+                          <span
+                            className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${
+                              prefs?.proactive_prep_enabled ? 'translate-x-6' : 'translate-x-1'
+                            }`}
+                          />
+                        </button>
+                      </div>
+
+                      {prefs?.proactive_prep_enabled && (
+                        <div className="pt-2 border-t border-sphera-border/60 space-y-3">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div>
+                              <span className="text-xs font-medium text-white/90">
+                                Plafond hebdomadaire d&apos;auto-préparation
+                              </span>
+                              <p className="text-[11px] text-sphera-text-muted">
+                                Utilisées cette semaine :{' '}
+                                <strong className="text-white">
+                                  {briefingInfo?.proactiveSettings.usedThisWeek ?? 0} /{' '}
+                                  {prefs.proactive_prep_weekly_cap ?? 2}
+                                </strong>
+                              </p>
+                            </div>
+                            <div className="flex items-center gap-1.5">
+                              {[1, 2, 3].map((cap) => (
+                                <button
+                                  key={cap}
+                                  type="button"
+                                  disabled={isSaving}
+                                  onClick={() =>
+                                    handleUpdatePreference({ proactive_prep_weekly_cap: cap })
+                                  }
+                                  className={`px-2.5 py-1 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
+                                    (prefs.proactive_prep_weekly_cap ?? 2) === cap
+                                      ? 'bg-sphera-green/15 border-sphera-green/50 text-sphera-green'
+                                      : 'bg-sphera-surface border-sphera-border text-sphera-text-muted hover:text-white'
+                                  }`}
+                                >
+                                  {cap} / sem
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                        </div>
+                      )}
+
+                      {briefingInfo && briefingInfo.recentInitiatives.length > 0 && (
+                        <div className="pt-2 border-t border-sphera-border/60 space-y-2">
+                          <span className="text-[11px] font-semibold uppercase tracking-wider text-sphera-text-muted">
+                            Initiatives récentes de Sphera
+                          </span>
+                          <div className="space-y-1.5">
+                            {briefingInfo.recentInitiatives.slice(0, 4).map((init) => (
+                              <div
+                                key={init.id}
+                                className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-sphera-surface border border-sphera-border/70 text-[11px]"
+                              >
+                                <span className="text-white/90 truncate">{init.title}</span>
+                                <span
+                                  className={`shrink-0 px-1.5 py-0.5 rounded text-[10px] font-semibold ${
+                                    init.status === 'ready'
+                                      ? 'bg-sphera-green/15 text-sphera-green'
+                                      : init.status === 'accepted'
+                                        ? 'bg-sky-500/15 text-sky-300'
+                                        : 'bg-sphera-surface-2 text-sphera-text-muted'
+                                  }`}
+                                >
+                                  {init.status === 'ready'
+                                    ? 'Prêt'
+                                    : init.status === 'accepted'
+                                      ? 'Acceptée'
+                                      : 'Reportée'}
+                                </span>
+                              </div>
+                            ))}
                           </div>
                         </div>
                       )}

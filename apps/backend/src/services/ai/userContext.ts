@@ -181,6 +181,17 @@ export function buildStyleInstructions(prefs: SpheraUserPreferences | null): str
   return parts.length ? `[STUDENT PREFERENCES: ${parts.join(" ")}]\n\n` : "";
 }
 
+/**
+ * Compact, noise-free injection of explicit student learning notes for generated
+ * study tools (fiches, quizzes, flashcards, mindmaps, annales) without leaking
+ * exam schedules or planner tasks into tool JSON generation.
+ */
+export function buildLearningNotesPrefix(prefs: SpheraUserPreferences | null): string {
+  if (!prefs || !prefs.memoryEnabled || prefs.learningNotes.length === 0) return "";
+  const notesStr = prefs.learningNotes.map((n) => `"${n}"`).join("; ");
+  return `[STUDENT LEARNING NOTES: Honor these explicit pedagogical preferences whenever relevant: ${notesStr}.]\n\n`;
+}
+
 // ─── Adaptive Learning Memory (Exams, Mastery Weaknesses, Today's Plan & Custom Notes) ───
 
 export interface LearningMemorySnapshot {
@@ -222,6 +233,10 @@ export interface LearningMemorySnapshot {
     annalesCount: number;
     topRadarTopics: string[];
   }>;
+  recentProactiveInitiatives?: Array<{
+    title: string;
+    status: string;
+  }>;
 }
 
 const learningMemoryCache = new Map<number, { snapshot: LearningMemorySnapshot; expiresAt: number }>();
@@ -259,7 +274,7 @@ export async function getUserLearningMemory(userId: number): Promise<LearningMem
 
   const today = todayIsoDate();
 
-  const [prefs, subjects, progresses, activePlan] = await Promise.all([
+  const [prefs, subjects, progresses, activePlan, recentInitiatives] = await Promise.all([
     getUserPreferences(userId),
     prisma.studySubject.findMany({
       where: { ownerId: userId, status: { not: "archive" } },
@@ -305,6 +320,16 @@ export async function getUserLearningMemory(userId: number): Promise<LearningMem
           take: 5,
         },
       },
+    }),
+    prisma.agentInitiative.findMany({
+      where: {
+        userId,
+        status: { in: ["ready", "accepted"] },
+        expiresAt: { gt: new Date() },
+      },
+      select: { title: true, status: true },
+      orderBy: { updatedAt: "desc" },
+      take: 3,
     }),
   ]);
 
@@ -391,6 +416,13 @@ export async function getUserLearningMemory(userId: number): Promise<LearningMem
     };
   });
 
+  const recentProactiveInitiatives = recentInitiatives
+    .map((i) => ({
+      title: sanitizeField(i.title, 80) ?? i.title,
+      status: i.status,
+    }))
+    .filter((i) => Boolean(i.title));
+
   const snapshot: LearningMemorySnapshot = {
     enabled: prefs?.memoryEnabled ?? true,
     learningNotes: prefs?.learningNotes ?? [],
@@ -399,6 +431,7 @@ export async function getUserLearningMemory(userId: number): Promise<LearningMem
     strongCourses,
     todayTasks,
     activeSubjectsOverview,
+    recentProactiveInitiatives,
   };
 
   setBoundedCache(learningMemoryCache, userId, { snapshot, expiresAt: Date.now() + CONTEXT_CACHE_TTL_MS });
@@ -460,6 +493,13 @@ export function buildLearningMemoryPrefix(snapshot: LearningMemorySnapshot | nul
       })
       .join("; ");
     lines.push(`- Active subjects (Workspace 360): ${subjStr}.`);
+  }
+
+  if (snapshot.recentProactiveInitiatives && snapshot.recentProactiveInitiatives.length > 0) {
+    const initStr = snapshot.recentProactiveInitiatives
+      .map((i) => `${i.title} (${i.status})`)
+      .join("; ");
+    lines.push(`- Recent proactive tools/initiatives Sphera prepared: ${initStr}.`);
   }
 
   if (snapshot.learningNotes.length > 0) {

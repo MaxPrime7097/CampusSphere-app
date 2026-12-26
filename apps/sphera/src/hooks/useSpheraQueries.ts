@@ -11,11 +11,13 @@ import {
   getPlannerToday,
   getPlannerPlan,
   getSessionStudyProgress,
+  getCompanionBriefing,
   type GenerationQuota,
   type StudySubjectItem,
   type PlannerTodayData,
   type RevisionPlanData,
   type StudyProgressData,
+  type CompanionBriefingData,
 } from '../services/spheraApi'
 import { getCached, setCached, getOngoingGenerations } from '../utils/sessionCache'
 import { getOfflineRecord } from '../utils/offlineStudyStore'
@@ -50,6 +52,7 @@ export const spheraKeys = {
   plannerSubjects: () => ['sphera', 'planner', 'subjects'] as const,
   plannerToday: () => ['sphera', 'planner', 'today'] as const,
   plannerPlan: () => ['sphera', 'planner', 'plan'] as const,
+  companionBriefing: () => ['sphera', 'companion', 'briefing'] as const,
   studyProgress: (sessionId: string | number) => ['sphera', 'progress', String(sessionId)] as const,
 }
 
@@ -234,10 +237,31 @@ export function usePlannerPlanQuery(enabled = true) {
   })
 }
 
+export function useCompanionBriefingQuery(enabled = true) {
+  return useQuery<CompanionBriefingData | null>({
+    queryKey: spheraKeys.companionBriefing(),
+    queryFn: async () => {
+      try {
+        const res = await getCompanionBriefing()
+        return res?.data ?? null
+      } catch {
+        return null
+      }
+    },
+    enabled,
+    staleTime: 30 * 1000,
+  })
+}
+
+export function invalidateSpheraBriefing() {
+  queryClient.invalidateQueries({ queryKey: spheraKeys.companionBriefing() })
+}
+
 export function invalidateSpheraPlanner() {
   queryClient.invalidateQueries({ queryKey: spheraKeys.plannerSubjects() })
   queryClient.invalidateQueries({ queryKey: spheraKeys.plannerToday() })
   queryClient.invalidateQueries({ queryKey: spheraKeys.plannerPlan() })
+  queryClient.invalidateQueries({ queryKey: spheraKeys.companionBriefing() })
 }
 
 export function useSessionStudyProgressQuery(sessionId?: string | number | null) {

@@ -21,6 +21,7 @@ import {
 } from "../../src/services/ai/webSearch.js";
 import {
   buildLearningMemoryPrefix,
+  buildLearningNotesPrefix,
   sanitizeLearningNotes,
 } from "../../src/services/ai/userContext.js";
 import { resolveAudioExtension } from "../../src/services/ai/voiceTranscription.js";
@@ -33,6 +34,7 @@ import {
   computeSubjectInsightsData,
   extractAnnaleCourseCitations,
 } from "../../src/services/sphera/subjectInsights.js";
+import { selectTopCompanionInitiative } from "../../src/services/planner/proactiveAgent.js";
 import { cleanJson, parseJsonWithFallback, UnparseableModelOutputError } from "../../src/services/ai/json.js";
 import { correctionsCount } from "../../src/serializers/sphera.js";
 import { generateFichePdfHtml } from "../../src/services/pdf/templates.js";
@@ -712,5 +714,137 @@ describe("Workspace 360° subject insights & Exam Radar", () => {
     expect(prefix).toContain("Réseaux");
     expect(prefix).toContain("readiness 62%");
     expect(prefix).toContain("Routage OSPF");
+  });
+});
+
+describe("Proactive Companion Engine & Layer-3 Initiatives", () => {
+  it("prioritizes Mode 1 1-click prep prompt for missing flashcards on today's task and respects 72h dismiss cooldown", () => {
+    const baseInput = {
+      todayIso: "2026-12-26",
+      dismissedKeys: new Set<string>(),
+      todayTasks: [
+        {
+          id: 42,
+          label: "Flashcards · Routage OSPF",
+          actionType: "flashcards",
+          scheduledDate: "2026-12-26",
+          subjectId: 7,
+          subjectName: "Réseaux",
+          sessionId: 101,
+          sessionTitle: "Chapitre 3 — OSPF",
+          toolReady: false,
+          hasUsableText: true,
+        },
+      ],
+      subjects: [
+        {
+          id: 7,
+          name: "Réseaux",
+          examDate: "2027-01-02",
+          coursesCount: 2,
+          insights: null,
+        },
+      ],
+    };
+
+    const first = selectTopCompanionInitiative(baseInput);
+    expect(first).not.toBeNull();
+    expect(first!.kind).toBe("prep_tool_prompt");
+    expect(first!.actionPayload?.mode).toBe("generate_task_tool");
+    expect(first!.dedupKey).toBe("prep_prompt:42:flashcards");
+
+    // Once dismissed, Sphera must NOT repeat the dismissed initiative and falls through gracefully
+    const afterDismiss = selectTopCompanionInitiative({
+      ...baseInput,
+      dismissedKeys: new Set([first!.dedupKey]),
+    });
+    expect(afterDismiss).not.toBeNull();
+    expect(afterDismiss!.kind).toBe("daily_task");
+    expect(afterDismiss!.dedupKey).not.toBe(first!.dedupKey);
+  });
+
+  it("prioritizes an already auto-prepared tool (status=ready) above all other candidates", () => {
+    const selected = selectTopCompanionInitiative({
+      todayIso: "2026-12-26",
+      dismissedKeys: new Set<string>(),
+      readyInitiative: {
+        id: 99,
+        kind: "prep_tool_ready",
+        status: "ready",
+        title: "Tes flashcards sont prêtes !",
+        message: "Sphera a préparé tes flashcards sur « Chapitre 3 — OSPF ».",
+        ctaLabel: "Réviser maintenant",
+        targetUrl: "/sessions/abc12345?tool=flashcards",
+        subjectId: 7,
+        sessionId: 101,
+        annaleId: null,
+        taskId: 42,
+        dedupKey: "prep_ready:42:flashcards",
+      },
+      todayTasks: [
+        {
+          id: 42,
+          label: "Flashcards · Routage OSPF",
+          actionType: "flashcards",
+          scheduledDate: "2026-12-26",
+          subjectId: 7,
+          subjectName: "Réseaux",
+          sessionId: 101,
+          sessionTitle: "Chapitre 3 — OSPF",
+          toolReady: false,
+          hasUsableText: true,
+        },
+      ],
+      subjects: [],
+    });
+
+    expect(selected?.kind).toBe("prep_tool_ready");
+    expect(selected?.status).toBe("ready");
+    expect(selected?.targetUrl).toBe("/sessions/abc12345?tool=flashcards");
+  });
+
+  it("injects Layer-3 recent proactive initiatives into learning memory prefix", () => {
+    const prefix = buildLearningMemoryPrefix({
+      enabled: true,
+      learningNotes: [],
+      upcomingExams: [],
+      weakCourses: [],
+      strongCourses: [],
+      todayTasks: [],
+      recentProactiveInitiatives: [
+        { title: "Tes flashcards sont prêtes !", status: "ready" },
+      ],
+    });
+    expect(prefix).toContain("Recent proactive tools/initiatives Sphera prepared");
+    expect(prefix).toContain("Tes flashcards sont prêtes !");
+  });
+
+  it("injects explicit learningNotes into study tool prefix only when memory is enabled", () => {
+    const active = buildLearningNotesPrefix({
+      defaultLanguage: "auto",
+      detailLevel: "standard",
+      tone: "decontracte",
+      quizQuestionCount: null,
+      quizTimeLimit: 15,
+      flashcardCount: null,
+      theme: "sombre",
+      memoryEnabled: true,
+      learningNotes: ["Utilise des analogies visuelles"],
+    });
+    expect(active).toContain("STUDENT LEARNING NOTES");
+    expect(active).toContain("Utilise des analogies visuelles");
+
+    const paused = buildLearningNotesPrefix({
+      defaultLanguage: "auto",
+      detailLevel: "standard",
+      tone: "decontracte",
+      quizQuestionCount: null,
+      quizTimeLimit: 15,
+      flashcardCount: null,
+      theme: "sombre",
+      memoryEnabled: false,
+      learningNotes: ["Utilise des analogies visuelles"],
+    });
+    expect(paused).toBe("");
   });
 });

@@ -397,6 +397,7 @@ model User {
   studySubjects       StudySubject[]
   revisionPlans       RevisionPlan[]
   studyProgresses     StudyProgress[]
+  agentInitiatives    AgentInitiative[]
   appFeedbacks        AppFeedback[]
   appReviews          AppReview[]
 
@@ -1671,14 +1672,48 @@ model SpheraPreferences {
   quizTimeLimit     Int      @default(15) @map("quiz_time_limit") // seconds per question
   flashcardCount    Int?     @map("flashcard_count") // null = auto (system decides, between 10 and 30)
   theme             String   @default("sombre") // 'system', 'sombre', 'clair'
-  memoryEnabled     Boolean  @default(true) @map("memory_enabled")
-  learningNotes     Json     @default("[]") @map("learning_notes")
-  createdAt         DateTime @default(now()) @map("created_at")
-  updatedAt         DateTime @updatedAt @map("updated_at")
+  memoryEnabled          Boolean  @default(true) @map("memory_enabled")
+  learningNotes          Json     @default("[]") @map("learning_notes")
+  proactivePrepEnabled   Boolean  @default(false) @map("proactive_prep_enabled")
+  proactivePrepWeeklyCap Int      @default(2) @map("proactive_prep_weekly_cap")
+  createdAt              DateTime @default(now()) @map("created_at")
+  updatedAt              DateTime @updatedAt @map("updated_at")
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@map("sphera_preferences")
+}
+
+/// Layer 3 living memory — tracks proactive companion proposals, auto-prepared study tools,
+/// acceptance & 72h dismiss cooldowns so Sphera never nags or repeats ignored suggestions.
+model AgentInitiative {
+  id            Int       @id @default(autoincrement())
+  userId        Int       @map("user_id")
+  subjectId     Int?      @map("subject_id")
+  sessionId     Int?      @map("session_id")
+  annaleId      Int?      @map("annale_id")
+  taskId        Int?      @map("task_id")
+  /// "prep_tool_ready" | "prep_tool_prompt" | "radar_hotspot" | "cross_annale" | "exam_countdown" | "daily_task"
+  kind          String
+  /// "pending" | "ready" | "accepted" | "dismissed" | "expired"
+  status        String    @default("pending")
+  title         String
+  message       String    @db.Text
+  ctaLabel      String    @map("cta_label")
+  targetUrl     String?   @map("target_url")
+  actionPayload Json?     @map("action_payload")
+  dedupKey      String    @map("dedup_key")
+  expiresAt     DateTime  @map("expires_at")
+  actedAt       DateTime? @map("acted_at")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, dedupKey])
+  @@index([userId, status, expiresAt])
+  @@index([userId, createdAt])
+  @@map("agent_initiatives")
 }
 
 // ─────────────────────────────────────────────────────────────

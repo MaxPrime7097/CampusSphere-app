@@ -3,7 +3,6 @@ import { Link, useNavigate } from 'react-router-dom'
 import {
   ArrowRight,
   BookOpen,
-  CalendarCheck,
   Camera,
   ChatCircle,
   ClipboardText,
@@ -17,7 +16,6 @@ import { useSpheraAuth } from '../contexts/SpheraAuthContext'
 import {
   type ChatAttachment,
   type ChatMode,
-  type RevisionTaskItem,
 } from '../services/spheraApi'
 import { setPendingUploadFile } from '../store/fileStore'
 import { QuotaIndicator } from '../components/app/QuotaIndicator'
@@ -30,13 +28,14 @@ import {
 import {
   useAnnalesQuery,
   useChatThreadsQuery,
+  useCompanionBriefingQuery,
   usePlannerSubjectsQuery,
-  usePlannerTodayQuery,
   useSessionsQuery,
 } from '../hooks/useSpheraQueries'
 import { encodeHashId } from '../lib/hashids'
 import { WelcomeOnboardingModal } from '../components/growth/WelcomeOnboardingModal'
 import { ReferralCard } from '../components/growth/ReferralCard'
+import { CompanionBriefingCard } from '../components/companion/CompanionBriefingCard'
 
 interface RawDocItem {
   id: number | string
@@ -124,7 +123,7 @@ export default function Dashboard() {
   const { data: annales = [], isLoading: isLoadingAnnales } = useAnnalesQuery()
   const { data: chatThreads = [], isLoading: isLoadingChats } = useChatThreadsQuery()
   const { data: subjects = [] } = usePlannerSubjectsQuery()
-  const { data: plannerToday } = usePlannerTodayQuery()
+  const { data: companionBriefing } = useCompanionBriefingQuery()
 
   const recentItems = useMemo(() => {
     const sess = ((sessions || []) as RawDocItem[])
@@ -179,45 +178,6 @@ export default function Dashboard() {
       }
     }
   }
-
-  // Compact Companion Briefing: only surfaces when there's a concrete task today or imminent exam (<= 14d)
-  const companionBriefing = useMemo(() => {
-    if (!plannerToday) return null
-    const pendingTask: RevisionTaskItem | undefined = plannerToday.tasks?.find((t) => !t.isDone)
-    const imminentExam = plannerToday.upcomingExams?.find((ex) => ex.daysUntilExam >= 0 && ex.daysUntilExam <= 14)
-
-    if (pendingTask) {
-      const subjectName = pendingTask.subject?.name
-      const targetUrl = pendingTask.sessionId
-        ? `/sessions/${encodeHashId(pendingTask.sessionId) || pendingTask.sessionId}?tool=${encodeURIComponent(
-            pendingTask.actionType === 'relecture' ? 'fiche' : pendingTask.actionType,
-          )}`
-        : '/plan'
-      return {
-        badge: subjectName ? `${subjectName} · Séance du jour` : 'Séance du jour',
-        text: `${pendingTask.label} (~${pendingTask.estimatedMinutes} min)`,
-        ctaLabel: 'Lancer',
-        ctaTo: targetUrl,
-      }
-    }
-
-    if (imminentExam) {
-      const countdown =
-        imminentExam.daysUntilExam === 0
-          ? "Aujourd'hui"
-          : imminentExam.daysUntilExam === 1
-            ? 'Demain'
-            : `Dans ${imminentExam.daysUntilExam} jours`
-      return {
-        badge: `Examen ${countdown}`,
-        text: `Continue ta préparation sur ${imminentExam.name} pour arriver serein le jour J.`,
-        ctaLabel: 'Ouvrir',
-        ctaTo: `/subjects/${encodeHashId(imminentExam.id) || imminentExam.id}`,
-      }
-    }
-
-    return null
-  }, [plannerToday])
 
   const handleFileSelect = (f: File | null) => {
     if (!f) return
@@ -346,29 +306,11 @@ export default function Dashboard() {
           </div>
         </div>
 
-        {/* ─── Companion Briefing Strip (Progressive: only when active task / imminent exam) ─── */}
-        {companionBriefing && (
-          <div className="mb-4 rounded-2xl border border-sphera-green/30 bg-gradient-to-r from-sphera-green/[0.08] via-sphera-surface-2/85 to-sphera-surface-2/70 px-3.5 py-2.5 flex items-center justify-between gap-3 animate-in fade-in duration-200">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <div className="w-8 h-8 rounded-xl bg-sphera-green/15 border border-sphera-green/30 flex items-center justify-center shrink-0">
-                <CalendarCheck weight="duotone" className="w-4 h-4 text-sphera-green" />
-              </div>
-              <div className="min-w-0">
-                <p className="text-[11px] font-semibold text-sphera-green leading-tight truncate">
-                  {companionBriefing.badge}
-                </p>
-                <p className="text-xs text-white/90 truncate mt-0.5">{companionBriefing.text}</p>
-              </div>
-            </div>
-            <Link
-              to={companionBriefing.ctaTo}
-              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-sphera-green hover:bg-green-400 text-black text-xs font-semibold shrink-0 transition-colors"
-            >
-              <span>{companionBriefing.ctaLabel}</span>
-              <ArrowRight weight="bold" className="w-3 h-3" />
-            </Link>
-          </div>
-        )}
+        {/* ─── Living Proactive Companion Briefing (Mode 1 1-click & Mode 2 Auto-Prepared) ─── */}
+        <CompanionBriefingCard
+          briefing={companionBriefing}
+          onError={(msg) => setError(msg)}
+        />
 
         {/* Error feedback */}
         {error && (

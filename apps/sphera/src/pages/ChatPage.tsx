@@ -34,7 +34,6 @@ import {
 } from '../services/spheraApi'
 import { AiMessageItem } from '../components/app/AiMessageItem'
 import { DeleteConfirmModal } from '../components/app/DeleteConfirmModal'
-import { LearningMemoryPopover } from '../components/app/LearningMemoryPopover'
 import { ChatComposer } from '../components/app/ChatComposer'
 import {
   compressImageIfNeeded,
@@ -991,10 +990,6 @@ export default function ChatPage() {
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
-          <LearningMemoryPopover
-            onAskCoaching={(prompt) => handleSendMessageWithText(prompt)}
-            onFeedback={showToast}
-          />
           <button
             type="button"
             onClick={handleCreateNewThread}

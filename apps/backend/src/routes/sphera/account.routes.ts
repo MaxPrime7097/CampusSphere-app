@@ -59,6 +59,8 @@ function serializePreferences(prefs: {
   quizTimeLimit: number;
   flashcardCount: number | null;
   theme: string;
+  proactivePrepEnabled: boolean;
+  proactivePrepWeeklyCap: number;
   createdAt: Date;
   updatedAt: Date;
 }) {
@@ -72,6 +74,8 @@ function serializePreferences(prefs: {
     quiz_time_limit: prefs.quizTimeLimit,
     flashcard_count: prefs.flashcardCount,
     theme: prefs.theme,
+    proactive_prep_enabled: prefs.proactivePrepEnabled,
+    proactive_prep_weekly_cap: prefs.proactivePrepWeeklyCap,
     created_at: prefs.createdAt.toISOString(),
     updated_at: prefs.updatedAt.toISOString(),
   };
@@ -90,6 +94,10 @@ const updatePreferencesSchema = z.object({
   flashcard_count: z.union([z.number().int().min(5).max(30), z.null()]).optional(),
   flashcardCount: z.union([z.number().int().min(5).max(30), z.null()]).optional(),
   theme: z.enum(["system", "sombre", "clair"]).optional(),
+  proactive_prep_enabled: z.boolean().optional(),
+  proactivePrepEnabled: z.boolean().optional(),
+  proactive_prep_weekly_cap: z.number().int().min(1).max(3).optional(),
+  proactivePrepWeeklyCap: z.number().int().min(1).max(3).optional(),
 });
 
 const getPreferencesHandler = async (req: Request, res: Response) => {
@@ -119,6 +127,8 @@ const updatePreferencesHandler = async (req: Request, res: Response) => {
     quizTimeLimit?: number;
     flashcardCount?: number | null;
     theme?: string;
+    proactivePrepEnabled?: boolean;
+    proactivePrepWeeklyCap?: number;
   } = {};
   const lang = input.default_language ?? input.defaultLanguage;
   if (lang !== undefined) dataToUpdate.defaultLanguage = lang;
@@ -138,6 +148,15 @@ const updatePreferencesHandler = async (req: Request, res: Response) => {
   if (flashCount !== undefined) dataToUpdate.flashcardCount = flashCount;
 
   if (input.theme !== undefined) dataToUpdate.theme = input.theme;
+
+  const proactiveEnabled =
+    input.proactive_prep_enabled !== undefined
+      ? input.proactive_prep_enabled
+      : input.proactivePrepEnabled;
+  if (proactiveEnabled !== undefined) dataToUpdate.proactivePrepEnabled = proactiveEnabled;
+
+  const proactiveCap = input.proactive_prep_weekly_cap ?? input.proactivePrepWeeklyCap;
+  if (proactiveCap !== undefined) dataToUpdate.proactivePrepWeeklyCap = proactiveCap;
 
   const createData: Prisma.SpheraPreferencesUncheckedCreateInput = {
     ...dataToUpdate,
