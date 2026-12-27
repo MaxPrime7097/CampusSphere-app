@@ -1,20 +1,20 @@
 {
   "seo": {
-    "title": "Sphera Live — Quiz en direct pour réviser ensemble",
-    "description": "Transforme n'importe quel cours en quiz interactif multijoueur : rejoins avec un code sur téléphone, joue en temps réel avec ta classe et retiens mieux ensemble."
+    "title": "Sphera Arena (Live v2) — Épreuves en direct & Défis 48 h pour réviser ensemble",
+    "description": "Live synchrone par QR Code en amphi ou Défi Asynchrone 48 h sur WhatsApp (Clash Classique, 60 Seconds of Fame, Survie 3 Vies) : crée en 15s par prompt ou en 0 crédit depuis tes Matières 360°."
   },
   "hero": {
-    "eyebrow": "Sphera Live · Multijoueur",
-    "badge": "L'expérience multijoueur Sphera",
-    "titlePart1": "Le quiz multijoueur",
-    "titlePart2": "en direct et sans friction.",
-    "subtitle": "Que ce soit pour réviser un examen en amphi ou animer une session culture générale entre amis : lance ta partie en 30 secondes, partage le code PIN et joue en temps réel.",
-    "hostCta": "Héberger une session",
-    "joinCta": "Rejoindre avec un code",
+    "eyebrow": "Sphera Arena v2 · Live & Défis 48 h",
+    "badge": "L'arène de révision sociale Sphera v3.0",
+    "titlePart1": "L'arène multijoueur",
+    "titlePart2": "en direct ou en Défi 48 h.",
+    "subtitle": "En amphi par QR Code plein écran ou dans le groupe WhatsApp de ta promo avec un Défi 60 Seconds of Fame : crée ton épreuve en 15 secondes, joue sans compte et révise tes erreurs en 1 clic.",
+    "hostCta": "Créer une Arène",
+    "joinCta": "Rejoindre (Code / QR)",
     "pills": {
-      "sso": "Connexion instantanée CampusSphere SSO",
-      "audio": "Sons & timer synchronisés",
-      "devices": "Mobile, tablette et ordinateur"
+      "sso": "Zéro compte requis pour les joueurs",
+      "audio": "Lo-Fi, SFX Web Audio & formules KaTeX",
+      "devices": "Live amphi + Défis 48 h WhatsApp"
     }
   },
   "mockup": {
@@ -32,69 +32,69 @@
     "thirdPlace": "3ème place"
   },
   "ways": {
-    "eyebrow": "Création rapide",
-    "title": "3 façons simples de créer une partie",
-    "subtitle": "Prépare ton quiz en quelques secondes selon tes besoins.",
+    "eyebrow": "Création sans friction",
+    "title": "3 façons ultra-rapides de créer une Arène",
+    "subtitle": "En 15 secondes depuis un prompt, en 0 crédit depuis tes Matières 360°, ou depuis un PDF.",
     "way1": {
-      "title": "Générer par IA",
-      "description": "Dépose directement ton cours (PDF, Word, TXT) ou colle l'URL d'une ressource CampusSphere. L'IA extrait les points essentiels et génère le quiz instantanément.",
-      "tag": "PDF jusqu'à 50 Mo & liens directs"
+      "title": "Par Prompt direct (15s)",
+      "description": "Tape simplement « Défi piège L2 sur les pointeurs en C » ou « Grands arrêts du droit » : Sphera génère les questions, explications et formules KaTeX sans aucun fichier.",
+      "tag": "Zéro fichier requis · Tous niveaux"
     },
     "way2": {
-      "title": "Création manuelle",
-      "description": "Garde le contrôle total : écris chaque question, tes 4 choix, règle la bonne réponse et ajuste le chrono (de 10 à 60 secondes) selon la difficulté.",
-      "tag": "Idéal pour TD & quiz sur mesure"
+      "title": "Depuis mes Matières 360°",
+      "description": "Choisis directement un cours ou une Matière 360° et lance un Clash Classique, un sprint 60 Seconds of Fame ou une Survie 3 Vies sans consommer de crédit si ton quiz existe déjà.",
+      "tag": "0 crédit IA si quiz déjà prêt"
     },
     "way3": {
-      "title": "Importation JSON",
-      "description": "Importe un fichier JSON structuré. Sphera préremplit l'éditeur visuel pour te laisser prévisualiser et ajuster chaque question avant le départ.",
-      "tag": "Aperçu et édition pré-lancement inclus"
+      "title": "PDF, CampusSphere ou JSON",
+      "description": "Dépose un polycopié PDF, importe une ressource CampusSphere ou un fichier JSON, puis ajuste chaque question et le chrono dans l'éditeur visuel avant le départ.",
+      "tag": "Éditeur complet & aperçu inclus"
     }
   },
   "universes": {
-    "eyebrow": "Deux usages",
-    "title": "Deux univers, la même adrénaline",
-    "subtitle": "Sphera Live s'adapte aussi bien à tes révisions qu'à tes moments détente.",
+    "eyebrow": "Deux rythmes",
+    "title": "En direct en amphi, ou en Défi 48 h sur WhatsApp",
+    "subtitle": "Sphera Arena s'adapte aussi bien à un amphi de 80 étudiants qu'au groupe WhatsApp de ta promo.",
     "study": {
-      "badge": "Révisions académiques",
-      "title": "L'Active Recall en version collective",
-      "description": "Répondre sous contrainte temporelle en groupe démultiplie la mémorisation par rapport à la simple relecture passive.",
-      "item1": "Idéal pour les TD, amphis et groupes de travail en bibliothèque",
-      "item2": "Repérage immédiat des notions mal comprises par la promo",
-      "item3": "Entraînement réaliste sous la pression du chrono",
-      "cta": "Lancer un quiz de révision"
+      "badge": "🔴 Live Synchrone · Amphi & TD",
+      "title": "Double régie Projecteur ↔ Animateur",
+      "description": "Affiche le QR Code plein écran pour faire entrer toute la salle en 5 secondes, contrôle le rythme sans spoiler, avec bande-son Chill Lo-Fi et explications immédiates.",
+      "item1": "QR Code plein écran + compteur live « X / Y ont répondu »",
+      "item2": "Clôture automatique à 100 % et bouton « Révéler maintenant »",
+      "item3": "Scoring vitesse + streak 🔥, répartition A/B/C/D et KaTeX",
+      "cta": "Lancer un Live synchrone"
     },
     "fun": {
-      "badge": "Culture & loisirs",
-      "title": "Le quiz collectif sur grand écran",
-      "description": "Dix minutes de pause ou une soirée entre amis ? Lance un défi sur le foot, les animes, le cinéma ou la culture générale.",
-      "item1": "Questions cinéma, musique, sport, géographie et pop culture",
-      "item2": "Tout le monde joue directement depuis son smartphone",
-      "item3": "Classement en direct et podium animé en fin de partie",
-      "cta": "Créer un quiz fun"
+      "badge": "⚡ Défi Asynchrone 24–48 h · WhatsApp",
+      "title": "60 Seconds of Fame & Survie 3 Vies",
+      "description": "Envoie 1 lien dans le groupe de ta classe : chacun joue à son rythme sans créer de compte sur un classement live de 48 h, puis révise ses erreurs en 1 clic.",
+      "item1": "Sprint 60 Seconds of Fame (format ultra-court addictif)",
+      "item2": "Survie 3 Vies avec mode fantôme pédagogique pour apprendre",
+      "item3": "Bilan personnel des erreurs relié directement au Chat 360°",
+      "cta": "Créer un Défi 48 h"
     }
   },
   "features": {
-    "eyebrow": "Expérience",
-    "title": "Conçu pour une partie sans accroc",
-    "subtitle": "Chaque détail est pensé pour la fluidité côté hôte comme côté joueurs.",
-    "f1Title": "Rejoindre en 5 secondes",
-    "f1Desc": "Un code PIN à 6 lettres et ton compte connecté suffisent pour entrer dans la salle.",
-    "f2Title": "Effets sonores & mute",
-    "f2Desc": "Bruitages immersifs pour la tension du chrono, avec un bouton mute en un clic pour la salle.",
-    "f3Title": "Podium & confettis",
-    "f3Desc": "Célèbre les 3 meilleurs joueurs en fin de partie avec un podium animé.",
-    "f4Title": "Points au millième",
-    "f4Desc": "Un scoring précis qui récompense autant la rapidité que la justesse.",
-    "f5Title": "Relance instantanée",
-    "f5Desc": "Rejoue la même session avec un autre groupe en un clic sans rien ressaisir.",
-    "f6Title": "Connecté à l'IA Sphera",
-    "f6Desc": "Transforme n'importe quel cours en quiz compétitif en quelques secondes."
+    "eyebrow": "Expérience Arena v2",
+    "title": "Conçu pour l'adrénaline et la réussite aux examens",
+    "subtitle": "Chaque détail transforme la révision collective en moment mémorable.",
+    "f1Title": "QR Code & 0 compte joueur",
+    "f1Desc": "Scanne le QR Code en amphi ou clique le lien WhatsApp pour entrer en 5 secondes.",
+    "f2Title": "Chill Lo-Fi & SFX Web Audio",
+    "f2Desc": "Ambiance musicale Lo-Fi, effets sonores immersifs, réactions lobby et mute 1 clic.",
+    "f3Title": "Podium théâtral & confettis",
+    "f3Desc": "Révélation dramatique du Top 3, séries de feu 🔥 et statistiques de la promo.",
+    "f4Title": "Scoring vitesse & KaTeX",
+    "f4Desc": "500 à 1 000 pts selon la rapidité, bonus streak et rendu natif des formules maths.",
+    "f5Title": "Bilan d'erreurs → Sphera v3",
+    "f5Desc": "Chaque joueur repart avec ses notions ratées et 1 bouton pour les comprendre immédiatement.",
+    "f6Title": "Pont natif Matières 360°",
+    "f6Desc": "Les résultats enrichissent ta mémoire d'apprentissage et ton score de préparation."
   },
   "finalCta": {
-    "title": "Prêt pour le buzzer ?",
-    "subtitle": "Crée ta première session Sphera Live en 30 secondes ou rejoins tes camarades avec leur code PIN.",
-    "cta": "Lancer mon premier quiz",
+    "title": "Prêt à entrer dans l'Arène ?",
+    "subtitle": "Crée un Live amphi ou un Défi 48 h « 60 Seconds of Fame » en 15 secondes et balance-le à ta promo.",
+    "cta": "Créer mon premier Défi Arena",
     "blogCta": "Lire le guide complet"
   }
 }
