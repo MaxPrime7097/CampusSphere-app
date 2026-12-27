@@ -16,6 +16,7 @@ import {
   Exam,
   Fire,
   FolderSimple,
+  Lightning,
   PencilSimple,
   Plus,
   Sparkle,
@@ -515,6 +516,14 @@ export default function SubjectDetailPage() {
               >
                 <Exam className="w-3.5 h-3.5 text-orange-400" />
                 <span>Annale</span>
+              </Link>
+              <Link
+                to={`/live/host?subjectId=${encodeHashId(subject.id) ?? subject.id}`}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sphera-green/12 hover:bg-sphera-green/20 border border-sphera-green/35 text-sphera-green text-xs font-semibold transition-colors"
+                title="Lancer un défi Sphera Live sur cette matière"
+              >
+                <Lightning className="w-3.5 h-3.5" weight="fill" />
+                <span>Défi Live</span>
               </Link>
             </div>
           )}

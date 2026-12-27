@@ -40,6 +40,7 @@ const SpheraLiveShowcase = lazy(() => import('./pages/SpheraLiveShowcase'));
 const QuizLiveHome = lazy(() => import('./pages/QuizLiveHome'));
 const QuizLiveHost = lazy(() => import('./pages/QuizLiveHost'));
 const QuizLiveJoin = lazy(() => import('./pages/QuizLiveJoin'));
+const QuizLiveChallenge = lazy(() => import('./pages/QuizLiveChallenge'));
 const OpenResourceHandoff = lazy(() => import('./pages/OpenResourceHandoff'));
 const DownloadApp = lazy(() => import('./pages/DownloadApp'));
 const PublicSharedView = lazy(() => import('./pages/PublicSharedView'));
@@ -332,6 +333,7 @@ export default function App() {
             <Route path="/live/host" element={<QuizLiveHost />} />
           </Route>
           <Route path="/live/join" element={<QuizLiveJoin />} />
+          <Route path="/live/challenge/:roomCode" element={<QuizLiveChallenge />} />
           {/* Fallback */}
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

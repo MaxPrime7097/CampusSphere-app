@@ -1181,14 +1181,276 @@ export async function shareAnnale(id: number | string) {
   return apiFetch<{ success: boolean; data: any }>(`api/sphera/annales/${id}/share/`, { method: 'POST', body: {}, requireAuth: true })
 }
 
-// ── Quiz Live (Sphera Live) ─────────────────────────────────
+// ── Quiz Live (Sphera Live V2.0 — Arena Pack Rentrée) ───────
 
-export async function createQuizManual(title: string, questions: { question: string; options: string[]; correctIndex: number; timeLimit?: number }[]) {
-  return apiFetch<{ success: boolean; data: any }>('api/quiz-live/create-manual/', {
+export type QuizLiveMode = 'CLASSIC' | 'SPRINT_60S' | 'SURVIVAL';
+export type QuizLiveDeliveryMode = 'LIVE' | 'ASYNC_CHALLENGE';
+
+export interface QuizLiveQuestionInput {
+  question: string;
+  options: string[];
+  correctIndex: number;
+  timeLimit?: number;
+  points?: number;
+  explanation?: string | null;
+  topicTag?: string | null;
+}
+
+export interface QuizLiveConfig {
+  sprintDurationSec?: number;
+  initialLives?: number;
+}
+
+export interface QuizLiveSourceSubject {
+  id: number;
+  name: string;
+  color: string;
+  coursesCount: number;
+}
+
+export interface QuizLiveSourceSession {
+  id: number;
+  title: string;
+  subjectId: number | null;
+  subjectName: string | null;
+  subjectColor: string | null;
+  hasExistingQuiz: boolean;
+  existingQuizCount: number;
+  existingQuizArtefactId: number | null;
+  createdAt: string;
+}
+
+export interface QuizChallengeQuestion {
+  questionIndex: number;
+  question: string;
+  options: string[];
+  timeLimit: number;
+  points: number;
+  topicTag: string | null;
+}
+
+export interface QuizChallengeReviewItem {
+  questionIndex: number;
+  question: string;
+  options: string[];
+  selectedIndex: number | null;
+  correctIndex: number;
+  correct: boolean;
+  pointsEarned: number;
+  explanation: string | null;
+  topicTag: string | null;
+}
+
+export interface QuizChallengeData {
+  roomCode: string;
+  title: string;
+  mode: QuizLiveMode;
+  deliveryMode: QuizLiveDeliveryMode;
+  status: string;
+  expiresAt: string | null;
+  expired: boolean;
+  config: QuizLiveConfig;
+  questionCount: number;
+  questions: QuizChallengeQuestion[];
+  leaderboard: Array<{
+    id: number;
+    displayName: string;
+    score: number;
+    streak?: number;
+    lives?: number | null;
+    userId?: number;
+    completedAt?: string | null;
+  }>;
+  participantCount: number;
+}
+
+export interface QuizChallengeSubmitResponse {
+  participantId: number;
+  displayName: string;
+  score: number;
+  bestScore: number;
+  maxStreak: number;
+  correctCount: number;
+  totalAnswered: number;
+  lives: number | null;
+  eliminated: boolean;
+  rank: number;
+  totalParticipants: number;
+  leaderboard: Array<{
+    id: number;
+    displayName: string;
+    score: number;
+    streak?: number;
+    lives?: number | null;
+    userId?: number;
+    isCurrentPlayer?: boolean;
+  }>;
+  review: QuizChallengeReviewItem[];
+}
+
+export async function getQuizLiveSources() {
+  return apiFetch<{
+    success: boolean;
+    data: {
+      subjects: QuizLiveSourceSubject[];
+      sessions: QuizLiveSourceSession[];
+    };
+  }>('api/quiz-live/sources/', { requireAuth: true });
+}
+
+export async function generateQuizFromPrompt(payload: {
+  prompt: string;
+  title?: string;
+  difficulty?: 'lycee' | 'licence' | 'master';
+  questionCount?: number;
+  timeLimit?: number;
+  points?: number;
+}) {
+  return apiFetch<{
+    success: boolean;
+    data: { title: string; questions: QuizLiveQuestionInput[]; creditsUsed: number };
+  }>('api/quiz-live/generate-from-prompt/', {
     method: 'POST',
-    body: { title, questions },
+    body: payload,
     requireAuth: true,
   });
+}
+
+export async function createOrPreviewQuizFromStudySession(payload: {
+  sessionId: number;
+  artefactId?: number;
+  title?: string;
+  timeLimit?: number;
+  points?: number;
+  regenerate?: boolean;
+  autoCreate?: boolean;
+  mode?: QuizLiveMode;
+  deliveryMode?: QuizLiveDeliveryMode;
+  expiresInHours?: number;
+  config?: QuizLiveConfig;
+}) {
+  return apiFetch<{
+    success: boolean;
+    data: {
+      roomCode?: string;
+      title: string;
+      questions: QuizLiveQuestionInput[];
+      sourceSessionId?: number;
+      sourceSubjectId?: number | null;
+      mode?: QuizLiveMode;
+      deliveryMode?: QuizLiveDeliveryMode;
+      expiresAt?: string | null;
+      config?: QuizLiveConfig;
+      creditsUsed: number;
+    };
+  }>('api/quiz-live/from-study-session/', {
+    method: 'POST',
+    body: payload,
+    requireAuth: true,
+  });
+}
+
+export async function createOrPreviewQuizFromSubject(payload: {
+  subjectId: number;
+  title?: string;
+  timeLimit?: number;
+  points?: number;
+  autoCreate?: boolean;
+  mode?: QuizLiveMode;
+  deliveryMode?: QuizLiveDeliveryMode;
+  expiresInHours?: number;
+  config?: QuizLiveConfig;
+}) {
+  return apiFetch<{
+    success: boolean;
+    data: {
+      roomCode?: string;
+      title: string;
+      questions: QuizLiveQuestionInput[];
+      sourceSubjectId?: number;
+      mode?: QuizLiveMode;
+      deliveryMode?: QuizLiveDeliveryMode;
+      expiresAt?: string | null;
+      config?: QuizLiveConfig;
+      creditsUsed: number;
+    };
+  }>('api/quiz-live/from-subject/', {
+    method: 'POST',
+    body: payload,
+    requireAuth: true,
+  });
+}
+
+export async function createQuizManual(
+  title: string,
+  questions: QuizLiveQuestionInput[],
+  options?: {
+    mode?: QuizLiveMode;
+    deliveryMode?: QuizLiveDeliveryMode;
+    expiresInHours?: number;
+    sourceSessionId?: number | null;
+    sourceSubjectId?: number | null;
+    config?: QuizLiveConfig;
+  },
+) {
+  return apiFetch<{ success: boolean; data: any }>('api/quiz-live/create-manual/', {
+    method: 'POST',
+    body: {
+      title,
+      questions,
+      ...(options?.mode ? { mode: options.mode } : {}),
+      ...(options?.deliveryMode ? { deliveryMode: options.deliveryMode } : {}),
+      ...(options?.expiresInHours ? { expiresInHours: options.expiresInHours } : {}),
+      ...(options?.sourceSessionId ? { sourceSessionId: options.sourceSessionId } : {}),
+      ...(options?.sourceSubjectId ? { sourceSubjectId: options.sourceSubjectId } : {}),
+      ...(options?.config ? { config: options.config } : {}),
+    },
+    requireAuth: true,
+  });
+}
+
+export async function getQuizChallenge(roomCode: string) {
+  return apiFetch<{ success: boolean; data: QuizChallengeData }>(
+    `api/quiz-live/${encodeURIComponent(roomCode)}/challenge/`,
+    { method: 'GET', requireAuth: false },
+  );
+}
+
+export async function submitQuizChallenge(
+  roomCode: string,
+  payload: {
+    displayName: string;
+    guestToken?: string;
+    elapsedTotalSec?: number;
+    answers: Array<{
+      questionIndex: number;
+      selectedIndex: number | null;
+      timeToAnswerSec?: number;
+    }>;
+  },
+) {
+  return apiFetch<{ success: boolean; data: QuizChallengeSubmitResponse }>(
+    `api/quiz-live/${encodeURIComponent(roomCode)}/challenge/submit/`,
+    {
+      method: 'POST',
+      body: payload,
+      requireAuth: false,
+    },
+  );
+}
+
+export async function syncQuizMistakesToMemory(
+  roomCode: string,
+  payload: { missedTopics: string[]; quizTitle?: string },
+) {
+  return apiFetch<{ success: boolean; data: { savedNote: string } }>(
+    `api/quiz-live/${encodeURIComponent(roomCode)}/sync-mistakes/`,
+    {
+      method: 'POST',
+      body: payload,
+      requireAuth: true,
+    },
+  );
 }
 
 export async function generateQuizQuestionsFromResource(
@@ -1311,11 +1573,19 @@ export async function getQuizSessionHostDetails(roomCode: string) {
       roomCode: string;
       title: string;
       status: string;
-      questions: any[];
+      mode?: QuizLiveMode;
+      deliveryMode?: QuizLiveDeliveryMode;
+      expiresAt?: string | null;
+      config?: QuizLiveConfig;
+      sourceSessionId?: number | null;
+      sourceSubjectId?: number | null;
+      questions: QuizLiveQuestionInput[];
       participants?: Array<{
         id: number;
         displayName: string;
         score: number;
+        streak?: number;
+        lives?: number | null;
         userId?: number;
       }>;
       participantCount: number;
