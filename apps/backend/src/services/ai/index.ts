@@ -8,7 +8,7 @@
 
 import { badRequest, serviceUnavailable } from "../../lib/errors.js";
 import { parseJsonWithFallback, UnparseableModelOutputError } from "./json.js";
-import { annalePrompt, qaPrompt, freeChatPrompt, suggestionsPrompt, toolPrompt, quizFromSelectionPrompt, flashcardFromSelectionPrompt, synthesizeTopicMaterialPrompt, type AnnaleMode, type AttachedDocumentExcerpt, type ChatMode, type ToolType } from "./prompts.js";
+import { annalePrompt, qaPrompt, freeChatPrompt, suggestionsPrompt, toolPrompt, quizFromSelectionPrompt, flashcardFromSelectionPrompt, quizFromTopicPrompt, synthesizeTopicMaterialPrompt, type AnnaleMode, type AttachedDocumentExcerpt, type ChatMode, type ToolType } from "./prompts.js";
 import { AllProvidersFailedError, callWithFallback, streamWithFallback, TOKENS_ANNALE, TOKENS_DEFAULT, TOKENS_FICHE, TOKENS_FLASHCARDS, TOKENS_QUIZ, type VisionImageInput } from "./providers.js";
 export { isVisionConfigured, type VisionImageInput } from "./providers.js";
 export type { AttachedDocumentExcerpt } from "./prompts.js";
@@ -442,6 +442,28 @@ export async function generateFromSelection(
   try {
     const raw = await callWithFallback(prompt, maxTokens, { toolType, userId });
     return validateToolOutput(toolType, parseJsonWithFallback(raw));
+  } catch (error) {
+    throw asApiError(error);
+  }
+}
+
+/**
+ * Generate a Sphera Live quiz directly from a short topic prompt (zero PDF needed).
+ */
+export async function generateQuizFromPrompt(
+  topicPrompt: string,
+  options?: { difficulty?: "lycee" | "licence" | "master"; questionCount?: number },
+  userId?: number,
+): Promise<Record<string, unknown>> {
+  const clean = (topicPrompt || "").trim();
+  if (clean.length < 3) {
+    throw badRequest("Décris un thème ou un chapitre d'au moins 3 caractères.");
+  }
+  const prefix = await resolveContextPrefix(userId, { ignoreLanguageOverride: true });
+  const prompt = prefix + quizFromTopicPrompt(clean, options);
+  try {
+    const raw = await callWithFallback(prompt, TOKENS_QUIZ, { toolType: "quiz", userId });
+    return validateToolOutput("quiz", parseJsonWithFallback(raw));
   } catch (error) {
     throw asApiError(error);
   }

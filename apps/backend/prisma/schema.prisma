@@ -1594,6 +1594,12 @@ model QuizLiveSession {
   questions            Json            @default("[]")
   status               QuizLiveStatus  @default(WAITING)
   currentQuestionIndex Int             @default(-1) @map("current_question_index")
+  mode                 String          @default("CLASSIC")
+  deliveryMode         String          @default("LIVE") @map("delivery_mode")
+  expiresAt            DateTime?       @map("expires_at")
+  sourceSessionId      Int?            @map("source_session_id")
+  sourceSubjectId      Int?            @map("source_subject_id")
+  config               Json?
   createdAt            DateTime        @default(now()) @map("created_at")
 
   host                 User            @relation("QuizLiveSessionsHosted", fields: [hostId], references: [id], onDelete: Cascade)
@@ -1605,18 +1611,23 @@ model QuizLiveSession {
 }
 
 model QuizLiveParticipant {
-  id          Int      @id @default(autoincrement())
-  sessionId   Int      @map("session_id")
-  userId      Int?     @map("user_id")
-  displayName String   @map("display_name")
-  score       Int      @default(0)
-  answers     Json     @default("[]")
-  joinedAt    DateTime @default(now()) @map("joined_at")
+  id          Int       @id @default(autoincrement())
+  sessionId   Int       @map("session_id")
+  userId      Int?      @map("user_id")
+  guestToken  String?   @map("guest_token")
+  displayName String    @map("display_name")
+  score       Int       @default(0)
+  streak      Int       @default(0)
+  lives       Int?
+  answers     Json      @default("[]")
+  joinedAt    DateTime  @default(now()) @map("joined_at")
+  completedAt DateTime? @map("completed_at")
 
   session     QuizLiveSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
   user        User?           @relation("QuizLiveParticipations", fields: [userId], references: [id], onDelete: SetNull)
 
   @@unique([sessionId, userId])
+  @@unique([sessionId, guestToken])
   @@index([sessionId, score])
   @@map("quiz_live_participants")
 }
