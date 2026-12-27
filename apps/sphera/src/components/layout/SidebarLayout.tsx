@@ -22,6 +22,62 @@ import { useSessionsQuery, useAnnalesQuery, useQuizSessionsQuery, useChatThreads
 import { encodeHashId } from '../../lib/hashids'
 import { APP_VERSION_WITH_BUILD } from '../../lib/appVersion'
 
+interface AvatarUserLike {
+  avatar?: string | null
+  first_name?: string | null
+  last_name?: string | null
+  username?: string | null
+  email?: string | null
+}
+
+function getUserInitials(user?: AvatarUserLike | null): string {
+  const first = (user?.first_name || '').trim()
+  const last = (user?.last_name || '').trim()
+  if (first && last) return `${first[0]}${last[0]}`.toUpperCase()
+  if (first) return first.slice(0, 2).toUpperCase()
+  const username = (user?.username || '').trim()
+  if (username) {
+    const parts = username.split(/[\s._-]+/).filter(Boolean)
+    if (parts.length >= 2) return `${parts[0][0]}${parts[1][0]}`.toUpperCase()
+    return username.slice(0, 2).toUpperCase()
+  }
+  const email = (user?.email || '').trim()
+  if (email) return email.slice(0, 2).toUpperCase()
+  return 'US'
+}
+
+const UserAvatar: React.FC<{
+  user?: AvatarUserLike | null
+  className?: string
+  fallbackClassName?: string
+}> = ({ user, className = 'w-8 h-8', fallbackClassName = 'text-xs' }) => {
+  const [imgError, setImgError] = useState(false)
+  const src = user?.avatar?.trim() || ''
+
+  useEffect(() => {
+    setImgError(false)
+  }, [src])
+
+  if (src && !imgError) {
+    return (
+      <img
+        src={src}
+        alt="Avatar"
+        onError={() => setImgError(true)}
+        className={`${className} rounded-full object-cover shrink-0`}
+      />
+    )
+  }
+
+  return (
+    <div
+      className={`${className} ${fallbackClassName} rounded-full bg-gradient-to-br from-sphera-green/25 via-sphera-surface-2 to-sphera-surface flex items-center justify-center font-bold tracking-tight text-white shrink-0 select-none`}
+    >
+      {getUserInitials(user)}
+    </div>
+  )
+}
+
 interface UserProfileMenuProps {
   isOpen: boolean
   onClose: () => void
@@ -61,17 +117,11 @@ const UserProfileMenu: React.FC<UserProfileMenuProps> = ({
         {/* User identity & Close */}
         <div className="flex items-center justify-between pb-2 border-b border-sphera-border">
           <div className="flex items-center gap-2.5 min-w-0">
-            {user?.avatar ? (
-              <img
-                src={user.avatar}
-                alt="Avatar"
-                className="w-8 h-8 rounded-full object-cover border border-sphera-border shrink-0 shadow-sm"
-              />
-            ) : (
-              <div className="w-8 h-8 rounded-full bg-sphera-surface-2 flex items-center justify-center text-xs font-bold border border-sphera-border text-white shrink-0">
-                {user?.first_name?.[0]?.toUpperCase() || user?.username?.[0]?.toUpperCase() || 'U'}
-              </div>
-            )}
+            <UserAvatar
+              user={user}
+              className="w-8 h-8 border border-sphera-border shadow-sm"
+              fallbackClassName="text-xs"
+            />
             <div className="min-w-0">
               <p className="text-xs font-semibold text-white truncate">
                 {user?.first_name || user?.last_name
@@ -347,54 +397,39 @@ export function SidebarLayout() {
 
   return (
     <div className="flex h-[100dvh] bg-sphera-bg overflow-hidden font-sans">
-      {/* Mobile Top Header (Screens < md) - Hidden inside full-height workspaces */}
+      {/* Mobile Floating Top Controls (Screens < md — Claude-style floating circles, no header bar) */}
       {!isSessionPage && (
-        <div className="md:hidden fixed top-0 left-0 right-0 min-h-14 safe-pt bg-sphera-surface-2/95 backdrop-blur-xl border-b border-sphera-border px-3.5 flex items-center justify-between z-30">
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setMobileDrawerOpen(true)}
-              className="p-2 -ml-1 rounded-xl text-sphera-text-muted hover:text-white hover:bg-sphera-surface transition-colors"
-              aria-label={t('sidebar.openMenu')}
-              title="Historique & Récents"
-            >
-              <Menu className="w-5 h-5" />
-            </button>
-            <Link to="/app" className="flex items-center gap-2">
-              <img src="/sphera_logo.svg" alt="Sphera logo" className="h-6 w-auto dark-logo" />
-              <img src="/sphera_logo.svg" alt="Sphera logo" className="h-6 w-auto light-logo" />
-              <span className="font-display font-bold text-base text-white tracking-tight">Sphera</span>
-            </Link>
-          </div>
+        <div className="md:hidden fixed top-0 left-0 right-0 pt-[calc(0.75rem+env(safe-area-inset-top,0px))] px-3.5 flex items-center justify-between z-30 pointer-events-none">
+          {/* Left Circle: Menu Burger */}
+          <button
+            type="button"
+            onClick={() => setMobileDrawerOpen(true)}
+            className="pointer-events-auto w-11 h-11 rounded-full bg-sphera-surface-2/85 backdrop-blur-xl border border-sphera-border/80 shadow-[0_6px_20px_rgba(0,0,0,0.35)] flex items-center justify-center text-white/90 hover:text-white hover:border-sphera-green/45 active:scale-95 transition-all"
+            aria-label={t('sidebar.openMenu')}
+            title="Historique & Récents"
+          >
+            <Menu className="w-[22px] h-[22px]" />
+          </button>
 
-          <div className="flex items-center gap-1.5 relative">
+          {/* Right Circles: Search + Full Avatar */}
+          <div className="pointer-events-auto flex items-center gap-2.5 relative">
             <button
               type="button"
               onClick={() => setIsSearchModalOpen(true)}
-              className="p-2 rounded-xl text-sphera-text-muted hover:text-white hover:bg-sphera-surface transition-colors"
+              className="w-11 h-11 rounded-full bg-sphera-surface-2/85 backdrop-blur-xl border border-sphera-border/80 shadow-[0_6px_20px_rgba(0,0,0,0.35)] flex items-center justify-center text-white/90 hover:text-white hover:border-sphera-green/45 active:scale-95 transition-all"
               aria-label={t('sidebar.searchTooltip')}
               title={t('sidebar.searchTooltip')}
             >
-              <Search className="w-4 h-4" />
+              <Search className="w-[19px] h-[19px]" />
             </button>
             <button
               type="button"
               onClick={() => setIsMobileHeaderMenuOpen((prev) => !prev)}
-              className="w-8 h-8 rounded-full flex items-center justify-center transition-all hover:ring-2 hover:ring-sphera-green/40"
+              className="w-11 h-11 rounded-full overflow-hidden bg-sphera-surface-2/85 backdrop-blur-xl border border-sphera-border/80 shadow-[0_6px_20px_rgba(0,0,0,0.35)] flex items-center justify-center transition-all hover:ring-2 hover:ring-sphera-green/50 active:scale-95"
               aria-label={t('sidebar.myAccount')}
               title={t('sidebar.myAccount')}
             >
-              {user?.avatar ? (
-                <img
-                  src={user.avatar}
-                  alt="Avatar"
-                  className="w-8 h-8 rounded-full object-cover border border-sphera-border shadow-sm"
-                />
-              ) : (
-                <div className="w-8 h-8 rounded-full bg-sphera-surface flex items-center justify-center text-xs font-bold border border-sphera-border text-white">
-                  {user?.first_name?.[0]?.toUpperCase() || user?.username?.[0]?.toUpperCase() || 'U'}
-                </div>
-              )}
+              <UserAvatar user={user} className="w-full h-full" fallbackClassName="text-sm" />
             </button>
             <UserProfileMenu
               isOpen={isMobileHeaderMenuOpen}
@@ -404,7 +439,7 @@ export function SidebarLayout() {
               onOpenHelp={() => setIsHelpModalOpen(true)}
               user={user}
               logout={logout}
-              className="fixed top-14 right-3 w-64"
+              className="fixed top-[calc(4.1rem+env(safe-area-inset-top,0px))] right-3.5 w-64"
             />
           </div>
         </div>
@@ -990,17 +1025,11 @@ export function SidebarLayout() {
               onClick={() => setIsUserMenuOpen(prev => !prev)}
               className="w-full flex items-center gap-2.5 p-2 rounded-xl bg-sphera-surface border border-sphera-border hover:border-sphera-green/40 hover:bg-sphera-surface/90 transition-all text-left group"
             >
-              {user?.avatar ? (
-                <img
-                  src={user.avatar}
-                  alt="Avatar"
-                  className="w-8 h-8 rounded-full object-cover border border-sphera-border shrink-0 shadow-sm"
-                />
-              ) : (
-                <div className="w-8 h-8 rounded-full bg-sphera-surface-2 flex items-center justify-center text-xs font-bold border border-sphera-border text-white shrink-0 group-hover:border-sphera-green/50 transition-colors">
-                  {user?.first_name?.[0]?.toUpperCase() || user?.username?.[0]?.toUpperCase() || 'U'}
-                </div>
-              )}
+              <UserAvatar
+                user={user}
+                className="w-8 h-8 border border-sphera-border shadow-sm group-hover:border-sphera-green/50 transition-colors"
+                fallbackClassName="text-xs"
+              />
               <div className="flex-1 min-w-0">
                 <p className="text-xs font-semibold text-white truncate group-hover:text-sphera-green transition-colors">
                   {user?.first_name || user?.last_name
@@ -1018,20 +1047,14 @@ export function SidebarLayout() {
               <button
                 type="button"
                 onClick={() => setIsUserMenuOpen(prev => !prev)}
-                className="w-9 h-9 rounded-full flex items-center justify-center transition-all hover:ring-2 hover:ring-sphera-green/40"
+                className="w-9 h-9 rounded-full overflow-hidden flex items-center justify-center transition-all hover:ring-2 hover:ring-sphera-green/40"
                 title={t('sidebar.myAccount')}
               >
-                {user?.avatar ? (
-                  <img
-                    src={user.avatar}
-                    alt="Avatar"
-                    className="w-9 h-9 rounded-full object-cover border border-sphera-border shadow-sm"
-                  />
-                ) : (
-                  <div className="w-9 h-9 rounded-full bg-sphera-surface flex items-center justify-center text-xs font-bold border border-sphera-border text-white">
-                    {user?.first_name?.[0]?.toUpperCase() || user?.username?.[0]?.toUpperCase() || 'U'}
-                  </div>
-                )}
+                <UserAvatar
+                  user={user}
+                  className="w-9 h-9 border border-sphera-border shadow-sm"
+                  fallbackClassName="text-xs"
+                />
               </button>
             </div>
           )}
@@ -1043,25 +1066,25 @@ export function SidebarLayout() {
         className={`flex-1 ${
           isSessionPage
             ? 'h-full flex flex-col min-h-0 overflow-hidden pt-0'
-            : 'overflow-y-auto sphera-mobile-header-offset md:pt-0 pb-20 md:pb-0'
+            : 'overflow-y-auto sphera-mobile-header-offset md:pt-0 pb-24 md:pb-0'
         } bg-sphera-bg relative safe-pb`}
       >
         <Outlet />
       </main>
 
-      {/* Mobile Bottom Navigation Bar (4 Pillars — Thumb-Friendly, Hidden inside full-height workspaces) */}
+      {/* Mobile Floating Centered Bottom Dock (4 Pillars — Full-width pills matching wider dock) */}
       {!isSessionPage && (
         <nav
           aria-label="Navigation mobile"
-          className="md:hidden fixed bottom-0 left-0 right-0 z-30 bg-sphera-surface-2/95 backdrop-blur-xl border-t border-sphera-border px-2 pt-1.5 pb-[calc(0.5rem+env(safe-area-inset-bottom))]"
+          className="md:hidden fixed bottom-0 left-0 right-0 z-30 pointer-events-none px-3.5 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))] flex justify-center"
         >
-          <div className="grid grid-cols-4 gap-1 max-w-md mx-auto">
+          <div className="pointer-events-auto w-full max-w-[400px] grid grid-cols-4 gap-1 p-1.5 rounded-full bg-sphera-surface-2/85 backdrop-blur-xl border border-sphera-border/80 shadow-[0_8px_32px_rgba(0,0,0,0.45)]">
             <Link
               to="/app"
-              className={`relative flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-xl transition-colors ${
+              className={`relative w-full flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-full transition-colors ${
                 isChatHomeActive
-                  ? 'text-sphera-green bg-sphera-green/10'
-                  : 'text-sphera-text-muted hover:text-white'
+                  ? 'text-sphera-green bg-sphera-green/15'
+                  : 'text-sphera-text-muted hover:text-white hover:bg-white/5'
               }`}
             >
               <ChatCircle weight={isChatHomeActive ? 'duotone' : 'regular'} className="w-5 h-5" />
@@ -1070,10 +1093,10 @@ export function SidebarLayout() {
 
             <Link
               to="/subjects"
-              className={`relative flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-xl transition-colors ${
+              className={`relative w-full flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-full transition-colors ${
                 isSubjectsActive
-                  ? 'text-sphera-green bg-sphera-green/10'
-                  : 'text-sphera-text-muted hover:text-white'
+                  ? 'text-sphera-green bg-sphera-green/15'
+                  : 'text-sphera-text-muted hover:text-white hover:bg-white/5'
               }`}
             >
               <BookOpen weight={isSubjectsActive ? 'duotone' : 'regular'} className="w-5 h-5" />
@@ -1082,10 +1105,10 @@ export function SidebarLayout() {
 
             <Link
               to="/plan"
-              className={`relative flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-xl transition-colors ${
+              className={`relative w-full flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-full transition-colors ${
                 isPlanActive
-                  ? 'text-sphera-green bg-sphera-green/10'
-                  : 'text-sphera-text-muted hover:text-white'
+                  ? 'text-sphera-green bg-sphera-green/15'
+                  : 'text-sphera-text-muted hover:text-white hover:bg-white/5'
               }`}
             >
               <CalendarCheck weight={isPlanActive ? 'duotone' : 'regular'} className="w-5 h-5" />
@@ -1094,10 +1117,10 @@ export function SidebarLayout() {
 
             <Link
               to="/live"
-              className={`relative flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-xl transition-colors ${
+              className={`relative w-full flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-full transition-colors ${
                 isLiveActive
-                  ? 'text-sphera-green bg-sphera-green/10'
-                  : 'text-sphera-text-muted hover:text-white'
+                  ? 'text-sphera-green bg-sphera-green/15'
+                  : 'text-sphera-text-muted hover:text-white hover:bg-white/5'
               }`}
             >
               <Zap weight={isLiveActive ? 'duotone' : 'regular'} className="w-5 h-5" />
