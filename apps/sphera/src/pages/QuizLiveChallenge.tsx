@@ -8,7 +8,10 @@ import {
   Fire,
   Heart,
   Lightning,
+  MusicNotes,
   Play,
+  SpeakerHigh as Volume2,
+  SpeakerSimpleX as VolumeX,
   Spinner as Loader2,
   Timer,
   Trophy,
@@ -27,7 +30,21 @@ import { TimerBar } from '../components/quiz-live/TimerBar';
 import { QuestionDisplay } from '../components/quiz-live/QuestionDisplay';
 import { Leaderboard } from '../components/quiz-live/Leaderboard';
 import { QuizPostGameRecap } from '../components/quiz-live/QuizPostGameRecap';
-import { playSound, preloadSounds } from '../utils/audioManager';
+import {
+  cycleAudioMode,
+  getAudioMode,
+  getMusicPlaybackState,
+  playSelectSound,
+  playSound,
+  preloadMusic,
+  preloadSounds,
+  setMusicTrack,
+  stopMusic,
+  subscribeMusicPlaybackState,
+  triggerHaptic,
+  type AudioMode,
+  type MusicPlaybackState,
+} from '../utils/audioManager';
 
 export default function QuizLiveChallenge() {
   const { roomCode = '' } = useParams<{ roomCode: string }>();
@@ -54,6 +71,8 @@ export default function QuizLiveChallenge() {
   const [selectedOption, setSelectedOption] = useState<number | null>(null);
   const [result, setResult] = useState<QuizChallengeSubmitResponse | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [audioMode, setAudioModeState] = useState<AudioMode>(getAudioMode());
+  const [musicState, setMusicState] = useState<MusicPlaybackState>(getMusicPlaybackState());
 
   const startedAtRef = useRef<number>(0);
   const questionStartRef = useRef<number>(0);
@@ -62,7 +81,26 @@ export default function QuizLiveChallenge() {
 
   useEffect(() => {
     preloadSounds();
+    preloadMusic();
+    const unsub = subscribeMusicPlaybackState(setMusicState);
+    return () => {
+      unsub();
+      stopMusic();
+    };
   }, []);
+
+  // Optional Chill Lo-Fi soundtrack for solo Async Challenge
+  useEffect(() => {
+    if (phase === 'intro') {
+      setMusicTrack('lobby');
+    } else if (phase === 'playing') {
+      setMusicTrack(challenge?.mode === 'SPRINT_60S' ? 'sprint' : 'question');
+    } else if (phase === 'done') {
+      setMusicTrack('podium');
+    } else {
+      setMusicTrack(null);
+    }
+  }, [phase, challenge?.mode]);
 
   useEffect(() => {
     if (!roomCode) return;
@@ -149,7 +187,8 @@ export default function QuizLiveChallenge() {
   const handleSelectOption = (optIdx: number) => {
     if (selectedOption !== null) return;
     setSelectedOption(optIdx);
-    playSound('join');
+    playSelectSound();
+    triggerHaptic('select');
     setTimeout(() => {
       advanceOrFinish(optIdx);
     }, 280);
@@ -214,6 +253,46 @@ export default function QuizLiveChallenge() {
           <span>Sphera</span>
         </Link>
       )}
+
+      {/* Top-Right Solo Audio Mixer */}
+      <div className="absolute top-5 right-5 z-20">
+        <button
+          type="button"
+          onClick={() => setAudioModeState(cycleAudioMode())}
+          className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-sphera-surface-2/90 border text-xs font-semibold text-white hover:bg-sphera-surface transition-colors cursor-pointer ${
+            audioMode === 'all' && musicState === 'blocked'
+              ? 'border-amber-400/70 animate-pulse'
+              : 'border-sphera-border'
+          }`}
+          title={
+            audioMode === 'all' && musicState === 'blocked'
+              ? 'Clique pour lancer la musique Lo-Fi'
+              : 'Musique Lo-Fi / SFX / Muet'
+          }
+        >
+          {audioMode === 'all' ? (
+            <>
+              <MusicNotes
+                className={`w-4 h-4 ${musicState === 'blocked' ? 'text-amber-300' : 'text-sphera-green'}`}
+                weight="fill"
+              />
+              <span className={`hidden sm:inline ${musicState === 'blocked' ? 'text-amber-300' : 'text-sphera-green'}`}>
+                {musicState === 'blocked' ? 'Lancer Lo-Fi' : 'Lo-Fi'}
+              </span>
+            </>
+          ) : audioMode === 'sfx_only' ? (
+            <>
+              <Volume2 className="w-4 h-4 text-cyan-400" weight="fill" />
+              <span className="hidden sm:inline text-cyan-300">SFX</span>
+            </>
+          ) : (
+            <>
+              <VolumeX className="w-4 h-4 text-red-400" />
+              <span className="hidden sm:inline text-red-400">Muet</span>
+            </>
+          )}
+        </button>
+      </div>
 
       <main className="relative z-10 max-w-4xl mx-auto px-4 py-16 sm:py-12 min-h-screen flex flex-col justify-center">
         {/* ─── Arcade Challenge Intro Stage (No heavy card wrapper) ─── */}
@@ -391,6 +470,7 @@ export default function QuizLiveChallenge() {
               highlightUserId={user?.id}
               highlightParticipantId={result.participantId}
               mode={challenge.mode}
+              animatedReveal={true}
             />
 
             <QuizPostGameRecap

@@ -108,6 +108,14 @@ export interface FinishedQuestionSummary {
   topicTag: string | null;
 }
 
+export interface LobbyReactionEvent {
+  id: string;
+  emoji: string;
+  senderName: string;
+  x: number;
+  createdAt: number;
+}
+
 export function useQuizSocket(roomCode: string | null) {
   const [participants, setParticipants] = useState<QuizLiveParticipant[]>([]);
   const [currentQuestion, setCurrentQuestion] = useState<CurrentQuestionData | null>(null);
@@ -131,6 +139,7 @@ export function useQuizSocket(roomCode: string | null) {
 
   const [countdownActive, setCountdownActive] = useState(false);
   const [reconnectExhausted, setReconnectExhausted] = useState(false);
+  const [lobbyReactions, setLobbyReactions] = useState<LobbyReactionEvent[]>([]);
 
   const ws = useRef<WebSocket | null>(null);
   const reconnectCount = useRef(0);
@@ -297,6 +306,27 @@ export function useQuizSocket(roomCode: string | null) {
               setParticipants(payload.participants as QuizLiveParticipant[]);
             }
             break;
+          case 'lobby_reaction': {
+            const emoji = typeof payload.emoji === 'string' ? payload.emoji : '';
+            if (!emoji) break;
+            const id =
+              typeof payload.id === 'string' && payload.id
+                ? payload.id
+                : `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+            const senderName = typeof payload.senderName === 'string' ? payload.senderName : '';
+            const reactionItem: LobbyReactionEvent = {
+              id,
+              emoji,
+              senderName,
+              x: 12 + Math.random() * 76,
+              createdAt: Date.now(),
+            };
+            setLobbyReactions((prev) => [...prev.slice(-23), reactionItem]);
+            setTimeout(() => {
+              setLobbyReactions((prev) => prev.filter((r) => r.id !== id));
+            }, 2800);
+            break;
+          }
           case 'error':
             console.error('Quiz socket error:', payload.message);
             break;
@@ -409,6 +439,13 @@ export function useQuizSocket(roomCode: string | null) {
     sendMessage('next_question');
   }, [sendMessage]);
 
+  const sendLobbyReaction = useCallback(
+    (emoji: string) => {
+      sendMessage('lobby_reaction', { emoji });
+    },
+    [sendMessage],
+  );
+
   return {
     participants,
     setParticipants,
@@ -428,6 +465,7 @@ export function useQuizSocket(roomCode: string | null) {
     raceLeaderboard,
     sprintRemainingSec,
     finishedQuestions,
+    lobbyReactions,
     reconnectExhausted,
     countdownActive,
     reconnect,
@@ -439,5 +477,6 @@ export function useQuizSocket(roomCode: string | null) {
     submitAnswer,
     submitSprintAnswer,
     nextQuestion,
+    sendLobbyReaction,
   };
 }

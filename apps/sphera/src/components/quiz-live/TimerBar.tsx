@@ -1,13 +1,22 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import { playSound } from '../../utils/audioManager';
+import { playSound, playUrgentTickSound } from '../../utils/audioManager';
 
 interface TimerBarProps {
   duration: number;
   onExpire?: () => void;
+  /** Threshold in seconds when the soft urgent tick starts (default 5s). */
+  urgentThresholdSec?: number;
+  /** Play subtle audio ticks during final seconds (default true). */
+  playAudioTicks?: boolean;
 }
 
-export function TimerBar({ duration, onExpire }: TimerBarProps) {
+export function TimerBar({
+  duration,
+  onExpire,
+  urgentThresholdSec = 5,
+  playAudioTicks = true,
+}: TimerBarProps) {
   const { t } = useTranslation('live');
   const [secondsLeft, setSecondsLeft] = useState(duration);
   const barRef = useRef<HTMLDivElement>(null);
@@ -32,14 +41,20 @@ export function TimerBar({ duration, onExpire }: TimerBarProps) {
         barRef.current.style.width = `${(remainingFraction * 100).toFixed(2)}%`;
       }
 
-      // Update seconds counter once per second to avoid unnecessary React re-renders
       if (currentSec !== lastSecond) {
         lastSecond = currentSec;
         setSecondsLeft(currentSec);
 
-        if (currentSec <= 3 && currentSec > 0 && !tickedSeconds.has(currentSec)) {
+        if (playAudioTicks && currentSec <= urgentThresholdSec && currentSec > 0 && !tickedSeconds.has(currentSec)) {
           tickedSeconds.add(currentSec);
-          playSound('tick');
+          if (currentSec <= 3) {
+            playUrgentTickSound(currentSec);
+          } else {
+            playUrgentTickSound(currentSec);
+          }
+          if (currentSec === 1) {
+            playSound('tick', 0.35);
+          }
         }
       }
 
@@ -56,7 +71,6 @@ export function TimerBar({ duration, onExpire }: TimerBarProps) {
       }
     };
 
-    // Ensure bar starts at full width
     if (barRef.current) {
       barRef.current.style.width = '100%';
     }
@@ -65,33 +79,48 @@ export function TimerBar({ duration, onExpire }: TimerBarProps) {
     rAF = requestAnimationFrame(updateTimer);
 
     return () => cancelAnimationFrame(rAF);
-  }, [duration]);
+  }, [duration, urgentThresholdSec, playAudioTicks]);
 
-  let colorClass = 'bg-sphera-green';
-  if (secondsLeft <= 3) {
-    colorClass = 'bg-red-500';
-  } else if (secondsLeft <= duration * 0.3) {
-    colorClass = 'bg-orange-500';
-  }
+  const isCritical = secondsLeft <= Math.min(5, urgentThresholdSec) && secondsLeft > 0;
+  const isWarning = !isCritical && secondsLeft <= duration * 0.3;
+
+  const colorClass = isCritical
+    ? 'bg-gradient-to-r from-red-500 to-amber-500 shadow-[0_0_16px_rgba(239,68,68,0.55)]'
+    : isWarning
+      ? 'bg-amber-500'
+      : 'bg-sphera-green';
 
   return (
     <div className="w-full">
       <div className="flex justify-between items-center text-sm text-sphera-text-muted mb-2 font-medium">
-        <span>{t('timer.timeRemaining')}</span>
-        <span className={`font-mono text-2xl font-bold transition-colors duration-300 ${
-          secondsLeft <= 3 
-            ? 'text-red-500 animate-pulse' 
-            : secondsLeft <= duration * 0.3 
-              ? 'text-orange-500' 
-              : 'text-sphera-green'
-        }`}>
+        <span className="inline-flex items-center gap-2">
+          <span>{t('timer.timeRemaining')}</span>
+          {isCritical && (
+            <span className="px-2 py-0.5 rounded-full bg-red-500/15 border border-red-500/35 text-[10px] font-bold uppercase tracking-wider text-red-300 animate-pulse">
+              Derniers instants
+            </span>
+          )}
+        </span>
+        <span
+          className={`font-mono text-2xl font-bold tabular-nums transition-all duration-200 ${
+            isCritical
+              ? 'text-red-400 scale-110 animate-pulse drop-shadow-[0_0_10px_rgba(239,68,68,0.65)]'
+              : isWarning
+                ? 'text-amber-400'
+                : 'text-sphera-green'
+          }`}
+        >
           {secondsLeft}s
         </span>
       </div>
-      <div className="h-4 w-full bg-sphera-surface-2 rounded-full overflow-hidden p-0.5 border border-sphera-border/50">
-        <div 
+      <div
+        className={`h-4 w-full bg-sphera-surface-2 rounded-full overflow-hidden p-0.5 border transition-colors duration-300 ${
+          isCritical ? 'border-red-500/50 shadow-[0_0_20px_rgba(239,68,68,0.18)]' : 'border-sphera-border/50'
+        }`}
+      >
+        <div
           ref={barRef}
-          className={`h-full ${colorClass} transition-colors duration-500 rounded-full`}
+          className={`h-full ${colorClass} transition-colors duration-300 rounded-full`}
           style={{ width: '100%' }}
         />
       </div>

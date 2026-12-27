@@ -1292,6 +1292,25 @@ quizLiveWss.on(
 
             await sendNextQuestion(roomCode, session, nextIndex);
           }
+        } else if (type === "lobby_reaction") {
+          const allowedEmojis = new Set(["🔥", "⚡", "🧠", "😂", "💀", "👏"]);
+          const rawEmoji = typeof payload?.emoji === "string" ? payload.emoji.trim() : "";
+          if (!allowedEmojis.has(rawEmoji)) return;
+
+          const senderInfo = state.sockets.get(ws);
+          const now = Date.now();
+          const lastAt = (ws as unknown as { __lastReactionAt?: number }).__lastReactionAt ?? 0;
+          if (now - lastAt < 350) return;
+          (ws as unknown as { __lastReactionAt?: number }).__lastReactionAt = now;
+
+          broadcastToRoom(roomCode, {
+            type: "lobby_reaction",
+            payload: {
+              id: `${now}-${Math.random().toString(36).slice(2, 8)}`,
+              emoji: rawEmoji,
+              senderName: senderInfo?.displayName?.slice(0, 20) || "",
+            },
+          });
         }
       } catch (err) {
         console.error("Quiz Live WS Error:", err);

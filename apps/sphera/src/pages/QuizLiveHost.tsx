@@ -10,6 +10,7 @@ import {
   Fire,
   Lightning as Zap,
   Monitor,
+  MusicNotes,
   SlidersHorizontal,
   SpeakerHigh as Volume2,
   SpeakerSimpleX as VolumeX,
@@ -17,7 +18,7 @@ import {
   Timer,
   Users,
 } from '@phosphor-icons/react';
-import confetti from 'canvas-confetti';
+import { motion } from 'motion/react';
 import { Helmet } from 'react-helmet-async';
 import { parseSlugId } from '@cs/types';
 import { QuizSetupForm } from '../components/quiz-live/QuizSetupForm';
@@ -26,9 +27,24 @@ import { TimerBar } from '../components/quiz-live/TimerBar';
 import { QuestionDisplay } from '../components/quiz-live/QuestionDisplay';
 import { Leaderboard } from '../components/quiz-live/Leaderboard';
 import { LobbyInviteCard } from '../components/quiz-live/QRCodeSVG';
+import { LobbyReactionsLayer } from '../components/quiz-live/LobbyReactionsLayer';
 import { MathText } from '../components/quiz-live/MathText';
 import { useSpheraAuth } from '../contexts/SpheraAuthContext';
-import { playSound, preloadSounds, toggleMute, getMuteState } from '../utils/audioManager';
+import {
+  cycleAudioMode,
+  getAudioMode,
+  getMusicPlaybackState,
+  playCountdownStep,
+  playReactionPopSound,
+  playSound,
+  preloadMusic,
+  preloadSounds,
+  setMusicTrack,
+  stopMusic,
+  subscribeMusicPlaybackState,
+  type AudioMode,
+  type MusicPlaybackState,
+} from '../utils/audioManager';
 import {
   getQuizSessionByCode,
   getQuizSessionHostDetails,
@@ -53,10 +69,17 @@ interface HostSessionState {
 
 export default function QuizLiveHost() {
   const { t } = useTranslation('live');
-  const [isMuted, setIsMuted] = useState(getMuteState());
+  const [audioMode, setAudioModeState] = useState<AudioMode>(getAudioMode());
+  const [musicState, setMusicState] = useState<MusicPlaybackState>(getMusicPlaybackState());
 
   useEffect(() => {
     preloadSounds();
+    preloadMusic();
+    const unsub = subscribeMusicPlaybackState(setMusicState);
+    return () => {
+      unsub();
+      stopMusic();
+    };
   }, []);
 
   const navigate = useNavigate();
@@ -88,6 +111,7 @@ export default function QuizLiveHost() {
     sprintData,
     raceLeaderboard,
     sprintRemainingSec,
+    lobbyReactions,
     countdownActive,
     reconnect,
     startCountdown,
@@ -214,7 +238,6 @@ export default function QuizLiveHost() {
 
   useEffect(() => {
     if (countdownActive) {
-      playSound('start');
       setCountdown(3);
     } else {
       setCountdown(null);
@@ -223,16 +246,20 @@ export default function QuizLiveHost() {
 
   useEffect(() => {
     if (countdown === null) return;
+    playCountdownStep(countdown);
     if (countdown > 0) {
       const timer = setTimeout(() => setCountdown(countdown - 1), 1000);
       return () => clearTimeout(timer);
     }
-    startQuiz();
-    setCountdown(null);
+    const goTimer = setTimeout(() => {
+      startQuiz();
+      setCountdown(null);
+    }, 550);
+    return () => clearTimeout(goTimer);
   }, [countdown, startQuiz]);
 
-  const toggleSound = () => {
-    setIsMuted(toggleMute());
+  const handleCycleAudio = () => {
+    setAudioModeState(cycleAudioMode());
   };
 
   // Phases: 'setup', 'async_dashboard', 'waiting', 'countdown', 'sprint', 'playing', 'results', 'finished'
@@ -246,6 +273,32 @@ export default function QuizLiveHost() {
     else if (questionResults && currentQuestion) phase = 'results';
     else if (leaderboard.length > 0 && !currentQuestion) phase = 'finished';
   }
+
+  // Smooth Chill Lo-Fi background music crossfade by Host phase
+  useEffect(() => {
+    if (phase === 'waiting' || phase === 'async_dashboard') {
+      setMusicTrack('lobby');
+    } else if (phase === 'playing' || phase === 'results') {
+      setMusicTrack('question');
+    } else if (phase === 'sprint') {
+      setMusicTrack('sprint');
+    } else if (phase === 'finished') {
+      setMusicTrack('podium');
+    } else {
+      setMusicTrack(null);
+    }
+  }, [phase]);
+
+  // Subtle bubble pop when a student sends a floating emoji reaction in the lobby
+  const lastReactionIdRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (phase !== 'waiting' || lobbyReactions.length === 0) return;
+    const latest = lobbyReactions[lobbyReactions.length - 1];
+    if (latest && latest.id !== lastReactionIdRef.current) {
+      lastReactionIdRef.current = latest.id;
+      playReactionPopSound();
+    }
+  }, [phase, lobbyReactions]);
 
   // Lobby / Async Challenge safety polling
   useEffect(() => {
@@ -272,18 +325,6 @@ export default function QuizLiveHost() {
       return () => clearTimeout(timer);
     }
   }, [phase, autoAdvanceTimer, nextQuestion]);
-
-  useEffect(() => {
-    if (phase === 'finished') {
-      playSound('podium');
-      confetti({
-        particleCount: 150,
-        spread: 70,
-        origin: { y: 0.6 },
-        colors: ['#22C55E', '#EAB308', '#FFFFFF'],
-      });
-    }
-  }, [phase]);
 
   // Look up full host question details (correctIndex, explanation, next question preview) for Animator View
   const currentHostQuestion =
@@ -379,11 +420,43 @@ export default function QuizLiveHost() {
 
         <button
           type="button"
-          onClick={toggleSound}
-          className="p-2.5 rounded-xl bg-sphera-surface-2 border border-sphera-border text-white hover:bg-sphera-surface transition-colors shadow-lg cursor-pointer"
-          title={isMuted ? t('host.soundUnmute') : t('host.soundMute')}
+          onClick={handleCycleAudio}
+          className={`inline-flex items-center gap-1.5 px-3 py-2.5 rounded-xl bg-sphera-surface-2 border text-white hover:bg-sphera-surface transition-colors shadow-lg cursor-pointer text-xs font-semibold ${
+            audioMode === 'all' && musicState === 'blocked'
+              ? 'border-amber-400/70 animate-pulse'
+              : 'border-sphera-border'
+          }`}
+          title={
+            audioMode === 'all' && musicState === 'blocked'
+              ? 'Clique pour lancer la musique Chill Lo-Fi'
+              : audioMode === 'all'
+                ? 'Musique Lo-Fi + Effets sonores (cliquer pour SFX seuls)'
+                : audioMode === 'sfx_only'
+                  ? 'Effets sonores seuls (cliquer pour couper le son)'
+                  : 'Son coupé (cliquer pour activer Lo-Fi + SFX)'
+          }
         >
-          {isMuted ? <VolumeX className="w-5 h-5 text-red-500" /> : <Volume2 className="w-5 h-5 text-sphera-green" />}
+          {audioMode === 'all' ? (
+            <>
+              <MusicNotes
+                className={`w-4 h-4 ${musicState === 'blocked' ? 'text-amber-300' : 'text-sphera-green'}`}
+                weight="fill"
+              />
+              <span className={`hidden sm:inline ${musicState === 'blocked' ? 'text-amber-300' : 'text-sphera-green'}`}>
+                {musicState === 'blocked' ? 'Lancer Lo-Fi' : 'Lo-Fi'}
+              </span>
+            </>
+          ) : audioMode === 'sfx_only' ? (
+            <>
+              <Volume2 className="w-4 h-4 text-cyan-400" weight="fill" />
+              <span className="hidden sm:inline text-cyan-300">SFX</span>
+            </>
+          ) : (
+            <>
+              <VolumeX className="w-4 h-4 text-red-400" />
+              <span className="hidden sm:inline text-red-400">Muet</span>
+            </>
+          )}
         </button>
 
         {(phase === 'countdown' || phase === 'playing' || phase === 'sprint' || phase === 'results' || phase === 'finished') && (
@@ -420,11 +493,19 @@ export default function QuizLiveHost() {
           />
         )}
 
-        {phase === 'countdown' && (
+        {phase === 'countdown' && countdown !== null && (
           <div className="flex items-center justify-center w-full">
-            <span className="text-[180px] sm:text-[220px] font-bold tabular-nums animate-pulse drop-shadow-[0_0_30px_rgba(34,197,94,0.8)] text-sphera-green">
-              {countdown}
-            </span>
+            <motion.div
+              key={countdown}
+              initial={{ scale: 0.45, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              transition={{ type: 'spring', stiffness: 300, damping: 18 }}
+              className="flex flex-col items-center"
+            >
+              <span className="text-[160px] sm:text-[220px] font-display font-black tabular-nums leading-none drop-shadow-[0_0_35px_rgba(34,197,94,0.75)] text-sphera-green">
+                {countdown > 0 ? countdown : 'GO!'}
+              </span>
+            </motion.div>
           </div>
         )}
 
@@ -590,7 +671,7 @@ export default function QuizLiveHost() {
             </div>
 
             <div className="w-full">
-              <TimerBar key={sprintData.startedAt} duration={sprintData.durationSec} />
+              <TimerBar key={sprintData.startedAt} duration={sprintData.durationSec} urgentThresholdSec={15} />
             </div>
 
             <Leaderboard
@@ -684,7 +765,7 @@ export default function QuizLiveHost() {
               isHost={true}
             />
             <div className="w-full max-w-4xl mt-10">
-              <Leaderboard entries={leaderboard} mode={activeMode} />
+              <Leaderboard entries={leaderboard} mode={activeMode} animatedReveal={true} />
             </div>
           </div>
         )}
@@ -698,7 +779,7 @@ export default function QuizLiveHost() {
               </h2>
               <p className="text-sphera-text-muted">{t('host.finalLeaderboardSubtitle')}</p>
             </div>
-            <Leaderboard entries={leaderboard} mode={activeMode} />
+            <Leaderboard entries={leaderboard} mode={activeMode} animatedReveal={true} />
             <button
               type="button"
               onClick={() => navigate('/live')}
@@ -745,6 +826,8 @@ export default function QuizLiveHost() {
           variant="danger"
         />
       </main>
+
+      {phase === 'waiting' && <LobbyReactionsLayer reactions={lobbyReactions} />}
     </div>
   );
 }

@@ -8,6 +8,7 @@ import {
   GameController,
   Ghost,
   Heart,
+  HeartBreak,
   Lightning,
   QrCode,
   SpeakerHigh as Volume2,
@@ -15,6 +16,7 @@ import {
   Spinner as Loader2,
   Timer,
 } from '@phosphor-icons/react';
+import { motion } from 'motion/react';
 import { Helmet } from 'react-helmet-async';
 import confetti from 'canvas-confetti';
 import { useQuizSocket } from '../hooks/useQuizSocket';
@@ -22,10 +24,22 @@ import { TimerBar } from '../components/quiz-live/TimerBar';
 import { QuestionDisplay } from '../components/quiz-live/QuestionDisplay';
 import { Leaderboard } from '../components/quiz-live/Leaderboard';
 import { QuizPostGameRecap, type RecapItem } from '../components/quiz-live/QuizPostGameRecap';
+import { LobbyReactionBar } from '../components/quiz-live/LobbyReactionsLayer';
 import { QRCodeScannerModal, type ScannedLiveTarget } from '../components/quiz-live/QRCodeScannerModal';
 import { getQuizSessionByCode, getQuizParticipants } from '../services/spheraApi';
 import { useSpheraAuth } from '../contexts/SpheraAuthContext';
-import { playSound, preloadSounds, toggleMute, getMuteState } from '../utils/audioManager';
+import {
+  getMuteState,
+  playComboSuccessSound,
+  playCountdownStep,
+  playGhostModeSound,
+  playHeartLostSound,
+  playSelectSound,
+  playSound,
+  preloadSounds,
+  toggleMute,
+  triggerHaptic,
+} from '../utils/audioManager';
 
 export default function QuizLiveJoin() {
   const { t } = useTranslation('live');
@@ -95,6 +109,7 @@ export default function QuizLiveJoin() {
     joinRoom,
     submitAnswer,
     submitSprintAnswer,
+    sendLobbyReaction,
   } = useQuizSocket(joinedRoomCode);
 
   const lastJoinedKeyRef = useRef<string | null>(null);
@@ -188,7 +203,13 @@ export default function QuizLiveJoin() {
     setSprintScore(sprintAnswerResult.totalScore);
     setSprintStreak(sprintAnswerResult.streak);
     if (sprintAnswerResult.streak > maxStreak) setMaxStreak(sprintAnswerResult.streak);
-    playSound(sprintAnswerResult.correct ? 'success' : 'fail');
+    if (sprintAnswerResult.correct) {
+      playComboSuccessSound(Math.max(1, sprintAnswerResult.streak));
+      triggerHaptic(sprintAnswerResult.streak >= 3 ? 'streak' : 'success');
+    } else {
+      playSound('fail', 0.45);
+      triggerHaptic('fail');
+    }
 
     const prevEntry = myAnswersRef.current.get(sprintAnswerResult.questionIndex);
     myAnswersRef.current.set(sprintAnswerResult.questionIndex, {
@@ -217,7 +238,6 @@ export default function QuizLiveJoin() {
 
   useEffect(() => {
     if (countdownActive) {
-      playSound('start');
       setCountdown(3);
       myAnswersRef.current.clear();
       setMaxStreak(0);
@@ -228,11 +248,14 @@ export default function QuizLiveJoin() {
 
   useEffect(() => {
     if (countdown === null) return;
+    playCountdownStep(countdown);
+    triggerHaptic('countdown');
     if (countdown > 0) {
       const timer = setTimeout(() => setCountdown(countdown - 1), 1000);
       return () => clearTimeout(timer);
     }
-    setCountdown(null);
+    const goTimer = setTimeout(() => setCountdown(null), 500);
+    return () => clearTimeout(goTimer);
   }, [countdown]);
 
   // Phases: 'join', 'waiting', 'countdown', 'sprint', 'playing', 'results', 'finished'
@@ -266,8 +289,31 @@ export default function QuizLiveJoin() {
     if (selectedOption !== null && !answerResult) return;
     if (lastPlayedResultIdxRef.current === currentQuestion.questionIndex) return;
     lastPlayedResultIdxRef.current = currentQuestion.questionIndex;
-    playSound(answerResult?.correct ? 'success' : 'fail');
-  }, [phase, currentQuestion, selectedOption, answerResult]);
+
+    if (answerResult?.correct) {
+      const streak = answerResult.streak ?? 1;
+      playComboSuccessSound(Math.max(1, streak));
+      triggerHaptic(streak >= 3 ? 'streak' : 'success');
+      if (streak >= 3 && !answerResult.isGhost) {
+        confetti({
+          particleCount: 45,
+          spread: 55,
+          origin: { y: 0.72 },
+          colors: ['#22C55E', '#F97316', '#FACC15'],
+        });
+      }
+    } else if (mode === 'SURVIVAL' && answerResult && typeof answerResult.lives === 'number') {
+      if (answerResult.lives <= 0) {
+        playGhostModeSound();
+      } else {
+        playHeartLostSound();
+      }
+      triggerHaptic('heart_lost');
+    } else {
+      playSound('fail', 0.5);
+      triggerHaptic('fail');
+    }
+  }, [phase, currentQuestion, selectedOption, answerResult, mode]);
 
   useEffect(() => {
     if (phase === 'finished') {
@@ -283,6 +329,8 @@ export default function QuizLiveJoin() {
 
   const handleAnswer = (index: number) => {
     if (selectedOption !== null || !currentQuestion) return;
+    playSelectSound();
+    triggerHaptic('select');
     setSelectedOption(index);
     const timeToAnswer = (Date.now() - answerTime) / 1000;
     submitAnswer(currentQuestion.questionIndex, index, timeToAnswer);
@@ -292,6 +340,8 @@ export default function QuizLiveJoin() {
     if (sprintSelected !== null || !sprintData) return;
     const q = sprintData.questions[sprintIdx];
     if (!q) return;
+    playSelectSound();
+    triggerHaptic('select');
     setSprintSelected(index);
     myAnswersRef.current.set(q.questionIndex, { selectedIndex: index, correct: false });
     submitSprintAnswer(q.questionIndex, index);
@@ -517,11 +567,17 @@ export default function QuizLiveJoin() {
           </div>
         )}
 
-        {phase === 'countdown' && (
+        {phase === 'countdown' && countdown !== null && (
           <div className="flex items-center justify-center w-full">
-            <span className="text-[180px] sm:text-[220px] font-bold tabular-nums animate-pulse drop-shadow-[0_0_30px_rgba(34,197,94,0.8)] text-sphera-green">
-              {countdown}
-            </span>
+            <motion.span
+              key={countdown}
+              initial={{ scale: 0.45, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              transition={{ type: 'spring', stiffness: 300, damping: 18 }}
+              className="text-[160px] sm:text-[220px] font-display font-black tabular-nums leading-none drop-shadow-[0_0_32px_rgba(34,197,94,0.8)] text-sphera-green"
+            >
+              {countdown > 0 ? countdown : 'GO!'}
+            </motion.span>
           </div>
         )}
 
@@ -559,6 +615,15 @@ export default function QuizLiveJoin() {
               <Loader2 className="w-4 h-4 animate-spin" />
               <span>{t('join.waitingRoom')}</span>
             </div>
+
+            <LobbyReactionBar
+              disabled={status !== 'connected'}
+              onReact={(emoji) => {
+                playSelectSound();
+                triggerHaptic('select');
+                sendLobbyReaction(emoji);
+              }}
+            />
           </div>
         )}
 
@@ -584,7 +649,12 @@ export default function QuizLiveJoin() {
             </div>
 
             <div className="w-full">
-              <TimerBar key={sprintData.startedAt} duration={sprintData.durationSec} />
+              <TimerBar
+                key={sprintData.startedAt}
+                duration={sprintData.durationSec}
+                urgentThresholdSec={15}
+                playAudioTicks={false}
+              />
             </div>
 
             {activeSprintQuestion ? (
@@ -624,7 +694,7 @@ export default function QuizLiveJoin() {
               </div>
             )}
             <div className="w-full max-w-4xl">
-              <TimerBar key={currentQuestion.questionIndex} duration={currentQuestion.timeLimit} />
+              <TimerBar key={currentQuestion.questionIndex} duration={currentQuestion.timeLimit} playAudioTicks={false} />
             </div>
             <QuestionDisplay
               question={currentQuestion.question}
@@ -643,33 +713,54 @@ export default function QuizLiveJoin() {
         {/* ─── Classic / Survival Results Screen ─── */}
         {phase === 'results' && currentQuestion && questionResults && (
           <div className="w-full flex flex-col items-center gap-6">
-            <div className="text-center space-y-1.5">
+            <div className="text-center space-y-2">
               {answerResult ? (
                 answerResult.correct ? (
-                  <>
-                    <h2 className="text-3xl sm:text-4xl font-bold text-sphera-green animate-bounce">
+                  <motion.div
+                    initial={{ scale: 0.85, y: 12, opacity: 0 }}
+                    animate={{ scale: 1, y: 0, opacity: 1 }}
+                    transition={{ type: 'spring', stiffness: 320, damping: 20 }}
+                    className="flex flex-col items-center gap-1.5"
+                  >
+                    <h2 className="text-3xl sm:text-4xl font-display font-black text-sphera-green drop-shadow-[0_0_20px_rgba(34,197,94,0.45)]">
                       {answerResult.isGhost
                         ? 'Bonne réponse ! (Fantôme)'
                         : t('join.pointsEarned', { points: answerResult.pointsEarned })}
                     </h2>
                     {typeof answerResult.streak === 'number' && answerResult.streak >= 2 && !answerResult.isGhost && (
-                      <p className="inline-flex items-center gap-1 text-sm font-bold text-orange-400">
+                      <span
+                        className={`inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full text-xs sm:text-sm font-extrabold border ${
+                          answerResult.streak >= 3
+                            ? 'bg-orange-500/20 border-orange-400/60 text-orange-300 shadow-[0_0_20px_rgba(249,115,22,0.3)]'
+                            : 'bg-orange-500/12 border-orange-500/35 text-orange-400'
+                        }`}
+                      >
                         <Fire className="w-4 h-4" weight="fill" />
-                        Série de {answerResult.streak} !
-                      </p>
+                        {answerResult.streak >= 3
+                          ? `ON FIRE · Série de ${answerResult.streak} !`
+                          : `Série de ${answerResult.streak} !`}
+                      </span>
                     )}
-                  </>
+                  </motion.div>
                 ) : (
-                  <h2 className="text-2xl sm:text-3xl font-bold text-red-500">
-                    {answerResult.timedOut ? t('join.timeExpired') : t('join.wrongAnswer')}
+                  <motion.div
+                    initial={{ x: 0 }}
+                    animate={{ x: [0, -8, 8, -5, 5, 0] }}
+                    transition={{ duration: 0.38 }}
+                    className="flex flex-col items-center gap-1.5"
+                  >
+                    <h2 className="text-2xl sm:text-3xl font-display font-bold text-red-400 inline-flex items-center gap-2">
+                      {mode === 'SURVIVAL' && <HeartBreak className="w-7 h-7 text-red-500" weight="fill" />}
+                      <span>{answerResult.timedOut ? t('join.timeExpired') : t('join.wrongAnswer')}</span>
+                    </h2>
                     {mode === 'SURVIVAL' && typeof answerResult.lives === 'number' && (
-                      <span className="block text-xs text-red-300 mt-1">
+                      <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-red-500/15 border border-red-500/35 text-xs font-bold text-red-200">
                         {answerResult.lives > 0
                           ? `Il te reste ${answerResult.lives} vie${answerResult.lives > 1 ? 's' : ''} ❤️`
                           : 'Plus de vies — passage en Mode Fantôme 👻'}
                       </span>
                     )}
-                  </h2>
+                  </motion.div>
                 )
               ) : (
                 <h2 className="text-2xl sm:text-3xl font-bold text-sphera-text-muted">{t('join.timeExpired')}</h2>
