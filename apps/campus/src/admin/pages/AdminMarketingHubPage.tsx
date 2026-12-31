@@ -8,6 +8,7 @@ import {
   Copy,
   DownloadSimple,
   FilmSlate,
+  Image as ImageIcon,
   MagnifyingGlass,
   Square,
 } from "@phosphor-icons/react";
@@ -22,6 +23,7 @@ import {
   buildMotionStudioSrcDoc,
   type MarketingDocCategory,
 } from "@/admin/marketing/registry";
+import { PosterStudio } from "@/admin/marketing/PosterStudio";
 
 const CHECKLIST_STORAGE_KEY = "cs_admin_marketing_checks_v1";
 
@@ -369,7 +371,7 @@ const CATEGORIES: MarketingDocCategory[] = ["Lancement", "Création & Médias", 
 
 export function AdminMarketingHubPage() {
   const { toast } = useToast();
-  const [activeTab, setActiveTab] = useState<"studio" | "docs">("studio");
+  const [activeTab, setActiveTab] = useState<"studio" | "posters" | "docs">("posters");
   const [studioFullscreen, setStudioFullscreen] = useState(false);
   const [selectedDocId, setSelectedDocId] = useState<string>(MARKETING_DOCUMENTS[0].id);
   const [searchQuery, setSearchQuery] = useState("");
@@ -462,16 +464,24 @@ export function AdminMarketingHubPage() {
         </div>
       </div>
 
-      <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as "studio" | "docs")} className="space-y-4">
+      <Tabs
+        value={activeTab}
+        onValueChange={(v) => setActiveTab(v as "studio" | "posters" | "docs")}
+        className="space-y-4"
+      >
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <TabsList className="grid w-full max-w-md grid-cols-2">
+          <TabsList className="grid w-full max-w-xl grid-cols-3">
+            <TabsTrigger value="posters" className="gap-2">
+              <ImageIcon className="h-4 w-4" />
+              Poster Studio (6)
+            </TabsTrigger>
             <TabsTrigger value="studio" className="gap-2">
               <FilmSlate className="h-4 w-4" />
               Motion Studio (12)
             </TabsTrigger>
             <TabsTrigger value="docs" className="gap-2">
               <BookOpenText className="h-4 w-4" />
-              Docs & Playbooks ({MARKETING_DOCUMENTS.length})
+              Docs ({MARKETING_DOCUMENTS.length})
             </TabsTrigger>
           </TabsList>
 
@@ -498,7 +508,12 @@ export function AdminMarketingHubPage() {
           )}
         </div>
 
-        {/* ─── TAB 1: MOTION DESIGN STUDIO ─── */}
+        {/* ─── TAB 1: POSTER STUDIO HD ─── */}
+        <TabsContent value="posters" className="mt-0">
+          <PosterStudio />
+        </TabsContent>
+
+        {/* ─── TAB 2: MOTION DESIGN STUDIO ─── */}
         <TabsContent value="studio" className="mt-0">
           <div
             className={
