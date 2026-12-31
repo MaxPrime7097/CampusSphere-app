@@ -1,3 +1,4 @@
+import { lazy, Suspense } from "react";
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { featureFlags } from "@/config/featureFlags";
 import { AdminLayout } from "@/admin/components/AdminLayout";
@@ -12,6 +13,8 @@ import { AdminContactMessagesPage } from "@/admin/pages/AdminContactMessagesPage
 import { AdminSpheraPage } from "@/admin/pages/AdminSpheraPage";
 import { AdminAmbassadorsPage } from "@/admin/pages/AdminAmbassadorsPage";
 import { AdminDashboard } from "./AdminDashboard";
+
+const AdminMarketingHubPage = lazy(() => import("@/admin/pages/AdminMarketingHubPage"));
 
 export function AdminPanelRouter() {
   const { pathname } = useLocation();
@@ -50,6 +53,20 @@ export function AdminPanelRouter() {
         <Route path="resources" element={<AdminResourcesPage />} />
         <Route path="sphera" element={<AdminSpheraPage />} />
         <Route path="ambassadors" element={<AdminAmbassadorsPage />} />
+        <Route
+          path="marketing"
+          element={
+            <Suspense
+              fallback={
+                <div className="flex min-h-[320px] items-center justify-center text-sm text-muted-foreground">
+                  Chargement du Studio & Hub Marketing…
+                </div>
+              }
+            >
+              <AdminMarketingHubPage />
+            </Suspense>
+          }
+        />
         <Route path="logs" element={<AdminLogsPage />} />
         <Route path="contact" element={<AdminContactMessagesPage />} />
         <Route path="*" element={<Navigate to="/admin/dashboard" replace />} />

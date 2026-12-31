@@ -29,27 +29,27 @@
     "quotaReferralLabel": "Parrainage étudiant (bonus permanent / ami activé)",
     "quotaReferralCost": "+3 gén (max 5/mois)",
     "features": [
-      "Fiches de cours par chapitres & Corrigés d'examens (Complet / Rapide)",
-      "Quiz d'entraînement & Cartes mémoire (cours entier, chapitre ou notion)",
-      "Cours en audio écran verrouillé (MP3) & Schémas de cours visuels",
-      "App mobile Android & iPhone, scan photo de cahier & révision hors-ligne",
-      "Partage public sur WhatsApp sans compte pour tes camarades + Sphera Live",
+      "Matières 360°, croisement Cours ↔ Annales & Radar d'Examen (0 $ IA)",
+      "Fiches par chapitres, Corrigés d'annales (Complet / Rapide), Quiz & Flashcards",
+      "Compagnon Chat-First vocal (dictée), recherche web, Vision/PDF & Briefing proactif",
+      "Podcasts audio MP3 écran verrouillé, Schémas visuels & scan photo de cahier",
+      "Sphera Arena v2 (Live QR Code + Défis 48 h WhatsApp) & partage public sans compte",
       "+3 générations bonus permanentes offertes pour chaque ami parrainé"
     ],
     "cta": "Commencer gratuitement"
   },
   "proCard": {
     "badge": "Bientôt disponible",
-    "planName": "Sphera Pro & Pass Examen",
-    "priceLabel": "Tarif étudiant",
-    "pricePeriod": "Mobile Money (MTN MoMo & Orange Money)",
-    "description": "Pensé pour les semaines intensives de CC et d'examens finaux, avec des formules souples adaptées au budget étudiant.",
+    "planName": "Packs Prépayés & Pass Examen",
+    "priceLabel": "Dès 500 FCFA",
+    "pricePeriod": "Crédits permanents · MTN MoMo & Orange Money",
+    "description": "Zéro abonnement obligatoire : recharge des générations permanentes qui n'expirent jamais le lundi, juste quand tes CC ou partiels approchent.",
     "features": [
-      "Générations illimitées sur tous les outils (Fiches, Corrigés, Quiz, Cartes mémoire, Audio)",
-      "Corrigés détaillés d'anciennes épreuves sans limite hebdomadaire",
-      "Traitement prioritaire sur les gros polycopiés (jusqu'à 50 Mo)",
-      "Pass Examen flexible sans abonnement obligatoire",
-      "Tarif de lancement réservé aux bêta-testeurs"
+      "Packs flexibles sans engagement : Rush CC (+20 gén · 500 FCFA), Partiels (+65 gén · 1 500 FCFA), Semestre (+200 gén)",
+      "Auto-préparation proactive prioritaire de tes séances du jour (cap relevé)",
+      "Croisements Annales Multi-Cours haute précision & gros polycopiés jusqu'à 50 Mo",
+      "Audio Neural HD & création illimitée de Défis Sphera Arena par prompt",
+      "Tarif de lancement (-33 %) réservé aux inscrits de la bêta ouverte"
     ],
     "cta": "Rejoindre la liste d'attente"
   },
@@ -143,17 +143,17 @@
     "eyebrow": "Comparatif clair",
     "title": "Gratuit Bêta vs Sphera Pro",
     "colFeature": "Fonctionnalité",
-    "colFree": "Gratuit Bêta",
-    "colPro": "Pro / Pass Exam",
+    "colFree": "Gratuit Bêta v3.0",
+    "colPro": "Packs Prépayés Pro",
     "rows": [
-      { "label": "Générations IA par semaine", "free": "10 / semaine", "pro": "Illimitées" },
-      { "label": "Fiches, Corrigés, Quiz, Cartes, Audio & Schémas", "free": "Tous inclus", "pro": "Tous inclus" },
-      { "label": "Tuteur IA, Surlignage & Notes personnelles", "free": "Illimité", "pro": "Illimité" },
+      { "label": "Générations IA", "free": "10 / semaine", "pro": "+20 à +200 permanentes" },
+      { "label": "Matières 360°, Radar d'Examen & Croisement Annales", "free": "Inclus", "pro": "Inclus · Haute précision" },
+      { "label": "Compagnon Chat-First vocal, Web, Vision & Notes", "free": "Illimité", "pro": "Illimité" },
       { "label": "App mobile Android/iPhone, Scan cahier & Hors-ligne", "free": "Inclus", "pro": "Inclus" },
-      { "label": "Partage WhatsApp sans compte & Sphera Live", "free": "Inclus", "pro": "Inclus" },
-      { "label": "Bonus parrainage étudiant", "free": "+3 gén / ami", "pro": "Inclus" },
-      { "label": "Gros polycopiés & traitement prioritaire", "free": "Standard", "pro": "Jusqu'à 50 Mo · Prioritaire" },
-      { "label": "Pass Examen flexible (Mobile Money)", "free": "—", "pro": "Sans abonnement obligatoire" }
+      { "label": "Sphera Arena v2 (Live QR Code + Défis 48 h) & partage", "free": "Inclus", "pro": "Inclus · Prompts illimités" },
+      { "label": "Auto-préparation proactive des séances", "free": "1 clic / cap 2 sem.", "pro": "Prioritaire (cap 5 sem.)" },
+      { "label": "Gros polycopiés & Audio Neural HD", "free": "Standard", "pro": "Jusqu'à 50 Mo · Prioritaire" },
+      { "label": "Paiement Mobile Money (MTN / Orange)", "free": "0 FCFA", "pro": "Dès 500 FCFA · Sans abonnement" }
     ]
   },
   "waitlist": {

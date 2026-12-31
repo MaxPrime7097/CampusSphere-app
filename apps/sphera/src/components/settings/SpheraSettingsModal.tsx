@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react'
 import * as Dialog from '@radix-ui/react-dialog'
 import { LanguageSwitcher } from '@cs/i18n'
 import { useTranslation } from 'react-i18next'
-import { X, User, Sliders, Sparkle as Sparkles, Stack as Layers, ChartPie as PieChart, SunHorizon as SunMoon, ArrowSquareOut as ExternalLink, Check, Spinner as Loader2, Question as HelpCircle, Clock, ChatCircle as MessageSquare, Globe, Gauge, Info, Brain, Plus, CalendarBlank, WarningCircle, Trash, Bell } from "@phosphor-icons/react";
+import { X, User, Sliders, Sparkle as Sparkles, Stack as Layers, ChartPie as PieChart, SunHorizon as SunMoon, ArrowSquareOut as ExternalLink, ArrowLeft, CaretRight, Check, Spinner as Loader2, Question as HelpCircle, Clock, ChatCircle as MessageSquare, Globe, Gauge, Info, Brain, Plus, CalendarBlank, WarningCircle, Trash, Bell } from "@phosphor-icons/react";
 import {
   getSpheraPreferences,
   updateSpheraPreferences,
@@ -11,11 +11,13 @@ import {
   getQuota,
   getChatLearningMemory,
   updateChatLearningMemory,
+  getCompanionBriefing,
   type SpheraPreferencesData,
   type SpheraProfileData,
   type SpheraStatsData,
   type GenerationQuota,
   type LearningMemorySnapshot,
+  type CompanionBriefingData,
 } from '../../services/spheraApi'
 import { applyTheme, getSavedTheme, type SpheraTheme } from '../../utils/theme'
 import { formatStudyYear, formatFaculty, formatUniversity } from '../../utils/profileMetadata'
@@ -61,6 +63,8 @@ export const SpheraSettingsModal: React.FC<SpheraSettingsModalProps> = ({
   const { t } = useTranslation('settings')
   const { user: authUser } = useSpheraAuth()
   const [activeTab, setActiveTab] = useState<TabType>(initialTab)
+  const [mobileView, setMobileView] = useState<'menu' | 'detail'>(initialTab === 'profile' ? 'menu' : 'detail')
+  const [profileImgError, setProfileImgError] = useState(false)
   const {
     pushState,
     prefs: notifPrefs,
@@ -70,15 +74,35 @@ export const SpheraSettingsModal: React.FC<SpheraSettingsModalProps> = ({
     togglePref: toggleNotifPref,
   } = usePushNotifications(isOpen)
 
-  const NAV_ITEMS: { id: TabType; label: string; icon: React.FC<{ className?: string }>; desc: string }[] = [
-    { id: 'profile', label: t('nav.profile.label'), icon: User, desc: t('nav.profile.desc') },
-    { id: 'generation', label: t('nav.generation.label'), icon: Sparkles, desc: t('nav.generation.desc') },
-    { id: 'tools', label: t('nav.tools.label'), icon: Layers, desc: t('nav.tools.desc') },
-    { id: 'quota', label: t('nav.quota.label'), icon: PieChart, desc: t('nav.quota.desc') },
-    { id: 'stats', label: t('nav.stats.label'), icon: Gauge, desc: t('nav.stats.desc') },
-    { id: 'notifications', label: t('nav.notifications.label'), icon: Bell, desc: t('nav.notifications.desc') },
-    { id: 'appearance', label: t('nav.appearance.label'), icon: SunMoon, desc: t('nav.appearance.desc') },
+  const NAV_ITEMS: { id: TabType; label: string; icon: React.FC<{ className?: string }>; desc: string; accent: string }[] = [
+    { id: 'profile', label: t('nav.profile.label'), icon: User, desc: t('nav.profile.desc'), accent: 'bg-sphera-green/12 text-sphera-green' },
+    { id: 'generation', label: t('nav.generation.label'), icon: Sparkles, desc: t('nav.generation.desc'), accent: 'bg-purple-500/15 text-purple-300' },
+    { id: 'tools', label: t('nav.tools.label'), icon: Layers, desc: t('nav.tools.desc'), accent: 'bg-cyan-500/15 text-cyan-300' },
+    { id: 'quota', label: t('nav.quota.label'), icon: PieChart, desc: t('nav.quota.desc'), accent: 'bg-emerald-500/15 text-emerald-300' },
+    { id: 'stats', label: t('nav.stats.label'), icon: Gauge, desc: t('nav.stats.desc'), accent: 'bg-amber-500/15 text-amber-300' },
+    { id: 'notifications', label: t('nav.notifications.label'), icon: Bell, desc: t('nav.notifications.desc'), accent: 'bg-rose-500/15 text-rose-300' },
+    { id: 'appearance', label: t('nav.appearance.label'), icon: SunMoon, desc: t('nav.appearance.desc'), accent: 'bg-blue-500/15 text-blue-300' },
   ]
+
+  const MOBILE_GROUPS: { title: string; ids: TabType[] }[] = [
+    { title: 'Compte & Activité', ids: ['quota', 'stats'] },
+    { title: 'Intelligence & Révisions', ids: ['generation', 'tools'] },
+    { title: 'Application', ids: ['notifications', 'appearance'] },
+  ]
+
+  const getProfileInitials = () => {
+    const first = (profile?.first_name || '').trim()
+    const last = (profile?.last_name || '').trim()
+    if (first && last) return `${first[0]}${last[0]}`.toUpperCase()
+    if (first) return first.slice(0, 2).toUpperCase()
+    const uname = (profile?.username || '').trim()
+    if (uname) {
+      const parts = uname.split(/[\s._-]+/).filter(Boolean)
+      if (parts.length >= 2) return `${parts[0][0]}${parts[1][0]}`.toUpperCase()
+      return uname.slice(0, 2).toUpperCase()
+    }
+    return 'US'
+  }
 
   const TAB_CONFIG: Record<TabType, { title: string; desc: string }> = {
     profile: {
@@ -141,6 +165,7 @@ export const SpheraSettingsModal: React.FC<SpheraSettingsModalProps> = ({
   const [memory, setMemory] = useState<LearningMemorySnapshot | null>(() =>
     cachedForCurrentUser ? settingsCache.memory : null,
   )
+  const [briefingInfo, setBriefingInfo] = useState<CompanionBriefingData | null>(null)
   const [newMemoryNote, setNewMemoryNote] = useState('')
   const [isRefreshing, setIsRefreshing] = useState(false)
   const [isSaving, setIsSaving] = useState(false)
@@ -150,6 +175,8 @@ export const SpheraSettingsModal: React.FC<SpheraSettingsModalProps> = ({
   useEffect(() => {
     if (!isOpen) return
     setActiveTab(initialTab)
+    setMobileView(initialTab === 'profile' ? 'menu' : 'detail')
+    setProfileImgError(false)
 
     const currentUserId = authUser?.id ?? null
     if (settingsCache.userId !== currentUserId) {
@@ -206,6 +233,12 @@ export const SpheraSettingsModal: React.FC<SpheraSettingsModalProps> = ({
           if (cancelled || !res.data) return
           settingsCache.memory = res.data
           setMemory(res.data)
+        })
+        .catch(() => {}),
+      getCompanionBriefing()
+        .then((res) => {
+          if (cancelled || !res.data) return
+          setBriefingInfo(res.data)
         })
         .catch(() => {}),
     ]
@@ -351,14 +384,26 @@ export const SpheraSettingsModal: React.FC<SpheraSettingsModalProps> = ({
             </div>
           </div>
 
-          {/* ── MOBILE HEADER & HORIZONTAL TABS (< md) ── */}
+          {/* ── MOBILE HEADER (< md): Grouped Menu vs Category Detail Drill-down ── */}
           <div className="md:hidden shrink-0 border-b border-sphera-border bg-sphera-surface-2">
-            <div className="flex items-center justify-between px-4 py-3 border-b border-sphera-border/60">
-              <div className="flex items-center gap-2">
-                <Sliders className="w-4 h-4 text-sphera-green" />
-                <span className="text-sm font-semibold text-white">Paramètres Sphera</span>
-              </div>
-              <div className="flex items-center gap-2">
+            <div className="flex items-center justify-between px-4 py-3">
+              {mobileView === 'detail' ? (
+                <button
+                  type="button"
+                  onClick={() => setMobileView('menu')}
+                  className="flex items-center gap-2 text-sm font-semibold text-white hover:text-sphera-green transition-colors min-w-0"
+                >
+                  <ArrowLeft className="w-4 h-4 text-sphera-green shrink-0" />
+                  <span className="truncate">{TAB_CONFIG[activeTab].title}</span>
+                </button>
+              ) : (
+                <div className="flex items-center gap-2">
+                  <Sliders className="w-4 h-4 text-sphera-green" />
+                  <span className="text-sm font-semibold text-white">Paramètres</span>
+                </div>
+              )}
+
+              <div className="flex items-center gap-2 shrink-0">
                 {isSaving && <Loader2 className="w-3.5 h-3.5 animate-spin text-sphera-green" />}
                 {saveSuccess && <Check className="w-3.5 h-3.5 text-sphera-green" />}
                 <Dialog.Close asChild>
@@ -366,39 +411,94 @@ export const SpheraSettingsModal: React.FC<SpheraSettingsModalProps> = ({
                     type="button"
                     onClick={onClose}
                     className="p-1 text-sphera-text-muted hover:text-white rounded-lg"
+                    aria-label="Fermer"
                   >
                     <X className="w-4 h-4" />
                   </button>
                 </Dialog.Close>
               </div>
             </div>
-
-            {/* Scrollable pill tabs */}
-            <div className="flex items-center gap-1.5 px-3 py-2 overflow-x-auto scrollbar-none">
-              {NAV_ITEMS.map((item) => {
-                const isActive = activeTab === item.id
-                const Icon = item.icon
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => setActiveTab(item.id)}
-                    className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-all ${
-                      isActive
-                        ? 'bg-sphera-green/15 text-sphera-green border border-sphera-green/30 font-semibold'
-                        : 'text-sphera-text-muted hover:text-white hover:bg-sphera-surface border border-transparent'
-                    }`}
-                  >
-                    <Icon className="w-3.5 h-3.5" />
-                    <span>{item.label}</span>
-                  </button>
-                )
-              })}
-            </div>
           </div>
 
-          {/* ── RIGHT MAIN CONTENT PANE ── */}
-          <div className="flex-1 flex flex-col min-w-0 bg-sphera-surface overflow-hidden">
+          {/* ── MOBILE STACKED GROUPED CATEGORIES MENU (< md when mobileView === 'menu') ── */}
+          {mobileView === 'menu' && (
+            <div className="md:hidden flex-1 overflow-y-auto px-4 py-4 space-y-5 bg-sphera-surface custom-scrollbar">
+              {/* Compact Profile Summary Banner (Tappable → Profile) */}
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveTab('profile')
+                  setMobileView('detail')
+                }}
+                className="w-full flex items-center gap-3.5 p-3.5 rounded-2xl bg-sphera-surface-2/80 border border-sphera-border/80 hover:border-sphera-green/45 transition-all text-left"
+              >
+                {profile?.avatar && !profileImgError ? (
+                  <img
+                    src={profile.avatar}
+                    alt={profile.full_name || 'Avatar'}
+                    onError={() => setProfileImgError(true)}
+                    className="w-12 h-12 rounded-full object-cover border border-sphera-border shrink-0"
+                  />
+                ) : (
+                  <div className="w-12 h-12 rounded-full bg-gradient-to-br from-sphera-green/25 via-sphera-surface-2 to-sphera-surface border border-sphera-border flex items-center justify-center text-sm font-bold text-white shrink-0">
+                    {getProfileInitials()}
+                  </div>
+                )}
+                <div className="flex-1 min-w-0">
+                  <p className="text-sm font-semibold text-white truncate">
+                    {profile?.full_name || profile?.username || 'Étudiant'}
+                  </p>
+                  <p className="text-xs text-sphera-text-muted truncate">
+                    @{profile?.username || 'etudiant'}
+                  </p>
+                </div>
+                <CaretRight className="w-4 h-4 text-sphera-text-muted shrink-0" />
+              </button>
+
+              {MOBILE_GROUPS.map((group) => (
+                <div key={group.title} className="space-y-2">
+                  <h3 className="text-[11px] font-bold uppercase tracking-wider text-sphera-text-muted px-1">
+                    {group.title}
+                  </h3>
+                  <div className="rounded-2xl border border-sphera-border/80 bg-sphera-surface-2/55 divide-y divide-sphera-border/60 overflow-hidden">
+                    {group.ids.map((id) => {
+                      const item = NAV_ITEMS.find((n) => n.id === id)
+                      if (!item) return null
+                      const Icon = item.icon
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() => {
+                            setActiveTab(item.id)
+                            setMobileView('detail')
+                          }}
+                          className="w-full flex items-center gap-3 px-3.5 py-3 hover:bg-sphera-surface-2 active:bg-sphera-surface-2 transition-colors text-left"
+                        >
+                          <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${item.accent}`}>
+                            <Icon className="w-[18px] h-[18px]" />
+                          </div>
+                          <div className="flex-1 min-w-0">
+                            <p className="text-sm font-semibold text-white truncate leading-tight">{item.label}</p>
+                            <p className="text-[11px] text-sphera-text-muted truncate mt-0.5">{item.desc}</p>
+                          </div>
+                          <CaretRight className="w-4 h-4 text-sphera-text-muted/80 shrink-0" />
+                        </button>
+                      )
+                    })}
+                  </div>
+                </div>
+              ))}
+
+              <div className="pt-2 pb-4 flex items-center justify-between text-[11px] text-sphera-text-muted px-1">
+                <span className="font-mono">Sphera v{APP_VERSION}</span>
+                <span className="text-sphera-green font-medium">Connecté</span>
+              </div>
+            </div>
+          )}
+
+          {/* ── RIGHT MAIN CONTENT PANE (Always shown on desktop md+; shown on mobile when mobileView === 'detail') ── */}
+          <div className={`${mobileView === 'menu' ? 'hidden md:flex' : 'flex'} flex-1 flex-col min-w-0 bg-sphera-surface overflow-hidden`}>
             {/* Desktop Content Header */}
             <div className="hidden md:flex items-center justify-between px-6 py-4 border-b border-sphera-border bg-sphera-surface-2/40 shrink-0">
               <div>
@@ -451,15 +551,16 @@ export const SpheraSettingsModal: React.FC<SpheraSettingsModalProps> = ({
                         {/* Profile Header Card */}
                         <div className="p-5 rounded-xl border border-sphera-border bg-sphera-surface-2">
                           <div className="flex items-start gap-4">
-                            {profile?.avatar ? (
+                            {profile?.avatar && !profileImgError ? (
                               <img
                                 src={profile.avatar}
                                 alt={profile.full_name || 'Avatar'}
+                                onError={() => setProfileImgError(true)}
                                 className="w-16 h-16 rounded-full object-cover border-2 border-sphera-border shrink-0 shadow-md"
                               />
                             ) : (
-                              <div className="w-16 h-16 rounded-full bg-sphera-surface border-2 border-sphera-border flex items-center justify-center text-lg font-bold text-white shrink-0">
-                                {profile?.first_name?.[0]?.toUpperCase() || profile?.username?.[0]?.toUpperCase() || 'U'}
+                              <div className="w-16 h-16 rounded-full bg-gradient-to-br from-sphera-green/25 via-sphera-surface-2 to-sphera-surface border-2 border-sphera-border flex items-center justify-center text-lg font-bold text-white shrink-0">
+                                {getProfileInitials()}
                               </div>
                             )}
 
@@ -825,6 +926,129 @@ export const SpheraSettingsModal: React.FC<SpheraSettingsModalProps> = ({
                                 <span>Ajouter</span>
                               </button>
                             </form>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Setting: Proactive Companion Auto-Preparation (Opt-in Mode 2) */}
+                    <div className="p-5 rounded-xl border border-sphera-border bg-sphera-surface-2 space-y-4">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="flex items-start gap-2.5 min-w-0">
+                          <div className="w-8 h-8 rounded-lg bg-sphera-green/10 border border-sphera-green/30 flex items-center justify-center text-sphera-green shrink-0 mt-0.5">
+                            <Sparkles weight="duotone" className="w-4 h-4" />
+                          </div>
+                          <div>
+                            <h4 className="text-sm font-medium text-white flex items-center gap-2">
+                              <span>Préparation proactive Sphera</span>
+                              <span className="px-1.5 py-0.5 rounded bg-sphera-green/15 text-sphera-green text-[10px] font-semibold">
+                                Optionnel
+                              </span>
+                            </h4>
+                            <p className="text-xs text-sphera-text-muted mt-0.5 leading-relaxed">
+                              Quand tu as des flashcards ou un quiz planifié dans les prochaines 24h,
+                              Sphera peut les pré-générer en avance pour démarrer sans attente
+                              (uniquement si tu es actif &lt; 48h et qu&apos;il te reste au moins 2 crédits).
+                            </p>
+                          </div>
+                        </div>
+
+                        <button
+                          type="button"
+                          role="switch"
+                          aria-checked={Boolean(prefs?.proactive_prep_enabled)}
+                          disabled={isSaving || !prefs}
+                          onClick={() =>
+                            handleUpdatePreference({
+                              proactive_prep_enabled: !prefs?.proactive_prep_enabled,
+                            })
+                          }
+                          className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors cursor-pointer disabled:opacity-50 ${
+                            prefs?.proactive_prep_enabled
+                              ? 'bg-sphera-green'
+                              : 'bg-sphera-surface border border-sphera-border'
+                          }`}
+                          title={
+                            prefs?.proactive_prep_enabled
+                              ? 'Désactiver la préparation proactive'
+                              : 'Activer la préparation proactive'
+                          }
+                        >
+                          <span
+                            className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${
+                              prefs?.proactive_prep_enabled ? 'translate-x-6' : 'translate-x-1'
+                            }`}
+                          />
+                        </button>
+                      </div>
+
+                      {prefs?.proactive_prep_enabled && (
+                        <div className="pt-2 border-t border-sphera-border/60 space-y-3">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div>
+                              <span className="text-xs font-medium text-white/90">
+                                Plafond hebdomadaire d&apos;auto-préparation
+                              </span>
+                              <p className="text-[11px] text-sphera-text-muted">
+                                Utilisées cette semaine :{' '}
+                                <strong className="text-white">
+                                  {briefingInfo?.proactiveSettings.usedThisWeek ?? 0} /{' '}
+                                  {prefs.proactive_prep_weekly_cap ?? 2}
+                                </strong>
+                              </p>
+                            </div>
+                            <div className="flex items-center gap-1.5">
+                              {[1, 2, 3].map((cap) => (
+                                <button
+                                  key={cap}
+                                  type="button"
+                                  disabled={isSaving}
+                                  onClick={() =>
+                                    handleUpdatePreference({ proactive_prep_weekly_cap: cap })
+                                  }
+                                  className={`px-2.5 py-1 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
+                                    (prefs.proactive_prep_weekly_cap ?? 2) === cap
+                                      ? 'bg-sphera-green/15 border-sphera-green/50 text-sphera-green'
+                                      : 'bg-sphera-surface border-sphera-border text-sphera-text-muted hover:text-white'
+                                  }`}
+                                >
+                                  {cap} / sem
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                        </div>
+                      )}
+
+                      {briefingInfo && briefingInfo.recentInitiatives.length > 0 && (
+                        <div className="pt-2 border-t border-sphera-border/60 space-y-2">
+                          <span className="text-[11px] font-semibold uppercase tracking-wider text-sphera-text-muted">
+                            Initiatives récentes de Sphera
+                          </span>
+                          <div className="space-y-1.5">
+                            {briefingInfo.recentInitiatives.slice(0, 4).map((init) => (
+                              <div
+                                key={init.id}
+                                className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-sphera-surface border border-sphera-border/70 text-[11px]"
+                              >
+                                <span className="text-white/90 truncate">{init.title}</span>
+                                <span
+                                  className={`shrink-0 px-1.5 py-0.5 rounded text-[10px] font-semibold ${
+                                    init.status === 'ready'
+                                      ? 'bg-sphera-green/15 text-sphera-green'
+                                      : init.status === 'accepted'
+                                        ? 'bg-sky-500/15 text-sky-300'
+                                        : 'bg-sphera-surface-2 text-sphera-text-muted'
+                                  }`}
+                                >
+                                  {init.status === 'ready'
+                                    ? 'Prêt'
+                                    : init.status === 'accepted'
+                                      ? 'Acceptée'
+                                      : 'Reportée'}
+                                </span>
+                              </div>
+                            ))}
                           </div>
                         </div>
                       )}

@@ -1,20 +1,20 @@
 {
   "seo": {
-    "title": "Sphera Live — Live Multiplayer Quiz to Study Together",
-    "description": "Turn any course into an interactive multiplayer quiz: join with a code on your phone, play live with your class, and remember more together."
+    "title": "Sphera Arena (Live v2) — Live Battles & 48h Challenges to Study Together",
+    "description": "Live QR-Code lecture hall battles or asynchronous 48h WhatsApp Challenges (Classic Clash, 60 Seconds of Fame, 3-Life Survival): create in 15s by prompt or 0 credits from your 360° Subjects."
   },
   "hero": {
-    "eyebrow": "Sphera Live · Multiplayer",
-    "badge": "The Sphera Multiplayer Experience",
-    "titlePart1": "The multiplayer quiz",
-    "titlePart2": "live and without friction.",
-    "subtitle": "Whether reviewing for an exam in a lecture hall or hosting a trivia session with friends: start your game in 30 seconds, share the PIN, and play in real time.",
-    "hostCta": "Host a session",
-    "joinCta": "Join with a code",
+    "eyebrow": "Sphera Arena v2 · Live & 48h Challenges",
+    "badge": "The Sphera v3.0 Social Study Arena",
+    "titlePart1": "The multiplayer study arena,",
+    "titlePart2": "live or as 48h Challenges.",
+    "subtitle": "Scan a fullscreen QR Code in a lecture hall or drop a 60-Seconds-of-Fame link in your class WhatsApp group: create an Arena in 15s, play with zero signup, and fix your mistakes in 1 click.",
+    "hostCta": "Create an Arena",
+    "joinCta": "Join (Code / QR)",
     "pills": {
-      "sso": "Instant CampusSphere SSO login",
-      "audio": "Synchronized sound effects & timer",
-      "devices": "Phone, tablet, and laptop ready"
+      "sso": "Zero signup required for players",
+      "audio": "Chill Lo-Fi, Web Audio SFX & KaTeX math",
+      "devices": "Live rooms + 48h WhatsApp Challenges"
     }
   },
   "mockup": {
@@ -32,69 +32,69 @@
     "thirdPlace": "3rd Place"
   },
   "ways": {
-    "eyebrow": "Fast setup",
-    "title": "3 simple ways to create a game",
-    "subtitle": "Prepare your quiz in seconds however you prefer.",
+    "eyebrow": "Zero-friction setup",
+    "title": "3 ultra-fast ways to launch an Arena",
+    "subtitle": "In 15 seconds from a prompt, 0 credits from your 360° Subjects, or from any PDF.",
     "way1": {
-      "title": "Generate with AI",
-      "description": "Drop your lecture notes (PDF, Word, TXT) or paste a CampusSphere resource URL. AI extracts key concepts and builds the quiz instantly.",
-      "tag": "PDF up to 50 MB & direct links"
+      "title": "Direct Prompt (15s)",
+      "description": "Just type \"Tricky Year-2 C pointers battle\" or \"Landmark Constitutional Law cases\": Sphera builds questions, explanations, and KaTeX formulas with zero files needed.",
+      "tag": "Zero file needed · All levels"
     },
     "way2": {
-      "title": "Manual creation",
-      "description": "Keep full control: write each question, 4 choices, set the right answer, and tune the timer (10 to 60s) to fit difficulty.",
-      "tag": "Ideal for seminars & custom trivia"
+      "title": "From your 360° Subjects",
+      "description": "Pick any course or 360° Subject and launch Classic Clash, 60 Seconds of Fame, or 3-Life Survival with 0 AI credits when a quiz already exists.",
+      "tag": "0 AI credits from existing quizzes"
     },
     "way3": {
-      "title": "JSON import",
-      "description": "Import a structured JSON file. Sphera populates the visual editor immediately so you can preview and tweak every question before launch.",
-      "tag": "Pre-launch preview and edit included"
+      "title": "PDF, CampusSphere, or JSON",
+      "description": "Drop a PDF handout, import a CampusSphere resource or JSON file, then tweak every question and timer inside the visual editor before kickoff.",
+      "tag": "Visual editor & preview included"
     }
   },
   "universes": {
-    "eyebrow": "Two modes",
-    "title": "Two universes, the same adrenaline",
-    "subtitle": "Sphera Live adapts equally well to university exams and weekend game nights.",
+    "eyebrow": "Two rhythms",
+    "title": "Live in lecture halls, or 48h Challenges on WhatsApp",
+    "subtitle": "Sphera Arena fits both an 80-student lecture hall and your promo WhatsApp group.",
     "study": {
-      "badge": "Academic study",
-      "title": "Active Recall gone multiplayer",
-      "description": "Timed recall in a social group dramatically boosts long-term retention compared to passive rereading.",
-      "item1": "Ideal for tutorials, lecture halls, and library study groups",
-      "item2": "Spot concepts misunderstood across the class immediately",
-      "item3": "Realistic training under exam countdown pressure",
-      "cta": "Start a revision quiz"
+      "badge": "🔴 Synchronous Live · Class & Seminars",
+      "title": "Dual Projector ↔ Host Console",
+      "description": "Display a fullscreen QR Code so everyone joins in 5 seconds, steer the match spoiler-free with Chill Lo-Fi music, live answer counters, and instant explanations.",
+      "item1": "Fullscreen QR Code + live \"X / Y answered\" progress counter",
+      "item2": "Auto-close at 100% answers + instant \"Reveal now\" control",
+      "item3": "Speed + 🔥 streak scoring, A/B/C/D chart, and KaTeX formulas",
+      "cta": "Launch a Live Arena"
     },
     "fun": {
-      "badge": "Culture & leisure",
-      "title": "Group trivia on the big screen",
-      "description": "Ten minutes between classes or a night with friends? Launch a challenge on football, anime, cinema, or general trivia.",
-      "item1": "Cinema, music, sports, geography, and pop culture",
-      "item2": "Everyone plays right from their smartphone",
-      "item3": "Live rankings and animated podium at the end",
-      "cta": "Create a fun quiz"
+      "badge": "⚡ 24–48h Async Challenges · WhatsApp",
+      "title": "60 Seconds of Fame & 3-Life Survival",
+      "description": "Drop 1 link in your class chat: classmates compete at their own pace with zero signup on a live 48h leaderboard, then drill their mistakes in 1 click.",
+      "item1": "60 Seconds of Fame rapid-fire sprint (ultra-addictive mobile format)",
+      "item2": "3-Life Survival with educational ghost mode so nobody stops learning",
+      "item3": "Personal mistake recap linked directly to 360° Chat",
+      "cta": "Create a 48h Challenge"
     }
   },
   "features": {
-    "eyebrow": "Experience",
-    "title": "Built for a seamless match",
-    "subtitle": "Every detail is tuned for effortless hosting and instant player responsiveness.",
-    "f1Title": "Join in 5 seconds",
-    "f1Desc": "A 6-letter PIN and your connected account are all you need to enter the room.",
-    "f2Title": "Sound effects & mute",
-    "f2Desc": "Immersive audio for ticking timer suspense, with a one-click mute button for classrooms.",
-    "f3Title": "Podium & confetti",
-    "f3Desc": "Celebrate the top 3 players at match end with an animated podium.",
-    "f4Title": "Millisecond scoring",
-    "f4Desc": "A precise scoring engine that rewards both speed and accuracy.",
-    "f5Title": "Instant replay",
-    "f5Desc": "Rerun the same session with a new group in one click without re-entering questions.",
-    "f6Title": "Powered by Sphera AI",
-    "f6Desc": "Turn any lecture into a competitive quiz in seconds with the Sphera AI engine."
+    "eyebrow": "Arena v2 Experience",
+    "title": "Built for adrenaline and exam mastery",
+    "subtitle": "Every detail turns group studying into an unforgettable ritual.",
+    "f1Title": "QR Code & zero player signup",
+    "f1Desc": "Scan the classroom QR Code or tap the WhatsApp link to enter in 5 seconds.",
+    "f2Title": "Chill Lo-Fi & Web Audio SFX",
+    "f2Desc": "Smooth Lo-Fi soundtrack, tactile SFX, lobby reactions, and 1-click mute.",
+    "f3Title": "Theatrical podium & confetti",
+    "f3Desc": "Dramatic Top-3 reveal, 🔥 answer streaks, and class-wide mastery stats.",
+    "f4Title": "Speed scoring & KaTeX",
+    "f4Desc": "500 to 1,000 pts based on speed, streak bonuses, and crisp math rendering.",
+    "f5Title": "Mistake recap → Sphera v3",
+    "f5Desc": "Every player leaves with their missed concepts and 1 tap to master them.",
+    "f6Title": "Native 360° Subjects bridge",
+    "f6Desc": "Match results feed straight back into your learning memory and readiness score."
   },
   "finalCta": {
-    "title": "Ready for the buzzer?",
-    "subtitle": "Create your first Sphera Live session in 30 seconds or join your peers with their PIN code.",
-    "cta": "Launch my first quiz",
+    "title": "Ready to enter the Arena?",
+    "subtitle": "Spin up a live room or a 48h 60-Seconds-of-Fame Challenge in 15 seconds and drop it to your class.",
+    "cta": "Create my first Arena Challenge",
     "blogCta": "Read the full guide"
   }
 }

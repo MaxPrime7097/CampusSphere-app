@@ -10,6 +10,10 @@ import { storage } from "../../services/storage.js";
 import { extractText } from "../../services/extraction.js";
 import { deliverSpheraAlert } from "../../services/push.js";
 import { grantFirstGenerationReferralBonus } from "../../services/growth.js";
+import {
+  buildSubjectReferenceCourseText,
+  invalidateSubjectInsights,
+} from "../../services/sphera/subjectInsights.js";
 import { checkGenerationQuota, refundGenerationQuota, WEEKLY_LIMIT } from "../../middleware/generationQuota.js";
 import { generateAnnale, MIN_SOURCE_CHARS } from "../../services/ai/index.js";
 import {
@@ -284,6 +288,8 @@ const annaleSchema = z.object({
   mode: z.enum(["complete", "rapide"]).optional(),
   resource_id: z.union([z.number(), z.string()]).optional(),
   cours_resource_id: z.union([z.number(), z.string()]).optional(),
+  subject_id: z.union([z.number(), z.string()]).optional(),
+  subjectId: z.union([z.number(), z.string()]).optional(),
   init_only: z.union([z.boolean(), z.string().transform((v) => v === "true" || v === "1")]).optional(),
 });
 
@@ -302,6 +308,16 @@ spheraGenerationRouter.post("/generate/annale/", singleUpload("file", "resource"
   const isInitOnly = Boolean(input.init_only || req.body?.init_only === "true" || req.body?.init_only === true);
   const parsedResourceId = parseOptionalEntityId(input.resource_id, "sphera:resource_id");
   const parsedCoursResourceId = parseOptionalEntityId(input.cours_resource_id, "sphera:cours_resource_id");
+  const rawSubjectId = input.subjectId ?? input.subject_id;
+  const parsedSubjectId = parseOptionalEntityId(rawSubjectId, "sphera:subject_id");
+  let validSubjectId: number | null = null;
+  if (parsedSubjectId !== undefined) {
+    const ownedSubj = await prisma.studySubject.findFirst({
+      where: { id: parsedSubjectId, ownerId: me.id },
+      select: { id: true },
+    });
+    if (ownedSubj) validSubjectId = ownedSubj.id;
+  }
 
   // Reuse existing AnnaleSession on init_only from an existing Campus resource
   if (isInitOnly && parsedResourceId !== undefined) {
@@ -396,20 +412,23 @@ spheraGenerationRouter.post("/generate/annale/", singleUpload("file", "resource"
           sourceFilename,
           resourceId: annaleResourceId,
           coursResourceId: null,
+          subjectId: validSubjectId,
           content: { isAnnaleWorkspace: true },
           extractedText: annaleText,
         },
         include: annaleSessionInclude,
       });
 
+      if (validSubjectId) await invalidateSubjectInsights(validSubjectId);
       created(res, serializeAnnaleSession(session as SerializableAnnaleSession));
       return;
     }
 
-    // The reference course is best-effort: a course that cannot be read falls back to
-    // correcting the paper alone rather than failing the whole request.
+    // The reference course is best-effort: explicit coursResourceId takes priority,
+    // otherwise automatically cross-reference ALL courses of the linked Matière!
     let coursText = "";
     let coursResourceId: number | null = null;
+    let crossedCourseCount = 0;
     if (parsedCoursResourceId !== undefined) {
       const cours = await prisma.resource.findFirst({
         where: {
@@ -423,11 +442,24 @@ spheraGenerationRouter.post("/generate/annale/", singleUpload("file", "resource"
       if (cours.fileUrl) {
         try {
           coursText = await extractText(await readStoredFile(cours), resolveExtractableFilename(cours));
+          if (coursText.trim().length >= 50) crossedCourseCount = 1;
         } catch (error) {
           console.warn("[sphera] could not extract reference course:", error);
         }
       }
+    } else if (validSubjectId) {
+      const cross = await buildSubjectReferenceCourseText(validSubjectId, me.id, annaleText);
+      coursText = cross.coursText;
+      crossedCourseCount = cross.courseCount;
     }
+
+    const generatedAnnale = await generateAnnale(annaleText, mode, coursText || null, me.id);
+    const enrichedContent: Record<string, unknown> = {
+      ...generatedAnnale,
+      ...(crossedCourseCount > 0
+        ? { _crossedCourseCount: crossedCourseCount, _crossedAt: new Date().toISOString() }
+        : {}),
+    };
 
     const session = await prisma.annaleSession.create({
       data: {
@@ -436,11 +468,14 @@ spheraGenerationRouter.post("/generate/annale/", singleUpload("file", "resource"
         sourceFilename,
         resourceId: annaleResourceId,
         coursResourceId,
-        content: (await generateAnnale(annaleText, mode, coursText || null, me.id)) as Prisma.InputJsonObject,
+        subjectId: validSubjectId,
+        content: enrichedContent as Prisma.InputJsonObject,
         extractedText: annaleText,
       },
       include: annaleSessionInclude,
     });
+
+    if (validSubjectId) await invalidateSubjectInsights(validSubjectId);
 
     void grantFirstGenerationReferralBonus(me.id).catch(() => {});
     void deliverSpheraAlert({

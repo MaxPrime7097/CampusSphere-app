@@ -6,7 +6,16 @@
 export * from "@cs/types";
 import { getApiBase as resolveSharedApiBase, createSingleFlightRefresh } from "@cs/api-client";
 import { nativeStorage } from "@cs/mobile";
+import { encodeHashId } from "../lib/hashids";
 import i18n from "../i18n";
+
+function toHashId(id: number | string): string {
+  const s = String(id).trim();
+  if (/^\d+$/.test(s)) {
+    return encodeHashId(Number(s)) || s;
+  }
+  return s;
+}
 import type {
   GenerationQuota,
   SpheraPreferencesData,
@@ -334,12 +343,24 @@ export type ChatActionSpec =
       toolType: 'flashcards' | 'quiz'
       topic: string
       useAttachedCourse?: boolean
+      subjectId?: number
+      subjectName?: string
     }
   | {
       type: 'create_course_session'
       title: string
       tools: AgenticStudyTool[]
       useAttachedCourse?: boolean
+      subjectId?: number
+      subjectName?: string
+    }
+  | {
+      type: 'cross_annale_with_subject'
+      annaleId?: number
+      annaleTitle?: string
+      subjectId?: number
+      subjectName?: string
+      mode?: 'complete' | 'rapide'
     }
 
 export type ChatActionUndoPayload =
@@ -774,11 +795,12 @@ export async function getSuggestions(sessionId: number | string): Promise<string
   }
 }
 
-export async function generateAnnale(params: { file?: File; resource_id?: number; mode?: 'complete' | 'rapide'; init_only?: boolean; signal?: AbortSignal }) {
+export async function generateAnnale(params: { file?: File; resource_id?: number; mode?: 'complete' | 'rapide'; subject_id?: number | null; init_only?: boolean; signal?: AbortSignal }) {
   const formData = new FormData()
   if (params.file) formData.append('file', params.file)
   if (params.resource_id) formData.append('resource_id', String(params.resource_id))
   if (params.mode) formData.append('mode', params.mode)
+  if (params.subject_id) formData.append('subject_id', String(params.subject_id))
   if (params.init_only) formData.append('init_only', 'true')
   const res = await apiFetch<{ success: boolean; data: any }>(
     'api/sphera/generate/annale/',
@@ -1039,6 +1061,7 @@ export async function executeChatAction(payload: {
   action: ChatActionSpec
   threadId?: number | null
   targetSessionId?: number | null
+  targetSubjectId?: number | null
   questionText?: string
   answerText?: string
   attachmentStorageKeys?: string[]
@@ -1051,6 +1074,10 @@ export async function executeChatAction(payload: {
       linkLabel?: string
       sessionId?: number
       artefactId?: number
+      annaleId?: number
+      subjectId?: number | null
+      subjectName?: string | null
+      subjectUrl?: string
     }
   }>('api/sphera/chat/actions/execute/', {
     method: 'POST',
@@ -1154,14 +1181,276 @@ export async function shareAnnale(id: number | string) {
   return apiFetch<{ success: boolean; data: any }>(`api/sphera/annales/${id}/share/`, { method: 'POST', body: {}, requireAuth: true })
 }
 
-// ── Quiz Live (Sphera Live) ─────────────────────────────────
+// ── Quiz Live (Sphera Live V2.0 — Arena Pack Rentrée) ───────
 
-export async function createQuizManual(title: string, questions: { question: string; options: string[]; correctIndex: number; timeLimit?: number }[]) {
-  return apiFetch<{ success: boolean; data: any }>('api/quiz-live/create-manual/', {
+export type QuizLiveMode = 'CLASSIC' | 'SPRINT_60S' | 'SURVIVAL';
+export type QuizLiveDeliveryMode = 'LIVE' | 'ASYNC_CHALLENGE';
+
+export interface QuizLiveQuestionInput {
+  question: string;
+  options: string[];
+  correctIndex: number;
+  timeLimit?: number;
+  points?: number;
+  explanation?: string | null;
+  topicTag?: string | null;
+}
+
+export interface QuizLiveConfig {
+  sprintDurationSec?: number;
+  initialLives?: number;
+}
+
+export interface QuizLiveSourceSubject {
+  id: number;
+  name: string;
+  color: string;
+  coursesCount: number;
+}
+
+export interface QuizLiveSourceSession {
+  id: number;
+  title: string;
+  subjectId: number | null;
+  subjectName: string | null;
+  subjectColor: string | null;
+  hasExistingQuiz: boolean;
+  existingQuizCount: number;
+  existingQuizArtefactId: number | null;
+  createdAt: string;
+}
+
+export interface QuizChallengeQuestion {
+  questionIndex: number;
+  question: string;
+  options: string[];
+  timeLimit: number;
+  points: number;
+  topicTag: string | null;
+}
+
+export interface QuizChallengeReviewItem {
+  questionIndex: number;
+  question: string;
+  options: string[];
+  selectedIndex: number | null;
+  correctIndex: number;
+  correct: boolean;
+  pointsEarned: number;
+  explanation: string | null;
+  topicTag: string | null;
+}
+
+export interface QuizChallengeData {
+  roomCode: string;
+  title: string;
+  mode: QuizLiveMode;
+  deliveryMode: QuizLiveDeliveryMode;
+  status: string;
+  expiresAt: string | null;
+  expired: boolean;
+  config: QuizLiveConfig;
+  questionCount: number;
+  questions: QuizChallengeQuestion[];
+  leaderboard: Array<{
+    id: number;
+    displayName: string;
+    score: number;
+    streak?: number;
+    lives?: number | null;
+    userId?: number;
+    completedAt?: string | null;
+  }>;
+  participantCount: number;
+}
+
+export interface QuizChallengeSubmitResponse {
+  participantId: number;
+  displayName: string;
+  score: number;
+  bestScore: number;
+  maxStreak: number;
+  correctCount: number;
+  totalAnswered: number;
+  lives: number | null;
+  eliminated: boolean;
+  rank: number;
+  totalParticipants: number;
+  leaderboard: Array<{
+    id: number;
+    displayName: string;
+    score: number;
+    streak?: number;
+    lives?: number | null;
+    userId?: number;
+    isCurrentPlayer?: boolean;
+  }>;
+  review: QuizChallengeReviewItem[];
+}
+
+export async function getQuizLiveSources() {
+  return apiFetch<{
+    success: boolean;
+    data: {
+      subjects: QuizLiveSourceSubject[];
+      sessions: QuizLiveSourceSession[];
+    };
+  }>('api/quiz-live/sources/', { requireAuth: true });
+}
+
+export async function generateQuizFromPrompt(payload: {
+  prompt: string;
+  title?: string;
+  difficulty?: 'lycee' | 'licence' | 'master';
+  questionCount?: number;
+  timeLimit?: number;
+  points?: number;
+}) {
+  return apiFetch<{
+    success: boolean;
+    data: { title: string; questions: QuizLiveQuestionInput[]; creditsUsed: number };
+  }>('api/quiz-live/generate-from-prompt/', {
     method: 'POST',
-    body: { title, questions },
+    body: payload,
     requireAuth: true,
   });
+}
+
+export async function createOrPreviewQuizFromStudySession(payload: {
+  sessionId: number;
+  artefactId?: number;
+  title?: string;
+  timeLimit?: number;
+  points?: number;
+  regenerate?: boolean;
+  autoCreate?: boolean;
+  mode?: QuizLiveMode;
+  deliveryMode?: QuizLiveDeliveryMode;
+  expiresInHours?: number;
+  config?: QuizLiveConfig;
+}) {
+  return apiFetch<{
+    success: boolean;
+    data: {
+      roomCode?: string;
+      title: string;
+      questions: QuizLiveQuestionInput[];
+      sourceSessionId?: number;
+      sourceSubjectId?: number | null;
+      mode?: QuizLiveMode;
+      deliveryMode?: QuizLiveDeliveryMode;
+      expiresAt?: string | null;
+      config?: QuizLiveConfig;
+      creditsUsed: number;
+    };
+  }>('api/quiz-live/from-study-session/', {
+    method: 'POST',
+    body: payload,
+    requireAuth: true,
+  });
+}
+
+export async function createOrPreviewQuizFromSubject(payload: {
+  subjectId: number;
+  title?: string;
+  timeLimit?: number;
+  points?: number;
+  autoCreate?: boolean;
+  mode?: QuizLiveMode;
+  deliveryMode?: QuizLiveDeliveryMode;
+  expiresInHours?: number;
+  config?: QuizLiveConfig;
+}) {
+  return apiFetch<{
+    success: boolean;
+    data: {
+      roomCode?: string;
+      title: string;
+      questions: QuizLiveQuestionInput[];
+      sourceSubjectId?: number;
+      mode?: QuizLiveMode;
+      deliveryMode?: QuizLiveDeliveryMode;
+      expiresAt?: string | null;
+      config?: QuizLiveConfig;
+      creditsUsed: number;
+    };
+  }>('api/quiz-live/from-subject/', {
+    method: 'POST',
+    body: payload,
+    requireAuth: true,
+  });
+}
+
+export async function createQuizManual(
+  title: string,
+  questions: QuizLiveQuestionInput[],
+  options?: {
+    mode?: QuizLiveMode;
+    deliveryMode?: QuizLiveDeliveryMode;
+    expiresInHours?: number;
+    sourceSessionId?: number | null;
+    sourceSubjectId?: number | null;
+    config?: QuizLiveConfig;
+  },
+) {
+  return apiFetch<{ success: boolean; data: any }>('api/quiz-live/create-manual/', {
+    method: 'POST',
+    body: {
+      title,
+      questions,
+      ...(options?.mode ? { mode: options.mode } : {}),
+      ...(options?.deliveryMode ? { deliveryMode: options.deliveryMode } : {}),
+      ...(options?.expiresInHours ? { expiresInHours: options.expiresInHours } : {}),
+      ...(options?.sourceSessionId ? { sourceSessionId: options.sourceSessionId } : {}),
+      ...(options?.sourceSubjectId ? { sourceSubjectId: options.sourceSubjectId } : {}),
+      ...(options?.config ? { config: options.config } : {}),
+    },
+    requireAuth: true,
+  });
+}
+
+export async function getQuizChallenge(roomCode: string) {
+  return apiFetch<{ success: boolean; data: QuizChallengeData }>(
+    `api/quiz-live/${encodeURIComponent(roomCode)}/challenge/`,
+    { method: 'GET', requireAuth: false },
+  );
+}
+
+export async function submitQuizChallenge(
+  roomCode: string,
+  payload: {
+    displayName: string;
+    guestToken?: string;
+    elapsedTotalSec?: number;
+    answers: Array<{
+      questionIndex: number;
+      selectedIndex: number | null;
+      timeToAnswerSec?: number;
+    }>;
+  },
+) {
+  return apiFetch<{ success: boolean; data: QuizChallengeSubmitResponse }>(
+    `api/quiz-live/${encodeURIComponent(roomCode)}/challenge/submit/`,
+    {
+      method: 'POST',
+      body: payload,
+      requireAuth: false,
+    },
+  );
+}
+
+export async function syncQuizMistakesToMemory(
+  roomCode: string,
+  payload: { missedTopics: string[]; quizTitle?: string },
+) {
+  return apiFetch<{ success: boolean; data: { savedNote: string } }>(
+    `api/quiz-live/${encodeURIComponent(roomCode)}/sync-mistakes/`,
+    {
+      method: 'POST',
+      body: payload,
+      requireAuth: true,
+    },
+  );
 }
 
 export async function generateQuizQuestionsFromResource(
@@ -1284,11 +1573,19 @@ export async function getQuizSessionHostDetails(roomCode: string) {
       roomCode: string;
       title: string;
       status: string;
-      questions: any[];
+      mode?: QuizLiveMode;
+      deliveryMode?: QuizLiveDeliveryMode;
+      expiresAt?: string | null;
+      config?: QuizLiveConfig;
+      sourceSessionId?: number | null;
+      sourceSubjectId?: number | null;
+      questions: QuizLiveQuestionInput[];
       participants?: Array<{
         id: number;
         displayName: string;
         score: number;
+        streak?: number;
+        lives?: number | null;
         userId?: number;
       }>;
       participantCount: number;
@@ -1444,11 +1741,123 @@ export interface StudySubjectItem {
   daysUntilExam: number | null;
   weight: number;
   color: string;
+  status?: 'actif' | 'archive';
+  archivedAt?: string | null;
   masteryScore?: number | null;
+  readinessScore?: number;
   createdAt: string;
   sessionsCount: number;
+  annalesCount?: number;
   sessions: Array<{ id: number; title: string; toolTypes: string[] }>;
   progress: { done: number; total: number; pct: number };
+}
+
+export interface ExamRadarItem {
+  key: string;
+  label: string;
+  annaleCount: number;
+  questionCount: number;
+  annaleIds: number[];
+  annaleTitles: string[];
+  matchedSessionId: number | null;
+  matchedSessionTitle: string | null;
+  masteryScore: number | null;
+  priority: 'high' | 'medium' | 'low';
+}
+
+export interface SubjectRecommendedAction {
+  kind:
+    | 'add_first_course'
+    | 'cross_annale'
+    | 'review_radar_hotspot'
+    | 'create_recall_tool'
+    | 'rebalance_new_course'
+    | 'maintain_mastery';
+  title: string;
+  description: string;
+  ctaLabel: string;
+  targetSessionId?: number | null;
+  targetAnnaleId?: number | null;
+  suggestedTool?: 'fiche' | 'quiz' | 'flashcards' | 'mindmap';
+}
+
+export interface SubjectInsightsData {
+  mode: 'exam' | 'continuous';
+  readinessScore: number;
+  readinessLabel: string;
+  coverage: {
+    totalCourses: number;
+    coursesWithFiche: number;
+    coursesWithRecall: number;
+    uncoveredCourseIds: number[];
+    uncoveredCourseTitles: string[];
+  };
+  annalesSummary: {
+    totalAnnales: number;
+    crossedAnnales: number;
+    perAnnale: Array<{
+      annaleId: number;
+      isCrossed: boolean;
+      citedCount: number;
+      newCoursesSinceCorrection: number;
+    }>;
+  };
+  examRadar: ExamRadarItem[];
+  recommendedAction: SubjectRecommendedAction;
+  computedAt: string;
+}
+
+export interface SubjectWorkspaceCourse {
+  id: number;
+  title: string;
+  toolTypes: string[];
+  chaptersCount: number;
+  masteryScore: number | null;
+  quizAttempts: number;
+  isHotspot: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SubjectWorkspaceAnnale {
+  id: number;
+  title: string;
+  mode: string;
+  isCrossed: boolean;
+  citedCount: number;
+  newCoursesSinceCorrection: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SubjectAggregatedTool {
+  key: string;
+  toolType: string;
+  title: string;
+  sessionId: number;
+  sessionTitle: string;
+  artefactId?: number;
+  createdAt: string;
+}
+
+export interface SubjectWorkspaceData {
+  subject: {
+    id: number;
+    name: string;
+    examDate: string | null;
+    daysUntilExam: number | null;
+    weight: number;
+    color: string;
+    status: 'actif' | 'archive';
+    archivedAt: string | null;
+    createdAt: string;
+  };
+  insights: SubjectInsightsData | null;
+  courses: SubjectWorkspaceCourse[];
+  annales: SubjectWorkspaceAnnale[];
+  allTools: SubjectAggregatedTool[];
+  nextTask: RevisionTaskItem | null;
+  chatThreads: ChatThreadItem[];
 }
 
 export interface RevisionTaskItem {
@@ -1541,7 +1950,7 @@ export async function createPlannerSubject(payload: {
 }
 
 export async function updatePlannerSubject(
-  id: number,
+  id: number | string,
   payload: {
     name?: string;
     examDate?: string | null;
@@ -1550,16 +1959,158 @@ export async function updatePlannerSubject(
     sessionIds?: number[];
   },
 ): Promise<{ success: boolean; data: any }> {
-  return apiFetch(`api/sphera/planner/subjects/${id}/`, {
+  return apiFetch(`api/sphera/planner/subjects/${toHashId(id)}/`, {
     method: 'PATCH',
     body: payload,
     requireAuth: true,
   });
 }
 
-export async function deletePlannerSubject(id: number): Promise<{ success: boolean }> {
-  return apiFetch(`api/sphera/planner/subjects/${id}/`, {
+export async function deletePlannerSubject(id: number | string): Promise<{ success: boolean }> {
+  return apiFetch(`api/sphera/planner/subjects/${toHashId(id)}/`, {
     method: 'DELETE',
+    requireAuth: true,
+  });
+}
+
+export async function getSubjectWorkspace(
+  subjectId: number | string,
+): Promise<{ success: boolean; data: SubjectWorkspaceData }> {
+  const date = getLocalIsoDate();
+  return apiFetch(`api/sphera/planner/subjects/${toHashId(subjectId)}/workspace/?date=${encodeURIComponent(date)}`, {
+    method: 'GET',
+    requireAuth: true,
+  });
+}
+
+export async function refreshSubjectInsights(
+  subjectId: number | string,
+): Promise<{ success: boolean; data: SubjectInsightsData }> {
+  const date = getLocalIsoDate();
+  return apiFetch(`api/sphera/planner/subjects/${toHashId(subjectId)}/insights/refresh/`, {
+    method: 'POST',
+    body: { date },
+    requireAuth: true,
+  });
+}
+
+export async function archivePlannerSubject(
+  subjectId: number | string,
+  status?: 'actif' | 'archive',
+): Promise<{ success: boolean; data: { id: number; status: 'actif' | 'archive'; archivedAt: string | null } }> {
+  return apiFetch(`api/sphera/planner/subjects/${toHashId(subjectId)}/archive/`, {
+    method: 'PATCH',
+    body: status ? { status } : {},
+    requireAuth: true,
+  });
+}
+
+export async function crossAnnaleWithSubject(
+  annaleId: number | string,
+  options?: { mode?: 'complete' | 'rapide'; subjectId?: number },
+): Promise<{ success: boolean; data: { id: number; crossedCourseCount?: number } }> {
+  return apiFetch(`api/sphera/annales/${toHashId(annaleId)}/cross-with-subject/`, {
+    method: 'POST',
+    body: options ?? {},
+    requireAuth: true,
+  });
+}
+
+export async function getSubjectChatThreads(
+  subjectId: number | string,
+): Promise<{ success: boolean; data: ChatThreadItem[] }> {
+  return apiFetch(`api/sphera/subjects/${toHashId(subjectId)}/threads/`, {
+    method: 'GET',
+    requireAuth: true,
+  });
+}
+
+export async function createSubjectChatThread(
+  subjectId: number | string,
+  title?: string,
+): Promise<{ success: boolean; data: ChatThreadItem }> {
+  return apiFetch(`api/sphera/subjects/${toHashId(subjectId)}/threads/`, {
+    method: 'POST',
+    body: title ? { title } : {},
+    requireAuth: true,
+  });
+}
+
+// ─── Proactive Companion Briefing & Layer-3 Initiatives ────────────────────────
+
+export interface CompanionInitiativeItem {
+  id: number;
+  kind:
+    | 'prep_tool_ready'
+    | 'prep_tool_prompt'
+    | 'daily_task'
+    | 'radar_hotspot'
+    | 'cross_annale'
+    | 'exam_countdown'
+    | string;
+  status: 'pending' | 'ready' | 'accepted' | 'dismissed' | 'expired' | string;
+  title: string;
+  message: string;
+  ctaLabel: string;
+  targetUrl: string | null;
+  subjectId: number | null;
+  sessionId: number | null;
+  annaleId: number | null;
+  taskId: number | null;
+  requiresGeneration: boolean;
+  creditCost: number;
+  createdAt: string;
+  actedAt: string | null;
+}
+
+export interface CompanionBriefingData {
+  initiative: CompanionInitiativeItem | null;
+  recentInitiatives: CompanionInitiativeItem[];
+  proactiveSettings: {
+    enabled: boolean;
+    weeklyCap: number;
+    usedThisWeek: number;
+  };
+}
+
+export async function getCompanionBriefing(): Promise<{
+  success: boolean;
+  data: CompanionBriefingData;
+}> {
+  const date = getLocalIsoDate();
+  return apiFetch(`api/sphera/companion/briefing/?date=${encodeURIComponent(date)}`, {
+    method: 'GET',
+    requireAuth: true,
+  });
+}
+
+export async function acceptCompanionInitiative(
+  initiativeId: number | string,
+): Promise<{
+  success: boolean;
+  data: {
+    initiative: CompanionInitiativeItem;
+    targetUrl: string | null;
+    summary: string;
+  };
+}> {
+  return apiFetch(`api/sphera/companion/initiatives/${toHashId(initiativeId)}/accept/`, {
+    method: 'POST',
+    body: {},
+    requireAuth: true,
+  });
+}
+
+export async function dismissCompanionInitiative(
+  initiativeId: number | string,
+): Promise<{
+  success: boolean;
+  data: CompanionBriefingData;
+}> {
+  const date = getLocalIsoDate();
+  return apiFetch(`api/sphera/companion/initiatives/${toHashId(initiativeId)}/dismiss/`, {
+    method: 'POST',
+    body: { date },
     requireAuth: true,
   });
 }
@@ -1569,7 +2120,7 @@ export async function linkSessionToSubject(
   subjectId: number | null,
   sessionType: 'session' | 'annale' = 'session',
 ): Promise<{ success: boolean; data: { sessionId: number; subjectId: number | null } }> {
-  return apiFetch(`api/sphera/planner/sessions/${sessionId}/subject/`, {
+  return apiFetch(`api/sphera/planner/sessions/${toHashId(sessionId)}/subject/`, {
     method: 'PATCH',
     body: { subjectId, sessionType },
     requireAuth: true,

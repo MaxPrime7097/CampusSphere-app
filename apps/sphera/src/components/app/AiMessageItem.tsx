@@ -21,6 +21,7 @@ interface AiMessageItemProps {
   actions?: ChatActionEnvelope[]
   threadId?: number | null
   targetSessionId?: number | null
+  targetSubjectId?: number | null
   onNotify?: (message: string, type?: 'success' | 'error') => void
   status?: string | null
   searchQuery?: string | null
@@ -115,7 +116,7 @@ function normalizeStudentSuggestion(raw: string): string {
   return s
 }
 
-export function AiMessageItem({ question, answer, index, sources, attachments, actions, threadId, targetSessionId, onNotify, status, searchQuery, hasCourseContext, onEdit, onRegenerate, onCreateNote, onSelectSuggestion, disabled }: AiMessageItemProps) {
+export function AiMessageItem({ question, answer, index, sources, attachments, actions, threadId, targetSessionId, targetSubjectId, onNotify, status, searchQuery, hasCourseContext, onEdit, onRegenerate, onCreateNote, onSelectSuggestion, disabled }: AiMessageItemProps) {
   const { t } = useTranslation('study')
   const [copied, setCopied] = useState(false)
   const [noteSaved, setNoteSaved] = useState(false)
@@ -197,7 +198,11 @@ export function AiMessageItem({ question, answer, index, sources, attachments, a
       const combinedTools: AgenticStudyTool[] = []
       let title = ''
       let useAttachedCourse: boolean | undefined
+      let subjectId: number | undefined
+      let subjectName: string | undefined
       for (const act of studyGen) {
+        if (!subjectId && act.subjectId) subjectId = act.subjectId
+        if (!subjectName && act.subjectName) subjectName = act.subjectName
         if (act.type === 'create_course_session') {
           if (!title) title = act.title
           for (const t of act.tools) {
@@ -216,6 +221,8 @@ export function AiMessageItem({ question, answer, index, sources, attachments, a
           title: title || 'Session de révision',
           tools: combinedTools.length > 0 ? combinedTools.slice(0, 4) : ['fiche'],
           ...(useAttachedCourse !== undefined ? { useAttachedCourse } : {}),
+          ...(subjectId !== undefined ? { subjectId } : {}),
+          ...(subjectName ? { subjectName } : {}),
         },
       ]
     }
@@ -228,7 +235,7 @@ export function AiMessageItem({ question, answer, index, sources, attachments, a
         action: spec,
         status: isAutoType ? 'executed' : 'pending',
         ...(spec.type === 'add_subject_exam'
-          ? { linkUrl: '/plan', linkLabel: 'Voir le planificateur' }
+          ? { linkUrl: '/subjects', linkLabel: 'Voir mes matières' }
           : {}),
       }
     })
@@ -524,6 +531,7 @@ export function AiMessageItem({ question, answer, index, sources, attachments, a
                     envelope={env}
                     threadId={threadId}
                     targetSessionId={targetSessionId}
+                    targetSubjectId={targetSubjectId}
                     questionText={question}
                     answerText={cleanAnswer}
                     attachments={attachments}

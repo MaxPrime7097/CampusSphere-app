@@ -14,6 +14,7 @@ import { prisma } from "../lib/prisma.js";
 import { claimPeriod } from "./lock.js";
 import { sendEventReminders } from "../services/eventNotifications.js";
 import { sendDailyRevisionReminders } from "../services/planner/revisionReminders.js";
+import { runProactivePrepTick } from "../services/planner/proactiveAgent.js";
 import { sendProjectDeadlineReminders } from "../services/projectReminders.js";
 import {
   sendSpheraActivationNudges,
@@ -82,6 +83,7 @@ const JOBS: ScheduledJob[] = [
   { name: "send-event-reminders", periodSeconds: 3600, run: sendEventReminders },
   { name: "send-project-reminders", periodSeconds: 3600, run: sendProjectDeadlineReminders },
   { name: "send-revision-reminders", periodSeconds: 3600, run: sendDailyRevisionReminders },
+  { name: "run-sphera-proactive-prep", periodSeconds: 7200, run: runProactivePrepTick },
   { name: "send-sphera-activation-nudges", periodSeconds: 3600, run: sendSpheraActivationNudges },
   { name: "send-sphera-weekly-quota", periodSeconds: 3600, run: sendSpheraWeeklyQuotaReminders },
   { name: "check-bedrock-budget", periodSeconds: 3600, run: checkBedrockBudgetAlert },

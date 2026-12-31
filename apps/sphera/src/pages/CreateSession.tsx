@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react'
-import { useLocation, useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import {
   FileText,
   Cards,
@@ -68,17 +68,22 @@ import { TextSelectionToolbar, type SelectionActionType } from '../components/ap
 import { useTranslation } from 'react-i18next'
 import { setCached } from '../utils/sessionCache'
 import { updateSessionDetailCache, invalidateSpheraSessions, invalidateSpheraPlanner } from '../hooks/useSpheraQueries'
-import { encodeHashId } from '../lib/hashids'
+import { encodeHashId, parseSlugId } from '../lib/hashids'
 
 export default function CreateSession() {
   const { t } = useTranslation('study')
   const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
   const [currentFile, setCurrentFile] = useState<File | null>(pendingUploadFile)
   const file = currentFile
 
-  const [generationMode, setGenerationMode] = useState<'study' | 'annale'>('study')
+  const initialModeParam = searchParams.get('mode') === 'annale' ? 'annale' : 'study'
+  const initialSubjectParam = parseSlugId(searchParams.get('subject'))
+  const [generationMode, setGenerationMode] = useState<'study' | 'annale'>(initialModeParam)
   const [selectedTools, setSelectedTools] = useState<ToolType[]>(['fiche'])
-  const [selectedSubjectId, setSelectedSubjectId] = useState<number | null>(null)
+  const [selectedSubjectId, setSelectedSubjectId] = useState<number | null>(
+    initialSubjectParam && initialSubjectParam > 0 ? initialSubjectParam : null,
+  )
   const [annaleMode, setAnnaleMode] = useState<'complete' | 'rapide'>('complete')
   const [generating, setGenerating] = useState(false)
   const [creationStep, setCreationStep] = useState<number>(1)
@@ -529,7 +534,7 @@ export default function CreateSession() {
     const stepTimer = setTimeout(() => setCreationStep(2), 1500)
     try {
       // Fast initialization: extract text and create AnnaleSession instantly (1-2s)
-      const result = await generateAnnale({ file, mode: annaleMode, init_only: true, signal: controller.signal })
+      const result = await generateAnnale({ file, mode: annaleMode, subject_id: selectedSubjectId, init_only: true, signal: controller.signal })
       clearTimeout(stepTimer)
       const payload = result?.data ?? result
       if (payload.id) {
@@ -581,7 +586,7 @@ export default function CreateSession() {
       if (generationMode === 'study') {
         result = await generateFromUpload({ file, tool_types: selectedTools, signal: controller.signal });
       } else {
-        result = await generateAnnale({ file, mode: annaleMode, signal: controller.signal });
+        result = await generateAnnale({ file, mode: annaleMode, subject_id: selectedSubjectId, signal: controller.signal });
       }
 
       const payload = result?.data ?? result;

@@ -27,6 +27,8 @@ const SessionDetail = lazy(() => import('./pages/SessionDetail'));
 const CreateSession = lazy(() => import('./pages/CreateSession'));
 const ChatPage = lazy(() => import('./pages/ChatPage'));
 const PlannerPage = lazy(() => import('./pages/PlannerPage'));
+const SubjectsHubPage = lazy(() => import('./pages/SubjectsHubPage'));
+const SubjectDetailPage = lazy(() => import('./pages/SubjectDetailPage'));
 const Pricing = lazy(() => import('./pages/Pricing'));
 const Blogs = lazy(() => import('./pages/Blogs'));
 const BlogDetail = lazy(() => import('./pages/BlogDetail'));
@@ -38,6 +40,7 @@ const SpheraLiveShowcase = lazy(() => import('./pages/SpheraLiveShowcase'));
 const QuizLiveHome = lazy(() => import('./pages/QuizLiveHome'));
 const QuizLiveHost = lazy(() => import('./pages/QuizLiveHost'));
 const QuizLiveJoin = lazy(() => import('./pages/QuizLiveJoin'));
+const QuizLiveChallenge = lazy(() => import('./pages/QuizLiveChallenge'));
 const OpenResourceHandoff = lazy(() => import('./pages/OpenResourceHandoff'));
 const DownloadApp = lazy(() => import('./pages/DownloadApp'));
 const PublicSharedView = lazy(() => import('./pages/PublicSharedView'));
@@ -314,7 +317,8 @@ export default function App() {
             <Route path="/app" element={<Dashboard />} />
             <Route path="/dashboard" element={<Navigate to="/app" replace />} />
             <Route path="/plan" element={<PlannerPage />} />
-            <Route path="/subjects" element={<Navigate to="/plan" replace />} />
+            <Route path="/subjects" element={<SubjectsHubPage />} />
+            <Route path="/subjects/:id" element={<SubjectDetailPage />} />
             <Route path="/chat" element={<ChatPage />} />
             <Route path="/chat/:threadId" element={<ChatPage />} />
             <Route path="/create" element={<CreateSession />} />
@@ -329,6 +333,7 @@ export default function App() {
             <Route path="/live/host" element={<QuizLiveHost />} />
           </Route>
           <Route path="/live/join" element={<QuizLiveJoin />} />
+          <Route path="/live/challenge/:roomCode" element={<QuizLiveChallenge />} />
           {/* Fallback */}
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

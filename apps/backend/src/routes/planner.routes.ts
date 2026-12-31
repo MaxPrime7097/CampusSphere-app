@@ -20,6 +20,11 @@ import {
   type SchedulerSubjectInput,
 } from "../services/planner/revisionScheduler.js";
 import { invalidateLearningMemoryCache } from "../services/ai/userContext.js";
+import {
+  getOrComputeSubjectInsights,
+  invalidateSubjectInsights,
+  type SubjectInsightsPayload,
+} from "../services/sphera/subjectInsights.js";
 
 export const plannerRouter: Router = Router();
 plannerRouter.use(requireAuth);
@@ -184,7 +189,7 @@ async function loadSchedulerSubjects(
 ): Promise<SchedulerSubjectInput[]> {
   const [subjects, progresses] = await Promise.all([
     prisma.studySubject.findMany({
-      where: { ownerId },
+      where: { ownerId, status: "actif" },
       include: {
         studySessions: {
           select: {
@@ -336,8 +341,11 @@ plannerRouter.get("/subjects/", async (req, res) => {
           },
           orderBy: { createdAt: "desc" },
         },
+        annaleSessions: {
+          select: { id: true },
+        },
       },
-      orderBy: [{ examDate: "asc" }, { weight: "desc" }, { createdAt: "asc" }],
+      orderBy: [{ status: "asc" }, { examDate: "asc" }, { weight: "desc" }, { createdAt: "asc" }],
     }),
     prisma.revisionPlan.findFirst({
       where: { ownerId: me.id, status: "actif" },
@@ -376,6 +384,11 @@ plannerRouter.get("/subjects/", async (req, res) => {
         ? Math.round(sessionScores.reduce((a, b) => a + b, 0) / sessionScores.length)
         : null;
 
+    const cachedInsights =
+      s.insightsCache && typeof s.insightsCache === "object"
+        ? (s.insightsCache as unknown as Partial<SubjectInsightsPayload>)
+        : null;
+
     return {
       id: s.id,
       name: s.name,
@@ -383,9 +396,16 @@ plannerRouter.get("/subjects/", async (req, res) => {
       daysUntilExam,
       weight: s.weight,
       color: s.color,
+      status: s.status || "actif",
+      archivedAt: s.archivedAt ? s.archivedAt.toISOString() : null,
       masteryScore,
+      readinessScore:
+        typeof cachedInsights?.readinessScore === "number"
+          ? cachedInsights.readinessScore
+          : masteryScore ?? 0,
       createdAt: s.createdAt.toISOString(),
       sessionsCount: s.studySessions.length,
+      annalesCount: s.annaleSessions.length,
       sessions: s.studySessions.map((sess) => ({
         id: sess.id,
         title: sess.resource?.title || sess.sphereFile?.title || sess.sourceFilename || `Cours #${sess.id}`,
@@ -400,6 +420,270 @@ plannerRouter.get("/subjects/", async (req, res) => {
   });
 
   ok(res, data);
+});
+
+/**
+ * GET /subjects/:id/workspace/
+ * Full Matière 360° workspace payload: subject metadata, 24h-cached deterministic insights
+ * (readinessScore, examRadar, recommendedAction), courses, annales with cross-ref status,
+ * aggregated tools across all courses, next scheduled task, and persistent subject chat threads.
+ */
+plannerRouter.get("/subjects/:id/workspace/", async (req, res) => {
+  const me = currentUser(req);
+  const subjectId = parseIdParam(req);
+  const todayStr = resolveClientToday(req.query.date);
+
+  const subject = await prisma.studySubject.findFirst({
+    where: { id: subjectId, ownerId: me.id },
+    include: {
+      studySessions: {
+        select: {
+          id: true,
+          sourceFilename: true,
+          toolTypes: true,
+          ficheContent: true,
+          content: true,
+          createdAt: true,
+          updatedAt: true,
+          resource: { select: { title: true } },
+          sphereFile: { select: { title: true } },
+          artefacts: {
+            select: {
+              id: true,
+              type: true,
+              title: true,
+              subtitle: true,
+              createdAt: true,
+            },
+            orderBy: { createdAt: "desc" },
+          },
+        },
+        orderBy: { createdAt: "asc" },
+      },
+      annaleSessions: {
+        select: {
+          id: true,
+          mode: true,
+          sourceFilename: true,
+          content: true,
+          coursResourceId: true,
+          createdAt: true,
+          updatedAt: true,
+          resource: { select: { title: true } },
+        },
+        orderBy: { createdAt: "desc" },
+      },
+      chatThreads: {
+        include: {
+          messages: { orderBy: { createdAt: "asc" } },
+        },
+        orderBy: { updatedAt: "desc" },
+      },
+    },
+  });
+
+  if (!subject) throw notFound("Matière introuvable.");
+
+  const sessionIds = subject.studySessions.map((s) => s.id);
+  const [insights, progresses, nextTask] = await Promise.all([
+    getOrComputeSubjectInsights(subject.id, me.id, { todayIso: todayStr }),
+    sessionIds.length > 0
+      ? prisma.studyProgress.findMany({
+          where: { userId: me.id, sessionId: { in: sessionIds } },
+          select: {
+            sessionId: true,
+            lastQuizScore: true,
+            flashcardsMastered: true,
+            flashcardsTotal: true,
+            quizAttempts: true,
+          },
+        })
+      : Promise.resolve([]),
+    prisma.revisionTask.findFirst({
+      where: {
+        subjectId: subject.id,
+        isDone: false,
+        scheduledDate: { gte: todayStr },
+        plan: { ownerId: me.id, status: "actif" },
+      },
+      include: {
+        subject: true,
+        session: {
+          select: {
+            id: true,
+            sourceFilename: true,
+            toolTypes: true,
+            ficheContent: true,
+            content: true,
+            resource: { select: { title: true } },
+            sphereFile: { select: { title: true } },
+          },
+        },
+      },
+      orderBy: [{ scheduledDate: "asc" }, { position: "asc" }],
+    }),
+  ]);
+
+  const progressBySession = new Map(progresses.map((p) => [p.sessionId, p]));
+  const hotspotSessionIds = new Set(
+    (insights?.examRadar ?? [])
+      .filter((r) => r.priority === "high" && typeof r.matchedSessionId === "number")
+      .map((r) => r.matchedSessionId as number),
+  );
+  const annaleCrossById = new Map(
+    (insights?.annalesSummary.perAnnale ?? []).map((m) => [m.annaleId, m]),
+  );
+
+  // Aggregate all study tools across all courses of this Matière for the "Outils" tab
+  const allTools: Array<{
+    key: string;
+    toolType: string;
+    title: string;
+    sessionId: number;
+    sessionTitle: string;
+    artefactId?: number;
+    createdAt: string;
+  }> = [];
+
+  const courses = subject.studySessions.map((s) => {
+    const title = s.resource?.title || s.sphereFile?.title || s.sourceFilename || `Cours #${s.id}`;
+    const tools = s.toolTypes.map((t) => t.toLowerCase());
+    const contentObj = (s.content ?? {}) as Record<string, unknown>;
+    const prog = progressBySession.get(s.id);
+    const masteryScore = computeProgressScore(prog);
+    const chaptersCount = extractSessionChapters(s.ficheContent, s.content).length;
+
+    const builtinTools = ["fiche", "quiz", "flashcards", "mindmap", "audio"] as const;
+    for (const bt of builtinTools) {
+      const present =
+        bt === "fiche"
+          ? Boolean(s.ficheContent || contentObj.fiche || tools.includes("fiche"))
+          : Boolean(contentObj[bt] || tools.includes(bt));
+      if (present) {
+        allTools.push({
+          key: `session-${s.id}-${bt}`,
+          toolType: bt,
+          title,
+          sessionId: s.id,
+          sessionTitle: title,
+          createdAt: s.updatedAt.toISOString(),
+        });
+      }
+    }
+
+    for (const art of s.artefacts) {
+      allTools.push({
+        key: `artefact-${art.id}`,
+        toolType: art.type.toLowerCase(),
+        title: art.title || title,
+        sessionId: s.id,
+        sessionTitle: title,
+        artefactId: art.id,
+        createdAt: art.createdAt.toISOString(),
+      });
+    }
+
+    return {
+      id: s.id,
+      title,
+      toolTypes: tools,
+      chaptersCount,
+      masteryScore,
+      quizAttempts: prog?.quizAttempts ?? 0,
+      isHotspot: hotspotSessionIds.has(s.id),
+      createdAt: s.createdAt.toISOString(),
+      updatedAt: s.updatedAt.toISOString(),
+    };
+  });
+
+  const annales = subject.annaleSessions.map((a) => {
+    const cross = annaleCrossById.get(a.id);
+    return {
+      id: a.id,
+      title: a.resource?.title || a.sourceFilename || `Annale #${a.id}`,
+      mode: a.mode.toLowerCase(),
+      isCrossed: cross?.isCrossed ?? false,
+      citedCount: cross?.citedCount ?? 0,
+      newCoursesSinceCorrection: cross?.newCoursesSinceCorrection ?? 0,
+      createdAt: a.createdAt.toISOString(),
+      updatedAt: a.updatedAt.toISOString(),
+    };
+  });
+
+  const daysUntilExam = subject.examDate ? daysBetweenIso(todayStr, subject.examDate) : null;
+
+  ok(res, {
+    subject: {
+      id: subject.id,
+      name: subject.name,
+      examDate: subject.examDate,
+      daysUntilExam,
+      weight: subject.weight,
+      color: subject.color,
+      status: subject.status || "actif",
+      archivedAt: subject.archivedAt ? subject.archivedAt.toISOString() : null,
+      createdAt: subject.createdAt.toISOString(),
+    },
+    insights,
+    courses,
+    annales,
+    allTools,
+    nextTask: nextTask ? serializeTask(nextTask) : null,
+    chatThreads: subject.chatThreads,
+  });
+});
+
+/**
+ * POST /subjects/:id/insights/refresh/
+ * Forces an immediate 0-$ deterministic recomputation of this Subject's 360° insights.
+ */
+plannerRouter.post("/subjects/:id/insights/refresh/", async (req, res) => {
+  const me = currentUser(req);
+  const subjectId = parseIdParam(req);
+  const todayStr = resolveClientToday(req.query.date ?? req.body?.date);
+
+  const insights = await getOrComputeSubjectInsights(subjectId, me.id, {
+    forceRefresh: true,
+    todayIso: todayStr,
+  });
+  if (!insights) throw notFound("Matière introuvable.");
+
+  ok(res, insights);
+});
+
+/**
+ * PATCH /subjects/:id/archive/
+ * Toggles a Subject between 'actif' and 'archive' (read-only archive, never deletes data).
+ */
+plannerRouter.patch("/subjects/:id/archive/", async (req, res) => {
+  const me = currentUser(req);
+  const subjectId = parseIdParam(req);
+  const { status } = z
+    .object({
+      status: z.enum(["actif", "archive"]).optional(),
+    })
+    .parse(req.body ?? {});
+
+  const existing = await prisma.studySubject.findFirst({
+    where: { id: subjectId, ownerId: me.id },
+  });
+  if (!existing) throw notFound("Matière introuvable.");
+
+  const nextStatus = status ?? (existing.status === "archive" ? "actif" : "archive");
+  const updated = await prisma.studySubject.update({
+    where: { id: existing.id },
+    data: {
+      status: nextStatus,
+      archivedAt: nextStatus === "archive" ? new Date() : null,
+    },
+  });
+
+  invalidateLearningMemoryCache(me.id);
+  ok(res, {
+    id: updated.id,
+    status: updated.status,
+    archivedAt: updated.archivedAt ? updated.archivedAt.toISOString() : null,
+  });
 });
 
 plannerRouter.post("/subjects/", async (req, res) => {
@@ -485,6 +769,8 @@ plannerRouter.patch("/subjects/:id/", async (req, res) => {
     return subject;
   });
 
+  await invalidateSubjectInsights(id);
+  invalidateLearningMemoryCache(me.id);
   ok(res, updated);
 });
 
@@ -516,12 +802,14 @@ plannerRouter.patch("/sessions/:id/subject/", async (req, res) => {
     if (!subject) throw notFound("Matière introuvable.");
   }
 
+  let previousSubjectId: number | null = null;
   if (sessionType === "annale") {
     const annale = await prisma.annaleSession.findFirst({
       where: { id: sessionId, ownerId: me.id },
-      select: { id: true },
+      select: { id: true, subjectId: true },
     });
     if (!annale) throw notFound("Session d'annale introuvable.");
+    previousSubjectId = annale.subjectId;
 
     await prisma.annaleSession.update({
       where: { id: sessionId },
@@ -530,15 +818,24 @@ plannerRouter.patch("/sessions/:id/subject/", async (req, res) => {
   } else {
     const session = await prisma.studySession.findFirst({
       where: { id: sessionId, ownerId: me.id },
-      select: { id: true },
+      select: { id: true, subjectId: true },
     });
     if (!session) throw notFound("Session de cours introuvable.");
+    previousSubjectId = session.subjectId;
 
     await prisma.studySession.update({
       where: { id: sessionId },
       data: { subjectId },
     });
   }
+
+  if (previousSubjectId && previousSubjectId !== subjectId) {
+    await invalidateSubjectInsights(previousSubjectId);
+  }
+  if (subjectId) {
+    await invalidateSubjectInsights(subjectId);
+  }
+  invalidateLearningMemoryCache(me.id);
 
   ok(res, { sessionId, subjectId, sessionType });
 });
@@ -873,7 +1170,7 @@ plannerRouter.patch("/progress/:id/", async (req, res) => {
   // Verify session exists (owner or shared)
   const session = await prisma.studySession.findUnique({
     where: { id: sessionId },
-    select: { id: true, ownerId: true, isShared: true },
+    select: { id: true, ownerId: true, isShared: true, subjectId: true },
   });
   if (!session || (session.ownerId !== me.id && !session.isShared)) {
     throw notFound("Session de cours introuvable.");
@@ -929,6 +1226,9 @@ plannerRouter.patch("/progress/:id/", async (req, res) => {
   });
 
   invalidateLearningMemoryCache(me.id);
+  if (session.subjectId) {
+    await invalidateSubjectInsights(session.subjectId);
+  }
 
   ok(res, {
     sessionId: saved.sessionId,

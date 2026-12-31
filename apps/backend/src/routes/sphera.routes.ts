@@ -15,6 +15,7 @@ import { spheraChatRouter } from "./sphera/chat.routes.js";
 import { spheraAnnalesRouter } from "./sphera/annales.routes.js";
 import { spheraProjectCopilotRouter } from "./sphera/projectCopilot.routes.js";
 import { spheraGrowthAuthRouter, spheraGrowthPublicRouter } from "./sphera/growth.routes.js";
+import { spheraCompanionRouter } from "./sphera/companion.routes.js";
 
 export const spheraRouter: Router = Router();
 spheraRouter.use(autoInvalidate("sphera"));
@@ -33,3 +34,4 @@ spheraRouter.use(spheraSessionsRouter);
 spheraRouter.use(spheraChatRouter);
 spheraRouter.use(spheraAnnalesRouter);
 spheraRouter.use(spheraProjectCopilotRouter);
+spheraRouter.use(spheraCompanionRouter);

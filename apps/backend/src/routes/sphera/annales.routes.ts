@@ -11,6 +11,10 @@ import { deliverSpheraAlert } from "../../services/push.js";
 import { grantFirstGenerationReferralBonus } from "../../services/growth.js";
 import { checkGenerationQuota, refundGenerationQuota } from "../../middleware/generationQuota.js";
 import {
+  buildSubjectReferenceCourseText,
+  invalidateSubjectInsights,
+} from "../../services/sphera/subjectInsights.js";
+import {
   generateAnnale,
   generateQaAnswer,
   streamQaAnswer,
@@ -99,6 +103,7 @@ spheraAnnalesRouter.post("/annales/:id/correct/", checkGenerationQuota, async (r
 
   try {
     let coursText = "";
+    let crossedCourseCount = 0;
     if (session.coursResourceId) {
       const cours = await prisma.resource.findFirst({
         where: {
@@ -110,22 +115,37 @@ spheraAnnalesRouter.post("/annales/:id/correct/", checkGenerationQuota, async (r
       if (cours?.fileUrl) {
         try {
           coursText = await extractText(await readStoredFile(cours), cours.title);
+          if (coursText.trim().length >= 50) crossedCourseCount = 1;
         } catch (err) {
           console.warn("[sphera] could not extract reference course:", err);
         }
       }
+    } else if (session.subjectId) {
+      const cross = await buildSubjectReferenceCourseText(session.subjectId, me.id, textToUse);
+      coursText = cross.coursText;
+      crossedCourseCount = cross.courseCount;
     }
 
     const generated = await generateAnnale(textToUse, mode as AnnaleMode, coursText || null, me.id);
+    const enrichedContent: Record<string, unknown> = {
+      ...generated,
+      ...(crossedCourseCount > 0
+        ? { _crossedCourseCount: crossedCourseCount, _crossedAt: new Date().toISOString() }
+        : {}),
+    };
 
     const updated = await prisma.annaleSession.update({
       where: { id: session.id },
       data: {
-        content: generated as Prisma.InputJsonObject,
+        content: enrichedContent as Prisma.InputJsonObject,
         mode: mode.toUpperCase() as PrismaAnnaleMode,
       },
       include: annaleSessionInclude,
     });
+
+    if (session.subjectId) {
+      await invalidateSubjectInsights(session.subjectId);
+    }
 
     void grantFirstGenerationReferralBonus(me.id).catch(() => {});
     void deliverSpheraAlert({
@@ -139,6 +159,81 @@ spheraAnnalesRouter.post("/annales/:id/correct/", checkGenerationQuota, async (r
     }).catch(() => {});
 
     ok(res, serializeAnnaleSession(updated as SerializableAnnaleSession));
+  } catch (err) {
+    await refundGenerationQuota(me.id, 1);
+    throw err;
+  }
+});
+
+/**
+ * POST /annales/<id>/cross-with-subject/
+ * Re-corrects an annale by automatically cross-referencing ALL courses in its linked Subject
+ * (via multi-course RAG) to populate `source_cours` citations and feed the Exam Radar.
+ */
+spheraAnnalesRouter.post("/annales/:id/cross-with-subject/", checkGenerationQuota, async (req, res) => {
+  const me = currentUser(req);
+  const session = await ownAnnaleSession(idParam(req), me.id);
+  const body = z
+    .object({
+      mode: z.enum(["complete", "rapide"]).optional(),
+      subjectId: z.coerce.number().int().positive().optional(),
+    })
+    .parse(req.body ?? {});
+
+  const targetSubjectId = body.subjectId ?? session.subjectId;
+  if (!targetSubjectId) {
+    throw badRequest("Associe d'abord cette annale à une matière pour la croiser avec tes cours.");
+  }
+
+  const subject = await prisma.studySubject.findFirst({
+    where: { id: targetSubjectId, ownerId: me.id },
+    select: { id: true, name: true },
+  });
+  if (!subject) throw badRequest("Matière introuvable.");
+
+  const textToUse = session.extractedText;
+  if (!textToUse || textToUse.length < MIN_SOURCE_CHARS) {
+    throw badRequest("Le texte de cette annale est manquant ou insuffisant.");
+  }
+
+  const { coursText, courseCount } = await buildSubjectReferenceCourseText(
+    subject.id,
+    me.id,
+    textToUse,
+  );
+  if (!coursText || courseCount === 0) {
+    throw badRequest(
+      `Ajoute au moins un cours dans « ${subject.name} » avant de croiser cette annale.`,
+    );
+  }
+
+  if (!(await reserveQuotaOr429(me.id, 1, res))) return;
+
+  try {
+    const mode: AnnaleMode = body.mode ?? (session.mode === "RAPIDE" ? "rapide" : "complete");
+    const generated = await generateAnnale(textToUse, mode, coursText, me.id);
+    const enrichedContent: Record<string, unknown> = {
+      ...generated,
+      _crossedCourseCount: courseCount,
+      _crossedAt: new Date().toISOString(),
+    };
+
+    const updated = await prisma.annaleSession.update({
+      where: { id: session.id },
+      data: {
+        subjectId: subject.id,
+        mode: mode.toUpperCase() as PrismaAnnaleMode,
+        content: enrichedContent as Prisma.InputJsonObject,
+      },
+      include: annaleSessionInclude,
+    });
+
+    await invalidateSubjectInsights(subject.id);
+
+    ok(res, {
+      ...serializeAnnaleSession(updated as SerializableAnnaleSession),
+      crossedCourseCount: courseCount,
+    });
   } catch (err) {
     await refundGenerationQuota(me.id, 1);
     throw err;
