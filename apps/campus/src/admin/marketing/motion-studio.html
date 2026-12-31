@@ -597,16 +597,20 @@
       },
       {
         id: 'teaserCountdown',
-        name: '07 · Teaser Rentrée & SN',
-        meta: 'Annonce mystère Statut WA / Reels',
-        duration: 10,
+        defaultMusic: 'arena',
+        name: '07 · Teaser Choc Rentrée & SN',
+        meta: 'Chaos 03h du mat → Cut « Plus Jamais » → 4 Janv',
+        duration: 12.5,
         defaultRatio: '9:16',
         fields: [
-          { key: 'eyebrow', label: 'Ligne haute', value: '2027 · ZERO NUIT BLANCHE' },
-          { key: 'hook', label: 'Phrase choc', value: 'LA FAÇON DE RÉVISER VA CHANGER.' },
-          { key: 'dateBig', label: 'Date / Événement', value: '4 JANVIER' },
-          { key: 'dateSub', label: 'Sous-texte date', value: 'Rentrée · Objectif Session Normale' },
-          { key: 'tease', label: 'Punchline finale', value: 'Ton compagnon IA par matière arrive.' }
+          { key: 'panicHook', label: 'Question choc (Chaos)', value: 'ENCORE UNE NUIT BLANCHE ?' },
+          { key: 'notif1', label: 'Bulle stress #1', value: '📄 Polycopié_SN_84_pages.pdf' },
+          { key: 'notif2', label: 'Bulle stress #2', value: '💬 « Qui a le corrigé de 2024 ?? »' },
+          { key: 'notif3', label: 'Bulle stress #3', value: '⏰ Session Normale : J-15' },
+          { key: 'cutWord', label: 'Claque écran Ivoire', value: 'PLUS JAMAIS.' },
+          { key: 'dateBanner', label: 'Bandeau Date', value: 'RENTRÉE · 4 JANVIER' },
+          { key: 'tease', label: 'Sous-titre final', value: 'Prépare ta SN autrement · 100 % Gratuit' },
+          { key: 'ctaUrl', label: 'Lien final', value: 'sphera.campussphere.app' }
         ]
       },
       {
@@ -2164,64 +2168,189 @@
       ctx.fillText('Dis ton score en commentaire 👇 · Entraîne-toi sur sphera.campussphere.app', W / 2, fy);
     }
 
-    // --- SCENE 7: TEASER RENTRÉE & SN (10s) ---
+    // --- SCENE 7: TEASER CHOC RENTRÉE & SN (12.5s — CHAOS 03H → LASER WIPE → 4 JANV) ---
     function renderTeaserCountdown(t) {
       const W = canvas.width, H = canvas.height;
       const isLandscape = W > H;
-      drawBackground(t, 0.5, 0.42, 0.22);
 
-      // 0 -> 3.4s : Statement Choc
-      if (t < 3.6) {
-        cue('tc1', () => playImpact(0.25));
-        const fade = 1 - easeInOutQuart(norm(t, 3.0, 3.55));
+      // ACTE 1 (0 -> 3.6s) : Chaos nocturne pré-SN (Horloge qui file + bulles stress)
+      if (t < 3.65) {
+        cue('tc1', () => playImpact(0.26));
+        drawBackground(t, 0.5, 0.36, 0.22, '239, 68, 68');
+
+        // Clock racing from 23:45 to 03:24
+        const minsTotal = Math.floor(23 * 60 + 45 + norm(t, 0.0, 3.2) * 220);
+        const hh = String(Math.floor((minsTotal / 60) % 24)).padStart(2, '0');
+        const mm = String(minsTotal % 60).padStart(2, '0');
+        const shakeX = t > 1.8 ? Math.sin(t * 55) * 4 : 0;
+
         ctx.save();
-        ctx.globalAlpha = fade;
-        drawKineticText(values.eyebrow, W / 2, H * 0.30, W * 0.85, 28, COLORS.emeraldBright, norm(t, 0.05, 0.8), 'center', 700);
-        drawKineticText(values.hook, W / 2, H * 0.38, W * 0.84, isLandscape ? 82 : 76, COLORS.ivory, norm(t, 0.4, 1.8));
-        ctx.restore();
-      }
-
-      // 3.4 -> 7.2s : Date Reveal Card
-      if (t >= 3.3 && t < 7.4) {
-        cue('tc2', () => { playWhoosh(0.24, 0.13); playImpact(0.20); });
-        const enter = easeOutBack(norm(t, 3.3, 4.1));
-        const fade = 1 - easeInOutQuart(norm(t, 6.8, 7.35));
-        ctx.save();
-        ctx.globalAlpha = clamp(enter) * fade;
-        const cw = W * (isLandscape ? 0.62 : 0.84);
-        const ch = isLandscape ? 360 : 420;
-        const cx = (W - cw) / 2, cy = (H - ch) / 2;
-        ctx.translate(W / 2, H / 2);
-        ctx.scale(0.86 + 0.14 * enter, 0.86 + 0.14 * enter);
-        ctx.translate(-W / 2, -H / 2);
-
-        drawCard(cx, cy, cw, ch, 36, COLORS.surface, COLORS.emerald, 3);
-        ctx.fillStyle = COLORS.emeraldBright;
-        ctx.font = '700 24px "JetBrains Mono", monospace';
+        ctx.translate(shakeX, 0);
+        ctx.fillStyle = 'rgba(239, 68, 68, 0.92)';
+        ctx.font = `800 ${isLandscape ? 116 : 122}px "JetBrains Mono", monospace`;
         ctx.textAlign = 'center';
-        ctx.fillText('LANCEMENT OFFICIEL', W / 2, cy + 78);
+        ctx.textBaseline = 'middle';
+        ctx.fillText(`${hh}:${mm}`, W / 2, isLandscape ? H * 0.24 : H * 0.21);
 
-        ctx.fillStyle = COLORS.ivory;
-        ctx.font = `800 ${isLandscape ? 116 : 108}px "Plus Jakarta Sans", sans-serif`;
-        ctx.fillText(values.dateBig, W / 2, cy + 205);
+        // 3 panic notifications popping
+        const notifs = [
+          { txt: values.notif1, t0: 0.35, yFrac: isLandscape ? 0.40 : 0.34, alignOff: -24 },
+          { txt: values.notif2, t0: 0.95, yFrac: isLandscape ? 0.53 : 0.43, alignOff: 24 },
+          { txt: values.notif3, t0: 1.55, yFrac: isLandscape ? 0.66 : 0.52, alignOff: -12 }
+        ];
+        const cardW = W * (isLandscape ? 0.58 : 0.82);
+        notifs.forEach((n, idx) => {
+          const p = easeOutBack(norm(t, n.t0, n.t0 + 0.42));
+          if (p <= 0) return;
+          cue(`tcn${idx}`, () => playTone(260 + idx * 60, 0.09, 'sawtooth', 0.05));
+          const cx = (W - cardW) / 2 + n.alignOff;
+          const cy = H * n.yFrac;
+          ctx.save();
+          ctx.globalAlpha = clamp(p);
+          ctx.translate(W / 2, cy + 44);
+          ctx.scale(0.86 + 0.14 * p, 0.86 + 0.14 * p);
+          ctx.translate(-W / 2, -(cy + 44));
+          drawCard(cx, cy, cardW, 88, 22, 'rgba(24, 16, 18, 0.92)', 'rgba(239, 68, 68, 0.52)', 2);
+          ctx.fillStyle = COLORS.ivory;
+          ctx.font = `700 ${isLandscape ? 28 : 27}px "Plus Jakarta Sans", sans-serif`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(n.txt, cx + cardW / 2, cy + 45);
+          ctx.restore();
+        });
 
-        ctx.fillStyle = COLORS.muted;
-        ctx.font = '600 30px "Inter", sans-serif';
-        ctx.fillText(values.dateSub, W / 2, cy + 295);
-
-        // Animated progress dots
-        const pulse = (Math.sin(t * 6) + 1) / 2;
-        ctx.beginPath();
-        ctx.arc(W / 2, cy + ch - 48, 8 + pulse * 4, 0, Math.PI * 2);
-        ctx.fillStyle = COLORS.emerald;
-        ctx.fill();
+        // Slam hook question
+        if (t > 1.85) {
+          cue('tcSlam', () => playImpact(0.28));
+          const sp = easeOutExpo(norm(t, 1.85, 2.55));
+          drawKineticText(values.panicHook, W / 2, isLandscape ? H * 0.78 : H * 0.67, W * 0.86, isLandscape ? 66 : 74, COLORS.ivory, sp, 'center', 800);
+        }
         ctx.restore();
       }
 
-      // 7.1 -> 10s : Logo Reveal Tease
-      if (t >= 7.1) {
+      // ACTE 2 (3.35 -> 4.95s) : Laser Wipe Émeraude → Claque Papier Ivoire « PLUS JAMAIS. »
+      if (t >= 3.35 && t < 5.05) {
+        cue('tcWipe', () => { playWhoosh(0.30, 0.16); playImpact(0.28); });
+        const wipe = easeInOutQuart(norm(t, 3.35, 3.85));
+        const outFade = 1 - easeInOutQuart(norm(t, 4.7, 5.02));
+        const wipeX = W * wipe;
+
+        ctx.save();
+        ctx.globalAlpha = outFade;
+        ctx.fillStyle = COLORS.ivory;
+        ctx.fillRect(0, 0, wipeX, H);
+
+        // Glowing emerald laser edge during wipe
+        if (wipe < 0.99) {
+          ctx.shadowColor = COLORS.emerald;
+          ctx.shadowBlur = 40;
+          ctx.fillStyle = COLORS.emerald;
+          ctx.fillRect(wipeX - 16, 0, 22, H);
+          ctx.shadowBlur = 0;
+        }
+
+        // Giant brutal punch text on Ivory
+        if (t >= 3.65) {
+          const zp = easeOutBack(norm(t, 3.65, 4.15));
+          ctx.save();
+          ctx.translate(W / 2, H * 0.46);
+          ctx.scale(0.75 + 0.25 * zp, 0.75 + 0.25 * zp);
+          ctx.fillStyle = '#090B0D';
+          ctx.font = `800 ${isLandscape ? 132 : 112}px "Plus Jakarta Sans", sans-serif`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(values.cutWord, 0, 0);
+          ctx.fillStyle = COLORS.emerald;
+          const bw = W * 0.36 * clamp(zp);
+          ctx.fillRect(-bw / 2, 74, bw, 12);
+          ctx.restore();
+        }
+        ctx.restore();
+      }
+
+      // ACTE 3 (4.95 -> 9.6s) : 3 Déclics Concrets + Bandeau Date 4 Janvier
+      if (t >= 4.95 && t < 9.65) {
+        drawBackground(t, 0.5, 0.38, 0.22);
+        drawTopBrandBar('SPHERA v3.0 · ARENA v2', 1);
+        const alpha = easeOutCubic(norm(t, 4.95, 5.35)) * (1 - easeInOutQuart(norm(t, 9.15, 9.6)));
+        ctx.save();
+        ctx.globalAlpha = alpha;
+
+        const padX = isLandscape ? 120 : 68;
+        const cw = W - padX * 2;
+        const startY = isLandscape ? H * 0.22 : H * 0.20;
+        const rows = [
+          { tag: '01 · RADAR D\'EXAMEN', title: 'Sache exactement ce qui tombe à la SN', pill: '89 % PRÊT', t0: 5.1 },
+          { tag: '02 · CHAT VOCAL & AUDIO', title: 'Fiche, Quiz & Podcast taxi en 30 secondes', pill: 'HORS-LIGNE', t0: 5.9 },
+          { tag: '03 · SPHERA ARENA v2', title: 'Défie ta promo en 60s sur WhatsApp', pill: 'SANS COMPTE', t0: 6.7 }
+        ];
+        const rh = isLandscape ? 122 : 158;
+        const rg = isLandscape ? 22 : 28;
+
+        rows.forEach((r, idx) => {
+          const p = easeOutExpo(norm(t, r.t0, r.t0 + 0.55));
+          if (p <= 0) return;
+          cue(`tcr${idx}`, () => { playWhoosh(0.16, 0.09); playTone(460 + idx * 100, 0.12, 'triangle', 0.06); });
+          const ry = startY + idx * (rh + rg);
+          ctx.save();
+          ctx.globalAlpha = alpha * p;
+          drawCard(padX + (1 - p) * 60, ry, cw, rh, 26, COLORS.surface, idx === 0 ? 'rgba(34,197,94,0.55)' : COLORS.border, 2);
+          ctx.fillStyle = COLORS.emeraldBright;
+          ctx.font = '700 20px "JetBrains Mono", monospace';
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'top';
+          ctx.fillText(r.tag, padX + 32 + (1 - p) * 60, ry + 26);
+
+          // Pill top right
+          ctx.font = '800 18px "JetBrains Mono", monospace';
+          const pw = ctx.measureText(r.pill).width + 30;
+          drawCard(padX + cw - pw - 24 + (1 - p) * 60, ry + 20, pw, 36, 999, 'rgba(34,197,94,0.16)', COLORS.emerald, 1.5);
+          ctx.fillStyle = COLORS.emeraldBright;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(r.pill, padX + cw - pw / 2 - 24 + (1 - p) * 60, ry + 39);
+
+          ctx.fillStyle = COLORS.ivory;
+          ctx.font = `800 ${isLandscape ? 32 : 34}px "Plus Jakarta Sans", sans-serif`;
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'top';
+          const lines = wrapLines(r.title, cw - 64, `800 ${isLandscape ? 32 : 34}px "Plus Jakarta Sans", sans-serif`);
+          lines.forEach((l, li) => ctx.fillText(l, padX + 32 + (1 - p) * 60, ry + 64 + li * 40));
+          ctx.restore();
+        });
+
+        // Date slam banner
+        if (t >= 7.55) {
+          cue('tcDate', () => playImpact(0.25));
+          const dp = easeOutBack(norm(t, 7.55, 8.15));
+          const by = startY + 3 * (rh + rg) + (isLandscape ? 24 : 55);
+          const bh = isLandscape ? 145 : 210;
+          ctx.save();
+          ctx.globalAlpha = alpha * clamp(dp);
+          ctx.translate(W / 2, by + bh / 2);
+          ctx.scale(0.84 + 0.16 * dp, 0.84 + 0.16 * dp);
+          ctx.translate(-W / 2, -(by + bh / 2));
+          ctx.shadowColor = 'rgba(34, 197, 94, 0.45)';
+          ctx.shadowBlur = 34;
+          drawCard(padX, by, cw, bh, 30, COLORS.emerald, null);
+          ctx.shadowBlur = 0;
+          ctx.fillStyle = '#041208';
+          ctx.font = `800 ${isLandscape ? 60 : 62}px "Plus Jakarta Sans", sans-serif`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(values.dateBanner, W / 2, by + bh * 0.42);
+          ctx.font = '700 26px "Inter", sans-serif';
+          ctx.fillText('100 % Gratuit • Android, iPhone & Web', W / 2, by + bh * 0.76);
+          ctx.restore();
+        }
+        ctx.restore();
+      }
+
+      // ACTE 4 (9.55 -> 12.5s) : Outro Logo Sphera v3.0
+      if (t >= 9.55) {
+        drawBackground(t, 0.5, 0.42, 0.22);
         cue('tc3', () => playChime(587.33, 0.09));
-        drawOutro(t, 7.1, 10, values.tease, 'Garde l\'œil ouvert 👀');
+        drawOutro(t, 9.55, 12.5, values.tease, values.ctaUrl);
       }
     }
 

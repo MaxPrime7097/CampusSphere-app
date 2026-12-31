@@ -82,6 +82,7 @@ const AdminVerificationPage = lazy(() => import("./admin/pages/AdminVerification
 const AdminContactMessagesPage = lazy(() => import("./admin/pages/AdminContactMessagesPage").then(m => ({ default: m.AdminContactMessagesPage })));
 const AdminSpheraPage = lazy(() => import("./admin/pages/AdminSpheraPage").then(m => ({ default: m.AdminSpheraPage })));
 const AdminAmbassadorsPage = lazy(() => import("./admin/pages/AdminAmbassadorsPage").then(m => ({ default: m.AdminAmbassadorsPage })));
+const AdminMarketingHubPage = lazy(() => import("./admin/pages/AdminMarketingHubPage").then(m => ({ default: m.AdminMarketingHubPage })));
 const AdminPartnersPage = lazy(() => import("./admin/pages/AdminPartnersPage").then(m => ({ default: m.AdminPartnersPage })));
 const BecomePartner = lazy(() => import("./pages/public/BecomePartner").then(m => ({ default: m.BecomePartner })));
 const PartnerRegister = lazy(() => import("./pages/public/PartnerRegister").then(m => ({ default: m.PartnerRegister })));
@@ -559,6 +560,7 @@ const App = (): React.ReactElement => (
               <Route path="resources" element={<AdminResourcesPage />} />
               <Route path="sphera" element={<AdminSpheraPage />} />
               <Route path="ambassadors" element={<AdminAmbassadorsPage />} />
+              <Route path="marketing" element={<AdminMarketingHubPage />} />
               <Route path="logs" element={<AdminLogsPage />} />
               <Route path="contact" element={<AdminContactMessagesPage />} />
               <Route path="*" element={<Navigate to="/admin/dashboard" replace />} />
