@@ -6,15 +6,6 @@ Ce dossier rassemble l'ensemble de la documentation technique, des spécificatio
 
 ## Index de la Documentation
 
-### 0. Point d'Entrée Équipe (À lire en premier)
-
-| Fichier | Description |
-|---|---|
-| **[CAMPUSSPHERE_SPHERA_BIBLE_EQUIPE.md](./CAMPUSSPHERE_SPHERA_BIBLE_EQUIPE.md)** | **Dossier complet 100 % Équipe v3.0 (Produit, Pitchs, FAQ, CampusSphere & Sphera v3.0 + Arena v2, Architecture Tech, IA, Coûts, Stratégie & Onboarding Dev)** |
-| [SPHERA_PREMIUM_STRATEGY.md](./SPHERA_PREMIUM_STRATEGY.md) | Stratégie de monétisation v4.2 (Packs Prépayés Mobile Money, coûts réels Mantle/GLM-5/Polly/Tavily, marges & autofinancement) |
-| [features/SPHERA_WORKSPACE_360.md](./features/SPHERA_WORKSPACE_360.md) | Spécification Sphera v3.0 : Accueil Chat-First, Matières 360°, Radar d'Examen & Compagnon Proactif |
-| [features/SPHERA_LIVE_ARENA.md](./features/SPHERA_LIVE_ARENA.md) | Spécification Sphera Live v2 (Sphera Arena : Défis 48 h, QR Code amphi, 60s of Fame, Survie & formats non-QCM) |
-
 ### 1. Spécifications & Architecture Monorepo
 
 | Fichier | Description |

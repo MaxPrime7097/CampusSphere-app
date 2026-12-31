@@ -467,18 +467,12 @@ importers:
       i18next-browser-languagedetector:
         specifier: ^8.2.0
         version: 8.2.1
-      jsqr:
-        specifier: 1.4.0
-        version: 1.4.0
       katex:
         specifier: ^0.19.1
         version: 0.19.1
       motion:
         specifier: ^12.23.24
         version: 12.43.0(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
-      qrcode:
-        specifier: ^1.5.4
-        version: 1.5.4
       react:
         specifier: ^18.3.1
         version: 18.3.1
@@ -513,9 +507,6 @@ importers:
       '@types/node':
         specifier: ^20.19.41
         version: 20.19.43
-      '@types/qrcode':
-        specifier: ^1.5.6
-        version: 1.5.6
       '@types/react':
         specifier: ^18.3.26
         version: 18.3.31

@@ -1,6 +1,6 @@
 {
   "name": "campussphere-monorepo",
-  "version": "3.0.0",
+  "version": "2.5.0",
   "private": true,
   "packageManager": "pnpm@9.15.9",
   "engines": {

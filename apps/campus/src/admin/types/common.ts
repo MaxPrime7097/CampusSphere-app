@@ -11,7 +11,6 @@ export type AdminSectionKey =
   | "logs"
   | "sphera"
   | "ambassadors"
-  | "marketing"
   | "contact";
 
 export interface AdminNavigationItem {

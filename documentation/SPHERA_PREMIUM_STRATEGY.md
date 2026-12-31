@@ -1,6 +1,6 @@
-# Sphera Pro & Monétisation — Stratégie v4.2 (Sphera v3.0 · Arena v2 · Packs Prépayés)
+# Sphera Pro & Monétisation — Stratégie v4 (Packs Prépayés & Coûts Réels Mantle/Polly)
 
-> **Mise à jour (v4.2) :** intègre les nouveautés **Sphera v3.0** (Chat 360° multi-sources `@Matière`, Dictée Vocale Groq Whisper, Recherche Web Tavily, Insights & Radar d'Examen `0 $`, Moteur Proactif opt-in) et **Sphera Arena v2** (création 0 crédit depuis Quiz/Flashcards, Défis 48 h, prompts directs), en complément du routing **MiniMax M2.5 + Z.ai GLM-5 (Annales Complet & Rapide) + Amazon Polly Neural**.
+> **Mise à jour majeure (v4) :** remplace l'ancienne approche v3 (abonnement mensuel/annuel + pool de groupe CampusSphere sur base 5 gén/sem) par une stratégie alignée sur **Sphera v2.5 standalone**, le routing réel **AWS Bedrock Mantle** (`DeepSeek V3.2` + `MiniMax M2.5` + `Gemma 3 27B Vision` + `Amazon Polly Neural`) et la psychologie d'achat **Mobile Money** au Cameroun / Afrique francophone.
 
 ---
 
@@ -18,31 +18,22 @@ La monétisation repose sur le **volume en période de rush** (CC, Partiels, Con
 
 | Action / Outil | Provider réel en production | Hypothèse tokens / volume | Coût USD | Coût FCFA |
 | :--- | :--- | :--- | :---: | :---: |
-| **Fiche / Quiz / Flashcards / Mindmap** | Bedrock Mantle — **MiniMax M2.5** *(primaire)* (`0,30 $/M in`, `1,20 $/M out`) | ~3 500 in / ~2 000 out | **~0,0035 $** | **2,1 FCFA** |
-| *Fallback structuré* | Bedrock Mantle — **DeepSeek V3.2** (`0,62 $/M in`, `1,85 $/M out`) | ~3 500 in / ~2 000 out | ~0,0059 $ | 3,6 FCFA |
-| **Annales — Mode Rapide** | Bedrock Mantle — **Z.ai GLM-5** (`1,00 $/M in`, `3,20 $/M out`) | ~3 500 in / ~2 500 out *(incl. reasoning)* | **~0,0115 $** | **7,1 FCFA** |
-| **Annales — Mode Complet (+ cours réf.)** | Bedrock Mantle — **Z.ai GLM-5** (`1,00 $/M in`, `3,20 $/M out`) | ~6 500 in / ~5 500 out *(incl. reasoning)* | **~0,0241 $** | **14,8 FCFA** |
-| **Tuteur IA / Q&A simple** *(1 message)* | Bedrock Mantle — **MiniMax M2.5** | ~2 500 in / ~500 out | **~0,00135 $** | **0,8 FCFA** |
-| **Chat 360° Multi-Sources (`@Matière`)** *(1 message)* | Bedrock Mantle — **MiniMax M2.5** *(RAG multi-cours + annales + mémoire 3 couches)* | ~6 000 in / ~650 out | **~0,00258 $** | **1,6 FCFA** |
-| **Dictée Vocale Pro** *(1 min audio)* | **Groq Whisper** (`whisper-large-v3-turbo`) + fallback Web Speech API | ~1 min (45s moy.) | **~0,0006 $** *(souvent 0 $ free tier)* | **< 0,4 FCFA** |
-| **Recherche Web contextuelle** *(1 requête)* | **Tavily API** *(déclenchement sélectif via `planWebSearch`, bypass produit/cours)* | 1 crédit (1 000/mois gratuits) | **0 $** *(≤ 1 000/mois)* puis `~0,008 $` | **0 à 5 FCFA** |
-| **Insights Matière 360°, Radar d'Examen & Briefing** | Calcul 100 % déterministe (`subjectInsights.ts` + cache 24h) | 0 appel LLM | **0,0000 $** | **0 FCFA** |
-| **Sphera Arena v2 depuis Quiz/Flashcards existants** | Pont natif v3.0 (réutilisation artefacts) | 0 appel LLM | **0,0000 $** | **0 FCFA** |
+| **Fiche / Quiz / Flashcards / Annale / Mindmap** | Bedrock Mantle — **DeepSeek V3.2** (`0,62 $/M in`, `1,85 $/M out`) | ~3 500 in / ~2 000 out | **~0,0059 $** | **3,6 FCFA** |
+| *Variante optimisée (`PRIMARY_STRUCTURED=minimax`)* | Bedrock Mantle — **MiniMax M2.5** (`0,30 $/M in`, `1,20 $/M out`) | ~3 500 in / ~2 000 out | **~0,0035 $** | **2,1 FCFA** |
+| **Tuteur IA / Q&A** *(1 message)* | Bedrock Mantle — **MiniMax M2.5** *(Claude retiré du Q&A)* | ~2 500 in / ~500 out | **~0,00135 $** | **0,8 FCFA** |
 | **Scan photo cahier / PDF scanné** | `pdf-parse` + **Tesseract local (`0 $`)** ou Vision **Gemma 3 27B** (`0,23 $/M in`, `0,38 $/M out`) | ~1 500 in / ~600 out | **0 $ – 0,0006 $** | **< 0,4 FCFA** |
-| **Podcast Audio (≤ 200/mois — Free Tier Polly)** | Script MiniMax + **Amazon Polly Neural Free Tier** (1M chars/mois, 12 mois) | ~5 000 chars (4–6 min) | **~0,0030 $** | **1,8 FCFA** |
-| **Podcast Audio (> 200/mois — Hors Free Tier Polly)** | Script MiniMax + **Amazon Polly Neural** (`16 $/M chars`) | ~5 000 chars (4–6 min) | **~0,0830 $** | **51 FCFA** |
-| *Variante Polly Standard (`4 $/M chars`)* | Script MiniMax + **Amazon Polly Standard** | ~5 000 chars | **~0,0230 $** | **14 FCFA** |
+| **Podcast Audio (≤ 200/mois — Free Tier Polly)** | Script DeepSeek + **Amazon Polly Neural Free Tier** (1M chars/mois, 12 mois) | ~5 000 chars (4–6 min) | **~0,0040 $** | **2,5 FCFA** |
+| **Podcast Audio (> 200/mois — Hors Free Tier Polly)** | Script DeepSeek + **Amazon Polly Neural** (`16 $/M chars`) | ~5 000 chars (4–6 min) | **~0,0840 $** | **52 FCFA** |
+| *Variante Polly Standard (`4 $/M chars`)* | Script DeepSeek + **Amazon Polly Standard** | ~5 000 chars | **~0,0240 $** | **15 FCFA** |
 
-### Coût moyen pondéré par génération *(mix 70 % MiniMax texte + 20 % Annales GLM-5 [65 % Complet / 35 % Rapide ≈ 0,0197 $] + 10 % Podcast Audio)*
-- **Sous Free Tier Polly (≤ 200 podcasts/mois) :** **`0,0067 $/gén`** *(4,1 FCFA)* — **`0,0087 $/gén`** *(5,4 FCFA)* en incluant ~1,5 message Q&A par génération.
-- **Hors Free Tier Polly (> 200 podcasts/mois) :** **`0,0147 $/gén`** *(9,0 FCFA)* — **`0,0167 $/gén`** *(10,3 FCFA)* en incluant le Q&A.
+### Coût moyen pondéré par génération *(mix 90 % outils texte + 10 % podcast audio)*
+- **Sous Free Tier Polly (≤ 200 podcasts/mois) :** **`0,0057 $/gén`** *(3,5 FCFA)* — ou **`0,0035 $/gén`** *(2,2 FCFA)* avec MiniMax primaire.
+- **Hors Free Tier Polly (> 200 podcasts/mois) :** **`0,0137 $/gén`** *(8,4 FCFA)*.
 
-### Garde-fous techniques obligatoires (coût caché v3.0)
+### Garde-fous techniques obligatoires (coût caché)
 1. **Audio Podcast (Polly Neural) :** un podcast coûte **14× à 24×** plus cher qu'une fiche texte hors Free Tier. Pour protéger la marge sans retirer la feature du gratuit :
    - Dès dépassement du Free Tier Polly (ou à l'ouverture des Packs) : **soit** compter **2.0 générations** par podcast audio Neural, **soit** basculer le gratuit sur **Polly Standard (`4 $/M`)** et réserver **Polly Neural** aux acheteurs de Packs.
-2. **Tuteur IA & Chat 360° `@Matière` :** le contexte multi-sources passe à ~6 000 tokens en entrée (`~1,6 FCFA/msg`) — reste très économique sur MiniMax M2.5, mais impose un **fair-use silencieux (50 messages/jour/utilisateur)** contre les abus/bots.
-3. **Recherche Web Tavily (1 000 recherches/mois gratuites) :** surveiller le volume mensuel dès 150+ actifs et conserver le routeur sélectif `planWebSearch` (qui évite les recherches inutiles sur les cours locaux).
-4. **Moteur Proactif (Auto-préparation Mode 2) :** déjà verrouillé par conception — **opt-in explicite**, réservé aux utilisateurs actifs `< 48h`, plafonné par semaine (`proactivePrepWeeklyCap = 2`), et décompté sur le quota normal.
+2. **Tuteur IA « illimité » :** appliquer un garde-fou fair-use silencieux (ex. **50 messages/jour/utilisateur**) pour empêcher un compte abusif ou un bot de drainer le crédit Mantle.
 
 ---
 
@@ -57,9 +48,9 @@ La monétisation repose sur le **volume en période de rush** (CC, Partiels, Con
 
 | Formule | Prix | Contenu & Avantages | Cible & Moment d'achat |
 | :--- | :---: | :--- | :--- |
-| **Gratuit** | **0 FCFA** | **10 gén/sem** *(bêta ouverte ; 6–8 en post-bêta si nécessaire)* · +3 gén permanentes/ami parrainé · Matières 360°, Radar d'Examen, Chat Vocal/Web, Arena v2 & Défis 48 h · Mode Proactif 1-clic (auto-prep cap 2/sem) · PDF ≤ 15 Mo | Découverte & suivi normal des cours |
-| **⚡ Pack Rush CC** | **500 FCFA** | **+20 générations permanentes** *(ne disparaissent jamais le lundi)* · Traitement prioritaire · Croisements Annales Multi-Cours GLM-5 · Gros PDF jusqu'à 50 Mo | **Produit d'appel n°1** — achat impulsif 48h avant un CC ou rattrapage |
-| **🔥 Pack Partiels** *(Best-seller)* | **1 500 FCFA** *(1 000 FCFA promo lancement)* | **+65 générations permanentes** · Auto-préparation proactive prioritaire (cap 5/sem) · Gros PDF 50 Mo · Audio Neural HD · Création illimitée de Défis Arena par prompt | Couvre un mois entier de révisions intensives & anciennes épreuves |
+| **Gratuit** | **0 FCFA** | **10 gén/sem** *(bêta ouverte, renouvelées chaque lundi ; 6–8 en post-bêta si nécessaire)* · +3 gén permanentes/ami parrainé · Tous les outils inclus · PDF ≤ 15 Mo | Découverte & suivi normal des cours |
+| **⚡ Pack Rush CC** | **500 FCFA** | **+20 générations permanentes** *(ne disparaissent jamais le lundi)* · Traitement prioritaire · Gros PDF jusqu'à 50 Mo | **Produit d'appel n°1** — achat impulsif 48h avant un CC ou rattrapage |
+| **🔥 Pack Partiels** *(Best-seller)* | **1 500 FCFA** *(1 000 FCFA promo lancement)* | **+65 générations permanentes** · Traitement prioritaire · Gros PDF jusqu'à 50 Mo · Audio Neural HD | Couvre un mois entier de révisions intensives & anciennes épreuves |
 | **🎓 Pack Semestre** | **4 000 FCFA** | **+200 générations permanentes** · Tous avantages Pro inclus · Badge *Spherian Pro* | Étudiants sérieux préparant CC + Partiels + Concours sur 4 mois |
 | **👥 Pack Promo / Délégué** *(V2 simple)* | **5 000 FCFA** | **5 codes « Pack Partiels »** remis au délégué *(1 000 FCFA/étudiant au lieu de 1 500)* | Remplace l'ancien Tier Groupe Pool par de simples codes promo à usage unique |
 
@@ -75,25 +66,25 @@ La monétisation repose sur le **volume en période de rush** (CC, Partiels, Con
 
 *Frais passerelle Mobile Money estimés : `2,5 %` (Campay / NotchPay). Hypothèse prudente : 10 % de podcasts audio (ou audio = 2 générations hors Free Tier) + ~1,5 message Tuteur IA par génération consommée.*
 
-### A. Marge par Pack (XAF) — incluant GLM-5 sur les 2 modes d'Annales
+### A. Marge par Pack (XAF)
 
-| Pack | Net après frais (-2,5 %) | Coût IA réaliste *(Free Tier Polly)* | Marge nette *(Free Tier)* | Coût IA pessimiste *(Hors Free Tier Polly, 10 % audio)* | Marge min. *(mix réaliste)* | Pire cas *100 % Annales Complètes GLM-5* |
-| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| **Pack Rush CC (20 gén · 500 FCFA)** | 487 FCFA (`0,79 $`) | 108 FCFA (`0,17 $`) | **78 %** | 206 FCFA (`0,33 $`) | **58 %** | 322 FCFA (**34 % de marge**) |
-| **Pack Partiels (65 gén · 1 500 FCFA)** | 1 462 FCFA (`2,38 $`) | 351 FCFA (`0,57 $`) | **76 %** | 670 FCFA (`1,09 $`) | **54 %** | 1 046 FCFA (**28 % de marge**) |
-| **Pack Semestre (200 gén · 4 000 FCFA)** | 3 900 FCFA (`6,34 $`) | 1 080 FCFA (`1,75 $`) | **72 %** | 2 060 FCFA (`3,35 $`) | **47 %** | 3 220 FCFA (**17 % de marge**) |
+| Pack | Net après frais (-2,5 %) | Coût IA réaliste *(Free Tier Polly)* | Marge nette *(Free Tier)* | Coût IA pessimiste *(100 % consommé, Hors Free Tier Polly)* | Marge min. garantie |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| **Pack Rush CC (20 gén · 500 FCFA)** | 487 FCFA (`0,79 $`) | 95 FCFA (`0,15 $`) | **80 %** | 194 FCFA (`0,32 $`) | **60 %** |
+| **Pack Partiels (65 gén · 1 500 FCFA)** | 1 462 FCFA (`2,38 $`) | 310 FCFA (`0,50 $`) | **79 %** | 630 FCFA (`1,02 $`) | **57 %** |
+| **Pack Semestre (200 gén · 4 000 FCFA)** | 3 900 FCFA (`6,34 $`) | 950 FCFA (`1,54 $`) | **76 %** | 1 935 FCFA (`3,15 $`) | **50 %** |
 
-> **Point de vigilance critique :** même en **100 % Annales Complètes sur GLM-5**, tous les packs restent bénéficiaires (17–34 % de marge). Le seul poste pouvant créer une perte reste **Amazon Polly Neural** hors Free Tier si non plafonné (d'où le garde-fou Audio = 2 générations ou Polly Standard pour le gratuit).
+> **Point de vigilance critique :** sans plafond audio (ou audio = 2 générations hors Free Tier), un utilisateur qui consommerait 100 % d'un Pack 500 FCFA en podcasts Polly Neural (20 × 52 FCFA = 1 040 FCFA) générerait une perte de `-553 FCFA`. Le garde-fou audio du §2 verrouille mécaniquement une **marge ≥ 50 % dans 100 % des cas**.
 
 ### B. Durée de vie des `90 $` Bedrock & Seuil d'autofinancement (base 200 étudiants gratuits)
 
-*Hypothèse réaliste : 40 % d'actifs/semaine (80 étudiants), consommant en moyenne 6 générations (dont 20 % d'annales GLM-5) + 15 messages Tuteur IA / semaine.*
+*Hypothèse réaliste : 40 % d'actifs/semaine (80 étudiants), consommant en moyenne 6 générations + 15 messages Tuteur IA / semaine.*
 
 | Scénario d'usage (200 inscrits gratuits) | Coût IA mensuel | Autonomie du budget `90 $` | Ventes / mois pour **100 % autofinancement** |
 | :--- | :---: | :---: | :--- |
-| **Réaliste (MiniMax + 20 % Annales GLM-5)** | **~20,9 $/mois** (`12 850 FCFA`) | **~4,3 mois** | **12 Packs Partiels (1 500 FCFA)** *(6 % de conversion)* |
-| **Intensif Partiels (MiniMax + 40 % Annales GLM-5)** | **~27,5 $/mois** (`16 900 FCFA`) | **~3,3 mois** | **16 Packs Partiels (1 500 FCFA)** *(8 % de conversion)* |
-| **Pessimiste (100 % actifs, 10 gén/sem)** | **~69,5 $/mois** (`42 700 FCFA`) | **~1,3 mois** | **40 Packs Partiels (1 500 FCFA)** *(20 % de conversion)* |
+| **Actuel (DeepSeek V3.2 + MiniMax Q&A)** | **~18,5 $/mois** (`11 400 FCFA`) | **~4,8 mois** | **10 Packs Partiels (1 500 FCFA)** *(5 % de conversion)* |
+| **Optimisé (`PRIMARY_STRUCTURED=minimax`)** | **~14,0 $/mois** (`8 600 FCFA`) | **~6,4 mois** | **8 Packs Partiels (1 500 FCFA)** *(4 % de conversion)* |
+| **Pessimiste (100 % actifs, 10 gén/sem)** | **~62,0 $/mois** (`38 000 FCFA`) | **~1,5 mois** | **35 Packs Partiels (1 500 FCFA)** *(17,5 % de conversion)* |
 
 ---
 

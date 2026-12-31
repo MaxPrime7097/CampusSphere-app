@@ -198,8 +198,6 @@ export interface SpheraPreferencesData {
   quiz_time_limit: number;
   flashcard_count: number | null;
   theme: 'system' | 'sombre' | 'clair';
-  proactive_prep_enabled?: boolean;
-  proactive_prep_weekly_cap?: number;
   created_at: string;
   updated_at: string;
 }

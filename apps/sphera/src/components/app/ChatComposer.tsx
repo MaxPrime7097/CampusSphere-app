@@ -60,8 +60,6 @@ interface ChatComposerProps {
   onNotify?: (message: string, type?: 'success' | 'error') => void
   /** Direction menus open: 'top' for ChatPage pinned bottom bar, 'bottom' for Dashboard hero bar */
   menuPlacement?: 'top' | 'bottom'
-  /** Optional dynamic placeholder override (e.g. rotating ideas on Chat-First Home) */
-  placeholderOverride?: string
   textareaRef?: React.RefObject<HTMLTextAreaElement>
 }
 
@@ -139,7 +137,6 @@ export function ChatComposer({
   onPendingAttachmentsChange,
   onNotify,
   menuPlacement = 'top',
-  placeholderOverride,
   textareaRef: externalTextareaRef,
 }: ChatComposerProps) {
   const internalTextareaRef = useRef<HTMLTextAreaElement>(null)
@@ -1144,14 +1141,10 @@ export function ChatComposer({
           rows={1}
           placeholder={
             pendingAttachments.length > 0
-              ? 'Question sur ta pièce jointe…'
-              : placeholderOverride && mode === 'tutor' && !context
-                ? placeholderOverride
-                : currentModeObj.placeholder
+              ? 'Pose une question sur ta pièce jointe (ou envoie directement)...'
+              : currentModeObj.placeholder
           }
-          className={`flex-1 min-w-0 bg-transparent border-0 text-xs sm:text-sm text-white placeholder-sphera-text-muted outline-none focus:ring-0 resize-none max-h-32 py-1.5 px-1 leading-relaxed ${
-            !value ? 'whitespace-nowrap overflow-hidden text-ellipsis' : ''
-          }`}
+          className="flex-1 min-w-0 bg-transparent border-0 text-xs sm:text-sm text-white placeholder-sphera-text-muted outline-none focus:ring-0 resize-none max-h-32 py-1.5 px-1 leading-relaxed"
         />
 
         {/* 3. Single Pedagogical Mode Selector Pill (Option B) */}

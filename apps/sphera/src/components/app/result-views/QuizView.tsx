@@ -1,14 +1,12 @@
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react'
 import { createPortal } from 'react-dom'
-import { useNavigate } from 'react-router-dom'
-import { encodeHashId } from '@cs/types'
 import { useTranslation } from 'react-i18next'
-import { CheckCircle as CheckCircle2, CaretRight as ChevronRight, Timer, Trophy, XCircle, ArrowCounterClockwise as RotateCcw, Lightning as Zap, Play, Pause, Sparkle as Sparkles, Spinner as Loader2 } from '@phosphor-icons/react'
+import { CheckCircle as CheckCircle2, CaretRight as ChevronRight, Timer, Trophy, XCircle, ArrowCounterClockwise as RotateCcw, Lightning as Zap, Play, Pause, Sparkle as Sparkles } from '@phosphor-icons/react'
 import type { WorkspaceSlots } from '../workspaceSlots'
 import { InlineSpheraAnswerCard } from '../InlineSpheraExplanation'
 import { useInlineSpheraAsk } from '../useInlineSpheraAsk'
 import { isTextEnglish } from '../../../utils/detectLanguage'
-import { createOrPreviewQuizFromStudySession, saveSessionStudyProgress } from '../../../services/spheraApi'
+import { saveSessionStudyProgress } from '../../../services/spheraApi'
 import { invalidateSessionStudyProgress, invalidateSpheraPlanner } from '../../../hooks/useSpheraQueries'
 import { formatText } from './formatText'
 
@@ -36,8 +34,6 @@ export function QuizView({
   workspaceSlots?: WorkspaceSlots
 }) {
   const { t } = useTranslation('study')
-  const navigate = useNavigate()
-  const [launchingLive, setLaunchingLive] = useState(false)
   const qData = content?.quiz || content || {}
   const questions = Array.isArray(qData.questions) ? qData.questions : []
 
@@ -474,31 +470,6 @@ export function QuizView({
   const activeInlineEntry = inlineAsk.entries[activeAskKey]
   const canAsk = Boolean(sessionId || onAskQuestion)
 
-  const numericSessionId = sessionType === 'session' && sessionId ? Number(sessionId) : NaN
-  const canLaunchSpheraLive = !Number.isNaN(numericSessionId) && numericSessionId > 0 && questions.length > 0
-
-  const handleLaunchSpheraLive = async () => {
-    if (!canLaunchSpheraLive || launchingLive) return
-    setLaunchingLive(true)
-    try {
-      const numericArtefactId = artefactId ? Number(artefactId) : undefined
-      const res = await createOrPreviewQuizFromStudySession({
-        sessionId: numericSessionId,
-        ...(numericArtefactId && !Number.isNaN(numericArtefactId) ? { artefactId: numericArtefactId } : {}),
-        autoCreate: true,
-        mode: 'CLASSIC',
-        deliveryMode: 'LIVE',
-      })
-      if (res?.data?.roomCode) {
-        navigate(`/live/host?code=${res.data.roomCode}`)
-      }
-    } catch {
-      navigate(`/live/host?sessionId=${encodeHashId(numericSessionId) ?? numericSessionId}`)
-    } finally {
-      setLaunchingLive(false)
-    }
-  }
-
   const headerPortal = workspaceSlots?.headerSlot
     ? createPortal(
         <div className="flex items-center justify-between gap-2 w-full min-w-0">
@@ -525,36 +496,18 @@ export function QuizView({
             </div>
           </div>
 
-          {/* Right: 1-Click Sphera Live (0 credit) + Discreet Restart */}
-          <div className="flex items-center gap-1.5 shrink-0">
-            {canLaunchSpheraLive && (
-              <button
-                type="button"
-                onClick={() => void handleLaunchSpheraLive()}
-                disabled={launchingLive}
-                className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-sphera-green/35 bg-sphera-green/10 hover:bg-sphera-green/20 text-xs font-semibold text-sphera-green transition-colors cursor-pointer disabled:opacity-60"
-                title="Lancer ce quiz en multijoueur Sphera Live (0 crédit IA)"
-              >
-                {launchingLive ? (
-                  <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
-                ) : (
-                  <Zap weight="fill" className="w-3.5 h-3.5 shrink-0" />
-                )}
-                <span className="hidden md:inline">Jouer en Live</span>
-              </button>
-            )}
-            {(currentIndex > 0 || answers.length > 0 || isRetryMode) && (
-              <button
-                type="button"
-                onClick={handleRestart}
-                className="flex items-center gap-1.5 px-2 sm:px-2.5 py-1.5 rounded-lg border border-sphera-border bg-sphera-surface hover:bg-sphera-surface-2 text-xs text-sphera-text-muted hover:text-white transition-colors shrink-0 cursor-pointer"
-                title="Recommencer tout le quiz depuis le début"
-              >
-                <RotateCcw className="w-3.5 h-3.5 shrink-0" />
-                <span className="hidden sm:inline">Recommencer</span>
-              </button>
-            )}
-          </div>
+          {/* Right: Discreet Restart button when in progress */}
+          {(currentIndex > 0 || answers.length > 0 || isRetryMode) && (
+            <button
+              type="button"
+              onClick={handleRestart}
+              className="flex items-center gap-1.5 px-2 sm:px-2.5 py-1.5 rounded-lg border border-sphera-border bg-sphera-surface hover:bg-sphera-surface-2 text-xs text-sphera-text-muted hover:text-white transition-colors shrink-0 cursor-pointer"
+              title="Recommencer tout le quiz depuis le début"
+            >
+              <RotateCcw className="w-3.5 h-3.5 shrink-0" />
+              <span className="hidden sm:inline">Recommencer</span>
+            </button>
+          )}
         </div>,
         workspaceSlots.headerSlot
       )

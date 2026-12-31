@@ -8,6 +8,10 @@ import {
   PencilSimple,
   Check,
   X,
+  Sparkle,
+  BookOpen,
+  Lightbulb,
+  GraduationCap,
   List as Menu,
   Spinner as Loader2,
   Image as ImageIcon,
@@ -30,6 +34,7 @@ import {
 } from '../services/spheraApi'
 import { AiMessageItem } from '../components/app/AiMessageItem'
 import { DeleteConfirmModal } from '../components/app/DeleteConfirmModal'
+import { LearningMemoryPopover } from '../components/app/LearningMemoryPopover'
 import { ChatComposer } from '../components/app/ChatComposer'
 import {
   compressImageIfNeeded,
@@ -40,6 +45,29 @@ import {
 } from '../components/app/chatComposerHelpers'
 import { encodeHashId, parseSlugId } from '../lib/hashids'
 import { invalidateSpheraSessions } from '../hooks/useSpheraQueries'
+
+const STARTER_SUGGESTIONS = [
+  {
+    icon: Lightbulb,
+    title: "Explication de concept",
+    prompt: "Explique-moi le fonctionnement des réseaux de neurones artificiels simplement avec une analogie."
+  },
+  {
+    icon: GraduationCap,
+    title: "Méthodologie d'examen",
+    prompt: "Comment structurer une dissertation ou une étude de cas pour obtenir la note maximale ?"
+  },
+  {
+    icon: BookOpen,
+    title: "Aide aux devoirs",
+    prompt: "Aide-moi à comprendre la différence entre microéconomie et macroéconomie avec des exemples concrets."
+  },
+  {
+    icon: Sparkle,
+    title: "Technique de mémorisation",
+    prompt: "Donne-moi 5 techniques scientifiquement prouvées pour mémoriser mes cours plus rapidement."
+  }
+]
 
 export default function ChatPage() {
   const { t } = useTranslation('study')
@@ -191,8 +219,6 @@ export default function ChatPage() {
     ) => Promise<void>) | null
   >(null)
 
-  const isLaunchingFromDashboardRef = useRef(false)
-
   // ─── 2. Handle initial launch from Dashboard unified composer ─
   useEffect(() => {
     const state = (location.state as {
@@ -206,7 +232,6 @@ export default function ChatPage() {
     const initialAtts = Array.isArray(state?.initialAttachments) ? state.initialAttachments : []
 
     if (initialQ || initialAtts.length > 0) {
-      isLaunchingFromDashboardRef.current = true
       if (state?.initialMode) setChatMode(state.initialMode)
       if (state?.initialContext !== undefined) setAttachedContext(state.initialContext)
       if (typeof state?.initialWebSearch === 'boolean') setWebSearchEnabled(state.initialWebSearch)
@@ -216,17 +241,8 @@ export default function ChatPage() {
         context: state?.initialContext,
         webSearch: state?.initialWebSearch,
       })
-    } else if (
-      !paramThreadId &&
-      !activeThreadId &&
-      !isLaunchingFromDashboardRef.current &&
-      !isSending &&
-      messages.length === 0
-    ) {
-      // Redirect legacy empty /chat route straight to the unified Chat-First Home (/app)
-      navigate('/app', { replace: true })
     }
-  }, [activeThreadId, isSending, location.pathname, location.state, messages.length, navigate, paramThreadId])
+  }, [location.pathname, location.state, navigate])
 
   // ─── 3. Load Active Thread Details ───────────────────────────
   useEffect(() => {
@@ -786,7 +802,8 @@ export default function ChatPage() {
     setActiveThread(null)
     setMessages([])
     setInputMessage('')
-    navigate('/app')
+    navigate('/chat')
+    textareaRef.current?.focus()
   }
 
   const handleDeleteCurrentThread = () => {
@@ -896,6 +913,15 @@ export default function ChatPage() {
             <span className="hidden xs:inline">Accueil</span>
           </Link>
 
+          <span className="text-sphera-border text-sm">/</span>
+
+          <Link
+            to="/chat"
+            className="text-xs font-medium text-sphera-text-muted hover:text-white transition-colors shrink-0"
+          >
+            Chat
+          </Link>
+
           {activeThread && (
             <>
               <span className="text-sphera-border text-sm">/</span>
@@ -957,6 +983,10 @@ export default function ChatPage() {
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
+          <LearningMemoryPopover
+            onAskCoaching={(prompt) => handleSendMessageWithText(prompt)}
+            onFeedback={showToast}
+          />
           <button
             type="button"
             onClick={handleCreateNewThread}
@@ -981,9 +1011,44 @@ export default function ChatPage() {
               <p className="text-xs">Chargement de la discussion…</p>
             </div>
           ) : messages.length === 0 ? (
-            <div className="flex flex-col items-center justify-center py-20 gap-3 text-sphera-text-muted">
-              <Loader2 className="w-6 h-6 animate-spin text-sphera-green" />
-              <p className="text-xs">Préparation de la discussion…</p>
+            /* Empty Hero State */
+            <div className="flex flex-col items-center justify-center py-10 sm:py-16 text-center animate-in fade-in duration-500">
+              <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-sphera-surface-2 border border-sphera-border/70 flex items-center justify-center mb-5 shadow-xl relative group">
+                <div className="absolute inset-0 bg-sphera-green/10 rounded-2xl blur-xl group-hover:bg-sphera-green/20 transition-all" />
+                <img src="/sphera_logo.svg" alt="Sphera" className="w-8 h-8 sm:w-10 sm:h-10 relative z-10" />
+              </div>
+
+              <h2 className="text-xl sm:text-3xl font-bold font-display text-white mb-2 px-2">
+                Que souhaites-tu explorer ?
+              </h2>
+              <p className="text-xs sm:text-sm text-sphera-text-muted max-w-md mb-8 px-4">
+                Apprends librement sur n’importe quel sujet, résous un problème, ou relie optionnellement un de tes cours ci-dessous.
+              </p>
+
+              {/* Starter Suggestions Grid */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-3 w-full max-w-2xl text-left px-2 sm:px-0">
+                {STARTER_SUGGESTIONS.map((item, idx) => {
+                  const Icon = item.icon
+                  return (
+                    <button
+                      key={idx}
+                      type="button"
+                      onClick={() => handleSendMessageWithText(item.prompt)}
+                      className="p-3.5 sm:p-4 rounded-xl border border-sphera-border bg-sphera-surface/60 hover:bg-sphera-surface-2 hover:border-sphera-green/40 transition-all text-left flex flex-col gap-1.5 group cursor-pointer shadow-sm hover:shadow-md"
+                    >
+                      <div className="flex items-center gap-2 text-sphera-green">
+                        <Icon className="w-4 h-4 shrink-0" />
+                        <span className="text-xs font-semibold text-white group-hover:text-sphera-green transition-colors">
+                          {item.title}
+                        </span>
+                      </div>
+                      <p className="text-xs text-sphera-text-muted line-clamp-2 leading-relaxed">
+                        {item.prompt}
+                      </p>
+                    </button>
+                  )
+                })}
+              </div>
             </div>
           ) : (
             /* Messages List */
@@ -999,7 +1064,6 @@ export default function ChatPage() {
                   actions={msg.actions}
                   threadId={activeThreadId}
                   targetSessionId={attachedContext?.type === 'session' ? attachedContext.id : null}
-                  targetSubjectId={attachedContext?.type === 'subject' ? attachedContext.id : null}
                   onNotify={showToast}
                   status={msg.status}
                   searchQuery={msg.searchQuery}

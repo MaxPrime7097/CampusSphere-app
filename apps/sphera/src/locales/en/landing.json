@@ -1,16 +1,16 @@
 {
   "seo": {
-    "title": "Sphera v3.0 — Your Proactive Subject Study Companion | by CampusSphere",
-    "description": "Stop studying PDFs in isolation. Sphera v3.0 connects your courses and past exams inside 360° Subjects (Exam Radar), coaches you by voice, builds offline podcasts, and launches 60s WhatsApp Arena challenges.",
-    "ogTitle": "Sphera v3.0 — Your Proactive Subject Study Companion | by CampusSphere",
-    "ogDescription": "360° Subjects, Exam Radar, voice-first proactive companion, cross-referenced past exams, offline podcasts & Sphera Arena v2 (48h challenges). 10 free generations / week."
+    "title": "Sphera — Your AI Study Companion | by CampusSphere",
+    "description": "Upload your courses or past exam papers: Sphera generates chapter study sheets, exam solutions, practice quizzes, memory cards, audio lessons, and visual maps. 10 free generations every week.",
+    "ogTitle": "Sphera — Your AI Study Companion | by CampusSphere",
+    "ogDescription": "Chapter study sheets, exam paper solutions, quizzes, memory cards, audio lessons, visual maps, and unlimited AI tutor. 10 free generations / week."
   },
   "header": {
-    "liveBannerNew": "Arena v2",
-    "liveBannerText": "Sphera Arena v2: Live QR Code & 48h 60s-of-Fame challenges on WhatsApp",
+    "liveBannerNew": "New",
+    "liveBannerText": "Sphera Live: host a real-time quiz with your class",
     "liveBannerAction": "Explore",
-    "mobileBannerNew": "Sphera v3.0",
-    "mobileBannerText": "New: 360° Subjects, Exam Radar, Voice Companion & Sphera Arena v2 on mobile",
+    "mobileBannerNew": "New",
+    "mobileBannerText": "Sphera is now on mobile: get the Android app or install on iPhone",
     "mobileBannerAction": "Download",
     "dismissBanner": "Dismiss announcement",
     "beta": "Beta",
@@ -27,33 +27,33 @@
   },
   "hero": {
     "poweredBy": "Built by",
-    "titleLine1": "The study companion",
-    "titleHighlight": "that knows your whole subject",
-    "subtitle": "Stop studying isolated PDFs one by one. Put your lectures and past exams inside 360° Subjects: Sphera spots what shows up most on exams, coaches you by voice, and builds summaries, quizzes, audio podcasts, and 60s challenges.",
+    "titleLine1": "Turn your courses into",
+    "titleHighlight": "ready-to-study packs",
+    "subtitle": "Upload a PDF, Word file, board photo, or paste your notes. Sphera builds your course summaries, exam paper solutions, practice quizzes, memory cards, and audio lessons.",
     "ctaTryFree": "Start for free",
     "ctaOpenApp": "Open workspace",
-    "ctaLive": "Explore Sphera Arena",
+    "ctaLive": "Explore Sphera Live",
     "ctaDemo": "Not ready to sign up? Try an interactive demo course",
     "ctaLogin": "Log in",
-    "proofFormats": "360° Subjects, Exam Radar & AI voice dictation",
-    "proofBeta": "10 free generations / week + friend bonuses",
-    "proofSso": "Unlimited Chat-First tutor & 1-click CampusSphere SSO",
-    "windowBadge": "Sphera v3.0 · 360° Companion",
-    "previewAlt": "Sphera v3.0 workspace — Chat-First home, 360° Subjects, Exam Radar, summaries, cross-referenced past exams, podcasts, and Sphera Arena",
+    "proofFormats": "PDF, Word, board photos & pasted notes",
+    "proofBeta": "10 free generations / week",
+    "proofSso": "Unlimited AI tutor & 1-click CampusSphere login",
+    "windowBadge": "AI Study Workspace",
+    "previewAlt": "Sphera workspace — study sheets, exam paper solutions, practice quizzes, memory cards, and AI course tutor",
     "marqueeLabel": "Built for every major and study format",
     "marqueeItems": [
-      "360° Subjects",
-      "Exam Radar",
-      "AI Voice Dictation",
+      "PDF & Handouts",
       "Notebook photos",
-      "Cross-referenced exams",
-      "Proactive Companion",
-      "48h Arena Challenges",
+      "Past exam papers",
       "Medicine & Health",
       "Law & Political Science",
       "Computer Science",
-      "Offline MP3 Podcasts",
-      "Undergrad & Master's"
+      "Engineering & Math",
+      "Economics & Business",
+      "Undergrad & Master's",
+      "Offline mobile reading",
+      "MP3 Audio lessons",
+      "Sphera Live"
     ],
     "artifacts": {
       "pdfTitle": "Thermodynamics_Y2.pdf",
@@ -93,13 +93,13 @@
       "beforeMetricValue": "~20%",
       "beforeTimeLabel": "Time lost sorting notes",
       "beforeTimeValue": "3h 40m",
-      "afterTag": "Sphera v3.0 · 360° Companion",
-      "afterHeadline": "Your entire subject turned into a clear battle plan",
+      "afterTag": "The Sphera way · 30 seconds",
+      "afterHeadline": "Your lecture turned into a clear battle plan",
       "afterPoints": [
-        "Exam Radar: Sphera cross-references your lectures with past exams to spotlight high-yield chapters",
-        "1 chapter-by-chapter study sheet, 15 flashcards & a quiz tuned to your real weak spots",
-        "A voice-first companion that adapts your schedule and explains every tricky concept",
-        "1 offline MP3 podcast for your commute + a 60s WhatsApp Arena challenge with classmates"
+        "1 chapter-by-chapter study sheet with key formulas & definitions",
+        "15 flashcards + 1 timed quiz grounded strictly in your course",
+        "An unlimited AI tutor explaining every tricky line in 1 click",
+        "1 8-minute MP3 podcast to replay tomorrow morning on the way in"
       ],
       "afterMetricLabel": "Active recall speed",
       "afterMetricValue": "3× faster",
@@ -163,14 +163,14 @@
     "flagshipBadge": "Core",
     "sheetsTitle": "Course summaries",
     "sheetsDesc": "Turn a dense lecture pack into clear chapter summaries, key definitions, formulas, and a downloadable PDF.",
-    "annalesTitle": "Past exams & Exam Radar",
-    "annalesDesc": "Drop a past exam into your Subject: Sphera solves it step by step, cross-references all your lectures, and powers your Exam Radar.",
+    "annalesTitle": "Exam paper solutions",
+    "annalesDesc": "Upload a past exam paper to get step-by-step detailed solutions or fast direct answers.",
     "quizTitle": "Practice quizzes",
-    "quizDesc": "Timed MCQs on a full course, single chapter, or Exam Radar hotspot — launchable in 1 click on Sphera Arena (0 credits).",
+    "quizDesc": "Timed MCQs on your full course, a single chapter, or any topic, with clear explanations.",
     "flashcardsTitle": "Memory cards",
-    "flashcardsDesc": "Two-sided Active Recall cards that update your real 0–100% exam readiness score inside each Subject.",
-    "tutorTitle": "Voice Companion & 360° Chat",
-    "tutorDesc": "Talk by voice, attach a photo, or tag @Subject: your companion searches across all lectures and past exams, queries the web when needed, and updates your plan — free.",
+    "flashcardsDesc": "Two-sided Question / Answer cards to memorize definitions, dates, and formulas faster.",
+    "tutorTitle": "AI tutor & highlight",
+    "tutorDesc": "Highlight any confusing line to get a clear 1-click explanation, or chat freely with your AI tutor — 100% free.",
     "moreEyebrow": "More ways to learn",
     "moreTitle": "Extra study formats built right into your workspace",
     "tryLiveDemo": "Try the live demo without signing up",
@@ -194,9 +194,9 @@
       "comfortTitle": "Personal notes & Markdown",
       "comfortBadge": "Included free",
       "comfortDesc": "Write and organize your own notes right alongside your PDF lecture, with Markdown preview, instant export, and automatic saving.",
-      "plannerTitle": "Proactive Companion & Planner",
-      "plannerBadge": "Daily briefing",
-      "plannerDesc": "Sphera tracks your readiness per subject, greets you with today's top-priority session, and can even pre-generate your flashcards before you open the app."
+      "plannerTitle": "Revision planner",
+      "plannerBadge": "Smart schedule",
+      "plannerDesc": "Add your subjects, exam dates, and study pace: Sphera automatically schedules Summaries, Cards, and Quizzes day by day."
     },
     "preview": {
       "sheetHeader": "Course summary · Thermodynamics Y2",
@@ -254,20 +254,20 @@
     "subtitle": "Not a generic tool guessing outside your syllabus — a focused study companion faithful to your actual lectures.",
     "pillars": {
       "fidelity": {
-        "title": "360° Subjects & Exam Radar",
-        "desc": "Unlike tools that trap PDFs in separate silos, Sphera connects all your courses, past exams, and scores to show exactly what to study next."
+        "title": "Strict fidelity to your courses",
+        "desc": "AI works strictly from the files you upload. Summaries, quizzes, and memory cards stay aligned with your exam."
       },
       "activeRecall": {
-        "title": "Proactive, voice-first & agentic",
-        "desc": "Talk naturally by voice, let Sphera prep your daily session, and master material with quizzes, flashcards, offline podcasts, and 60s challenges."
+        "title": "Active testing, not passive rereading",
+        "desc": "Combining quizzes, memory cards, exam solutions, and audio lessons helps you remember far faster than rereading notes."
       },
       "privacy": {
-        "title": "Grounded in your courses & private",
-        "desc": "Your Subjects, handouts, and notes remain strictly private. AI stays faithful to your syllabus and never resells your data."
+        "title": "Your files stay private",
+        "desc": "Your lecture handouts, theses, and notes belong to you. They are never sold or used to train public models."
       },
       "multidisciplinary": {
         "title": "Built for every major",
-        "desc": "Medicine, Law, Engineering, Economics, Computer Science, Competitive Exams… Sphera masters your field's terminology and KaTeX formulas."
+        "desc": "Medicine, Law, Engineering, Economics, Computer Science, Humanities… Sphera knows your subject's vocabulary."
       }
     },
     "banner": {
@@ -281,10 +281,10 @@
     "title": "Frequently asked questions",
     "subtitle": "Everything you need to know before launching your first session on Sphera and Sphera Live.",
     "contactPrompt": "Still have a question? Reach us at",
-    "q1": "How is Sphera v3.0 different from NotebookLM or ChatGPT?",
-    "a1": "NotebookLM reads PDFs in isolation and ChatGPT starts blank every time. Sphera v3.0 knows your whole Subject (360° Subjects): it cross-references your lectures with past exam papers (Exam Radar), tracks your 0–100% readiness, understands voice commands, prepares your daily study sessions, and turns revision into 60s multiplayer Arenas.",
-    "q2": "What is Sphera Arena (Sphera Live v2) and 48h Challenges?",
-    "a2": "Sphera Arena v2 supports two rhythms: synchronous Live rooms (join in 5s with a fullscreen QR Code, Lo-Fi soundtrack, Projector/Host controls) and asynchronous 48h Challenges for WhatsApp (Classic Clash, 60 Seconds of Fame, 3-Life Survival) with zero login required and a personal mistake recap at the end.",
+    "q1": "What is Sphera?",
+    "a1": "Sphera is an AI study companion built by CampusSphere. From your lectures, it creates chapter summaries, exam paper solutions, practice quizzes, memory cards, audio lessons, and visual course maps — plus an unlimited AI tutor and Sphera Live.",
+    "q2": "What is Sphera Live and how does it work?",
+    "a2": "Sphera Live is our real-time group quiz mode. A host generates questions from a course or writes them manually, then opens a room. Players enter the 6-letter code on their phone to compete live with a synced timer and podium.",
     "q3": "Do I need an account to use Sphera and Sphera Live?",
     "a3": "You can already explore our interactive demo course, open a classmate's shared study link, or join a Sphera Live match with zero login. A free account (Google or 3 fields in 15 seconds) lets you upload your own courses and save your progress.",
     "q4": "Which documents can I upload?",
@@ -320,22 +320,22 @@
     "scene4Tab": "Notifications"
   },
   "liveSection": {
-    "badge": "Sphera Arena v2 · Live & 48h Challenges",
-    "liveTickerRoom": "Arena live · QR Code & 60s Sprint · 18 players online",
-    "titlePrefix": "Challenge your class in",
-    "titleHighlight": "Sphera Arena",
+    "badge": "Live group quizzes",
+    "liveTickerRoom": "Room open · Code LIVE26 · 18 players online",
+    "titlePrefix": "Study together with",
+    "titleHighlight": "Sphera Live",
     "titleSuffix": "",
-    "description": "Create a battle in 15s from a prompt or with 0 credits from your 360° Subjects. Play live in lecture halls (QR Code + Lo-Fi + Host console) or drop a 48h 60-Seconds-of-Fame link on WhatsApp — zero account required.",
-    "bullet1Title": "QR Code & 48h Async Challenges",
-    "bullet1Desc": "Play live together or at your own pace on WhatsApp with zero signup.",
-    "bullet2Title": "60s of Fame & 3-Life Survival",
-    "bullet2Desc": "Speed scoring + 🔥 streaks, KaTeX math & instant explanations.",
-    "bullet3Title": "0 credits from your courses",
-    "bullet3Desc": "Reuse your 360° Subject quizzes or create by prompt in 15s.",
-    "bullet4Title": "Mistake recap → 360° Chat",
-    "bullet4Desc": "Every player drills their weak spots in 1 click after the podium.",
-    "launchGame": "Launch an Arena",
-    "learnMore": "Explore Sphera Arena",
+    "description": "Turn any lecture or trivia topic into a live big-screen quiz battle. Generate questions with AI or write your own, then invite classmates with a 6-letter code.",
+    "bullet1Title": "6-letter access code",
+    "bullet1Desc": "Join in seconds from phone or laptop.",
+    "bullet2Title": "Custom timer & points",
+    "bullet2Desc": "10s to 2 min per question, with 1-click mute for classrooms.",
+    "bullet3Title": "Live leaderboard",
+    "bullet3Desc": "Rankings updated live after every question.",
+    "bullet4Title": "Study or fun",
+    "bullet4Desc": "Great for tutorials, study groups, or quiz nights.",
+    "launchGame": "Start a game",
+    "learnMore": "Explore Sphera Live",
     "mockup": {
       "waitingRoom": "Live match",
       "roomTitle": "Cell Biology Review",

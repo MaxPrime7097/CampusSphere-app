@@ -162,7 +162,7 @@
 
 @media (max-width: 767px) {
   .sphera-mobile-header-offset {
-    padding-top: calc(3.85rem + env(safe-area-inset-top, 0px));
+    padding-top: calc(3.5rem + env(safe-area-inset-top, 0px));
   }
 }
 

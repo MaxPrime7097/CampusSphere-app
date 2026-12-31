@@ -1,16 +1,16 @@
 {
   "seo": {
-    "title": "Sphera v3.0 — Ton compagnon proactif par Matière | par CampusSphere",
-    "description": "Ne révise plus tes PDF un par un. Sphera v3.0 croise tes cours et annales dans des Matières 360° (Radar d'Examen), te coache à la voix, génère fiches/quiz/podcasts hors-ligne et lance des défis 60s sur WhatsApp.",
-    "ogTitle": "Sphera v3.0 — Ton compagnon proactif par Matière | par CampusSphere",
-    "ogDescription": "Matières 360°, Radar d'Examen, Compagnon vocal proactif, fiches, annales croisées, podcasts hors-ligne et Sphera Arena v2 (Défis 48 h). 10 générations offertes / semaine."
+    "title": "Sphera — Ton compagnon de révision IA | par CampusSphere",
+    "description": "Importe tes cours ou anciennes épreuves : Sphera génère tes fiches de cours, corrigés d'examens, quiz, cartes mémoire, cours en audio et schémas. 10 générations offertes par semaine.",
+    "ogTitle": "Sphera — Ton compagnon de révision IA | par CampusSphere",
+    "ogDescription": "Fiches de cours par chapitres, corrigés d'examens, quiz, cartes mémoire, cours en audio, schémas et Tuteur IA illimité. 10 générations offertes / semaine."
   },
   "header": {
-    "liveBannerNew": "Arena v2",
-    "liveBannerText": "Sphera Arena v2 : Live QR Code & Défis 48 h (60s of Fame) dans WhatsApp",
+    "liveBannerNew": "Nouveau",
+    "liveBannerText": "Sphera Live : lance un quiz en direct avec ta promo",
     "liveBannerAction": "Découvrir",
-    "mobileBannerNew": "Sphera v3.0",
-    "mobileBannerText": "Nouveau : Matières 360°, Radar d'Examen, Compagnon vocal & Sphera Arena v2 sur mobile",
+    "mobileBannerNew": "Nouveau",
+    "mobileBannerText": "Sphera arrive sur mobile : télécharge l'app Android ou installe-la sur iPhone",
     "mobileBannerAction": "Télécharger",
     "dismissBanner": "Fermer l'annonce",
     "beta": "Bêta",
@@ -27,33 +27,33 @@
   },
   "hero": {
     "poweredBy": "Un produit",
-    "titleLine1": "Le compagnon d'étude",
-    "titleHighlight": "qui connaît toute ta matière",
-    "subtitle": "Ne révise plus tes PDF un par un. Range tes cours et anciennes épreuves dans tes Matières 360° : Sphera repère ce qui tombe le plus à l'examen, te coache à la voix et prépare tes fiches, quiz, podcasts audio et défis 60s.",
+    "titleLine1": "Transforme tes cours en",
+    "titleHighlight": "révisions prêtes en 30s",
+    "subtitle": "Importe un PDF, un document Word, une photo de tableau ou colle tes notes. Sphera crée tes fiches de cours, corrigés d'examens, quiz d'entraînement, cartes mémoire et cours en audio.",
     "ctaTryFree": "Commencer gratuitement",
     "ctaOpenApp": "Ouvrir mon espace",
-    "ctaLive": "Découvrir Sphera Arena",
+    "ctaLive": "Découvrir Sphera Live",
     "ctaDemo": "Pas envie de créer un compte ? Voir un exemple interactif",
     "ctaLogin": "Se connecter",
-    "proofFormats": "Matières 360°, Radar d'Examen & dictée vocale",
-    "proofBeta": "10 générations offertes / semaine + bonus amis",
-    "proofSso": "Chat-First illimité & connexion CampusSphere 1 clic",
-    "windowBadge": "Sphera v3.0 · Compagnon 360°",
-    "previewAlt": "Interface Sphera v3.0 — Accueil Chat-First, Matières 360°, Radar d'Examen, fiches, annales croisées, podcasts et Sphera Arena",
+    "proofFormats": "PDF, Word, photos de tableau & notes collées",
+    "proofBeta": "10 générations offertes / semaine",
+    "proofSso": "Tuteur IA illimité & connexion CampusSphere 1 clic",
+    "windowBadge": "Espace d'étude IA",
+    "previewAlt": "Interface Sphera — espace de révision avec fiches de cours, corrigés d'examens, quiz, cartes mémoire et tuteur IA",
     "marqueeLabel": "Adapté à toutes tes matières et formats",
     "marqueeItems": [
-      "Matières 360°",
-      "Radar d'Examen",
-      "Dictée vocale IA",
+      "PDF & Polycopiés",
       "Photos de cahiers",
-      "Annales croisées",
-      "Compagnon proactif",
-      "Défis 48 h · Arena",
+      "Anciennes épreuves",
       "Médecine & Santé",
       "Droit & Sciences Po",
       "Informatique & IA",
-      "Podcasts MP3 hors-ligne",
-      "BTS · Licence · Concours"
+      "Ingénierie & Prépa",
+      "Économie & Gestion",
+      "BTS · Licence · Master",
+      "Mode hors-ligne",
+      "Podcasts MP3",
+      "Sphera Live"
     ],
     "artifacts": {
       "pdfTitle": "Thermodynamique_L2.pdf",
@@ -93,13 +93,13 @@
       "beforeMetricValue": "~20 %",
       "beforeTimeLabel": "Temps perdu à trier",
       "beforeTimeValue": "3h 40",
-      "afterTag": "Méthode Sphera v3.0 · Compagnon 360°",
-      "afterHeadline": "Toute ta matière croisée en plan de bataille clair",
+      "afterTag": "Méthode Sphera · 30 secondes",
+      "afterHeadline": "Ton cours découpé en plan de bataille clair",
       "afterPoints": [
-        "Radar d'Examen : Sphera croise tes cours avec tes annales pour pointer ce qui tombe le plus",
-        "1 fiche par chapitres, 15 flashcards et un quiz calibré sur tes lacunes réelles",
-        "Un compagnon Chat-First vocal qui ajuste ton planning et explique chaque notion floue",
-        "1 podcast MP3 hors-ligne pour le taxi + 1 défi 60s sur WhatsApp avec ta promo"
+        "1 fiche synthétique par chapitres avec formules et définitions clés",
+        "15 flashcards + 1 quiz chronométré fidèle à ton vrai programme",
+        "Un Tuteur IA illimité qui t'explique chaque passage flou en 1 clic",
+        "1 podcast MP3 de 8 min à réécouter demain matin dans le taxi"
       ],
       "afterMetricLabel": "Mémorisation active",
       "afterMetricValue": "×3 plus vite",
@@ -163,14 +163,14 @@
     "flagshipBadge": "Phare",
     "sheetsTitle": "Fiches de cours",
     "sheetsDesc": "Un gros polycopié transformé en résumé clair par chapitres, définitions, formules et PDF téléchargeable.",
-    "annalesTitle": "Annales & Radar d'Examen",
-    "annalesDesc": "Importe une ancienne épreuve dans ta Matière : Sphera la corrige pas à pas, la croise avec tous tes cours et allume ton Radar d'Examen.",
+    "annalesTitle": "Corrigés d'examens",
+    "annalesDesc": "Importe une ancienne épreuve : obtiens la correction détaillée étape par étape ou les réponses rapides.",
     "quizTitle": "Quiz d'entraînement",
-    "quizDesc": "QCM chronométrés sur tout le cours, un chapitre précis ou un point chaud du Radar, lançables en 1 clic sur Sphera Arena (0 crédit).",
+    "quizDesc": "QCM chronométrés sur tout le cours, un chapitre précis ou une notion libre, avec explications.",
     "flashcardsTitle": "Cartes mémoire",
-    "flashcardsDesc": "Cartes recto/verso (Active Recall) qui mettent à jour en direct ton score de préparation de 0 à 100 % dans chaque Matière.",
-    "tutorTitle": "Compagnon vocal & Chat 360°",
-    "tutorDesc": "Parle à la voix, envoie une photo ou cite @Matière : ton compagnon croise tous tes cours et annales, cherche sur le web si besoin et agit sur ton planning — gratuit.",
+    "flashcardsDesc": "Cartes recto/verso (Question / Réponse) pour retenir vite tes définitions, dates et formules.",
+    "tutorTitle": "Tuteur IA & surlignage",
+    "tutorDesc": "Surligne un passage que tu ne comprends pas pour l'expliquer en 1 clic, ou discute librement avec le tuteur — 100% gratuit.",
     "moreEyebrow": "Et pour réviser autrement",
     "moreTitle": "Des formats complémentaires intégrés dans ton espace",
     "tryLiveDemo": "Tester en vrai sans compte",
@@ -194,9 +194,9 @@
       "comfortTitle": "Notes personnelles & Markdown",
       "comfortBadge": "Inclus & gratuit",
       "comfortDesc": "Rédige et structure tes propres notes directement à côté de ton polycopié PDF, avec aperçu Markdown, export instantané et sauvegarde automatique.",
-      "plannerTitle": "Compagnon proactif & Planning",
-      "plannerBadge": "Briefing du jour",
-      "plannerDesc": "Sphera suit ton score de préparation par matière, t'accueille avec ta séance prioritaire du jour et peut même pré-générer tes flashcards avant que tu ouvres l'app."
+      "plannerTitle": "Planificateur de révision",
+      "plannerBadge": "Planning intelligent",
+      "plannerDesc": "Renseigne tes matières, tes dates d'examens et ton rythme : Sphera répartit automatiquement Fiches, Cartes et Quiz jour par jour."
     },
     "preview": {
       "sheetHeader": "Fiche de cours · Thermodynamique L2",
@@ -254,20 +254,20 @@
     "subtitle": "Pas un outil qui invente hors sujet : un vrai compagnon d'étude fidèle à tes cours et fait pour retenir plus vite.",
     "pillars": {
       "fidelity": {
-        "title": "Matières 360° & Radar d'Examen",
-        "desc": "Contrairement aux outils qui isolent chaque PDF, Sphera relie tous tes cours, tes annales et tes scores pour te montrer exactement quoi réviser."
+        "title": "Fidélité stricte à tes cours",
+        "desc": "L'IA travaille uniquement à partir des documents que tu importes. Tes fiches, quiz et cartes mémoire collent exactement à ton programme."
       },
       "activeRecall": {
-        "title": "Compagnon proactif, vocal & agentique",
-        "desc": "Parle-lui à la voix, laisse-le préparer ta séance du jour, et révise par rappel actif (quiz, flashcards, podcasts audio et défis 60s)."
+        "title": "Mémorisation active, pas relecture passive",
+        "desc": "En combinant quiz, cartes mémoire, corrigés d'examens et cours en audio, tu retiens beaucoup plus vite qu'en relisant tes feuilles."
       },
       "privacy": {
-        "title": "Fidèle à tes cours & 100 % privé",
-        "desc": "Tes Matières, polycopiés et notes restent strictement privés. L'IA travaille sur ton vrai programme sans jamais revendre tes données."
+        "title": "Tes documents restent privés",
+        "desc": "Tes polycopiés, mémoires et notes t'appartiennent. Ils ne sont jamais revendus ni utilisés pour entraîner des modèles publics."
       },
       "multidisciplinary": {
         "title": "Adapté à toutes les filières",
-        "desc": "Médecine, Droit, Ingénierie, Économie, Informatique, BTS, Bac, Concours… Sphera maîtrise le vocabulaire et les formules KaTeX de ta spécialité."
+        "desc": "Médecine, Droit, Ingénierie, Économie, Informatique, Lettres… Sphera maîtrise le vocabulaire de ta spécialité."
       }
     },
     "banner": {
@@ -281,10 +281,10 @@
     "title": "Questions fréquentes",
     "subtitle": "Tout ce que tu dois savoir avant de lancer ta première session sur Sphera et Sphera Live.",
     "contactPrompt": "Une autre question ? Écris-nous à",
-    "q1": "Qu'est-ce qui différencie Sphera v3.0 de NotebookLM ou ChatGPT ?",
-    "a1": "NotebookLM lit tes PDF un par un et ChatGPT repart de zéro à chaque discussion. Sphera v3.0 connaît toute ta Matière (Matières 360°) : elle croise automatiquement tes cours avec tes anciennes épreuves (Radar d'Examen), suit ton pourcentage de préparation, t'écoute à la voix, prépare tes séances du jour et te permet de défier ta promo sur Sphera Arena.",
-    "q2": "Qu'est-ce que Sphera Arena (Sphera Live v2) et les Défis 48 h ?",
-    "a2": "Sphera Arena v2 propose deux rythmes : le Live synchrone en amphi/groupe (rejoignable en 5s via QR Code plein écran, musique Lo-Fi, régie Projecteur/Animateur) et les Défis Asynchrones 48 h à balancer dans WhatsApp (Clash Classique, 60 Seconds of Fame, Survie 3 Vies) sans compte requis, avec bilan personnel des erreurs à la fin.",
+    "q1": "Qu'est-ce que Sphera ?",
+    "a1": "Sphera est un assistant de révision IA conçu par CampusSphere. À partir de tes cours, elle crée tes fiches de cours par chapitres, corrigés d'examens, quiz d'entraînement, cartes mémoire, cours en audio et schémas de cours — avec un tuteur IA illimité et Sphera Live.",
+    "q2": "Qu'est-ce que Sphera Live et comment ça marche ?",
+    "a2": "Sphera Live est notre mode quiz en direct entre camarades. L'hôte crée un quiz depuis un cours ou manuellement, puis ouvre une salle. Les joueurs entrent le code à 6 lettres sur leur téléphone pour jouer en temps réel avec chrono et podium final.",
     "q3": "Faut-il un compte pour utiliser Sphera et Sphera Live ?",
     "a3": "Tu peux déjà explorer notre cours démo interactif, ouvrir une fiche partagée par un camarade ou rejoindre un quiz Sphera Live sans créer de compte. Un compte gratuit (Google ou 3 champs en 15 secondes) te permet ensuite d'importer tes propres cours et de garder tes révisions en sécurité.",
     "q4": "Quels documents puis-je importer ?",
@@ -320,22 +320,22 @@
     "scene4Tab": "Notifications"
   },
   "liveSection": {
-    "badge": "Sphera Arena v2 · Live & Défis 48 h",
-    "liveTickerRoom": "Arène ouverte · QR Code & Défi 60s · 18 joueurs en ligne",
-    "titlePrefix": "Défie ta promo sur",
-    "titleHighlight": "Sphera Arena",
+    "badge": "Quiz en direct · Multijoueur",
+    "liveTickerRoom": "Salle ouverte · Code LIVE26 · 18 joueurs en ligne",
+    "titlePrefix": "Révise en groupe avec",
+    "titleHighlight": "Sphera Live",
     "titleSuffix": "",
-    "description": "Crée une épreuve en 15 secondes par prompt ou en 0 crédit depuis tes Matières 360°. Joue en direct en amphi (QR Code + Lo-Fi + régie hôte) ou lance un Défi 48 h « 60 Seconds of Fame » dans WhatsApp — sans compte requis.",
-    "bullet1Title": "QR Code amphi & Défis 48 h",
-    "bullet1Desc": "En direct ou à son rythme sur WhatsApp, sans créer de compte.",
-    "bullet2Title": "60s of Fame & Survie 3 Vies",
-    "bullet2Desc": "Scoring vitesse + streak 🔥, formules KaTeX et explications.",
-    "bullet3Title": "0 crédit depuis tes cours",
-    "bullet3Desc": "Réutilise tes quiz de Matières 360° ou crée par prompt en 15s.",
-    "bullet4Title": "Bilan d'erreurs → Chat 360°",
-    "bullet4Desc": "Chaque joueur révise ses lacunes en 1 clic après le podium.",
-    "launchGame": "Lancer une Arène",
-    "learnMore": "Explorer Sphera Arena",
+    "description": "Transforme n'importe quel cours ou thème de culture générale en quiz compétitif sur grand écran. Crée les questions avec l'IA ou à la main, puis invite ta promo avec un code à 6 lettres.",
+    "bullet1Title": "Code d'accès 6 lettres",
+    "bullet1Desc": "Accès rapide depuis téléphone ou ordinateur.",
+    "bullet2Title": "Chrono & points au choix",
+    "bullet2Desc": "De 10s à 2 min par question, avec option son coupé en salle.",
+    "bullet3Title": "Classement en direct",
+    "bullet3Desc": "Podium mis à jour après chaque question.",
+    "bullet4Title": "Cours ou détente",
+    "bullet4Desc": "Idéal pour les TD, révisions en groupe ou soirées quiz.",
+    "launchGame": "Lancer une partie",
+    "learnMore": "Explorer Sphera Live",
     "mockup": {
       "waitingRoom": "Partie en direct",
       "roomTitle": "Révision Biologie Cellulaire",
